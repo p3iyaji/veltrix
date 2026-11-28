@@ -1,0 +1,5 @@
+# Pinned for reproducible builds (NFR-21). Bump deliberately, in its own PR.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

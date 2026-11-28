@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "name": "Example Laravel App",
+  "slug": "example-laravel-app",
+  "app": { "language": "php", "framework": "laravel", "type": "server" },
+  "package_managers": { "php": "composer", "node": "npm" },
+  "build": {
+    "dockerfile": "generated",
+    "frontend": { "script": "build" }
+  },
+  "processes": {
+    "web": {
+      "port": 8080,
+      "health_check": { "path": "/up", "expected_status": [200] },
+      "zero_downtime": true
+    },
+    "workers": [
+      {
+        "name": "queue",
+        "command": ["php", "artisan", "queue:work", "--queue=default", "--tries=3"],
+        "count": 1,
+        "queues": ["default"]
+      }
+    ],
+    "scheduler": { "mode": "process", "command": ["php", "artisan", "schedule:work"] },
+    "release_tasks": [
+      { "name": "migrate", "command": ["php", "artisan", "migrate", "--force"], "touches_database": true },
+      { "name": "optimize", "command": ["php", "artisan", "optimize"] }
+    ]
+  },
+  "migrations": { "tool": "laravel", "release_task": "migrate", "paths": ["database/migrations"] }
+}

@@ -1,0 +1,10 @@
+# Code-owner review is required on protected paths (E01-05, SR-18).
+# Add maintainers here as they join (GOVERNANCE.md).
+*                      @p3iyaji
+/engine/               @p3iyaji
+/packs/                @p3iyaji
+/schemas/              @p3iyaji
+/catalogue/            @p3iyaji
+/.github/              @p3iyaji
+/deny.toml             @p3iyaji
+/supply-chain/         @p3iyaji

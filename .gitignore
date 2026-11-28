@@ -1,0 +1,43 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Node / frontend
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# Tauri (from E09-01)
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Local tooling state; never commit (may contain secrets)
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+*.local.json
+
+# Signing material must never enter the repository (SR-20)
+*.p12
+*.pfx
+*.pem
+*.key
+*.minisign
+!fixtures/**/*.pem
+!fixtures/**/*.key
+
+# Founder's original concept documents (not for publication; see docs/prd/)
+/Product concept_*.pdf
+/UNIVERSAL VISUAL DEVOPS PLATFORM.pdf

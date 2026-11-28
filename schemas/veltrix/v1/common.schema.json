@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/v1/common.schema.json",
+  "title": "VELTRIX shared definitions",
+  "description": "Types shared by every .veltrix/ file. Not a file schema on its own.",
+  "$defs": {
+    "schemaVersion": {
+      "description": "Version of the schema this file follows. Integer, increases by one for every schema change (see the schemas specification §4).",
+      "type": "integer",
+      "minimum": 1
+    },
+    "schemaRef": {
+      "description": "Optional link to the published schema, for editor autocompletion. Ignored by the engine.",
+      "type": "string",
+      "format": "uri"
+    },
+    "identifier": {
+      "description": "Lower-case identifier: stage IDs, process names, service names, environment names, target names.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+    },
+    "envVarName": {
+      "description": "Environment variable or secret name.",
+      "type": "string",
+      "pattern": "^[A-Z_][A-Z0-9_]{0,127}$"
+    },
+    "duration": {
+      "description": "Duration such as 30s, 5m, 1h or 1h30m.",
+      "type": "string",
+      "pattern": "^(?=[0-9])([0-9]+h)?([0-9]+m)?([0-9]+s)?$",
+      "minLength": 2
+    },
+    "imageRef": {
+      "description": "A catalogue image (catalogue:<id>), or an image reference. Production releases require catalogue images or digest-pinned references (semantic rule P020).",
+      "type": "string",
+      "anyOf": [
+        { "pattern": "^catalogue:[a-z0-9][a-z0-9.-]{0,127}$" },
+        { "pattern": "^[a-z0-9]([a-z0-9._/:-]{0,253})(@sha256:[a-f0-9]{64})?$" }
+      ]
+    },
+    "relativePath": {
+      "description": "Path relative to the project root, using forward slashes. Must not escape the project (semantic rule G001).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^(?![/\\\\])(?![A-Za-z]:)[^\\u0000]*$"
+    },
+    "globPattern": {
+      "description": "Glob such as src/** or *.php, relative to the project root.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "argv": {
+      "description": "A command as an argument list. Not run through a shell.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1, "maxLength": 4096 }
+    },
+    "shellCommand": {
+      "description": "A command run with /bin/sh -ec inside the job container.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192
+    },
+    "versionConstraint": {
+      "description": "A version constraint in the ecosystem's own syntax (Composer or npm semver), e.g. ^8.3, >=20 <23, 8.4.*",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "exactVersion": {
+      "description": "An exact version known to the catalogue, e.g. 8.4, 22, 8.4.2.",
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+){0,2}$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "healthCheck": {
+      "description": "HTTP health check for a web process.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "pattern": "^/[^\\s]*$", "default": "/" },
+        "expected_status": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 100, "maximum": 599 },
+          "minItems": 1,
+          "default": [200]
+        },
+        "timeout": { "$ref": "#/$defs/duration", "default": "5s" },
+        "interval": { "$ref": "#/$defs/duration", "default": "5s" },
+        "retries": { "type": "integer", "minimum": 0, "maximum": 30, "default": 12 },
+        "start_period": { "$ref": "#/$defs/duration", "default": "10s" }
+      }
+    }
+  }
+}

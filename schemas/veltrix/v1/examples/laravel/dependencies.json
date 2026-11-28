@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "catalogue_version": "2026.11.1",
+  "runtimes": {
+    "php": { "constraint": "^8.3", "constraint_source": "composer.json", "selected": "8.4", "update_policy": "patch" },
+    "node": { "constraint": ">=20", "constraint_source": "package.json", "selected": "22", "update_policy": "patch" }
+  },
+  "php_extensions": ["pdo_mysql", "redis", "intl", "bcmath"],
+  "services": [
+    { "name": "mysql", "engine": "mysql", "version": "8.4", "role": "primary_database" },
+    { "name": "redis", "engine": "redis", "version": "7.4", "role": "queue" }
+  ]
+}

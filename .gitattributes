@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.ico binary
+*.icns binary
+*.pdf binary
+*.zst binary
+Cargo.lock linguist-generated=true -diff
+pnpm-lock.yaml linguist-generated=true -diff

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "name": "Static site",
+  "defaults": { "image": "catalogue:node-22" },
+  "stages": [
+    { "id": "install", "type": "dependency_install", "cache": ["node_modules"], "commands": ["npm ci"], "artifacts": { "produces": ["workspace"] } },
+    { "id": "site", "type": "static_build", "depends_on": ["install"], "commands": ["npm run build"], "output": "dist" },
+    { "id": "production", "type": "deployment", "depends_on": ["site"], "environment": "production" }
+  ]
+}

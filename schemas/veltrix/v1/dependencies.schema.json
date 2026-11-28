@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/v1/dependencies.schema.json",
+  "title": ".veltrix/dependencies.json",
+  "description": "Runtimes, extensions and backing services the app needs, resolved against a catalogue version (PRD §13.4).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "catalogue_version", "runtimes"],
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaRef" },
+    "schema_version": { "$ref": "common.schema.json#/$defs/schemaVersion", "const": 1 },
+    "catalogue_version": {
+      "description": "The catalogue bundle these selections were resolved against, e.g. 2026.11.1.",
+      "type": "string",
+      "pattern": "^[0-9]{4}\\.[0-9]{1,2}\\.[0-9]+$"
+    },
+    "runtimes": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "php": { "$ref": "#/$defs/runtime" },
+        "node": { "$ref": "#/$defs/runtime" }
+      }
+    },
+    "php_extensions": {
+      "description": "PHP extensions required beyond the catalogue image's defaults, e.g. from composer.json ext-* requirements.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+      "uniqueItems": true
+    },
+    "services": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/service" },
+      "maxItems": 10
+    }
+  },
+  "$defs": {
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["selected"],
+      "properties": {
+        "constraint": {
+          "description": "What the app declares (composer.json require.php, package.json engines.node, .nvmrc).",
+          "$ref": "common.schema.json#/$defs/versionConstraint"
+        },
+        "constraint_source": { "$ref": "common.schema.json#/$defs/relativePath" },
+        "selected": {
+          "description": "The version VELTRIX builds and deploys with. Must satisfy the constraint (semantic rule D001).",
+          "$ref": "common.schema.json#/$defs/exactVersion"
+        },
+        "update_policy": {
+          "description": "patch: follow patch releases from catalogue updates automatically; minor: also offer minor updates; manual: never change without the user.",
+          "enum": ["patch", "minor", "manual"],
+          "default": "patch"
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "engine", "version", "role"],
+      "properties": {
+        "name": {
+          "description": "Service name, also its host name inside the app network (e.g. mysql, redis).",
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "engine": { "enum": ["mysql", "mariadb", "postgresql", "redis", "sqlite"] },
+        "version": { "$ref": "common.schema.json#/$defs/exactVersion" },
+        "role": { "enum": ["primary_database", "database", "cache", "queue", "session"] },
+        "managed": {
+          "description": "true: VELTRIX runs it as a container next to the app. false: an existing service the user registers per environment (connection details are environment secrets).",
+          "type": "boolean",
+          "default": true
+        },
+        "update_policy": { "enum": ["patch", "manual"], "default": "manual" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "engine": { "const": "sqlite" } } },
+          "then": { "properties": { "managed": { "const": false } } }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "name": "production",
+  "kind": "production",
+  "target": "prod-vps",
+  "deploy": { "method": "compose", "promote_from": "staging", "keep_releases": 5 },
+  "domains": [
+    { "host": "example.com", "primary": true },
+    { "host": "www.example.com", "redirect_to_primary": true }
+  ],
+  "proxy": { "engine": "caddy", "tls": "acme_http01" },
+  "variables": { "APP_ENV": "production", "APP_DEBUG": false, "LOG_CHANNEL": "stderr", "QUEUE_CONNECTION": "redis" },
+  "secrets": [
+    { "name": "APP_KEY" },
+    { "name": "DB_PASSWORD" },
+    { "name": "MAIL_PASSWORD" },
+    { "name": "BACKUP_S3_CREDENTIALS", "description": "access_key:secret_key for the off-site backup bucket" }
+  ],
+  "processes": { "workers": { "queue": { "count": 2 } } },
+  "services": {
+    "mysql": {
+      "backup": {
+        "before_migrations": true,
+        "keep": 7,
+        "verify": "basic",
+        "offsite": { "bucket": "example-backups", "prefix": "prod/", "credentials_secret": "BACKUP_S3_CREDENTIALS" }
+      }
+    }
+  },
+  "policies": { "key_drift_against": "staging", "key_drift": "block" }
+}

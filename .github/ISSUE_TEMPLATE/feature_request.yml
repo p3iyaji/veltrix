@@ -1,0 +1,14 @@
+name: Feature request
+description: Suggest an improvement or a missing capability
+labels: [enhancement, triage]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: Problem, description: "What are you trying to do, and what gets in the way?" }
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes: { label: Proposed solution }
+  - type: input
+    id: prd
+    attributes: { label: Related PRD section, ADR or backlog story, placeholder: "e.g. PRD §16.4, ADR-019, E30-02" }

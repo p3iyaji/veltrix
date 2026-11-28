@@ -1,0 +1,16 @@
+[package]
+name = "veltrix-discovery"
+description = "Static project discovery: detector runner, facts and resolvers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Internal crates are added when first used; see the dependency graph in Engine Spec §5.1.
+
+[lints]
+workspace = true

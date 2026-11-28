@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/v1/environment.schema.json",
+  "title": ".veltrix/environments/<name>.json",
+  "description": "One deployment environment (FR-07, FR-16, FR-20, FR-21). Non-secret values, secret NAMES and a deploy-target NAME only. Never server addresses, credentials or secret values (PRD §13.8 rule 5).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "kind", "target", "deploy"],
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaRef" },
+    "schema_version": { "$ref": "common.schema.json#/$defs/schemaVersion", "const": 1 },
+    "name": {
+      "description": "Must equal the file name without .json (semantic rule E001).",
+      "$ref": "common.schema.json#/$defs/identifier"
+    },
+    "kind": {
+      "description": "Sets the default policies (schemas specification §6.4).",
+      "enum": ["local", "development", "testing", "staging", "production"]
+    },
+    "target": {
+      "description": "Name of a registered server in the engine database, or \"local\" for this computer. Resolved per machine; never an address.",
+      "$ref": "common.schema.json#/$defs/identifier"
+    },
+    "deploy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method"],
+      "properties": {
+        "method": {
+          "description": "compose: Docker Compose by digest (primary). release_directory: Laravel without containers. static: archive served by Caddy.",
+          "enum": ["compose", "release_directory", "static"]
+        },
+        "app_root": {
+          "description": "Absolute path on the server. Default /srv/veltrix/<slug>/<environment> (compose, static) or /var/www/<slug> (release_directory).",
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9._/-]+$"
+        },
+        "promote_from": {
+          "description": "Only releases already deployed successfully to this environment may be deployed here, by the same digest (ADR-019).",
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "keep_releases": { "type": "integer", "minimum": 2, "maximum": 50, "default": 5 }
+      }
+    },
+    "domains": {
+      "description": "Public domain names of the app in this environment. Allowed: these describe the app, not a server.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/domain" },
+      "maxItems": 20
+    },
+    "proxy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "engine": { "enum": ["caddy", "nginx"], "default": "caddy" },
+        "tls": {
+          "description": "acme_http01 (MVP). acme_dns01 is R2. none for local or internal environments only (semantic rule E010).",
+          "enum": ["acme_http01", "none"],
+          "default": "acme_http01"
+        },
+        "acme_email_secret": {
+          "description": "Secret name holding the ACME account e-mail address, if one is used.",
+          "$ref": "common.schema.json#/$defs/envVarName"
+        }
+      }
+    },
+    "variables": {
+      "description": "Non-secret environment variables. A name must not also appear in secrets (semantic rule E003).",
+      "type": "object",
+      "propertyNames": { "$ref": "common.schema.json#/$defs/envVarName" },
+      "additionalProperties": { "type": ["string", "number", "boolean"] },
+      "maxProperties": 500
+    },
+    "secrets": {
+      "description": "Names of secrets whose values live in the vault for this environment.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/secretDeclaration" },
+      "maxItems": 500
+    },
+    "processes": {
+      "description": "Per-environment overrides of project.json processes.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workers": {
+          "type": "object",
+          "propertyNames": { "$ref": "common.schema.json#/$defs/identifier" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": { "count": { "type": "integer", "minimum": 0, "maximum": 64 } }
+          }
+        },
+        "scheduler": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "enabled": { "type": "boolean" } }
+        },
+        "health_check": { "$ref": "common.schema.json#/$defs/healthCheck" },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "memory_mb": { "type": "integer", "minimum": 64, "maximum": 262144 },
+            "cpus": { "type": "number", "exclusiveMinimum": 0, "maximum": 128 }
+          }
+        }
+      }
+    },
+    "services": {
+      "description": "Per-environment settings for services in dependencies.json.",
+      "type": "object",
+      "propertyNames": { "$ref": "common.schema.json#/$defs/identifier" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "connection_secret": {
+            "description": "For unmanaged services: name of the secret holding the connection URL.",
+            "$ref": "common.schema.json#/$defs/envVarName"
+          },
+          "backup": { "$ref": "#/$defs/backupPolicy" }
+        }
+      }
+    },
+    "policies": { "$ref": "#/$defs/policies" }
+  },
+  "$defs": {
+    "domain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host"],
+      "properties": {
+        "host": {
+          "type": "string",
+          "format": "hostname",
+          "pattern": "^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+        },
+        "primary": { "type": "boolean", "default": false },
+        "redirect_to_primary": { "type": "boolean", "default": true }
+      }
+    },
+    "secretDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "common.schema.json#/$defs/envVarName" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "required": {
+          "description": "A required secret without a value in the vault fails readiness.",
+          "type": "boolean",
+          "default": true
+        },
+        "as": {
+          "description": "env: environment variable in the app's .env. file: a file mounted at /run/secrets/<NAME>.",
+          "enum": ["env", "file"],
+          "default": "env"
+        }
+      }
+    },
+    "backupPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "before_migrations": { "type": "boolean" },
+        "keep": { "type": "integer", "minimum": 1, "maximum": 365, "default": 7 },
+        "verify": { "enum": ["basic", "test_restore"], "default": "basic" },
+        "offsite": {
+          "description": "Optional copy to S3-compatible storage. Credentials are secrets referenced by name.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bucket", "credentials_secret"],
+          "properties": {
+            "endpoint_secret": { "$ref": "common.schema.json#/$defs/envVarName" },
+            "bucket": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$" },
+            "prefix": { "type": "string", "maxLength": 256 },
+            "credentials_secret": { "$ref": "common.schema.json#/$defs/envVarName" }
+          }
+        }
+      }
+    },
+    "checkPolicy": {
+      "description": "What a readiness result does to the deployment.",
+      "enum": ["block", "warn", "ignore"]
+    },
+    "policies": {
+      "description": "Readiness and approval policies (FR-16). Omitted values take the defaults for the environment kind.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "require_approval": { "type": "boolean" },
+        "approval_expires": { "$ref": "common.schema.json#/$defs/duration" },
+        "tests_not_run": { "$ref": "#/$defs/checkPolicy" },
+        "tests_failed": { "$ref": "#/$defs/checkPolicy" },
+        "vulnerabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "block_at": { "enum": ["critical", "high", "moderate", "low", "never"] }
+          }
+        },
+        "audit_not_run": { "$ref": "#/$defs/checkPolicy" },
+        "missing_secrets": { "$ref": "#/$defs/checkPolicy" },
+        "key_drift_against": {
+          "description": "Compare variable and secret NAMES with this environment and apply key_drift (Scenario K).",
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "key_drift": { "$ref": "#/$defs/checkPolicy" },
+        "destructive_migrations": {
+          "enum": ["block", "require_approval_and_backup", "warn"]
+        },
+        "unknown_risk_migrations": {
+          "enum": ["require_approval", "warn"]
+        },
+        "unpinned_images": { "$ref": "#/$defs/checkPolicy" },
+        "downtime_restart": {
+          "description": "What to do when activation needs a short restart (no zero-downtime switch).",
+          "enum": ["require_approval", "warn", "ignore"]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "local" } } },
+      "then": { "properties": { "target": { "const": "local" } } },
+      "else": { "properties": { "target": { "not": { "const": "local" } } } }
+    },
+    {
+      "if": { "properties": { "deploy": { "properties": { "method": { "const": "release_directory" } } } } },
+      "then": { "not": { "properties": { "kind": { "const": "local" } } } }
+    }
+  ]
+}

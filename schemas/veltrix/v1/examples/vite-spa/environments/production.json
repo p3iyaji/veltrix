@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "name": "production",
+  "kind": "production",
+  "target": "web-1",
+  "deploy": { "method": "static" },
+  "domains": [{ "host": "www.example.org", "primary": true }],
+  "policies": { "require_approval": false, "tests_not_run": "warn" }
+}

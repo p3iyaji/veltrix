@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/v1/templates-lock.schema.json",
+  "title": ".veltrix/templates.lock",
+  "description": "Which template versions generated which files, so upgrades can be offered as a diff and hand edits detected (FR-25). JSON despite the .lock extension. Written only by the engine.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "templates"],
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaRef" },
+    "schema_version": { "$ref": "common.schema.json#/$defs/schemaVersion", "const": 1 },
+    "templates": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/templateEntry" }
+    }
+  },
+  "$defs": {
+    "templateEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "files"],
+      "properties": {
+        "id": {
+          "description": "Template ID from a pack, e.g. laravel/dockerfile, node/compose, caddy/site.",
+          "type": "string",
+          "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "inputs_hash": {
+          "description": "SHA-256 of the canonical template inputs (profile, dependency and environment values used).",
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "sha256"],
+            "properties": {
+              "path": { "$ref": "common.schema.json#/$defs/relativePath" },
+              "sha256": {
+                "description": "Hash of the file as generated. A different hash on disk means it was edited by hand.",
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              },
+              "status": {
+                "description": "generated: managed by VELTRIX. ejected: the user took ownership; VELTRIX never overwrites it and offers upgrades as a suggestion only.",
+                "enum": ["generated", "ejected"],
+                "default": "generated"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

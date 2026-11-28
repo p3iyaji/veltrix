@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "templates": [
+    {
+      "id": "laravel/dockerfile",
+      "version": "1.0.0",
+      "inputs_hash": "sha256:4f1c2b7a9e0d3c5b8a6f1e2d4c7b9a0e3f5d8c1b2a4e6f8d0c3b5a7e9f1d2c4b",
+      "files": [
+        { "path": "Dockerfile", "sha256": "sha256:9a1b3c5d7e9f0a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a6b8c0d2e4f6a8b" },
+        { "path": ".dockerignore", "sha256": "sha256:1b3d5f7a9c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d" }
+      ]
+    },
+    {
+      "id": "laravel/compose",
+      "version": "1.0.0",
+      "files": [{ "path": "deploy/compose.yaml", "sha256": "sha256:2c4e6a8b0d2f4c6e8a0b2d4f6c8e0a2b4d6f8c0e2a4b6d8f0c2e4a6b8d0f2c4e" }]
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = [
+    "engine/core",
+    "engine/discovery",
+    "engine/catalogue",
+    "engine/pipeline",
+    "engine/deploy",
+    "engine/adapters",
+    "engine/testkit",
+]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+authors = ["The VELTRIX Authors"]
+repository = "https://github.com/p3iyaji/veltrix"
+publish = false
+
+[workspace.dependencies]
+# Internal crates. Domain crates depend on adapter *traits* only (Engine Spec §5.1).
+veltrix-adapters = { path = "engine/adapters" }
+# Add the other engine crates here as they gain their first dependent.
+# External crates are added here, one PR at a time, each passing cargo-deny and cargo-vet.
+
+[workspace.lints.rust]
+unsafe_code = "deny"          # a crate that needs it allows it locally, with a SAFETY comment per block
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unwrap_used = "warn"
+expect_used = "warn"
+print_stdout = "warn"         # engine output goes through tracing or the IPC; CLI entry points allow it locally
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+overflow-checks = true

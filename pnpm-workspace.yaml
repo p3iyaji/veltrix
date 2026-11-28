@@ -1,0 +1,11 @@
+packages:
+  - apps/desktop
+  - packages/*
+
+# Supply-chain settings (SR-19)
+# Don't install versions published less than 3 days ago (minutes).
+minimumReleaseAge: 4320
+# Dependency install scripts are blocked unless listed here.
+onlyBuiltDependencies:
+  - esbuild
+saveExact: true

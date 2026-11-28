@@ -1,0 +1,33 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug, triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Don't paste secrets, private keys, server addresses or `.env` contents.** Run `veltrix-engine doctor` for diagnostics; its output is designed to contain none of these.
+        Security problems go through SECURITY.md, not here.
+  - type: textarea
+    id: what-happened
+    attributes: { label: What happened, description: "Include what you expected instead." }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to reproduce }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: VELTRIX version, placeholder: "output of `veltrix-engine version`" }
+    validations: { required: true }
+  - type: dropdown
+    id: os
+    attributes:
+      label: Desktop OS
+      options: [macOS, Windows, Linux]
+    validations: { required: true }
+  - type: input
+    id: runtime
+    attributes: { label: Container runtime and version, placeholder: "e.g. Docker Engine 28.x, Podman 5.x, OrbStack" }
+  - type: textarea
+    id: doctor
+    attributes: { label: "`veltrix-engine doctor` output", render: text }

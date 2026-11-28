@@ -1,0 +1,234 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/v1/project.schema.json",
+  "title": ".veltrix/project.json",
+  "description": "The confirmed application profile and process model (PRD §13.3, FR-22, FR-27). Values only; detection provenance lives in the engine database.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "app", "processes"],
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaRef" },
+    "schema_version": { "$ref": "common.schema.json#/$defs/schemaVersion", "const": 1 },
+    "name": {
+      "description": "Display name of the project.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "slug": {
+      "description": "Used in server paths (/srv/veltrix/<slug>/<environment>/), container and volume names. Defaults to a slug of the name.",
+      "$ref": "common.schema.json#/$defs/identifier"
+    },
+    "root": {
+      "description": "App directory inside the repository, for monorepos. Default: the repository root.",
+      "$ref": "common.schema.json#/$defs/relativePath",
+      "default": "."
+    },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["language", "framework", "type"],
+      "properties": {
+        "language": { "enum": ["php", "node"] },
+        "framework": {
+          "enum": [
+            "laravel", "php-generic",
+            "express", "fastify", "nestjs", "koa", "node-generic",
+            "nextjs", "nuxt",
+            "vite-static", "astro-static", "static-generic"
+          ]
+        },
+        "type": {
+          "description": "server: long-running web process; ssr: framework production server; static: files served by Caddy, no app process (FR-27).",
+          "enum": ["server", "ssr", "static"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "language": { "const": "php" } } },
+          "then": { "properties": { "framework": { "enum": ["laravel", "php-generic"] }, "type": { "const": "server" } } }
+        },
+        {
+          "if": { "properties": { "framework": { "enum": ["nextjs", "nuxt"] } } },
+          "then": { "properties": { "type": { "enum": ["ssr", "static"] } } }
+        },
+        {
+          "if": { "properties": { "framework": { "enum": ["vite-static", "astro-static", "static-generic"] } } },
+          "then": { "properties": { "type": { "const": "static" } } }
+        },
+        {
+          "if": { "properties": { "framework": { "enum": ["express", "fastify", "nestjs", "koa", "node-generic"] } } },
+          "then": { "properties": { "type": { "const": "server" } } }
+        }
+      ]
+    },
+    "package_managers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "php": { "enum": ["composer"] },
+        "node": {
+          "description": "Frozen-lockfile installs are always used. Bun is R2.",
+          "enum": ["npm", "pnpm", "yarn"]
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dockerfile": {
+          "description": "\"generated\" uses the VELTRIX template (recorded in templates.lock). Otherwise a path to the user's own Dockerfile.",
+          "anyOf": [
+            { "const": "generated" },
+            { "$ref": "common.schema.json#/$defs/relativePath" }
+          ],
+          "default": "generated"
+        },
+        "frontend": {
+          "description": "Frontend asset build for server apps (e.g. Laravel + Vite).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["script"],
+          "properties": {
+            "script": { "type": "string", "pattern": "^[A-Za-z0-9:_.-]+$", "default": "build" }
+          }
+        },
+        "script": {
+          "description": "Node build script for ssr and static apps.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_.-]+$"
+        },
+        "static_output": {
+          "description": "Build output directory for static apps (e.g. dist, .output/public, out).",
+          "$ref": "common.schema.json#/$defs/relativePath"
+        }
+      }
+    },
+    "processes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "web": { "$ref": "#/$defs/webProcess" },
+        "workers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/worker" },
+          "maxItems": 20
+        },
+        "scheduler": { "$ref": "#/$defs/scheduler" },
+        "release_tasks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/releaseTask" },
+          "maxItems": 20
+        }
+      }
+    },
+    "migrations": {
+      "description": "Database migration tool. Destructive-change analysis is Laravel-only in the MVP; other tools are 'risk unknown – review required' (FR-27).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool"],
+      "properties": {
+        "tool": { "enum": ["none", "laravel", "prisma", "typeorm", "knex", "sequelize", "drizzle", "custom"] },
+        "release_task": {
+          "description": "Name of the release task that runs migrations.",
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "paths": {
+          "description": "Where migration files live, for the deployment diff.",
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/relativePath" }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "app": { "properties": { "type": { "const": "static" } } } } },
+      "then": {
+        "required": ["build"],
+        "properties": {
+          "build": { "required": ["static_output"] },
+          "processes": {
+            "properties": { "workers": { "maxItems": 0 }, "release_tasks": { "maxItems": 0 } },
+            "not": { "anyOf": [{ "required": ["web"] }, { "required": ["scheduler"] }] }
+          }
+        }
+      },
+      "else": { "properties": { "processes": { "required": ["web"] } } }
+    }
+  ],
+  "$defs": {
+    "webProcess": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["port"],
+      "properties": {
+        "command": {
+          "description": "Overrides the image's default command.",
+          "$ref": "common.schema.json#/$defs/argv"
+        },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "health_check": { "$ref": "common.schema.json#/$defs/healthCheck" },
+        "zero_downtime": {
+          "description": "Whether the app can run two versions side by side during the switch. If false, VELTRIX states a short restart before approval (PRD §16.3 step 9).",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "worker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "command"],
+      "properties": {
+        "name": { "$ref": "common.schema.json#/$defs/identifier" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "command": { "$ref": "common.schema.json#/$defs/argv" },
+        "count": { "type": "integer", "minimum": 0, "maximum": 64, "default": 1 },
+        "queues": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+        },
+        "stop_grace": {
+          "description": "How long a worker gets to finish its current job on restart.",
+          "$ref": "common.schema.json#/$defs/duration",
+          "default": "30s"
+        }
+      }
+    },
+    "scheduler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "mode"],
+      "properties": {
+        "mode": {
+          "description": "process: a long-running scheduler (e.g. artisan schedule:work); cron: the command runs every minute from a timer.",
+          "enum": ["process", "cron"]
+        },
+        "command": { "$ref": "common.schema.json#/$defs/argv" }
+      }
+    },
+    "releaseTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "command"],
+      "properties": {
+        "name": { "$ref": "common.schema.json#/$defs/identifier" },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "command": { "$ref": "common.schema.json#/$defs/argv" },
+        "phase": {
+          "description": "before_activate runs in a one-off container from the new image before traffic switches (PRD §16.3 step 8).",
+          "enum": ["before_activate", "after_activate"],
+          "default": "before_activate"
+        },
+        "timeout": { "$ref": "common.schema.json#/$defs/duration", "default": "10m" },
+        "touches_database": {
+          "description": "True for migrations and seeders. Triggers the backup policy.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+[package]
+name = "veltrix-catalogue"
+description = "Signed catalogue bundle loading and compatibility checks (Levels 1-2)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Internal crates are added when first used; see the dependency graph in Engine Spec §5.1.
+
+[lints]
+workspace = true

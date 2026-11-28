@@ -1,0 +1,416 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/v1/pipeline.schema.json",
+  "title": ".veltrix/pipeline.json",
+  "description": "Pipeline definition (PRD §15). Read from the commit being built. Stages form a DAG through depends_on. Unknown fields are rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "stages"],
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/schemaRef" },
+    "schema_version": { "$ref": "common.schema.json#/$defs/schemaVersion", "const": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "description": { "$ref": "common.schema.json#/$defs/description" },
+    "triggers": {
+      "description": "Default: manual only.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/trigger" },
+      "maxItems": 20
+    },
+    "defaults": {
+      "description": "Values applied to every stage that doesn't set its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": { "$ref": "common.schema.json#/$defs/imageRef" },
+        "timeout": { "$ref": "common.schema.json#/$defs/duration" },
+        "runner": { "$ref": "#/$defs/runner" },
+        "resources": { "$ref": "#/$defs/resources" }
+      }
+    },
+    "secrets": {
+      "description": "Pipeline-scoped secrets (vault scope: project pipeline, not an environment). Stages may only use secrets declared here (semantic rule P010).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "$ref": "common.schema.json#/$defs/envVarName" },
+          "description": { "$ref": "common.schema.json#/$defs/description" }
+        }
+      },
+      "maxItems": 100
+    },
+    "concurrency": {
+      "description": "What happens when a run is triggered while another run of this pipeline is active.",
+      "enum": ["queue", "cancel_previous", "skip"],
+      "default": "queue"
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/stage" }
+    }
+  },
+  "$defs": {
+    "runner": {
+      "description": "local in v1. remote is R2 and needs schema_version 2.",
+      "const": "local"
+    },
+    "trigger": {
+      "type": "object",
+      "required": ["type"],
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": { "type": { "const": "manual" } }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["branches"],
+          "properties": {
+            "type": { "const": "git_poll" },
+            "remote": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "default": "origin" },
+            "branches": { "$ref": "#/$defs/branchList" },
+            "interval": { "$ref": "common.schema.json#/$defs/duration", "default": "5m" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["events"],
+          "properties": {
+            "type": { "const": "git_hook" },
+            "events": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["post-commit", "post-merge", "pre-push"] }
+            },
+            "branches": { "$ref": "#/$defs/branchList" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["cron"],
+          "properties": {
+            "type": { "const": "schedule" },
+            "cron": {
+              "description": "Five-field cron expression in local time. Best effort: fires only while the computer and engine are running (FR-23).",
+              "type": "string",
+              "pattern": "^\\S+(\\s+\\S+){4}$"
+            },
+            "ref": { "type": "string", "minLength": 1, "maxLength": 255, "default": "HEAD" },
+            "catch_up": { "enum": ["none", "once"], "default": "none" }
+          }
+        }
+      ]
+    },
+    "branchList": {
+      "description": "Branch names or globs (main, release/*).",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1, "maxLength": 255 }
+    },
+    "when": {
+      "description": "Conditions. All given conditions must hold. Structured, not an expression language, so the visual editor can always show it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "branches": { "$ref": "#/$defs/branchList" },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["manual", "git_poll", "git_hook", "schedule"] }
+        },
+        "paths_changed": {
+          "description": "Run only if a file matching one of these globs changed compared with the last successful run of this stage.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "common.schema.json#/$defs/globPattern" }
+        },
+        "status": {
+          "description": "on_success (default): all dependencies succeeded. on_failure: at least one failed. always: regardless.",
+          "enum": ["on_success", "on_failure", "always"],
+          "default": "on_success"
+        }
+      }
+    },
+    "retry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max"],
+      "properties": {
+        "max": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "on": {
+          "description": "failure: any non-zero exit. infrastructure: only engine/runtime errors marked retryable (image pull, network).",
+          "enum": ["failure", "infrastructure"],
+          "default": "infrastructure"
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "memory_mb": { "type": "integer", "minimum": 256, "maximum": 262144 },
+        "cpus": { "type": "number", "exclusiveMinimum": 0, "maximum": 128 }
+      }
+    },
+    "stageSecret": {
+      "description": "A secret name, or an object to mount it as a file.",
+      "anyOf": [
+        { "$ref": "common.schema.json#/$defs/envVarName" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "name": { "$ref": "common.schema.json#/$defs/envVarName" },
+            "as": { "enum": ["env", "file"], "default": "env" }
+          }
+        }
+      ]
+    },
+    "serviceContainer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "image"],
+      "properties": {
+        "name": {
+          "description": "Also the host name the stage uses to reach it.",
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "image": { "$ref": "common.schema.json#/$defs/imageRef" },
+        "env": { "$ref": "#/$defs/envMap" }
+      }
+    },
+    "envMap": {
+      "type": "object",
+      "propertyNames": { "$ref": "common.schema.json#/$defs/envVarName" },
+      "additionalProperties": { "type": ["string", "number", "boolean"] },
+      "maxProperties": 200
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "produces": {
+          "description": "Named artefacts this stage outputs. \"workspace\" means the worktree state after the stage. Others are paths.",
+          "type": "array",
+          "items": {
+            "anyOf": [
+              { "const": "workspace" },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "path"],
+                "properties": {
+                  "name": { "$ref": "common.schema.json#/$defs/identifier" },
+                  "path": { "$ref": "common.schema.json#/$defs/relativePath" }
+                }
+              }
+            ]
+          }
+        },
+        "consumes": {
+          "description": "Artefacts from upstream stages, by name. The producing stage must be an ancestor (semantic rule P008).",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^(workspace|[a-z][a-z0-9-]{0,62})$" }
+        }
+      }
+    },
+    "reports": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "junit": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/globPattern" } },
+        "coverage": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/globPattern" } }
+      }
+    },
+    "stageBase": {
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/identifier" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "$ref": "common.schema.json#/$defs/description" },
+        "type": { "type": "string" },
+        "depends_on": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/identifier" }
+        },
+        "when": { "$ref": "#/$defs/when" },
+        "timeout": { "$ref": "common.schema.json#/$defs/duration" },
+        "allow_failure": {
+          "description": "The run continues and can still succeed if this stage fails. Readiness records it as Warning, never Passed.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "containerStageBase": {
+      "description": "Fields shared by stages that run commands in a container.",
+      "type": "object",
+      "properties": {
+        "image": { "$ref": "common.schema.json#/$defs/imageRef" },
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": { "$ref": "common.schema.json#/$defs/shellCommand" }
+        },
+        "workdir": { "$ref": "common.schema.json#/$defs/relativePath" },
+        "env": { "$ref": "#/$defs/envMap" },
+        "secrets": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/stageSecret" },
+          "maxItems": 50
+        },
+        "services": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/serviceContainer" },
+          "maxItems": 5
+        },
+        "cache": {
+          "description": "Directories persisted between runs in per-project cache volumes (e.g. vendor, node_modules).",
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/relativePath" },
+          "maxItems": 10
+        },
+        "artifacts": { "$ref": "#/$defs/artifacts" },
+        "reports": { "$ref": "#/$defs/reports" },
+        "network": {
+          "description": "none, internal (service containers only) or egress (internet). Defaults per stage type: Engine Service Specification §11.2.",
+          "enum": ["none", "internal", "egress"]
+        },
+        "resources": { "$ref": "#/$defs/resources" },
+        "retry": { "$ref": "#/$defs/retry" },
+        "runner": { "$ref": "#/$defs/runner" }
+      }
+    },
+    "commandStage": {
+      "allOf": [{ "$ref": "#/$defs/stageBase" }, { "$ref": "#/$defs/containerStageBase" }],
+      "required": ["commands"],
+      "properties": {
+        "type": { "enum": ["dependency_install", "static_analysis", "test", "vulnerability_audit", "custom"] }
+      },
+      "unevaluatedProperties": false
+    },
+    "staticBuildStage": {
+      "description": "Builds a static site or SPA and records the output as a digest-verified archive (FR-27).",
+      "allOf": [{ "$ref": "#/$defs/stageBase" }, { "$ref": "#/$defs/containerStageBase" }],
+      "required": ["commands", "output"],
+      "properties": {
+        "type": { "const": "static_build" },
+        "output": { "$ref": "common.schema.json#/$defs/relativePath" }
+      },
+      "unevaluatedProperties": false
+    },
+    "compatibilityStage": {
+      "allOf": [{ "$ref": "#/$defs/stageBase" }],
+      "required": ["level"],
+      "properties": {
+        "type": { "const": "compatibility_check" },
+        "level": { "enum": [1, 2] },
+        "targets": {
+          "description": "Versions to test against instead of dependencies.json selections, e.g. {\"php\": \"8.5\"}.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "php": { "$ref": "common.schema.json#/$defs/exactVersion" },
+            "node": { "$ref": "common.schema.json#/$defs/exactVersion" }
+          }
+        },
+        "commands": {
+          "description": "Level 2 only: test commands. Defaults to the pack's test command.",
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/shellCommand" }
+        },
+        "retry": { "$ref": "#/$defs/retry" },
+        "resources": { "$ref": "#/$defs/resources" }
+      },
+      "unevaluatedProperties": false
+    },
+    "imageBuildStage": {
+      "allOf": [{ "$ref": "#/$defs/stageBase" }],
+      "properties": {
+        "type": { "const": "image_build" },
+        "dockerfile": {
+          "description": "Default: project.json build.dockerfile.",
+          "anyOf": [{ "const": "generated" }, { "$ref": "common.schema.json#/$defs/relativePath" }]
+        },
+        "context": { "$ref": "common.schema.json#/$defs/relativePath", "default": "." },
+        "target": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+        "build_secrets": {
+          "description": "Pipeline secrets exposed as BuildKit secret mounts. Never build args (PRD §17.3).",
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/envVarName" }
+        },
+        "sbom": { "type": "boolean", "default": true },
+        "retry": { "$ref": "#/$defs/retry" },
+        "resources": { "$ref": "#/$defs/resources" }
+      },
+      "unevaluatedProperties": false
+    },
+    "deploymentStage": {
+      "allOf": [{ "$ref": "#/$defs/stageBase" }],
+      "required": ["environment"],
+      "properties": {
+        "type": { "const": "deployment" },
+        "environment": {
+          "description": "Name of a file in .veltrix/environments/ (semantic rule P012).",
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "release_from": {
+          "description": "The image_build or static_build stage whose output is deployed. Required only if more than one ancestor builds (semantic rule P013).",
+          "$ref": "common.schema.json#/$defs/identifier"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "approvalStage": {
+      "allOf": [{ "$ref": "#/$defs/stageBase" }],
+      "properties": {
+        "type": { "const": "manual_approval" },
+        "approval": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "required": { "type": "integer", "minimum": 1, "maximum": 10, "default": 1 },
+            "self_approval": {
+              "description": "allowed_when_solo: the person who started the run may approve only when they are the project's only member (always true in the MVP).",
+              "enum": ["allowed", "allowed_when_solo", "forbidden"],
+              "default": "allowed_when_solo"
+            },
+            "instructions": { "$ref": "common.schema.json#/$defs/description" }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "stage": {
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "type": {
+          "enum": [
+            "dependency_install", "static_analysis", "test", "vulnerability_audit", "custom",
+            "static_build", "compatibility_check", "image_build", "deployment", "manual_approval"
+          ]
+        }
+      },
+      "oneOf": [
+        { "$ref": "#/$defs/commandStage" },
+        { "$ref": "#/$defs/staticBuildStage" },
+        { "$ref": "#/$defs/compatibilityStage" },
+        { "$ref": "#/$defs/imageBuildStage" },
+        { "$ref": "#/$defs/deploymentStage" },
+        { "$ref": "#/$defs/approvalStage" }
+      ]
+    }
+  }
+}
