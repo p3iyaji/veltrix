@@ -1,11 +1,9 @@
 <script setup lang="ts">
-// The ONLY file that imports Vue Flow. Replacing the graph library means rewriting this file;
+// The ONLY file that imports Vue Flow (@xyflow/vue 2; ported from the archived @vue-flow/core 1.x). Replacing the graph library means rewriting this file;
 // the model, keyboard handling, list view and inspector are untouched (UX §12.3, ADR-003).
 import { computed } from "vue";
-import { Position, VueFlow, type Connection, type NodeDragEvent } from "@vue-flow/core";
-import { Background } from "@vue-flow/background";
-import "@vue-flow/core/dist/style.css";
-import "@vue-flow/core/dist/theme-default.css";
+import { Background, Position, VueFlow, type Connection, type NodeDragEvent } from "@xyflow/vue";
+import "@xyflow/vue/dist/style.css";
 import type { Editor } from "../editor/model";
 import { autoLayout } from "../editor/layout";
 
@@ -31,9 +29,9 @@ const nodes = computed(() =>
   ed.state.pipeline.stages.map((s) => ({
     id: s.id,
     position: positions.value[s.id]!,
-    label: `${s.id}\n${s.type}`,
+    // v2 (like React Flow 12): the default node renders data.label; `data` is required.
+    data: { label: `${s.id}\n${s.type}` },
     class: s.id === ed.state.selected ? "stage selected" : "stage",
-    ariaLabel: `Stage ${s.id}, ${s.type}`,
     // Left-to-right layout: connect on the sides, not top/bottom (Vue Flow default).
     sourcePosition: Position.Right,
     targetPosition: Position.Left,
