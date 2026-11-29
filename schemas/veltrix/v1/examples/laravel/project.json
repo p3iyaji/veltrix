@@ -24,8 +24,7 @@
     ],
     "scheduler": { "mode": "process", "command": ["php", "artisan", "schedule:work"] },
     "release_tasks": [
-      { "name": "migrate", "command": ["php", "artisan", "migrate", "--force"], "touches_database": true },
-      { "name": "optimize", "command": ["php", "artisan", "optimize"] }
+      { "name": "migrate", "command": ["php", "artisan", "migrate", "--force"], "touches_database": true }
     ]
   },
   "migrations": { "tool": "laravel", "release_task": "migrate", "paths": ["database/migrations"] }
