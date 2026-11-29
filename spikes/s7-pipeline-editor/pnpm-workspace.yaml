@@ -1,0 +1,5 @@
+# Standalone spike workspace. vue-demi (via @vue-flow/core -> @vueuse/core) has a postinstall
+# script that only selects its Vue 2/3 build; its default is Vue 3, so the script is denied.
+packages: []
+allowBuilds:
+  vue-demi: false

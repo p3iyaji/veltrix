@@ -1,0 +1,24 @@
+{
+  "name": "spike-s7-pipeline-editor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "bench": "node bench/bench.mjs"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "3.1.4",
+    "@vue-flow/background": "1.3.2",
+    "@vue-flow/core": "1.48.2",
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.11",
+    "playwright-core": "1.65.1",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
+    "vue-tsc": "3.3.14"
+  }
+}
