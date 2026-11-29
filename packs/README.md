@@ -10,4 +10,4 @@ Declarative packs: detectors, catalogue mappings, templates and validation rules
 - `redis`
 - `caddy`
 
-The pack format is defined by the [Project Discovery Specification](../docs/specs/project-discovery-specification.md) and the [Catalogue and Compatibility Specification](../docs/specs/catalogue-compatibility-specification.md). The first packs arrive with epics E15 (Laravel) and E16 (Node.js). Packs never execute project code (SR-04).
+The pack format is defined by the Project Discovery and Catalogue specifications. The first packs arrive with epics E15 (Laravel) and E16 (Node.js). Packs never execute project code (SR-04).

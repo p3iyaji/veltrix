@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Applies the "do now" GitHub repository settings (docs/planning/repository-setup.md §2,
+# Applies the "do now" GitHub repository settings (repository-setup checklist §2,
 # threat model SR-18). Safe to re-run: every call sets a value rather than toggling it.
 #
 # Usage:

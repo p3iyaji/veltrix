@@ -1,5 +1,5 @@
 -- VELTRIX engine database (engine.db), schema version 1
--- Reference DDL for the SQLite Schema Specification (docs/specs/sqlite-schema-specification.md).
+-- Reference DDL for the SQLite Schema Specification.
 -- Conventions:
 --   * STRICT tables; ids are UUIDv7 as 16-byte BLOBs; timestamps are ISO 8601 UTC TEXT
 --     ('YYYY-MM-DDTHH:MM:SS.sssZ'); hashes are TEXT 'sha256:<hex>'; JSON is TEXT checked with json_valid().

@@ -26,7 +26,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
-.claude/settings.local.json
 *.local.json
 
 # Signing material must never enter the repository (SR-20)
@@ -38,6 +37,26 @@ Thumbs.db
 !fixtures/**/*.pem
 !fixtures/**/*.key
 
-# Founder's original concept documents (not for publication; see docs/prd/)
-/Product concept_*.pdf
-/UNIVERSAL VISUAL DEVOPS PLATFORM.pdf
+# ---- Private: never published ------------------------------------------------
+# Design documents (PRD, ADRs, specifications, threat model, UX, backlog, test plan)
+# are kept private by the maintainer. Back them up separately (see the maintainer's notes).
+/docs/
+# Original concept documents and any other loose documents at the root
+/*.pdf
+/*.docx
+/*.pptx
+/*.xlsx
+# Personal notes and scratch space
+/private/
+/notes/
+/scratch/
+# Local AI-assistant and tool state
+/.claude/
+# Local databases and logs (engine data, test runs); DDL lives in schemas/ as .sql
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log

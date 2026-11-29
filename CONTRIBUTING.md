@@ -10,14 +10,13 @@ Contributions will be governed by a **Contributor Licence Agreement (CLA)**. It 
 
 ## What you can do now
 - **Report bugs and request features** using the issue templates.
-- **Comment on the specifications.** The design is documented in `docs/`. Questions, gaps and contradictions are valuable at this stage.
+- **Discuss the design** in issues. Questions, gaps and contradictions are valuable at this stage.
 - **Report security issues privately.** See [SECURITY.md](SECURITY.md). Never use a public issue for these.
 
 ## How work is organised
-- **Requirements:** [PRD](docs/prd/VELTRIX-PRD-v1.1.md).
-- **Decisions:** [ADRs](docs/adr/README.md). A change that contradicts an accepted ADR needs a new ADR, written from `docs/adr/0000-template.md`.
-- **Work items:** the [MVP backlog](docs/planning/mvp-backlog.md), where story IDs look like `E03-01`. Reference the story ID in the branch name and pull request.
-- **Definition of Done:** backlog §11.
+- **Requirements, decisions and work items** are kept in the maintainers' design documents, which aren't published yet.
+- **Story IDs** look like `E03-01`. Reference the story ID in the branch name and pull request.
+- **Architecture changes** are recorded as Architecture Decision Records (ADRs). A change that contradicts an accepted ADR needs a new ADR.
 
 ## Development workflow (maintainers, and contributors once the CLA is live)
 1. **Branches:** branch from `main` and name the branch `<story-id>-short-description`. Don't push directly to `main`.
@@ -34,12 +33,12 @@ Contributions will be governed by a **Contributor Licence Agreement (CLA)**. It 
 5. **New dependencies:** justify every new Rust crate or npm package in the pull request. It must pass `cargo deny check` and `cargo vet` (Rust) or `pnpm audit` (npm). Prefer well-maintained crates with few dependencies.
 
 ## Rules that are never relaxed
-These come from the [threat model](docs/security/threat-model.md).
+These come from the project's threat model.
 - **The UI never runs commands.** Every side effect goes through an engine operation on the allow-list (Engine Service Specification §4).
 - **Secrets are never** logged, returned to the UI, written to `.veltrix/`, or put in command arguments.
 - **High-risk operations** need a native confirmation dialog from the engine. A web-view dialog is not enough.
 - **No telemetry** without opt-in.
 - **Test-only features stay out of releases.** The `e2e-confirm` Cargo feature is one example; it must never be enabled in a release build.
 
-## Documentation licence
-Documentation contributions are licensed under CC BY 4.0. Code contributions are licensed under Apache-2.0, under the terms of the CLA.
+## Licence of contributions
+Contributions are licensed under Apache-2.0, under the terms of the CLA.

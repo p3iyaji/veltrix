@@ -6,7 +6,7 @@ VELTRIX has a **single maintainer**, the founder. The founder:
 - decides on scope, releases and Architecture Decision Records (ADRs)
 - acts as security contact and conduct contact
 
-Decisions are made in the open where possible: in ADRs (`docs/adr/`), in specifications, and in public issues. Security matters are the exception and are handled privately (see [SECURITY.md](SECURITY.md)).
+Decisions are recorded in Architecture Decision Records (ADRs) and specifications, and discussed in public issues where possible. Security matters are the exception and are handled privately (see [SECURITY.md](SECURITY.md)).
 
 ## Becoming a maintainer
 Once outside contributions are open (see [CONTRIBUTING.md](CONTRIBUTING.md)), a contributor can be invited to become a maintainer when they have:

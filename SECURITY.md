@@ -40,7 +40,7 @@ VELTRIX is pre-release. Until 1.0, only the latest pre-release receives fixes. F
 
 **Out of scope:**
 - **Vulnerabilities in the user's own application,** or in the images it chooses. VELTRIX surfaces these through its audit features.
-- **Attacks that need an already-compromised user account on the desktop machine.** See accepted risks AR-01 to AR-08 in the [threat model](docs/security/threat-model.md).
+- **Attacks that need an already-compromised user account on the desktop machine.** If an attacker already controls your user account, they can do anything you can.
 
 ## How we protect the project
 These measures come from the threat model, SR-17 to SR-20:
