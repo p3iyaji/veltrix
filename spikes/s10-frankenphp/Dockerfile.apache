@@ -1,0 +1,32 @@
+# Spike S10: the documented fallback, php-apache (Docker Official Image), non-root on :8080
+ARG PHP=8.5
+FROM php:${PHP}-apache AS base
+COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
+RUN install-php-extensions pdo_mysql pdo_pgsql redis pcntl intl zip bcmath opcache
+
+FROM base AS vendor
+COPY --from=composer:2.11 /usr/bin/composer /usr/bin/composer
+WORKDIR /app
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --prefer-dist
+COPY . .
+RUN composer dump-autoload --optimize --no-dev --no-scripts
+
+FROM node:24-alpine AS assets
+WORKDIR /app
+COPY . .
+RUN npm ci --no-audit --no-fund && npm run build
+
+FROM base
+WORKDIR /app
+COPY --from=vendor /app /app
+COPY --from=assets /app/public/build /app/public/build
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+ && a2enmod rewrite \
+ && sed -ri 's!/var/www/html!/app/public!g' /etc/apache2/sites-available/*.conf \
+ && sed -ri 's!<Directory /var/www/>!<Directory /app/public/>!; s!AllowOverride None!AllowOverride All!' /etc/apache2/apache2.conf \
+ && sed -ri 's!Listen 80$!Listen 8080!' /etc/apache2/ports.conf && sed -ri 's!:80>!:8080>!' /etc/apache2/sites-available/000-default.conf \
+ && mkdir -p storage/db && chown -R www-data:www-data storage bootstrap/cache /var/run/apache2 /var/log/apache2 \
+ && php artisan storage:link
+USER www-data
+EXPOSE 8080

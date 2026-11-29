@@ -1,0 +1,42 @@
+# Spike S10: Laravel on FrankenPHP, following Catalogue Spec §17.1 (classic mode, non-root, :8080)
+ARG PHP=8.5
+ARG EXTS="pdo_mysql pdo_pgsql redis pcntl intl zip bcmath opcache"
+
+FROM dunglas/frankenphp:1.14-php${PHP} AS base
+ARG EXTS
+RUN install-php-extensions ${EXTS}
+
+# Composer on the runtime base, so platform checks (PHP version, extensions) are real
+FROM base AS composer-tool
+COPY --from=composer:2.11 /usr/bin/composer /usr/bin/composer
+
+# 1. PHP dependencies
+FROM composer-tool AS vendor
+WORKDIR /app
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --prefer-dist
+COPY . .
+RUN composer dump-autoload --optimize --no-dev --no-scripts
+
+# 2. Frontend assets (skipped by the runner for API-only apps: ASSETS=0 builds an empty dir)
+FROM node:24-alpine AS assets
+ARG ASSETS=1
+WORKDIR /app
+COPY . .
+RUN mkdir -p public/build && if [ "$ASSETS" = "1" ]; then npm ci --no-audit --no-fund && npm run build; fi
+
+# 3. Runtime
+FROM base
+WORKDIR /app
+COPY --from=vendor /app /app
+COPY --from=assets /app/public/build /app/public/build
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+ && useradd --uid 10001 --create-home app \
+ && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs storage/app/public storage/db bootstrap/cache /data/caddy /config/caddy \
+ && chown -R app:app storage bootstrap/cache /data /config \
+ && php artisan storage:link
+ENV SERVER_NAME=:8080
+USER app
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s CMD php -r 'exit(@file_get_contents("http://127.0.0.1:8080/up") === false ? 1 : 0);'
+# Default CMD from the base image: frankenphp run --config /etc/frankenphp/Caddyfile (docroot /app/public)

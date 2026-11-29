@@ -1,0 +1,36 @@
+# Spike S10: one app = web + worker (+ db, redis by profile). Variables come from the app's spike.env.
+name: ${APP}
+services:
+  web:
+    image: ${IMAGE}
+    env_file: ${ENVFILE}
+    ports: ["127.0.0.1:${PORT}:8080"]
+    volumes: ["sqlite:/app/storage/db"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  worker:
+    image: ${IMAGE}
+    env_file: ${ENVFILE}
+    command: ${WORKER_CMD}
+    volumes: ["sqlite:/app/storage/db"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  migrate:
+    image: ${IMAGE}
+    env_file: ${ENVFILE}
+    command: ["sh", "-c", "${MIGRATE_SH}"]
+    volumes: ["sqlite:/app/storage/db"]
+    restart: "no"
+  mysql:
+    profiles: [mysql]
+    image: mysql:8.4
+    environment: { MYSQL_DATABASE: app, MYSQL_USER: app, MYSQL_PASSWORD: spike, MYSQL_RANDOM_ROOT_PASSWORD: "yes" }
+    healthcheck: { test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uapp", "-pspike"], interval: 3s, retries: 40 }
+  pgsql:
+    profiles: [pgsql]
+    image: postgres:17
+    environment: { POSTGRES_DB: app, POSTGRES_USER: app, POSTGRES_PASSWORD: spike }
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "app"], interval: 3s, retries: 40 }
+  redis:
+    profiles: [redis]
+    image: redis:8
+volumes:
+  sqlite: {}
