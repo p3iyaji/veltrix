@@ -1,0 +1,10 @@
+{
+  "name": "s6-next",
+  "private": true,
+  "scripts": { "build": "next build" },
+  "dependencies": { "next": "^16", "react": "^19", "react-dom": "^19" },
+  "devDependencies": {
+    "typescript": "^5", "@types/node": "^24", "@types/react": "^19", "@types/react-dom": "^19",
+    "eslint": "^9", "eslint-config-next": "^16", "tailwindcss": "^4", "@tailwindcss/postcss": "^4"
+  }
+}
