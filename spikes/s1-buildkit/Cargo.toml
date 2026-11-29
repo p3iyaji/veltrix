@@ -1,0 +1,18 @@
+[package]
+name = "spike-s1-buildkit"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Spike S1: BuildKit builds with secret mounts through bollard (throwaway)"
+
+[workspace]
+
+[dependencies]
+bollard = { version = "0.21.1", features = ["buildkit", "time"] }
+tokio = { version = "1.54.1", features = ["full"] }
+futures-util = "0.3"
+tar = "0.4.46"
+anyhow = "1.0.105"
+http-body-util = "0.1"
+bytes = "1"
+flate2 = "1"
