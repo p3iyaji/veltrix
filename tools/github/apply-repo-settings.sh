@@ -19,6 +19,7 @@ APPLY=false
 [[ "${1:-}" == "--apply" ]] && APPLY=true
 
 RULESET_NAME="main: no force push or deletion"
+CHECKS_RULESET_NAME="main: pull requests with passing checks"
 VISIBILITY=$(gh api "repos/$REPO" --jq .visibility)
 PUBLIC=false
 [[ "$VISIBILITY" == "public" ]] && PUBLIC=true
@@ -80,9 +81,26 @@ else
   skip "outside-contributor workflow approval (fork PRs don't run on private repos by default)"
 fi
 
+# Creates or updates a ruleset by name, so re-running never duplicates it.
+upsert_ruleset() { # name, json body
+  local name=$1 body=$2 id
+  id=$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id" 2>/dev/null || true)
+  if [[ -n "$id" ]]; then
+    run "update ruleset '$name' (id $id)" \
+      gh api -X PUT "repos/$REPO/rulesets/$id" --input - <<<"$body"
+  else
+    run "create ruleset '$name'" gh api -X POST "repos/$REPO/rulesets" --input - <<<"$body"
+  fi
+}
+
 # 6. Ruleset on the default branch: no force pushes, no deletion, no bypass for anyone.
+# 7. Separate ruleset: changes reach main only through a pull request whose CI and
+#    security checks passed. Checks must come from GitHub Actions (app 15368), so a
+#    status posted by anything else can't satisfy them. No approval is required while
+#    there is a single maintainer (GitHub doesn't let you approve your own PR).
+#    Keep the check names in sync with the job names in .github/workflows/.
 if $PUBLIC; then
-  ruleset_body=$(cat <<JSON
+  upsert_ruleset "$RULESET_NAME" "$(cat <<JSON
 {
   "name": "$RULESET_NAME",
   "target": "branch",
@@ -92,18 +110,40 @@ if $PUBLIC; then
   "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]
 }
 JSON
-)
-  existing_id=$(gh api "repos/$REPO/rulesets" \
-    --jq ".[] | select(.name == \"$RULESET_NAME\") | .id" 2>/dev/null || true)
-  if [[ -n "$existing_id" ]]; then
-    run "update ruleset '$RULESET_NAME' (id $existing_id)" \
-      gh api -X PUT "repos/$REPO/rulesets/$existing_id" --input - <<<"$ruleset_body"
-  else
-    run "create ruleset '$RULESET_NAME'" \
-      gh api -X POST "repos/$REPO/rulesets" --input - <<<"$ruleset_body"
-  fi
+)"
+
+  checks=""
+  for c in "Engine (ubuntu-24.04)" "Engine (macos-15)" "Engine (windows-2025)" \
+           "Desktop UI (ubuntu-24.04)" "Desktop UI (macos-15)" "Desktop UI (windows-2025)" \
+           "Schemas and DDL" \
+           "cargo-deny (advisories, licences, bans, sources)" "cargo-vet" "pnpm audit" \
+           "Dependency review"; do
+    checks+="${checks:+,}{\"context\": \"$c\", \"integration_id\": 15368}"
+  done
+  upsert_ruleset "$CHECKS_RULESET_NAME" "$(cat <<JSON
+{
+  "name": "$CHECKS_RULESET_NAME",
+  "target": "branch",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+  "rules": [
+    {"type": "pull_request", "parameters": {
+      "required_approving_review_count": 0,
+      "dismiss_stale_reviews_on_push": true,
+      "require_code_owner_review": false,
+      "require_last_push_approval": false,
+      "required_review_thread_resolution": true}},
+    {"type": "required_status_checks", "parameters": {
+      "strict_required_status_checks_policy": false,
+      "do_not_enforce_on_create": false,
+      "required_status_checks": [$checks]}}
+  ]
+}
+JSON
+)"
 else
-  skip "ruleset for main (needs GitHub Pro for private repositories)"
+  skip "rulesets for main (need GitHub Pro for private repositories)"
 fi
 
 $APPLY || { echo; echo "Preview only. Re-run with --apply to make these changes."; exit 0; }
@@ -135,5 +175,7 @@ if $PUBLIC; then
     "all_external_contributors"
   check "main ruleset active" \
     "$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$RULESET_NAME\") | .enforcement")" "active"
+  check "main required-checks ruleset active" \
+    "$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$CHECKS_RULESET_NAME\") | .enforcement")" "active"
 fi
 exit "$FAILED"
