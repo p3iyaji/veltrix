@@ -9,3 +9,10 @@ minimumReleaseAge: 4320
 onlyBuiltDependencies:
   - esbuild
 saveExact: true
+
+# Security overrides for transitive dependencies Dependabot can't update.
+# js-beautify (via @vue/test-utils, test-only) pins glob ^13 and an old minimatch.
+# Remove when js-beautify allows the patched versions.
+overrides:
+  "glob@>=9.0.0 <14.0.2": "14.0.6"           # GHSA: AbortSignal cancellation bypass
+  "minimatch@>=7.0.0 <11.0.1": "11.0.9"      # GHSA: ReDoS via globparts amplification
