@@ -9,7 +9,8 @@
 //! Every accepted connection's peer must run as the engine's own user (UID or SID); anything
 //! else is closed before a byte is read. At most [`MAX_CONNECTIONS`] are open at once.
 //!
-//! Framing and JSON-RPC are E04-02; the handshake and token are E04-03.
+//! Framing and JSON-RPC (E04-02) are in [`frame`], [`jsonrpc`] and [`connection`]; the
+//! handshake and token are E04-03.
 
 use std::fmt;
 use std::io;
@@ -18,6 +19,10 @@ use std::sync::Arc;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::paths::EnginePaths;
+
+pub mod connection;
+pub mod frame;
+pub mod jsonrpc;
 
 /// Maximum concurrent client connections (§4.1).
 pub const MAX_CONNECTIONS: usize = 16;

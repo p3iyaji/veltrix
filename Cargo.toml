@@ -9,6 +9,8 @@ members = [
     "engine/adapters",
     "engine/testkit",
 ]
+# Fuzz targets are their own workspace (nightly, never shipped).
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "0.0.0"

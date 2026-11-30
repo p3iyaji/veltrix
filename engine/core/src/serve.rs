@@ -9,6 +9,7 @@ use std::fmt;
 
 use crate::ExitCode;
 use crate::instance::{EngineInfo, InstanceLock, LockError};
+use crate::ipc::connection::{self, NoOperations};
 use crate::ipc::{Connection, Incoming, IpcListener};
 use crate::paths::EnginePaths;
 use crate::secure_fs;
@@ -149,8 +150,8 @@ async fn serve(started: &Started) -> Result<std::convert::Infallible, StartError
     }
 }
 
-/// Placeholder connection handler until framing and JSON-RPC exist (E04-02): keeps the
-/// connection (and its slot) until the client closes it, discarding input.
-async fn hold(mut conn: Connection) {
-    let _ = tokio::io::copy(&mut conn.stream, &mut tokio::io::sink()).await;
+/// Serves one connection; its slot is held until this returns. Until the handshake and
+/// operations exist (E04-03, E04-05), every request gets `PROTOCOL_UNKNOWN_METHOD`.
+async fn hold(conn: Connection) {
+    connection::serve(conn.stream, &NoOperations).await;
 }
