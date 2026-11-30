@@ -14,6 +14,10 @@ import type {
   EngineShutdownResult,
   EngineStatusInput,
   EngineStatusResult,
+  EventsSubscribeInput,
+  EventsSubscribeResult,
+  EventsUnsubscribeInput,
+  EventsUnsubscribeResult,
 } from "./generated";
 
 /**
@@ -29,6 +33,8 @@ export const METHODS = {
   "engine.hello": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop","git-credential","trigger"],"envelope":false},
   "engine.shutdown": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "engine.status": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "events.subscribe": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "events.unsubscribe": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
 } as const;
 
 export type Method = keyof typeof METHODS;
@@ -42,4 +48,6 @@ export interface MethodTypes {
   "engine.hello": { input: EngineHelloInput; result: EngineHelloResult };
   "engine.shutdown": { input: EngineShutdownInput; result: EngineShutdownResult };
   "engine.status": { input: EngineStatusInput; result: EngineStatusResult };
+  "events.subscribe": { input: EventsSubscribeInput; result: EventsSubscribeResult };
+  "events.unsubscribe": { input: EventsUnsubscribeInput; result: EventsUnsubscribeResult };
 }

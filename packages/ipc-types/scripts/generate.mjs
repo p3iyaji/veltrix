@@ -27,6 +27,7 @@ const rustRegistry = join(pkg, "..", "..", "engine", "core", "src", "ipc", "oper
 // Keywords the engine's validator (engine/core/src/validate.rs) enforces, plus annotations.
 const KEYWORDS = new Set([
   "type", "enum", "const", "properties", "required", "additionalProperties", "items",
+  "minItems", "maxItems",
   "minimum", "maximum", "minLength", "maxLength", "anyOf", "$ref",
   "description", "default", "title",
 ]);

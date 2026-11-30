@@ -1,6 +1,6 @@
 //! Engine operations served so far: `engine.status`, `engine.shutdown` (Engine Spec §3.4,
-//! §4.12), `engine.debug_logging` (§15.1), and `audit.list`, `audit.verify`, `audit.export`
-//! (§14). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
+//! §4.12), `engine.debug_logging` (§15.1), `audit.list`, `audit.verify`, `audit.export` (§14),
+//! and `events.subscribe`, `events.unsubscribe` (§4.7). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
 
 use std::sync::Arc;
 
@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::ENGINE_VERSION;
 use crate::audit::{self, AuditEvent};
 use crate::db::Database;
+use crate::events::{EventBus, valid_topic};
 use crate::ipc::connection::Handler;
 use crate::ipc::handshake::Session;
 use crate::ipc::jsonrpc::{RpcError, code};
@@ -27,6 +28,7 @@ pub struct EngineOps {
     database: Option<Arc<Database>>,
     vault: Option<Arc<VaultState>>,
     reconciliation: Option<Reconciliation>,
+    events: Option<Arc<EventBus>>,
 }
 
 /// Most records `audit.list` returns at once.
@@ -49,7 +51,78 @@ impl EngineOps {
             database: None,
             vault: None,
             reconciliation: None,
+            events: None,
         }
+    }
+
+    /// Adds the event bus (`events.subscribe`, `events.unsubscribe`).
+    pub fn with_events(mut self, bus: Arc<EventBus>) -> Self {
+        self.events = Some(bus);
+        self
+    }
+
+    fn bus(&self) -> Result<&Arc<EventBus>, RpcError> {
+        self.events.as_ref().ok_or_else(|| {
+            RpcError::veltrix("ENGINE_INTERNAL", "events aren't available", json!({}))
+        })
+    }
+
+    /// `{"topics": [{"topic", "after_seq"?}]}` → `{"epoch", "topics": [...]}`. Replayed
+    /// events follow the result.
+    fn events_subscribe(&self, session: &Session, call: &Call) -> Result<Value, RpcError> {
+        let mut wanted = Vec::new();
+        let mut bad = Vec::new();
+        for (i, t) in call
+            .input
+            .get("topics")
+            .unwrap_or(&Value::Null)
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            let topic = t["topic"].as_str().unwrap_or_default();
+            if !valid_topic(topic) {
+                bad.push((
+                    format!("/input/topics/{i}/topic"),
+                    "isn't a topic: engine, or job/, run/, deployment/, project/ and a UUID".into(),
+                ));
+            }
+            wanted.push((topic.to_owned(), t["after_seq"].as_u64()));
+        }
+        if !bad.is_empty() {
+            return Err(RpcError::invalid_params(
+                "events.subscribe isn't valid",
+                &bad,
+            ));
+        }
+        let bus = self.bus()?;
+        let replays = bus
+            .subscribe(&session.connection_id, &wanted)
+            .map_err(|why| RpcError::invalid_params(why, &[]))?;
+        Ok(json!({
+            "epoch": bus.epoch(),
+            "topics": replays.iter().map(|r| json!({
+                "topic": r.topic,
+                "replayed": r.replayed,
+                "complete": r.complete,
+                "last_seq": r.last_seq,
+            })).collect::<Vec<_>>(),
+        }))
+    }
+
+    fn events_unsubscribe(&self, session: &Session, call: &Call) -> Result<Value, RpcError> {
+        let topics: Vec<String> = call
+            .input
+            .get("topics")
+            .unwrap_or(&Value::Null)
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t.as_str().map(str::to_owned))
+            .collect();
+        self.bus()?.unsubscribe(&session.connection_id, &topics);
+        Ok(json!({}))
     }
 
     /// Adds the start-up reconciliation result (missing values in `engine.status`).
@@ -274,6 +347,12 @@ fn new_private_file(path: &std::path::Path) -> std::io::Result<std::fs::File> {
 }
 
 impl Handler for EngineOps {
+    fn events(&self, session: &Session) -> Option<crate::events::EventStream> {
+        self.events
+            .as_ref()
+            .map(|b| b.connect(&session.connection_id))
+    }
+
     async fn handle(&self, session: &Session, call: &Call) -> Result<Value, RpcError> {
         // While starting, only engine.status is answered (§3.4; engine.hello is the handshake).
         if self.lifecycle.state() == State::Starting && call.method() != "engine.status" {
@@ -286,6 +365,8 @@ impl Handler for EngineOps {
             "audit.list" => self.audit_list(call).await,
             "audit.verify" => self.audit_verify(call).await,
             "audit.export" => self.audit_export(call).await,
+            "events.subscribe" => self.events_subscribe(session, call),
+            "events.unsubscribe" => self.events_unsubscribe(session, call),
             // Registered (it has a schema) but its story hasn't implemented it yet.
             other => Err(RpcError::unknown_method(other)),
         }

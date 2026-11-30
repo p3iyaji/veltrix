@@ -78,12 +78,24 @@ pub struct ShutdownReport {
     pub unfinished: usize,
 }
 
+/// Called with each new state, at the moment of the transition (events, §4.7).
+type Observer = Box<dyn Fn(State) + Send + Sync>;
+
 /// Shared lifecycle state and the work registry.
-#[derive(Debug)]
 pub struct Lifecycle {
     state: watch::Sender<State>,
     active: watch::Sender<usize>,
     cancel: watch::Sender<bool>,
+    observer: std::sync::OnceLock<Observer>,
+}
+
+impl fmt::Debug for Lifecycle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Lifecycle")
+            .field("state", &self.state())
+            .field("active", &self.active_work())
+            .finish()
+    }
 }
 
 impl Lifecycle {
@@ -93,7 +105,20 @@ impl Lifecycle {
             state: watch::Sender::new(State::Starting),
             active: watch::Sender::new(0),
             cancel: watch::Sender::new(false),
+            observer: std::sync::OnceLock::new(),
         })
+    }
+
+    /// Reports every transition to `f`, synchronously and in order: unlike a watch channel,
+    /// no state is skipped however quickly the next one follows. Set once.
+    pub fn observe(&self, f: impl Fn(State) + Send + Sync + 'static) {
+        let _ = self.observer.set(Box::new(f));
+    }
+
+    fn changed(&self, to: State) {
+        if let Some(f) = self.observer.get() {
+            f(to);
+        }
     }
 
     /// Current state.
@@ -108,13 +133,16 @@ impl Lifecycle {
 
     /// `starting → ready`, once start-up has finished.
     pub fn mark_ready(&self) {
-        self.state.send_if_modified(|s| {
+        let changed = self.state.send_if_modified(|s| {
             let change = *s == State::Starting;
             if change {
                 *s = State::Ready;
             }
             change
         });
+        if changed {
+            self.changed(State::Ready);
+        }
     }
 
     /// Applies a shutdown request and returns the resulting state. Requests never move the
@@ -124,7 +152,7 @@ impl Lifecycle {
     /// driver may already have moved an idle engine on from `draining` to `stopping`.
     pub fn request_shutdown(&self, mode: ShutdownMode) -> State {
         let mut result = State::Stopping;
-        self.state.send_if_modified(|s| {
+        let changed = self.state.send_if_modified(|s| {
             let next = match (*s, mode) {
                 (State::Stopping, _) => State::Stopping,
                 (_, ShutdownMode::Cancel) => State::Stopping,
@@ -136,19 +164,25 @@ impl Lifecycle {
             result = next;
             change
         });
+        if changed {
+            self.changed(result);
+        }
         result
     }
 
     /// `draining → ready` (for example, the user chose *Later* during an upgrade). Returns
     /// whether the engine is now ready.
     pub fn resume(&self) -> bool {
-        self.state.send_if_modified(|s| {
+        let changed = self.state.send_if_modified(|s| {
             let change = *s == State::Draining;
             if change {
                 *s = State::Ready;
             }
             change
         });
+        if changed {
+            self.changed(State::Ready);
+        }
         self.state() == State::Ready
     }
 
@@ -343,5 +377,21 @@ mod tests {
         l.request_shutdown(ShutdownMode::Drain);
         let report = l.wait_for_exit(SAFE_CANCEL_BUDGET).await;
         assert_eq!(report.unfinished, 0);
+    }
+
+    #[test]
+    fn the_observer_sees_every_transition_in_order() {
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let l = Lifecycle::new();
+        let log = Arc::clone(&seen);
+        l.observe(move |s| log.lock().unwrap().push(s));
+        l.mark_ready();
+        l.request_shutdown(ShutdownMode::Drain);
+        l.request_shutdown(ShutdownMode::Cancel);
+        l.request_shutdown(ShutdownMode::Cancel); // no change, no report
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [State::Ready, State::Draining, State::Stopping]
+        );
     }
 }
