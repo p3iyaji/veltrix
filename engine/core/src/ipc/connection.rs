@@ -1,7 +1,9 @@
-//! Serving one connection (Engine Spec §4.1, §4.3): frames in, the handshake, then JSON-RPC
-//! requests checked against the client's allow-list and dispatched, responses out.
+//! Serving one connection (Engine Spec §4.1, §4.3, §4.4): frames in, the handshake, then
+//! JSON-RPC requests passed through the operation registry (allow-list per client kind,
+//! envelope, `meta` and input validation) and dispatched, responses out. Every error carries
+//! the request's correlation ID.
 //!
-//! The operation registry (E04-05) and events (E04-06) build on this.
+//! Events (E04-06) build on this.
 
 use std::future::Future;
 
@@ -12,26 +14,27 @@ use tracing::Instrument;
 use super::frame::{FrameError, read_frame, write_frame};
 use super::handshake::{HELLO, HELLO_TIMEOUT, Handshake, Session};
 use super::jsonrpc::{self, Message, Request, RpcError, code};
-use super::secret::uuid_v7;
+use crate::registry::{self, Call};
 
-/// Handles requests after a successful handshake. Only methods the client's kind may call
-/// reach it.
+/// Handles requests after the handshake. Only registered operations the client's kind may
+/// call reach it, with `meta` and `input` already validated.
 pub trait Handler: Send + Sync {
-    /// Answers one request.
+    /// Answers one call.
     fn handle(
         &self,
         session: &Session,
-        request: &Request,
+        call: &Call,
     ) -> impl Future<Output = Result<Value, RpcError>> + Send;
 }
 
-/// The handler until the first operations exist (E04-05): every method is unknown.
+/// A handler that implements nothing: every registered operation answers
+/// `PROTOCOL_UNKNOWN_METHOD` (the fuzz target and tests).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoOperations;
 
 impl Handler for NoOperations {
-    async fn handle(&self, _session: &Session, request: &Request) -> Result<Value, RpcError> {
-        Err(RpcError::unknown_method(&request.method))
+    async fn handle(&self, _session: &Session, call: &Call) -> Result<Value, RpcError> {
+        Err(RpcError::unknown_method(call.method()))
     }
 }
 
@@ -132,15 +135,18 @@ where
             };
             let reply = match jsonrpc::parse(&payload) {
                 Ok(Message::Request(req)) => {
-                    let correlation_id =
-                        uuid_v7().unwrap_or_else(|_| session.connection_id.clone());
+                    let correlation_id = registry::correlation_id_of(&req.params);
                     let request = tracing::info_span!(
                         parent: &span,
                         "request",
                         correlation_id = %correlation_id,
                         operation = %req.method,
                     );
-                    Some(answer(&session, &req, handler).instrument(request).await)
+                    Some(
+                        answer(&session, &req, correlation_id, handler)
+                            .instrument(request)
+                            .await,
+                    )
                 }
                 Ok(Message::Notification { .. }) => None,
                 Err(rej) => Some(jsonrpc::failure(&rej.id, &rej.error)),
@@ -193,18 +199,31 @@ fn handshake_required() -> RpcError {
     )
 }
 
-async fn answer<H: Handler>(session: &Session, req: &Request, handler: &H) -> Vec<u8> {
+/// The request pipeline (§4.4): registry lookup for this client kind, then envelope, `meta`
+/// and input validation, and only then the handler.
+async fn answer<H: Handler>(
+    session: &Session,
+    req: &Request,
+    correlation_id: String,
+    handler: &H,
+) -> Vec<u8> {
     let result = if req.method == HELLO {
         Err(RpcError::protocol(
             code::INVALID_REQUEST,
             "PROTOCOL_INVALID_REQUEST",
             "the handshake is already complete on this connection",
         ))
-    } else if !session.client.may_call(&req.method) {
-        Err(RpcError::unknown_method(&req.method))
     } else {
-        handler.handle(session, req).await
-    };
+        match registry::lookup(&req.method, session.client) {
+            // Unknown, and known but not for this client kind, look the same (§4.12).
+            None => Err(RpcError::unknown_method(&req.method)),
+            Some(op) => match registry::prepare(op, &req.params, correlation_id.clone()) {
+                Ok(call) => handler.handle(session, &call).await,
+                Err(e) => Err(e),
+            },
+        }
+    }
+    .map_err(|e| e.with_correlation_id(&correlation_id));
     match result {
         Ok(v) => {
             tracing::debug!("succeeded");
@@ -228,8 +247,12 @@ mod tests {
 
     struct Echo;
     impl Handler for Echo {
-        async fn handle(&self, _s: &Session, request: &Request) -> Result<Value, RpcError> {
-            Ok(json!({ "method": request.method, "params": request.params }))
+        async fn handle(&self, _s: &Session, call: &Call) -> Result<Value, RpcError> {
+            Ok(json!({
+                "method": call.method(),
+                "input": call.input,
+                "correlation_id": call.correlation_id,
+            }))
         }
     }
 
@@ -272,10 +295,10 @@ mod tests {
     async fn after_hello_requests_are_answered_in_order() {
         let mut input = hello_frame("desktop");
         input.extend(frame(
-            br#"{"jsonrpc":"2.0","id":1,"method":"echo","params":{"a":1}}"#,
+            br#"{"jsonrpc":"2.0","id":1,"method":"audit.list","params":{"input":{"limit":5},"meta":{"correlation_id":"0193a4b2-0000-7000-8000-00000000000c"}}}"#,
         ));
         input.extend(frame(b"not json"));
-        input.extend(frame(br#"{"jsonrpc":"2.0","method":"echo"}"#)); // notification
+        input.extend(frame(br#"{"jsonrpc":"2.0","method":"engine.status"}"#)); // notification
         input.extend(frame(
             br#"{"jsonrpc":"2.0","id":2,"method":"engine.hello"}"#,
         ));
@@ -285,7 +308,8 @@ mod tests {
         assert_eq!(r[0]["result"]["protocol"], "1.0");
         assert_eq!(
             r[1],
-            json!({"jsonrpc":"2.0","id":1,"result":{"method":"echo","params":{"a":1}}})
+            json!({"jsonrpc":"2.0","id":1,"result":{"method":"audit.list","input":{"limit":5},
+                   "correlation_id":"0193a4b2-0000-7000-8000-00000000000c"}})
         );
         assert_eq!(r[2]["error"]["code"], -32700);
         assert_eq!(r[3]["id"], 2);
@@ -312,7 +336,9 @@ mod tests {
         let mut input = frame(
             br#"{"jsonrpc":"2.0","id":0,"method":"engine.hello","params":{"token":"nope","client":"desktop","client_version":"t","protocol":{"min":"1.0","max":"1.0"}}}"#,
         );
-        input.extend(frame(br#"{"jsonrpc":"2.0","id":1,"method":"echo"}"#));
+        input.extend(frame(
+            br#"{"jsonrpc":"2.0","id":1,"method":"engine.status"}"#,
+        ));
         let (r, ended) = exchange(input).await;
         assert!(matches!(ended, Ended::HandshakeRefused(_)));
         assert_eq!(r.len(), 1);
@@ -321,23 +347,57 @@ mod tests {
 
     #[tokio::test]
     async fn client_kinds_only_reach_their_allow_list() {
+        // engine.status is for desktop clients only; deploy.start isn't registered yet.
         let mut input = hello_frame("git-credential");
         input.extend(frame(
-            br#"{"jsonrpc":"2.0","id":1,"method":"git.credential.get"}"#,
+            br#"{"jsonrpc":"2.0","id":1,"method":"engine.status"}"#,
         ));
         input.extend(frame(
             br#"{"jsonrpc":"2.0","id":2,"method":"deploy.start"}"#,
         ));
         let (r, _) = exchange(input).await;
-        assert_eq!(r[1]["result"]["method"], "git.credential.get");
+        assert_eq!(r[1]["error"]["data"]["code"], "PROTOCOL_UNKNOWN_METHOD");
         assert_eq!(r[2]["error"]["data"]["code"], "PROTOCOL_UNKNOWN_METHOD");
 
         let mut input = hello_frame("desktop");
         input.extend(frame(
-            br#"{"jsonrpc":"2.0","id":1,"method":"trigger.fire"}"#,
+            br#"{"jsonrpc":"2.0","id":1,"method":"engine.status"}"#,
         ));
         let (r, _) = exchange(input).await;
-        assert_eq!(r[1]["error"]["data"]["code"], "PROTOCOL_UNKNOWN_METHOD");
+        assert_eq!(r[1]["result"]["method"], "engine.status");
+    }
+
+    #[tokio::test]
+    async fn invalid_requests_never_reach_the_handler_and_errors_carry_ids() {
+        let mut input = hello_frame("desktop");
+        // State-changing without an operation_id; bad input; a field outside the envelope.
+        input.extend(frame(
+            br#"{"jsonrpc":"2.0","id":1,"method":"engine.shutdown","params":{"input":{"mode":"drain"}}}"#,
+        ));
+        input.extend(frame(
+            br#"{"jsonrpc":"2.0","id":2,"method":"audit.list","params":{"input":{"limit":9999}}}"#,
+        ));
+        input.extend(frame(
+            br#"{"jsonrpc":"2.0","id":3,"method":"audit.list","params":{"limit":5}}"#,
+        ));
+        let (r, _) = exchange(input).await;
+        for reply in &r[1..] {
+            let data = &reply["error"]["data"];
+            assert_eq!(data["code"], "PROTOCOL_INVALID_PARAMS", "{reply}");
+            assert_eq!(data["explanation_id"], "protocol.invalid_params");
+            assert_eq!(data["retryable"], false);
+            assert!(crate::registry::is_uuid(
+                data["correlation_id"].as_str().unwrap()
+            ));
+        }
+        assert_eq!(
+            r[1]["error"]["data"]["details"]["violations"][0]["path"],
+            "/meta/operation_id"
+        );
+        assert_eq!(
+            r[2]["error"]["data"]["details"]["violations"][0]["message"],
+            "must be at most 500"
+        );
     }
 
     #[tokio::test(start_paused = true)]

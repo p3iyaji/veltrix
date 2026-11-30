@@ -4,8 +4,15 @@
   "title": "engine.debug_logging",
   "description": "Switches debug logging on for one hour, or back off (Engine Spec §15.1).",
   "since": "1.0",
+  "class": "local-exec",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
   "$defs": {
-    "Params": {
+    "Input": {
       "type": "object",
       "additionalProperties": false,
       "properties": {

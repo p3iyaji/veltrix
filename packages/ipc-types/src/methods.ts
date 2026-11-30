@@ -1,41 +1,45 @@
 // Generated from schemas/ipc/v1 by scripts/generate.mjs. Do not edit; run `pnpm generate:ipc`.
 import type {
-  AuditExportParams,
+  AuditExportInput,
   AuditExportResult,
-  AuditListParams,
+  AuditListInput,
   AuditListResult,
-  AuditVerifyParams,
+  AuditVerifyInput,
   AuditVerifyResult,
-  EngineDebugLoggingParams,
+  EngineDebugLoggingInput,
   EngineDebugLoggingResult,
-  EngineHelloParams,
+  EngineHelloInput,
   EngineHelloResult,
-  EngineShutdownParams,
+  EngineShutdownInput,
   EngineShutdownResult,
-  EngineStatusParams,
+  EngineStatusInput,
   EngineStatusResult,
 } from "./generated";
 
-/** Every IPC method with a schema, and the protocol minor that added it. */
+/**
+ * Every IPC method with a schema: the protocol minor that added it, its permission class,
+ * whether it runs as a job, whether it needs an idempotency key, which clients may call it,
+ * and whether its params use the {meta, input} envelope (all but engine.hello).
+ */
 export const METHODS = {
-  "audit.export": { since: "1.0" },
-  "audit.list": { since: "1.0" },
-  "audit.verify": { since: "1.0" },
-  "engine.debug_logging": { since: "1.0" },
-  "engine.hello": { since: "1.0" },
-  "engine.shutdown": { since: "1.0" },
-  "engine.status": { since: "1.0" },
+  "audit.export": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "audit.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "audit.verify": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "engine.debug_logging": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "engine.hello": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop","git-credential","trigger"],"envelope":false},
+  "engine.shutdown": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "engine.status": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
 } as const;
 
 export type Method = keyof typeof METHODS;
 
-/** Params and result types per method. */
+/** Input and result types per method. */
 export interface MethodTypes {
-  "audit.export": { params: AuditExportParams; result: AuditExportResult };
-  "audit.list": { params: AuditListParams; result: AuditListResult };
-  "audit.verify": { params: AuditVerifyParams; result: AuditVerifyResult };
-  "engine.debug_logging": { params: EngineDebugLoggingParams; result: EngineDebugLoggingResult };
-  "engine.hello": { params: EngineHelloParams; result: EngineHelloResult };
-  "engine.shutdown": { params: EngineShutdownParams; result: EngineShutdownResult };
-  "engine.status": { params: EngineStatusParams; result: EngineStatusResult };
+  "audit.export": { input: AuditExportInput; result: AuditExportResult };
+  "audit.list": { input: AuditListInput; result: AuditListResult };
+  "audit.verify": { input: AuditVerifyInput; result: AuditVerifyResult };
+  "engine.debug_logging": { input: EngineDebugLoggingInput; result: EngineDebugLoggingResult };
+  "engine.hello": { input: EngineHelloInput; result: EngineHelloResult };
+  "engine.shutdown": { input: EngineShutdownInput; result: EngineShutdownResult };
+  "engine.status": { input: EngineStatusInput; result: EngineStatusResult };
 }

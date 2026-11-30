@@ -19,10 +19,12 @@ pub mod ops;
 pub mod os_signals;
 pub mod paths;
 pub mod reconcile;
+pub mod registry;
 pub mod secure_fs;
 pub mod serve;
 #[cfg(test)]
 mod test_support;
+pub mod validate;
 pub mod vault;
 #[cfg(windows)]
 pub mod win_security;

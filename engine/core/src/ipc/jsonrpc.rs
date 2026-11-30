@@ -58,9 +58,26 @@ pub struct RpcError {
     pub code: i64,
     /// Short message.
     pub message: String,
-    /// VELTRIX envelope: `code` (catalogue string), `message`, `retryable`, and later
-    /// `details`, `correlation_id` and `explanation_id` (E04-05).
+    /// VELTRIX envelope: `code` (catalogue string), `message`, `retryable`,
+    /// `explanation_id`, and where known `details` and `correlation_id` (§4.6).
     pub data: Value,
+}
+
+/// Completes `data` from the error catalogue: `retryable` and `explanation_id` (§4.6). A code
+/// missing from the catalogue (a bug, caught by tests) gets `engine.internal`.
+fn with_catalogue(mut data: Value) -> Value {
+    let code = data["code"].as_str().unwrap_or_default().to_owned();
+    match super::catalogue::entry(&code) {
+        Some(e) => {
+            data["retryable"] = json!(e.retryable);
+            data["explanation_id"] = json!(e.explanation_id);
+        }
+        None => {
+            data["retryable"] = json!(false);
+            data["explanation_id"] = json!("engine.internal");
+        }
+    }
+    data
 }
 
 impl RpcError {
@@ -69,9 +86,27 @@ impl RpcError {
         let message = message.into();
         Self {
             code,
-            data: json!({ "code": catalogue, "message": message, "retryable": false }),
+            data: with_catalogue(json!({ "code": catalogue, "message": message })),
             message,
         }
+    }
+
+    /// `PROTOCOL_INVALID_PARAMS` listing every problem as `{path, message}` (JSON Pointers
+    /// into `params`).
+    pub fn invalid_params(message: &str, violations: &[(String, String)]) -> Self {
+        let list: Vec<Value> = violations
+            .iter()
+            .map(|(path, message)| json!({ "path": path, "message": message }))
+            .collect();
+        let mut e = Self::protocol(code::INVALID_PARAMS, "PROTOCOL_INVALID_PARAMS", message);
+        e.data["details"] = json!({ "violations": list });
+        e
+    }
+
+    /// Attaches the request's correlation ID (§4.6).
+    pub fn with_correlation_id(mut self, id: &str) -> Self {
+        self.data["correlation_id"] = json!(id);
+        self
     }
 
     /// A VELTRIX error (JSON-RPC `-32000`) with catalogue code `catalogue` and `details`.
@@ -79,9 +114,9 @@ impl RpcError {
         let message = message.into();
         Self {
             code: VELTRIX_ERROR,
-            data: json!({
-                "code": catalogue, "message": message, "details": details, "retryable": false
-            }),
+            data: with_catalogue(json!({
+                "code": catalogue, "message": message, "details": details
+            })),
             message,
         }
     }

@@ -38,19 +38,6 @@ impl ClientKind {
             _ => None,
         }
     }
-
-    /// Whether this kind of client may call `method` (§4.12). `git-credential` clients can only
-    /// call `git.credential.*`, and `trigger` clients only `trigger.fire`; the desktop can call
-    /// everything except those two.
-    pub fn may_call(self, method: &str) -> bool {
-        let credential = method.starts_with("git.credential.");
-        let fire = method == "trigger.fire";
-        match self {
-            Self::Desktop => !credential && !fire,
-            Self::GitCredential => credential,
-            Self::Trigger => fire,
-        }
-    }
 }
 
 /// A protocol version, `major.minor`.
@@ -353,20 +340,5 @@ mod tests {
         ] {
             assert!(ProtocolVersion::parse(bad).is_none(), "{bad}");
         }
-    }
-
-    #[test]
-    fn allow_lists() {
-        use ClientKind::*;
-        assert!(Desktop.may_call("deploy.start"));
-        assert!(!Desktop.may_call("git.credential.get"));
-        assert!(!Desktop.may_call("trigger.fire"));
-        assert!(Desktop.may_call("trigger.schedule.list"));
-        assert!(GitCredential.may_call("git.credential.get"));
-        assert!(!GitCredential.may_call("git.status"));
-        assert!(!GitCredential.may_call("deploy.start"));
-        assert!(Trigger.may_call("trigger.fire"));
-        assert!(!Trigger.may_call("trigger.schedule.set"));
-        assert!(!Trigger.may_call("engine.status"));
     }
 }

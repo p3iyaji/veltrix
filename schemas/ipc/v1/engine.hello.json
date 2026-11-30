@@ -4,8 +4,17 @@
   "title": "engine.hello",
   "description": "The handshake; must be the first message on a connection (Engine Spec §4.3).",
   "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop",
+    "git-credential",
+    "trigger"
+  ],
+  "envelope": false,
   "$defs": {
-    "Params": {
+    "Input": {
       "type": "object",
       "additionalProperties": false,
       "properties": {

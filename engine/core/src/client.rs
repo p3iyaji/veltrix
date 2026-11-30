@@ -171,7 +171,7 @@ impl EngineClient {
             },
         };
         let result = c
-            .call(
+            .call_raw(
                 HELLO,
                 json!({
                     "token": engine.token.expose(),
@@ -196,9 +196,20 @@ impl EngineClient {
         Ok(c)
     }
 
-    /// Sends one request and waits for its response. Notifications that arrive in between
-    /// (events, E04-06) are skipped for now.
-    pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, ClientError> {
+    /// Calls `method` with `input`, in the `{meta, input}` envelope with a fresh
+    /// `operation_id` (Engine Spec §4.4), and waits for the result.
+    pub async fn call(&mut self, method: &str, input: Value) -> Result<Value, ClientError> {
+        let operation_id = crate::ipc::secret::uuid_v7().map_err(ClientError::Io)?;
+        self.call_raw(
+            method,
+            json!({ "meta": { "operation_id": operation_id }, "input": input }),
+        )
+        .await
+    }
+
+    /// Sends one request with exactly these `params` and waits for its response.
+    /// Notifications that arrive in between (events, E04-06) are skipped for now.
+    async fn call_raw(&mut self, method: &str, params: Value) -> Result<Value, ClientError> {
         self.next_id += 1;
         let id = self.next_id;
         let msg = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });

@@ -11,11 +11,12 @@ use crate::audit::{self, AuditEvent};
 use crate::db::Database;
 use crate::ipc::connection::Handler;
 use crate::ipc::handshake::Session;
-use crate::ipc::jsonrpc::{Request, RpcError, code};
+use crate::ipc::jsonrpc::{RpcError, code};
 use crate::ipc::secret::hex;
 use crate::lifecycle::{Lifecycle, ShutdownMode, State, not_accepting};
 use crate::logging::Logging;
 use crate::reconcile::Reconciliation;
+use crate::registry::Call;
 use crate::vault::VaultState;
 
 /// Dispatches the engine's own operations.
@@ -27,17 +28,6 @@ pub struct EngineOps {
     vault: Option<Arc<VaultState>>,
     reconciliation: Option<Reconciliation>,
 }
-
-/// Every method [`EngineOps`] serves, besides the handshake. Each has a schema in
-/// `schemas/ipc/v1/<method>.json` (Engine Spec §4.10); a test keeps the two lists equal.
-pub const METHODS: &[&str] = &[
-    "engine.status",
-    "engine.shutdown",
-    "engine.debug_logging",
-    "audit.list",
-    "audit.verify",
-    "audit.export",
-];
 
 /// Most records `audit.list` returns at once.
 pub const AUDIT_LIST_MAX: u32 = 500;
@@ -106,8 +96,8 @@ impl EngineOps {
     }
 
     /// `{"after_seq"?: n, "limit"?: 1..500}` → `{"records": [...], "next_after_seq"}`.
-    async fn audit_list(&self, request: &Request) -> Result<Value, RpcError> {
-        let p = &request.params;
+    async fn audit_list(&self, call: &Call) -> Result<Value, RpcError> {
+        let p = &call.input;
         if p.keys().any(|k| k != "after_seq" && k != "limit") {
             return Err(invalid_params("params may only be after_seq and limit"));
         }
@@ -139,8 +129,8 @@ impl EngineOps {
     }
 
     /// `{}` → the verification report (§14).
-    async fn audit_verify(&self, request: &Request) -> Result<Value, RpcError> {
-        if !request.params.is_empty() {
+    async fn audit_verify(&self, call: &Call) -> Result<Value, RpcError> {
+        if !call.input.is_empty() {
             return Err(invalid_params("audit.verify takes no params"));
         }
         let v = self
@@ -156,8 +146,8 @@ impl EngineOps {
 
     /// `{"path": absolute path of a new file}` → `{"path", "records", "last_hash"}`. Writes the
     /// chain as JSON Lines, then records `audit.export`. An existing file is never overwritten.
-    async fn audit_export(&self, request: &Request) -> Result<Value, RpcError> {
-        let path = match (request.params.get("path"), request.params.len()) {
+    async fn audit_export(&self, call: &Call) -> Result<Value, RpcError> {
+        let path = match (call.input.get("path"), call.input.len()) {
             (Some(Value::String(p)), 1) if std::path::Path::new(p).is_absolute() => {
                 std::path::PathBuf::from(p)
             }
@@ -214,8 +204,8 @@ impl EngineOps {
     }
 
     /// `{"enabled": bool}` → `{"level", "debug_until"}`. Debug ends by itself after an hour.
-    fn debug_logging(&self, request: &Request) -> Result<Value, RpcError> {
-        let enabled = match (request.params.get("enabled"), request.params.len()) {
+    fn debug_logging(&self, call: &Call) -> Result<Value, RpcError> {
+        let enabled = match (call.input.get("enabled"), call.input.len()) {
             (Some(Value::Bool(b)), 1) => *b,
             _ => {
                 return Err(RpcError::protocol(
@@ -236,8 +226,8 @@ impl EngineOps {
         Ok(json!({ "level": state.level, "debug_until": state.debug_until }))
     }
 
-    fn shutdown(&self, request: &Request) -> Result<Value, RpcError> {
-        let mode = match (request.params.get("mode"), request.params.len()) {
+    fn shutdown(&self, call: &Call) -> Result<Value, RpcError> {
+        let mode = match (call.input.get("mode"), call.input.len()) {
             (Some(Value::String(m)), 1) => ShutdownMode::parse(m),
             _ => None,
         }
@@ -284,18 +274,20 @@ fn new_private_file(path: &std::path::Path) -> std::io::Result<std::fs::File> {
 }
 
 impl Handler for EngineOps {
-    async fn handle(&self, session: &Session, request: &Request) -> Result<Value, RpcError> {
-        match request.method.as_str() {
+    async fn handle(&self, session: &Session, call: &Call) -> Result<Value, RpcError> {
+        // While starting, only engine.status is answered (§3.4; engine.hello is the handshake).
+        if self.lifecycle.state() == State::Starting && call.method() != "engine.status" {
+            return Err(not_accepting(State::Starting));
+        }
+        match call.method() {
             "engine.status" => Ok(self.status(session)),
-            "engine.shutdown" => self.shutdown(request),
-            "engine.debug_logging" => self.debug_logging(request),
-            "audit.list" => self.audit_list(request).await,
-            "audit.verify" => self.audit_verify(request).await,
-            "audit.export" => self.audit_export(request).await,
-            _ => match self.lifecycle.state() {
-                State::Starting => Err(not_accepting(State::Starting)),
-                _ => Err(RpcError::unknown_method(&request.method)),
-            },
+            "engine.shutdown" => self.shutdown(call),
+            "engine.debug_logging" => self.debug_logging(call),
+            "audit.list" => self.audit_list(call).await,
+            "audit.verify" => self.audit_verify(call).await,
+            "audit.export" => self.audit_export(call).await,
+            // Registered (it has a schema) but its story hasn't implemented it yet.
+            other => Err(RpcError::unknown_method(other)),
         }
     }
 }
@@ -315,11 +307,13 @@ mod tests {
         }
     }
 
-    fn req(method: &str, params: Value) -> Request {
-        Request {
-            id: json!(1),
-            method: method.into(),
-            params: params.as_object().cloned().unwrap_or_else(Map::new),
+    /// A call as the registry would hand it over (validation itself is tested in registry).
+    fn req(method: &str, input: Value) -> Call {
+        Call {
+            operation: crate::registry::find(method).expect("registered"),
+            meta: crate::registry::Meta::default(),
+            input: input.as_object().cloned().unwrap_or_else(Map::new),
+            correlation_id: "c".into(),
         }
     }
 
@@ -330,7 +324,7 @@ mod tests {
         let s = session();
 
         let e = ops
-            .handle(&s, &req("deploy.start", json!({})))
+            .handle(&s, &req("audit.list", json!({})))
             .await
             .unwrap_err();
         assert_eq!(e.data["code"], "ENGINE_STARTING");
@@ -341,11 +335,6 @@ mod tests {
         assert_eq!(st["state"], "starting");
 
         l.mark_ready();
-        let e = ops
-            .handle(&s, &req("deploy.start", json!({})))
-            .await
-            .unwrap_err();
-        assert_eq!(e.data["code"], "PROTOCOL_UNKNOWN_METHOD");
         let st = ops
             .handle(&s, &req("engine.status", json!({})))
             .await
@@ -408,8 +397,11 @@ mod tests {
         let l = Lifecycle::new();
         l.mark_ready();
         let ops = EngineOps::new(l);
-        for m in METHODS {
-            // Bad params, no database: whatever the answer, it isn't "unknown method".
+        let served = crate::ipc::operations::OPERATIONS
+            .iter()
+            .filter(|op| op.method != crate::ipc::handshake::HELLO);
+        for m in served.map(|op| op.method) {
+            // Bad input, no database: whatever the answer, it isn't "unknown method".
             let r = ops.handle(&session(), &req(m, json!({"bogus": 1}))).await;
             if let Err(e) = r {
                 assert_ne!(e.data["code"], "PROTOCOL_UNKNOWN_METHOD", "{m}");

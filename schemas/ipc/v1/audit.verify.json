@@ -4,8 +4,15 @@
   "title": "audit.verify",
   "description": "Walks the audit chain and reports the first broken link (Engine Spec §14).",
   "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
   "$defs": {
-    "Params": {
+    "Input": {
       "type": "object",
       "additionalProperties": false,
       "properties": {},

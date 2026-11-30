@@ -43,24 +43,45 @@ export type ProtocolVersion = string;
  */
 export type LifecycleState = "starting" | "ready" | "draining" | "stopping";
 /**
- * Codes the engine uses in protocol 1.0 so far.
+ * Every code in schemas/ipc/error-catalogue.json. New codes may appear in a minor version.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
  * via the `definition` "KnownErrorCode".
  */
 export type KnownErrorCode =
   | "AUDIT_EXPORT_FAILED"
+  | "AUTH_CLIENT_NOT_ALLOWED"
   | "AUTH_INVALID_TOKEN"
+  | "AUTH_PEER_MISMATCH"
+  | "CONFIRM_EXPIRED"
+  | "CONFIRM_MISMATCH"
+  | "CONFIRM_PENDING"
+  | "CONFIRM_REQUIRED"
+  | "DB_BUSY"
   | "DB_CORRUPT"
   | "DB_ERROR"
   | "DB_MIGRATION_FAILED"
   | "DB_SCHEMA_TOO_NEW"
   | "DB_UNAVAILABLE"
+  | "DEPLOY_DIGEST_MISMATCH"
+  | "DEPLOY_HEALTH_FAILED"
+  | "DEPLOY_POLICY_BLOCKED"
+  | "DEPLOY_RECOVERY_FAILED"
   | "ENGINE_DRAINING"
   | "ENGINE_INTERNAL"
   | "ENGINE_LOG_UNAVAILABLE"
   | "ENGINE_STARTING"
   | "ENGINE_STOPPING"
+  | "GIT_AUTH_FAILED"
+  | "GIT_CONFLICT"
+  | "GIT_NOT_INSTALLED"
+  | "GIT_TOO_OLD"
+  | "JOB_CANCELLED"
+  | "JOB_NOT_FOUND"
+  | "JOB_TIMEOUT"
+  | "LOCK_HELD"
+  | "LOCK_LOST"
+  | "LOCK_STALE"
   | "PROTOCOL_FRAME_TOO_LARGE"
   | "PROTOCOL_HANDSHAKE_REQUIRED"
   | "PROTOCOL_INCOMPATIBLE"
@@ -68,10 +89,34 @@ export type KnownErrorCode =
   | "PROTOCOL_INVALID_REQUEST"
   | "PROTOCOL_PARSE_ERROR"
   | "PROTOCOL_UNKNOWN_METHOD"
+  | "RUNTIME_API_TOO_OLD"
+  | "RUNTIME_CAPABILITY_MISSING"
+  | "RUNTIME_IMAGE_PULL_FAILED"
+  | "RUNTIME_NOT_FOUND"
+  | "SSH_AUTH_FAILED"
+  | "SSH_HOSTKEY_CHANGED"
+  | "SSH_HOSTKEY_UNKNOWN"
+  | "SSH_PERMISSION_DENIED"
+  | "SSH_UNREACHABLE"
+  | "STATE_INTERRUPTED"
+  | "STATE_INVALID_TRANSITION"
+  | "VALIDATION_CONFIG_DRIFT"
+  | "VALIDATION_PIPELINE"
+  | "VALIDATION_SCHEMA"
   | "VAULT_CORRUPT"
   | "VAULT_DECRYPT_FAILED"
   | "VAULT_KEYCHAIN_UNAVAILABLE"
-  | "VAULT_NOT_OPENED";
+  | "VAULT_LOCKED"
+  | "VAULT_NOT_OPENED"
+  | "VAULT_SECRET_MISSING";
+/**
+ * Permission class, fixed per operation (Engine Spec §4.11, §4.12).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "OperationClass".
+ */
+export type OperationClass =
+  "read" | "local-exec" | "repo-write" | "secret-write" | "remote-read" | "remote-change" | "high-risk";
 
 /**
  * Generated from schemas/ipc/v1 by packages/ipc-types/scripts/generate.mjs. Do not edit.
@@ -80,12 +125,12 @@ export interface IpcV1 {
   [k: string]: unknown | undefined;
 }
 /**
- * audit.export: params.
+ * audit.export: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "AuditExportParams".
+ * via the `definition` "AuditExportInput".
  */
-export interface AuditExportParams {
+export interface AuditExportInput {
   /**
    * Absolute path of a new file; never overwritten.
    */
@@ -103,12 +148,12 @@ export interface AuditExportResult {
   last_hash: Hash32 | null;
 }
 /**
- * audit.list: params.
+ * audit.list: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "AuditListParams".
+ * via the `definition` "AuditListInput".
  */
-export interface AuditListParams {
+export interface AuditListInput {
   after_seq?: number;
   limit?: number;
 }
@@ -146,12 +191,12 @@ export interface AuditRecord {
   hash: Hash32;
 }
 /**
- * audit.verify: params.
+ * audit.verify: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "AuditVerifyParams".
+ * via the `definition` "AuditVerifyInput".
  */
-export interface AuditVerifyParams {}
+export interface AuditVerifyInput {}
 /**
  * audit.verify: result.
  *
@@ -169,12 +214,35 @@ export interface AuditVerifyResult {
   } | null;
 }
 /**
- * engine.debug_logging: params.
+ * One entry of schemas/ipc/error-catalogue.json (Engine Spec §4.6, UX §11.2).
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "EngineDebugLoggingParams".
+ * via the `definition` "CatalogueEntry".
  */
-export interface EngineDebugLoggingParams {
+export interface CatalogueEntry {
+  rpc_code: number;
+  retryable: boolean;
+  explanation_id: string;
+  /**
+   * What happened.
+   */
+  title: string;
+  /**
+   * Why, in one sentence.
+   */
+  why: string;
+  /**
+   * The primary fix.
+   */
+  fix: string;
+}
+/**
+ * engine.debug_logging: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EngineDebugLoggingInput".
+ */
+export interface EngineDebugLoggingInput {
   enabled: boolean;
 }
 /**
@@ -188,12 +256,12 @@ export interface EngineDebugLoggingResult {
   debug_until: Timestamp | null;
 }
 /**
- * engine.hello: params.
+ * engine.hello: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "EngineHelloParams".
+ * via the `definition` "EngineHelloInput".
  */
-export interface EngineHelloParams {
+export interface EngineHelloInput {
   token: string;
   client: ClientKind;
   client_version: string;
@@ -221,12 +289,12 @@ export interface EngineHelloResult {
   capabilities: string[];
 }
 /**
- * engine.shutdown: params.
+ * engine.shutdown: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "EngineShutdownParams".
+ * via the `definition` "EngineShutdownInput".
  */
-export interface EngineShutdownParams {
+export interface EngineShutdownInput {
   mode: "drain" | "cancel";
 }
 /**
@@ -239,12 +307,12 @@ export interface EngineShutdownResult {
   state: LifecycleState;
 }
 /**
- * engine.status: params.
+ * engine.status: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "EngineStatusParams".
+ * via the `definition` "EngineStatusInput".
  */
-export interface EngineStatusParams {}
+export interface EngineStatusInput {}
 /**
  * engine.status: result.
  *
@@ -283,6 +351,11 @@ export interface ErrorData {
   details?: {};
   state?: LifecycleState;
   engine?: ProtocolRange;
+  correlation_id?: Uuid;
+  /**
+   * Key of the catalogue entry with the plain-language explanation and fix.
+   */
+  explanation_id: string;
 }
 /**
  * The envelope every event will use.
@@ -294,6 +367,25 @@ export interface Event {
   topic: string;
   seq: number;
   data: {};
+}
+/**
+ * params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RequestMeta".
+ */
+export interface RequestMeta {
+  /**
+   * A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs).
+   */
+  operation_id?: string;
+  /**
+   * A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs).
+   */
+  correlation_id?: string;
+  project_id?: Uuid;
+  idempotency_key?: string;
+  timeout_ms?: number;
 }
 /**
  * This interface was referenced by `IpcV1`'s JSON-Schema

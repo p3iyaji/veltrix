@@ -171,7 +171,7 @@ jobs:
         run: pnpm generate:ipc
       - name: Fail if the committed types are out of date (E04-04)
         run: |
-          git diff --exit-code -- packages/ipc-types engine/core/src/ipc/types.rs || {
+          git diff --exit-code -- packages/ipc-types engine/core/src/ipc/types.rs engine/core/src/ipc/operations.rs || {
             echo "::error::Generated IPC types are stale: run 'pnpm generate:ipc' and commit the result."
             exit 1
           }

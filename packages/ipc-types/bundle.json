@@ -4,7 +4,7 @@
   "title": "IpcV1",
   "description": "Generated from schemas/ipc/v1 by packages/ipc-types/scripts/generate.mjs. Do not edit.",
   "$defs": {
-    "AuditExportParams": {
+    "AuditExportInput": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -16,7 +16,7 @@
       "required": [
         "path"
       ],
-      "description": "audit.export: params."
+      "description": "audit.export: input."
     },
     "AuditExportResult": {
       "type": "object",
@@ -47,7 +47,7 @@
       ],
       "description": "audit.export: result."
     },
-    "AuditListParams": {
+    "AuditListInput": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -64,7 +64,7 @@
         }
       },
       "required": [],
-      "description": "audit.list: params."
+      "description": "audit.list: input."
     },
     "AuditListResult": {
       "type": "object",
@@ -172,12 +172,12 @@
       ],
       "description": "One audit record with its hashes (Engine Spec §14); also one line of an export."
     },
-    "AuditVerifyParams": {
+    "AuditVerifyInput": {
       "type": "object",
       "additionalProperties": false,
       "properties": {},
       "required": [],
-      "description": "audit.verify: params."
+      "description": "audit.verify: input."
     },
     "AuditVerifyResult": {
       "type": "object",
@@ -238,6 +238,42 @@
       ],
       "description": "audit.verify: result."
     },
+    "CatalogueEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rpc_code",
+        "retryable",
+        "explanation_id",
+        "title",
+        "why",
+        "fix"
+      ],
+      "description": "One entry of schemas/ipc/error-catalogue.json (Engine Spec §4.6, UX §11.2).",
+      "properties": {
+        "rpc_code": {
+          "type": "integer"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "explanation_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "What happened."
+        },
+        "why": {
+          "type": "string",
+          "description": "Why, in one sentence."
+        },
+        "fix": {
+          "type": "string",
+          "description": "The primary fix."
+        }
+      }
+    },
     "ClientKind": {
       "type": "string",
       "enum": [
@@ -247,7 +283,7 @@
       ],
       "description": "Who is connecting; decides the allow-list (Engine Spec §4.3)."
     },
-    "EngineDebugLoggingParams": {
+    "EngineDebugLoggingInput": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -258,7 +294,7 @@
       "required": [
         "enabled"
       ],
-      "description": "engine.debug_logging: params."
+      "description": "engine.debug_logging: input."
     },
     "EngineDebugLoggingResult": {
       "type": "object",
@@ -288,7 +324,7 @@
       ],
       "description": "engine.debug_logging: result."
     },
-    "EngineHelloParams": {
+    "EngineHelloInput": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -313,7 +349,7 @@
         "client_version",
         "protocol"
       ],
-      "description": "engine.hello: params."
+      "description": "engine.hello: input."
     },
     "EngineHelloResult": {
       "type": "object",
@@ -347,7 +383,7 @@
       ],
       "description": "engine.hello: result."
     },
-    "EngineShutdownParams": {
+    "EngineShutdownInput": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -362,7 +398,7 @@
       "required": [
         "mode"
       ],
-      "description": "engine.shutdown: params."
+      "description": "engine.shutdown: input."
     },
     "EngineShutdownResult": {
       "type": "object",
@@ -377,12 +413,12 @@
       ],
       "description": "engine.shutdown: result."
     },
-    "EngineStatusParams": {
+    "EngineStatusInput": {
       "type": "object",
       "additionalProperties": false,
       "properties": {},
       "required": [],
-      "description": "engine.status: params."
+      "description": "engine.status: input."
     },
     "EngineStatusResult": {
       "type": "object",
@@ -452,7 +488,8 @@
       "required": [
         "code",
         "message",
-        "retryable"
+        "retryable",
+        "explanation_id"
       ],
       "properties": {
         "code": {
@@ -473,6 +510,13 @@
         },
         "engine": {
           "$ref": "#/$defs/ProtocolRange"
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "explanation_id": {
+          "type": "string",
+          "description": "Key of the catalogue entry with the plain-language explanation and fix."
         }
       }
     },
@@ -504,20 +548,40 @@
     },
     "KnownErrorCode": {
       "type": "string",
-      "description": "Codes the engine uses in protocol 1.0 so far.",
       "enum": [
         "AUDIT_EXPORT_FAILED",
+        "AUTH_CLIENT_NOT_ALLOWED",
         "AUTH_INVALID_TOKEN",
+        "AUTH_PEER_MISMATCH",
+        "CONFIRM_EXPIRED",
+        "CONFIRM_MISMATCH",
+        "CONFIRM_PENDING",
+        "CONFIRM_REQUIRED",
+        "DB_BUSY",
         "DB_CORRUPT",
         "DB_ERROR",
         "DB_MIGRATION_FAILED",
         "DB_SCHEMA_TOO_NEW",
         "DB_UNAVAILABLE",
+        "DEPLOY_DIGEST_MISMATCH",
+        "DEPLOY_HEALTH_FAILED",
+        "DEPLOY_POLICY_BLOCKED",
+        "DEPLOY_RECOVERY_FAILED",
         "ENGINE_DRAINING",
         "ENGINE_INTERNAL",
         "ENGINE_LOG_UNAVAILABLE",
         "ENGINE_STARTING",
         "ENGINE_STOPPING",
+        "GIT_AUTH_FAILED",
+        "GIT_CONFLICT",
+        "GIT_NOT_INSTALLED",
+        "GIT_TOO_OLD",
+        "JOB_CANCELLED",
+        "JOB_NOT_FOUND",
+        "JOB_TIMEOUT",
+        "LOCK_HELD",
+        "LOCK_LOST",
+        "LOCK_STALE",
         "PROTOCOL_FRAME_TOO_LARGE",
         "PROTOCOL_HANDSHAKE_REQUIRED",
         "PROTOCOL_INCOMPATIBLE",
@@ -525,11 +589,28 @@
         "PROTOCOL_INVALID_REQUEST",
         "PROTOCOL_PARSE_ERROR",
         "PROTOCOL_UNKNOWN_METHOD",
+        "RUNTIME_API_TOO_OLD",
+        "RUNTIME_CAPABILITY_MISSING",
+        "RUNTIME_IMAGE_PULL_FAILED",
+        "RUNTIME_NOT_FOUND",
+        "SSH_AUTH_FAILED",
+        "SSH_HOSTKEY_CHANGED",
+        "SSH_HOSTKEY_UNKNOWN",
+        "SSH_PERMISSION_DENIED",
+        "SSH_UNREACHABLE",
+        "STATE_INTERRUPTED",
+        "STATE_INVALID_TRANSITION",
+        "VALIDATION_CONFIG_DRIFT",
+        "VALIDATION_PIPELINE",
+        "VALIDATION_SCHEMA",
         "VAULT_CORRUPT",
         "VAULT_DECRYPT_FAILED",
         "VAULT_KEYCHAIN_UNAVAILABLE",
-        "VAULT_NOT_OPENED"
-      ]
+        "VAULT_LOCKED",
+        "VAULT_NOT_OPENED",
+        "VAULT_SECRET_MISSING"
+      ],
+      "description": "Every code in schemas/ipc/error-catalogue.json. New codes may appear in a minor version."
     },
     "LifecycleState": {
       "type": "string",
@@ -540,6 +621,19 @@
         "stopping"
       ],
       "description": "Engine Spec §3.4."
+    },
+    "OperationClass": {
+      "type": "string",
+      "enum": [
+        "read",
+        "local-exec",
+        "repo-write",
+        "secret-write",
+        "remote-read",
+        "remote-change",
+        "high-risk"
+      ],
+      "description": "Permission class, fixed per operation (Engine Spec §4.11, §4.12)."
     },
     "ProtocolRange": {
       "type": "object",
@@ -560,6 +654,34 @@
     "ProtocolVersion": {
       "type": "string",
       "description": "major.minor, e.g. \"1.0\"."
+    },
+    "RequestMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "description": "params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones.",
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/Uuid",
+          "description": "Generated by the client; becomes the job ID of long-running operations."
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/Uuid",
+          "description": "Defaults to operation_id."
+        },
+        "project_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
     },
     "RpcError": {
       "type": "object",
