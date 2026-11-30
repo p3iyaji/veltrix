@@ -1,0 +1,173 @@
+# Cross-platform runs of the M0 spike harnesses (backlog E02). Lives only on the
+# spike/cross-platform-ci branch; never required for main. Results go to the job summary and
+# to an artifact per job.
+name: Spikes (cross-platform)
+
+on:
+  push:
+    branches: [spike/cross-platform-ci]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spikes-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  linux-s1-builds:
+    name: S1 builds (Docker Engine + Podman, Linux x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Register arm64 emulation for cross-platform builds
+        run: docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install arm64
+      - name: Build harness
+        run: cargo build --release --manifest-path spikes/s1-buildkit/Cargo.toml --target-dir "$RUNNER_TEMP/s1/target"
+      - name: Run on Docker Engine
+        run: |
+          W="$RUNNER_TEMP/s1"
+          { spikes/s1-buildkit/run.sh "$W"; spikes/s1-buildkit/rotation.sh "$W"; } 2>&1 | tee "$W/results.txt"
+      - name: Run on Podman
+        run: spikes/ci/podman-s1.sh "$RUNNER_TEMP/s1-podman" 2>&1 | tee "$RUNNER_TEMP/s1/results-podman.txt"
+      - name: Summary
+        if: always()
+        run: |
+          { echo '### S1 builds (Linux)'; echo '```'; cat "$RUNNER_TEMP"/s1/results*.txt | grep -E '^(INFO|RESULT|VERIFY|ROTATION)' | cut -c1-300; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: s1-linux, path: "${{ runner.temp }}/s1/results*.txt" }
+
+  linux-s9-dns:
+    name: S9 internal-network DNS (Docker Engine + Podman, Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Docker Engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/s9"
+          docker build -q -t s9-probe -f spikes/s9-internal-dns/Dockerfile.probe spikes/s9-internal-dns >/dev/null
+          RUNTIME=docker spikes/s9-internal-dns/run.sh "$RUNNER_TEMP/s9/docker" 2>&1 | tee "$RUNNER_TEMP/s9/results-docker.txt"
+      - name: Podman
+        run: RUNTIME=podman spikes/s9-internal-dns/run.sh "$RUNNER_TEMP/s9/podman" 2>&1 | tee "$RUNNER_TEMP/s9/results-podman.txt"
+      - name: Summary
+        if: always()
+        run: |
+          { echo '### S9 internal-network DNS (Linux)'; echo '```'; cat "$RUNNER_TEMP"/s9/results-*.txt | grep -vE 'Terminated|Pulling|Download|Pull complete|Digest|Status' | cut -c1-200; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: s9-linux, path: "${{ runner.temp }}/s9/results-*.txt" }
+
+  linux-s6-mounts:
+    name: S6 mounts (native Linux, Docker Engine)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Laravel app and PHP tool image (from S10)
+        run: APPS=l13-mysql-redis spikes/s10-frankenphp/make-apps.sh "$RUNNER_TEMP/s10"
+      - name: Benchmark bind / hybrid / volume
+        run: spikes/s6-macos-mounts/run.sh "$RUNNER_TEMP/s6" "$RUNNER_TEMP/s10/apps/l13-mysql-redis" 3 2>&1 | tee "$RUNNER_TEMP/s6-results.txt"
+      - name: Summary
+        if: always()
+        run: |
+          { echo '### S6 mounts (native Linux)'; echo '```'; grep -E '^(INFO|RESULT|WARN)' "$RUNNER_TEMP/s6-results.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: s6-linux, path: "${{ runner.temp }}/s6-results.txt" }
+
+  linux-s5-git:
+    name: S5 gix status (ext4, Git LFS, Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Build harness
+        run: cargo build --release --manifest-path spikes/s5-gix-status/Cargo.toml --target-dir "$RUNNER_TEMP/s5/target"
+      - name: Test repositories (synthetic, Laravel, LFS, Linux kernel)
+        run: spikes/s5-gix-status/make-repos.sh "$RUNNER_TEMP/s5" 2>&1 | tail -6
+      - name: Compare and time
+        run: |
+          B="$RUNNER_TEMP/s5/target/release/spike-s5-gix-status"; R="$RUNNER_TEMP/s5/repos"
+          {
+            echo "INFO $(git --version) $(git lfs version | cut -d' ' -f1)"
+            for r in synthetic laravel lfs linux; do [ -d "$R/$r" ] && "$B" "$R/$r" 5 | sed "s#$R/##"; done
+            echo "--- reduced trust on the LFS repo (filter must not run)"; touch "$R/lfs/same.bin"
+            REDUCED_TRUST=1 GIX_ONLY=1 "$B" "$R/lfs"
+            echo "--- all files touched (Linux kernel)"; find "$R/linux" -path "$R/linux/.git" -prune -o -type f -print0 | xargs -0 touch
+            for i in 1 2; do GIX_ONLY=1 "$B" "$R/linux"; done
+          } 2>&1 | tee "$RUNNER_TEMP/s5-results.txt"
+      - name: Summary
+        if: always()
+        run: |
+          { echo '### S5 gix status (Linux)'; echo '```'; cat "$RUNNER_TEMP/s5-results.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: s5-linux, path: "${{ runner.temp }}/s5-results.txt" }
+
+  linux-s3-ssh:
+    name: S3 russh vs OpenSSH (x86_64 servers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Build server images and keys
+        run: spikes/s3-russh/build-images.sh "$RUNNER_TEMP/s3"
+      - name: Build harness
+        run: cargo build --release --manifest-path spikes/s3-russh/Cargo.toml --target-dir "$RUNNER_TEMP/s3/target"
+      - name: Probe all servers (512 MiB stream)
+        run: BIG_MB=512 spikes/s3-russh/run.sh "$RUNNER_TEMP/s3" 2>&1 | tee "$RUNNER_TEMP/s3-results.txt"
+      - name: Summary
+        if: always()
+        run: |
+          { echo '### S3 russh (x86_64)'; echo '```'; grep -E '^(INFO|RESULT)' "$RUNNER_TEMP/s3-results.txt" | grep -E 'INFO|FAIL|negotiated|stream|baseline|proxyjump' | cut -c1-220;
+            echo; echo "PASS=$(grep -c ' PASS ' "$RUNNER_TEMP/s3-results.txt") FAIL=$(grep -c ' FAIL ' "$RUNNER_TEMP/s3-results.txt")"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: s3-linux-x86_64, path: "${{ runner.temp }}/s3-results.txt" }
+
+  windows:
+    name: S2 pipe security, S4 SSH agent, S5 gix on NTFS (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Build S2/S4 program
+        run: cargo build --release --manifest-path spikes/s2-s4-windows/Cargo.toml --target-dir "$env:RUNNER_TEMP\s2s4"
+      - name: S2 named-pipe security
+        run: |
+          & spikes/ci/s2-windows.ps1 -Exe "$env:RUNNER_TEMP\s2s4\release\spike-s2-s4-windows.exe" 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\s2-results.txt"
+      - name: S4 SSH agent on a named pipe
+        shell: bash
+        run: |
+          K="$RUNNER_TEMP/s4key"; rm -f "$K" "$K.pub"
+          /c/Windows/System32/OpenSSH/ssh-keygen.exe -q -t ed25519 -N "" -f "$(cygpath -w "$K")"
+          "$RUNNER_TEMP/s2s4/release/spike-s2-s4-windows.exe" agent "$(cygpath -w "$K")" 2>&1 | tee "$RUNNER_TEMP/s4-results.txt"
+      - name: S5 gix status on NTFS
+        shell: bash
+        run: |
+          cargo build --release --manifest-path spikes/s5-gix-status/Cargo.toml --target-dir "$RUNNER_TEMP/s5/target"
+          SKIP_LINUX=1 spikes/s5-gix-status/make-repos.sh "$RUNNER_TEMP/s5" 2>&1 | tail -4
+          B="$RUNNER_TEMP/s5/target/release/spike-s5-gix-status"; R="$RUNNER_TEMP/s5/repos"
+          { echo "INFO $(git --version) $(git lfs version 2>/dev/null | cut -d' ' -f1)"
+            for r in synthetic laravel lfs; do [ -d "$R/$r" ] && "$B" "$R/$r" 5 | sed "s#$R/##"; done; } 2>&1 | tee "$RUNNER_TEMP/s5-results.txt"
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          { echo '### Windows: S2, S4, S5'; echo '```'; cat "$RUNNER_TEMP"/s2-results.txt "$RUNNER_TEMP"/s4-results.txt "$RUNNER_TEMP"/s5-results.txt 2>/dev/null | tr -d '\r' | cut -c1-240; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: windows, path: "${{ runner.temp }}/s*-results.txt" }

@@ -1,0 +1,12 @@
+[package]
+name = "spike-s5-gix-status"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Spike S5: gix status vs git status --porcelain=v2 (throwaway)"
+
+[workspace]
+
+[dependencies]
+gix = { version = "0.91.0", default-features = false, features = ["status", "parallel", "sha1"] }
+anyhow = "1.0.105"

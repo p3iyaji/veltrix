@@ -1,0 +1,10 @@
+# AlmaLinux OpenSSH test server for spike S3. BASE: almalinux:9|10. POLICY: DEFAULT | FUTURE (system crypto policy)
+ARG BASE=almalinux:9
+FROM ${BASE}
+ARG POLICY=DEFAULT
+RUN dnf -y install openssh-server sudo crypto-policies-scripts && dnf clean all \
+ && update-crypto-policies --set ${POLICY} && ssh-keygen -A
+COPY setup-user.sh authorized_keys /tmp/
+RUN sh /tmp/setup-user.sh wheel
+EXPOSE 22
+CMD ["/usr/sbin/sshd", "-D", "-e"]

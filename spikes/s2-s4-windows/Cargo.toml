@@ -1,0 +1,25 @@
+[package]
+name = "spike-s2-s4-windows"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Spikes S2 (named-pipe security) and S4 (SSH agent on a named pipe) for Windows (throwaway)"
+
+[workspace]
+
+[dependencies]
+tokio = { version = "1.54.1", features = ["full"] }
+anyhow = "1.0.105"
+futures = { version = "0.3", optional = true }
+russh = { version = "0.65.4", optional = true }
+
+[features]
+default = ["agent"]
+# S4 (SSH agent) needs russh, whose C crypto backend only builds natively on Windows.
+agent = ["dep:russh", "dep:futures"]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization",
+  "Win32_System_Pipes", "Win32_System_Threading",
+] }

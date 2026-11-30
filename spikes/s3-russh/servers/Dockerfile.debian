@@ -1,0 +1,10 @@
+# Debian/Ubuntu OpenSSH test server for spike S3. BASE: ubuntu:20.04|22.04|24.04, debian:12
+ARG BASE=ubuntu:24.04
+FROM ${BASE}
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssh-server sudo coreutils \
+ && rm -rf /var/lib/apt/lists/* && mkdir -p /run/sshd
+COPY setup-user.sh authorized_keys /tmp/
+RUN sh /tmp/setup-user.sh sudo
+EXPOSE 22
+CMD ["/usr/sbin/sshd", "-D", "-e"]
