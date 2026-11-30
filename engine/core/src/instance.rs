@@ -4,6 +4,7 @@ use std::fs::{File, TryLockError};
 use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::ipc::secret::SessionToken;
 use crate::paths::EnginePaths;
 use crate::secure_fs;
 use crate::{ENGINE_VERSION, IPC_PROTOCOL_MAX, IPC_PROTOCOL_MIN};
@@ -40,8 +41,8 @@ impl InstanceLock {
 
 /// Contents of `engine.json` (Engine Spec §3.3).
 ///
-/// `token` is added by E04-03. A client that finds `endpoint` or `token` missing treats the
-/// engine as not ready.
+/// A client that finds `endpoint` or `token` missing treats the engine as not ready. `Debug`
+/// never shows the token.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct EngineInfo {
     /// Engine process ID.
@@ -49,6 +50,9 @@ pub struct EngineInfo {
     /// Socket path or pipe name (§4.1).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<String>,
+    /// Session token for the handshake (§4.3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token: Option<SessionToken>,
     /// Engine version.
     pub engine_version: &'static str,
     /// Supported IPC protocol range.
@@ -76,6 +80,7 @@ impl EngineInfo {
         Self {
             pid: std::process::id(),
             endpoint: None,
+            token: None,
             engine_version: ENGINE_VERSION,
             protocol: ProtocolRange {
                 min: IPC_PROTOCOL_MIN,

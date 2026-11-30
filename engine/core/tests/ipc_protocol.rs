@@ -1,32 +1,23 @@
-//! E04-02 acceptance with the real binary: 4-byte length frames, 4 MiB limit, JSON-RPC 2.0.
+//! With the real binary. E04-02: 4-byte length frames, 4 MiB limit, JSON-RPC 2.0.
+//! E04-03: `engine.hello` first, token from `engine.json`, a new token each start.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 
 use common::*;
-
-fn frame(payload: &[u8]) -> Vec<u8> {
-    let mut v = (payload.len() as u32).to_be_bytes().to_vec();
-    v.extend_from_slice(payload);
-    v
-}
-
-async fn read_reply<S: tokio::io::AsyncRead + Unpin>(s: &mut S) -> Value {
-    let mut header = [0u8; 4];
-    s.read_exact(&mut header).await.unwrap();
-    let mut body = vec![0u8; u32::from_be_bytes(header) as usize];
-    s.read_exact(&mut body).await.unwrap();
-    serde_json::from_slice(&body).unwrap()
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn requests_get_json_rpc_responses() {
     let home = Home::new("rpc");
     let (_engine, endpoint) = start_engine(&home);
     let mut c = connect(&endpoint).await;
+    assert_eq!(
+        hello(&mut c, &token_of(&home), "desktop").await["result"]["protocol"],
+        "1.0"
+    );
 
     // A well-formed request for an operation that doesn't exist yet.
     c.write_all(&frame(
@@ -73,6 +64,7 @@ async fn oversized_frame_is_refused_and_connection_closed() {
 
     // The engine is still serving other connections.
     let mut c2 = connect(&endpoint).await;
+    hello(&mut c2, &token_of(&home), "desktop").await;
     c2.write_all(&frame(br#"{"jsonrpc":"2.0","id":1,"method":"x"}"#))
         .await
         .unwrap();
@@ -84,6 +76,7 @@ async fn a_full_four_mib_frame_is_accepted() {
     let home = Home::new("max");
     let (_engine, endpoint) = start_engine(&home);
     let mut c = connect(&endpoint).await;
+    hello(&mut c, &token_of(&home), "desktop").await;
     let prefix = br#"{"jsonrpc":"2.0","id":9,"method":"x","params":{"pad":""#;
     let suffix = br#""}}"#;
     let pad = 4 * 1024 * 1024 - prefix.len() - suffix.len();
@@ -93,4 +86,62 @@ async fn a_full_four_mib_frame_is_accepted() {
     assert_eq!(payload.len(), 4 * 1024 * 1024);
     c.write_all(&frame(&payload)).await.unwrap();
     assert_eq!(read_reply(&mut c).await["id"], 9);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn handshake_with_the_token_from_engine_json() {
+    let home = Home::new("hello");
+    let (engine, endpoint) = start_engine(&home);
+    let token = token_of(&home);
+    assert_eq!(token.len(), 43);
+
+    // Without engine.hello first, the connection is refused.
+    let mut c = connect(&endpoint).await;
+    c.write_all(&frame(
+        br#"{"jsonrpc":"2.0","id":1,"method":"engine.status"}"#,
+    ))
+    .await
+    .unwrap();
+    let r = read_reply(&mut c).await;
+    assert_eq!(r["error"]["data"]["code"], "PROTOCOL_HANDSHAKE_REQUIRED");
+    assert!(closed_within(&mut c, std::time::Duration::from_secs(5)).await);
+
+    // A wrong token is refused and the connection closed.
+    let mut c = connect(&endpoint).await;
+    let r = hello(&mut c, "not-the-token", "desktop").await;
+    assert_eq!(r["error"]["data"]["code"], "AUTH_INVALID_TOKEN");
+    assert!(closed_within(&mut c, std::time::Duration::from_secs(5)).await);
+
+    // The right token works.
+    let mut c = connect(&endpoint).await;
+    let r = hello(&mut c, &token, "desktop").await;
+    assert_eq!(r["result"]["state"], "ready");
+    assert_eq!(r["result"]["connection_id"].as_str().unwrap().len(), 36);
+    drop(c);
+
+    // A restarted engine has a new token; the old one no longer works.
+    drop(engine);
+    let (_engine2, endpoint2) = start_engine(&home);
+    let new_token = token_of(&home);
+    assert_ne!(new_token, token);
+    let mut c = connect(&endpoint2).await;
+    let r = hello(&mut c, &token, "desktop").await;
+    assert_eq!(r["error"]["data"]["code"], "AUTH_INVALID_TOKEN");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trigger_clients_only_reach_trigger_fire() {
+    let home = Home::new("kinds");
+    let (_engine, endpoint) = start_engine(&home);
+    let mut c = connect(&endpoint).await;
+    hello(&mut c, &token_of(&home), "trigger").await;
+    c.write_all(&frame(
+        br#"{"jsonrpc":"2.0","id":1,"method":"deploy.start","params":{}}"#,
+    ))
+    .await
+    .unwrap();
+    assert_eq!(
+        read_reply(&mut c).await["error"]["data"]["code"],
+        "PROTOCOL_UNKNOWN_METHOD"
+    );
 }

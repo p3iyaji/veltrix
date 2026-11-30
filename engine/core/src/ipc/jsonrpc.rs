@@ -74,6 +74,18 @@ impl RpcError {
         }
     }
 
+    /// A VELTRIX error (JSON-RPC `-32000`) with catalogue code `catalogue` and `details`.
+    pub fn veltrix(catalogue: &str, message: impl Into<String>, details: Value) -> Self {
+        let message = message.into();
+        Self {
+            code: VELTRIX_ERROR,
+            data: json!({
+                "code": catalogue, "message": message, "details": details, "retryable": false
+            }),
+            message,
+        }
+    }
+
     /// `PROTOCOL_UNKNOWN_METHOD` for `method`.
     pub fn unknown_method(method: &str) -> Self {
         // The method name comes from the client; keep the echo short.

@@ -6,10 +6,13 @@
 //! (E03-02).
 
 use std::fmt;
+use std::sync::Arc;
 
 use crate::ExitCode;
 use crate::instance::{EngineInfo, InstanceLock, LockError};
 use crate::ipc::connection::{self, NoOperations};
+use crate::ipc::handshake::Handshake;
+use crate::ipc::secret::SessionToken;
 use crate::ipc::{Connection, Incoming, IpcListener};
 use crate::paths::EnginePaths;
 use crate::secure_fs;
@@ -50,9 +53,10 @@ pub struct Started {
 impl Started {
     /// Writes `engine.json` (§3.3 step 4). Only the lock holder can call this, so a losing second
     /// instance never touches the file.
-    pub fn publish(&self, endpoint: &str) -> Result<EngineInfo, StartError> {
+    pub fn publish(&self, endpoint: &str, token: &SessionToken) -> Result<EngineInfo, StartError> {
         let mut info = EngineInfo::current();
         info.endpoint = Some(endpoint.to_owned());
+        info.token = Some(token.clone());
         info.write(&self.paths)
             .map_err(|e| failed(format!("can't write engine.json: {e}")))?;
         Ok(info)
@@ -134,11 +138,15 @@ pub fn run() -> ExitCode {
 async fn serve(started: &Started) -> Result<std::convert::Infallible, StartError> {
     let mut listener = IpcListener::bind(&started.paths)
         .map_err(|e| failed(format!("can't create the IPC endpoint: {e}")))?;
-    started.publish(listener.endpoint())?;
+    // A new token every start (§4.2), so clients of an earlier engine can't reconnect.
+    let token = SessionToken::generate()
+        .map_err(|e| failed(format!("can't generate the session token: {e}")))?;
+    let handshake = Arc::new(Handshake::new(token.clone()));
+    started.publish(listener.endpoint(), &token)?;
     loop {
         match listener.accept().await {
             Ok(Incoming::Accepted(conn)) => {
-                tokio::spawn(hold(conn));
+                tokio::spawn(hold(conn, Arc::clone(&handshake)));
             }
             // Until engine logging exists (E03-09), rejections go to stderr.
             Ok(Incoming::Rejected(why)) => eprintln!("veltrix-engine: {why}"),
@@ -150,8 +158,8 @@ async fn serve(started: &Started) -> Result<std::convert::Infallible, StartError
     }
 }
 
-/// Serves one connection; its slot is held until this returns. Until the handshake and
-/// operations exist (E04-03, E04-05), every request gets `PROTOCOL_UNKNOWN_METHOD`.
-async fn hold(conn: Connection) {
-    connection::serve(conn.stream, &NoOperations).await;
+/// Serves one connection; its slot is held until this returns. Until operations exist
+/// (E04-05), every request after the handshake gets `PROTOCOL_UNKNOWN_METHOD`.
+async fn hold(conn: Connection, handshake: Arc<Handshake>) {
+    connection::serve(conn.stream, &handshake, &NoOperations).await;
 }
