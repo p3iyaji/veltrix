@@ -10,6 +10,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bridge;
+mod guard;
 mod native;
 
 use std::io;
@@ -100,6 +101,7 @@ fn main() {
         .manage(EngineStatus(Mutex::new(Status::Connecting)))
         .invoke_handler(tauri::generate_handler![engine_status, engine_call])
         .setup(|app| {
+            guard::create_main_window(app)?;
             let handle = app.handle().clone();
             let launcher = Launcher::new(engine_exe()?, env!("CARGO_PKG_VERSION"));
             let paths = launcher
