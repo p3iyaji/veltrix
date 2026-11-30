@@ -9,6 +9,7 @@ pub mod audit;
 pub mod cancel;
 pub mod canonical;
 pub mod client;
+pub mod confirm;
 pub mod db;
 pub mod events;
 pub mod hardening;

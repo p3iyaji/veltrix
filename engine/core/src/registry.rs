@@ -93,6 +93,9 @@ pub struct Meta {
     pub idempotency_key: Option<String>,
     /// The client's time limit; the engine applies the lower of this and its own.
     pub timeout_ms: Option<u64>,
+    /// The token from `approval.confirm`, when repeating a call that needed confirmation
+    /// (§4.11).
+    pub confirmation_token: Option<String>,
 }
 
 /// A request that passed the registry, the envelope and input validation.
@@ -170,6 +173,7 @@ pub fn prepare(
         project_id: text("project_id"),
         idempotency_key: text("idempotency_key"),
         timeout_ms: meta_value.get("timeout_ms").and_then(Value::as_u64),
+        confirmation_token: text("confirmation_token"),
     };
     for (key, value) in [
         ("operation_id", &meta.operation_id),

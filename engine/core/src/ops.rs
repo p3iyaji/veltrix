@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::ENGINE_VERSION;
 use crate::audit::{self, AuditEvent};
+use crate::confirm::{self, Requirement};
 use crate::db::Database;
 use crate::events::{EventBus, valid_topic};
 use crate::idempotency::Idempotency;
@@ -18,7 +19,7 @@ use crate::ipc::secret::hex;
 use crate::lifecycle::{Lifecycle, ShutdownMode, State, not_accepting};
 use crate::logging::Logging;
 use crate::reconcile::Reconciliation;
-use crate::registry::Call;
+use crate::registry::{Call, OperationClass};
 use crate::vault::VaultState;
 
 /// Dispatches the engine's own operations.
@@ -374,15 +375,36 @@ impl Handler for EngineOps {
             })?;
             return store
                 .run(call.method(), key, &call.input, || {
-                    self.dispatch(session, call)
+                    self.confirmed(session, call)
                 })
                 .await;
         }
-        self.dispatch(session, call).await
+        self.confirmed(session, call).await
     }
 }
 
 impl EngineOps {
+    /// What `call` needs the user to confirm (§4.11), if anything. Every `high-risk`
+    /// operation does, except the confirmation operations themselves. Operations replace the
+    /// generic summary and add their bindings in their own stories (`secret-write` decides per
+    /// call: production secrets only).
+    fn requirement(&self, call: &Call) -> Option<Requirement> {
+        match call.operation.class {
+            OperationClass::HighRisk if !call.method().starts_with("approval.") => {
+                Some(Requirement::new(format!("Run {}", call.method())))
+            }
+            _ => None,
+        }
+    }
+
+    /// Runs `call` once any confirmation it needs is given.
+    async fn confirmed(&self, session: &Session, call: &Call) -> Result<Value, RpcError> {
+        if let Some(req) = self.requirement(call) {
+            confirm::check(self.database()?, call, &req).await?;
+        }
+        self.dispatch(session, call).await
+    }
+
     async fn dispatch(&self, session: &Session, call: &Call) -> Result<Value, RpcError> {
         match call.method() {
             "engine.status" => Ok(self.status(session)),
@@ -393,6 +415,8 @@ impl EngineOps {
             "audit.export" => self.audit_export(call).await,
             "events.subscribe" => self.events_subscribe(session, call),
             "events.unsubscribe" => self.events_unsubscribe(session, call),
+            "approval.confirm" => confirm::confirm(self.database()?, call).await,
+            "approval.reject" => confirm::reject(self.database()?, call).await,
             // Registered (it has a schema) but its story hasn't implemented it yet.
             other => Err(RpcError::unknown_method(other)),
         }
@@ -548,5 +572,219 @@ mod tests {
         let e = ops.handle(&session(), &call("cancel")).await.unwrap_err();
         assert_eq!(e.data["details"]["reason"], "idempotency_key_reused");
         assert_eq!(l.state(), State::Ready);
+    }
+
+    /// A copy of engine.shutdown marked high-risk (none is registered yet), with a database.
+    fn high_risk_setup(
+        name: &str,
+    ) -> (
+        crate::test_support::TempDir,
+        Arc<Lifecycle>,
+        EngineOps,
+        &'static crate::registry::Operation,
+    ) {
+        let op: &'static crate::registry::Operation =
+            Box::leak(Box::new(crate::registry::Operation {
+                class: OperationClass::HighRisk,
+                ..*crate::registry::find("engine.shutdown").unwrap()
+            }));
+        let t = crate::test_support::TempDir::new(name);
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(Arc::clone(&l))
+            .with_database(Arc::new(Database::open(t.path()).unwrap()));
+        (t, l, ops, op)
+    }
+
+    fn risky(op: &'static crate::registry::Operation, mode: &str, token: Option<&str>) -> Call {
+        Call {
+            operation: op,
+            meta: crate::registry::Meta {
+                confirmation_token: token.map(str::to_owned),
+                ..Default::default()
+            },
+            input: json!({ "mode": mode }).as_object().cloned().unwrap(),
+            correlation_id: "0193a4b2-0000-7000-8000-0000000000cc".into(),
+        }
+    }
+
+    async fn challenge(ops: &EngineOps, call: &Call) -> String {
+        let e = ops.handle(&session(), call).await.unwrap_err();
+        assert_eq!(e.data["code"], "CONFIRM_REQUIRED", "{e:?}");
+        assert_eq!(e.data["details"]["summary"], "Run engine.shutdown");
+        assert!(e.data["details"]["expires_at"].is_string());
+        e.data["details"]["challenge_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn approve(ops: &EngineOps, method: &str, id: &str) -> Result<Value, RpcError> {
+        ops.handle(&session(), &req(method, json!({ "challenge_id": id })))
+            .await
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn high_risk_operations_run_only_with_a_matching_single_use_token() {
+        let (_t, l, ops, op) = high_risk_setup("ops-confirm");
+        let id = challenge(&ops, &risky(op, "drain", None)).await;
+        assert_eq!(l.state(), State::Ready, "nothing ran");
+
+        let confirmed = approve(&ops, "approval.confirm", &id).await.unwrap();
+        let token = confirmed["confirmation_token"].as_str().unwrap().to_owned();
+        assert!(token.len() >= 43, "256 random bits");
+        // A challenge is confirmed once.
+        let e = approve(&ops, "approval.confirm", &id).await.unwrap_err();
+        assert_eq!(e.data["details"]["reason"], "already_confirmed");
+
+        let r = ops
+            .handle(&session(), &risky(op, "drain", Some(&token)))
+            .await
+            .unwrap();
+        assert_eq!(r, json!({"state": "draining"}));
+        assert!(l.resume());
+        // Single use.
+        let e = ops
+            .handle(&session(), &risky(op, "drain", Some(&token)))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "CONFIRM_MISMATCH");
+        assert_eq!(e.data["details"]["reason"], "token_used");
+        let e = ops
+            .handle(&session(), &risky(op, "drain", Some("made-up")))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["details"]["reason"], "token_unknown");
+        assert_eq!(l.state(), State::Ready);
+
+        // The token is only stored as a hash, and the confirmation is audited.
+        let db = ops.database().unwrap();
+        let (hash, actions) = db
+            .read(move |c| {
+                let hash: String =
+                    c.query_row("SELECT token_hash FROM confirmation_challenges", [], |r| {
+                        r.get(0)
+                    })?;
+                let actions: Vec<String> = c
+                    .prepare("SELECT action FROM audit_logs ORDER BY seq")?
+                    .query_map([], |r| r.get(0))?
+                    .collect::<Result<_, _>>()?;
+                Ok((hash, actions))
+            })
+            .await
+            .unwrap();
+        assert_ne!(hash, token);
+        assert_eq!(hash.len(), 64);
+        assert_eq!(actions, ["approval.confirm"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_token_for_other_input_is_spent_and_refused() {
+        let (_t, l, ops, op) = high_risk_setup("ops-confirm-mismatch");
+        let id = challenge(&ops, &risky(op, "drain", None)).await;
+        let token = approve(&ops, "approval.confirm", &id).await.unwrap()["confirmation_token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let e = ops
+            .handle(&session(), &risky(op, "cancel", Some(&token)))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "CONFIRM_MISMATCH");
+        assert_eq!(e.data["details"]["reason"], "changed");
+        assert_eq!(l.state(), State::Ready);
+        // Spent by the failed attempt, even for the input it was confirmed for.
+        let e = ops
+            .handle(&session(), &risky(op, "drain", Some(&token)))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["details"]["reason"], "token_used");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn rejected_and_expired_challenges_cant_be_used() {
+        let (_t, l, ops, op) = high_risk_setup("ops-confirm-closed");
+        let id = challenge(&ops, &risky(op, "drain", None)).await;
+        assert_eq!(
+            approve(&ops, "approval.reject", &id).await.unwrap(),
+            json!({ "challenge_id": id })
+        );
+        let e = approve(&ops, "approval.confirm", &id).await.unwrap_err();
+        assert_eq!(e.data["code"], "CONFIRM_EXPIRED");
+        assert_eq!(e.data["details"]["reason"], "closed");
+        let e = approve(
+            &ops,
+            "approval.confirm",
+            "0193a4b2-0000-7000-8000-0000000000ff",
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(e.data["details"]["reason"], "unknown_challenge");
+
+        // Expired before it was confirmed.
+        let id = challenge(&ops, &risky(op, "drain", None)).await;
+        let db = Arc::clone(ops.database().unwrap());
+        let age = |db: Arc<Database>| async move {
+            db.write(|tx| {
+                tx.execute(
+                    "UPDATE confirmation_challenges SET expires_at = '2000-01-01T00:00:00.000Z'",
+                    [],
+                )
+            })
+            .await
+            .unwrap();
+        };
+        age(Arc::clone(&db)).await;
+        let e = approve(&ops, "approval.confirm", &id).await.unwrap_err();
+        assert_eq!(e.data["details"]["reason"], "expired");
+
+        // Expired after it was confirmed.
+        let id = challenge(&ops, &risky(op, "drain", None)).await;
+        let token = approve(&ops, "approval.confirm", &id).await.unwrap()["confirmation_token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        age(Arc::clone(&db)).await;
+        let e = ops
+            .handle(&session(), &risky(op, "drain", Some(&token)))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "CONFIRM_EXPIRED");
+        assert_eq!(l.state(), State::Ready);
+
+        assert_eq!(confirm::prune(&db).await.unwrap(), 3);
+        let actions: Vec<String> = db
+            .read(|c| {
+                c.prepare("SELECT action FROM audit_logs ORDER BY seq")?
+                    .query_map([], |r| r.get(0))?
+                    .collect()
+            })
+            .await
+            .unwrap();
+        assert_eq!(actions, ["approval.reject", "approval.confirm"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn idempotent_retries_still_need_their_confirmation() {
+        // CONFIRM_REQUIRED isn't stored, so the confirmed retry with the same key runs.
+        let (_t, l, ops, op) = high_risk_setup("ops-confirm-idem");
+        let op: &'static crate::registry::Operation =
+            Box::leak(Box::new(crate::registry::Operation {
+                idempotent: true,
+                ..*op
+            }));
+        let keyed = |token: Option<&str>| {
+            let mut c = risky(op, "drain", token);
+            c.meta.idempotency_key = Some("k-1".into());
+            c
+        };
+        let id = challenge(&ops, &keyed(None)).await;
+        let token = approve(&ops, "approval.confirm", &id).await.unwrap()["confirmation_token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let r = ops.handle(&session(), &keyed(Some(&token))).await.unwrap();
+        assert_eq!(r, json!({"state": "draining"}));
+        assert_eq!(l.state(), State::Draining);
     }
 }
