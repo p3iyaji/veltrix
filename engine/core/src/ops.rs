@@ -15,6 +15,7 @@ use crate::ipc::jsonrpc::{Request, RpcError, code};
 use crate::ipc::secret::hex;
 use crate::lifecycle::{Lifecycle, ShutdownMode, State, not_accepting};
 use crate::logging::Logging;
+use crate::reconcile::Reconciliation;
 use crate::vault::VaultState;
 
 /// Dispatches the engine's own operations.
@@ -24,6 +25,7 @@ pub struct EngineOps {
     logging: Option<Arc<Logging>>,
     database: Option<Arc<Database>>,
     vault: Option<Arc<VaultState>>,
+    reconciliation: Option<Reconciliation>,
 }
 
 /// Most records `audit.list` returns at once.
@@ -45,7 +47,14 @@ impl EngineOps {
             logging: None,
             database: None,
             vault: None,
+            reconciliation: None,
         }
+    }
+
+    /// Adds the start-up reconciliation result (missing values in `engine.status`).
+    pub fn with_reconciliation(mut self, r: Reconciliation) -> Self {
+        self.reconciliation = Some(r);
+        self
     }
 
     /// Adds the vault (its state in `engine.status`; secret operations later).
@@ -56,7 +65,10 @@ impl EngineOps {
 
     fn vault_json(&self) -> Value {
         match self.vault.as_deref() {
-            Some(VaultState::Ready(_)) => json!({ "state": "ready" }),
+            Some(VaultState::Ready(_)) => json!({
+                "state": "ready",
+                "missing_values": self.reconciliation.as_ref().map_or(0, |r| r.missing.len()),
+            }),
             Some(VaultState::Unavailable(e)) => json!({
                 "state": "unavailable",
                 "code": e.code(),

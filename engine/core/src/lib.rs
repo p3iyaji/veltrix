@@ -18,6 +18,7 @@ pub mod logging;
 pub mod ops;
 pub mod os_signals;
 pub mod paths;
+pub mod reconcile;
 pub mod secure_fs;
 pub mod serve;
 #[cfg(test)]

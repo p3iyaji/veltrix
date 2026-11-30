@@ -34,7 +34,7 @@ async fn the_vault_survives_restarts_and_a_lost_key_is_reported() {
     let (mut engine, endpoint) = start_engine(&home);
     assert_eq!(
         vault_status(&home, &endpoint).await,
-        json!({"state": "ready"})
+        json!({"state": "ready", "missing_values": 0})
     );
     assert!(home.data().join("vault.db").exists());
     stop(&mut engine);

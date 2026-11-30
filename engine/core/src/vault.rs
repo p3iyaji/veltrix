@@ -546,6 +546,21 @@ impl Vault {
         Ok(Some((version, SecretString::from(text))))
     }
 
+    /// Every secret id in the vault with its newest version.
+    pub fn latest_versions(&self) -> Result<std::collections::HashMap<[u8; 16], u32>, VaultError> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare("SELECT id, max(version) FROM secrets GROUP BY id")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, u32>(1)?)))?;
+        let mut out = std::collections::HashMap::new();
+        for row in rows {
+            let (id, version) = row?;
+            if let Ok(id) = <[u8; 16]>::try_from(id) {
+                out.insert(id, version);
+            }
+        }
+        Ok(out)
+    }
+
     /// Deletes every version of secret `id`; returns how many were removed.
     pub fn delete(&self, id: [u8; 16]) -> Result<usize, VaultError> {
         Ok(self
