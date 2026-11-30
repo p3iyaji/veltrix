@@ -116,7 +116,6 @@ user-id = 103233 # Daniel Brotsky (brotskydotcom)
 start = "2024-07-05"
 end = "2027-11-30"
 
-
 [[trusted.digest]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:RustCrypto/traits"
