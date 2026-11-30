@@ -53,9 +53,11 @@ check() { # name, expected exit, command...
 check "other user can't connect" 2 sudo -u "$OTHER" python3 "$H/probe.py" "$EP"
 check "other UID (root) is disconnected by the peer check" 4 sudo python3 "$H/probe.py" "$EP"
 sleep 0.5
-if grep -q "another user's process" "$H/engine.err"; then
-  echo "PASS engine logged the refusal: $(grep "another user's process" "$H/engine.err" | head -1)"
+# The refusal goes to the engine log (E03-09): <XDG_STATE_HOME>/veltrix/logs/engine-*.log.
+LOGS="$H/state/veltrix/logs"
+if grep -qh "another user's process" "$LOGS"/engine-*.log 2>/dev/null; then
+  echo "PASS engine logged the refusal: $(grep -h "another user's process" "$LOGS"/engine-*.log | head -1)"
 else
-  echo "FAIL engine did not log the refusal"; cat "$H/engine.err"; FAIL=1
+  echo "FAIL engine did not log the refusal"; cat "$LOGS"/engine-*.log "$H/engine.err" 2>/dev/null; FAIL=1
 fi
 exit $FAIL
