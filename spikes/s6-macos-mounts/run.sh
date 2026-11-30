@@ -17,12 +17,22 @@ docker run --rm -u "$(id -u):$(id -g)" -e npm_config_cache=/tmp/npm -v "$W/wt/ne
   npm install --package-lock-only --no-audit --no-fund >/dev/null 2>&1
 echo "INFO laravel files=$(find "$W/wt/laravel" -type f | wc -l | tr -d ' ')"
 
+# On native Linux there is no file-sharing layer: containers must run as the host user, or files
+# they write into the bind-mounted worktree belong to root (or the image's user) and can't be
+# cleaned up. VM-based runtimes map ownership, so this only applies on Linux.
+if [[ $(uname -s) == Linux ]]; then
+  USERARGS="-u $(id -u):$(id -g) -e HOME=/tmp"
+  own() { docker run --rm -v "$1:/v" alpine:3.22 chown "$(id -u):$(id -g)" /v; }
+else
+  USERARGS=""; own() { :; }
+fi
+
 # Warm package caches once (all modes then measure file-system cost, not downloads).
-for v in s6-composer-cache s6-npm-cache; do docker volume create $v >/dev/null; done
-docker run --rm -v "$W/wt/laravel:/w:ro" -v s6-composer-cache:/cache -e COMPOSER_CACHE_DIR=/cache $PHPIMG \
+for v in s6-composer-cache s6-npm-cache; do docker volume create $v >/dev/null; own $v; done
+docker run --rm $USERARGS -v "$W/wt/laravel:/w:ro" -v s6-composer-cache:/cache -e COMPOSER_CACHE_DIR=/cache $PHPIMG \
   sh -c 'cp -r /w /tmp/a && cd /tmp/a && composer install -q --no-interaction --no-scripts' >/dev/null 2>&1
 for app in laravel next; do
-  docker run --rm -v "$W/wt/$app:/w:ro" -v s6-npm-cache:/cache -e npm_config_cache=/cache $NODEIMG \
+  docker run --rm $USERARGS -v "$W/wt/$app:/w:ro" -v s6-npm-cache:/cache -e npm_config_cache=/cache $NODEIMG \
     sh -c 'cp -r /w /tmp/a && cd /tmp/a && npm ci --no-audit --no-fund' >/dev/null 2>&1
 done
 
@@ -45,14 +55,14 @@ measure() { # label mode app image depdir cachevol cacheenv cmd
   local label=$1 mode=$2 app=$3 img=$4 dep=$5 cvol=$6 cenv=$7; shift 7
   local times=() copies=()
   for i in $(seq 1 "$RUNS"); do
-    local vol="s6-$app-$mode-$i"; docker volume rm -f "$vol" >/dev/null 2>&1; docker volume create "$vol" >/dev/null
+    local vol="s6-$app-$mode-$i"; docker volume rm -f "$vol" >/dev/null 2>&1; docker volume create "$vol" >/dev/null; own "$vol"
     rm -rf "$W/wt/$app/$dep" "$W/wt/$app/public/build"
     local c0 c1=0
     if [[ $mode == volume ]]; then   # copy the worktree into the volume (counted separately)
-      c0=$(now); tar -C "$W/wt/$app" -cf - . | docker run --rm -i -v "$vol:/w" alpine:3.22 tar -C /w -xf - ; c1=$(python3 -c "print($(now)-$c0)")
+      c0=$(now); tar -C "$W/wt/$app" -cf - . | docker run --rm -i $USERARGS -v "$vol:/w" alpine:3.22 tar -C /w -xf - ; c1=$(python3 -c "print($(now)-$c0)")
     fi
     local t0; t0=$(now)
-    docker run --rm $(mounts $mode $app $dep $vol) -v "$cvol:/cache" -e "$cenv=/cache" -w /workspace "$img" sh -c "$*" >/dev/null 2>&1 \
+    docker run --rm $USERARGS $(mounts $mode $app $dep $vol) -v "$cvol:/cache" -e "$cenv=/cache" -w /workspace "$img" sh -c "$*" >/dev/null 2>&1 \
       || echo "WARN $label run $i failed"
     local t; t=$(python3 -c "print($(now)-$t0)")
     times+=("$t"); copies+=("$c1")

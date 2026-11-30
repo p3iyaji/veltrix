@@ -220,6 +220,8 @@ mod win {
         client.add_identity(&key, &[]).await?;
         let ids = client.request_identities().await?;
         r("s4-russh-client-over-pipe", Some(ids.len() == 1), format!("identities={}", ids.len()));
+        // Move the private key file away, so signing can only succeed through the agent.
+        std::fs::rename(keyfile, format!("{keyfile}.moved"))?;
 
         let pubfile = format!("{keyfile}.pub");
         let msg = std::env::temp_dir().join("s4-msg.txt");

@@ -44,11 +44,14 @@ echo "synthetic ready"
 if ! command -v composer >/dev/null; then echo "laravel skipped (no composer)";
 elif [[ ! -d "$R/laravel/.git" ]]; then
   rm -rf "$R/laravel"
-  composer create-project --quiet --no-interaction --prefer-dist laravel/laravel "$R/laravel" >/dev/null 2>&1
-  cd "$R/laravel" && g init -q -b main && g add . && g commit -qm init
+  if composer create-project --quiet --no-interaction --prefer-dist laravel/laravel "$R/laravel" >"$W/composer.log" 2>&1; then
+    (cd "$R/laravel" && g init -q -b main && g add . && g commit -qm init)
+  else
+    echo "laravel skipped (composer failed: $(tail -2 "$W/composer.log" | tr '\n' ' '))"; rm -rf "$R/laravel"
+  fi
 fi
 [[ -d "$R/laravel/.git" ]] && cd "$R/laravel" && echo "// change" >> routes/web.php && echo "x" > storage/new-untracked.txt
-echo "laravel ready ($(git ls-files | wc -l | tr -d ' ') tracked, $(find vendor -type f | wc -l | tr -d ' ') ignored vendor files)"
+[[ -d "$R/laravel/.git" ]] && echo "laravel ready ($(git ls-files | wc -l | tr -d ' ') tracked)"
 
 # 2b. Git LFS (only if git-lfs is installed): pointer files with the lfs filter process.
 if git lfs version >/dev/null 2>&1; then
