@@ -13,6 +13,7 @@ use tokio::sync::watch;
 use tokio::task::JoinSet;
 
 use crate::ExitCode;
+use crate::db::Database;
 use crate::hardening;
 use crate::instance::{EngineInfo, InstanceLock, LockError};
 use crate::ipc::connection;
@@ -142,6 +143,15 @@ pub fn run() -> ExitCode {
             None
         }
     };
+    // Step 2 (§3.3): open and migrate the database. Restart recovery (E06) follows.
+    let database = match Database::open(&started.paths.data) {
+        Ok(db) => Arc::new(db),
+        Err(e) => {
+            tracing::error!(code = e.code(), "{e}");
+            eprintln!("veltrix-engine: {e}");
+            return ExitCode::StartupFailed;
+        }
+    };
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -152,7 +162,7 @@ pub fn run() -> ExitCode {
             return ExitCode::StartupFailed;
         }
     };
-    match runtime.block_on(serve(&started, logging)) {
+    match runtime.block_on(serve(&started, logging, database)) {
         Ok(()) => {
             tracing::info!("engine stopped");
             ExitCode::Ok
@@ -167,7 +177,11 @@ pub fn run() -> ExitCode {
 
 /// Creates the endpoint (§3.3 step 3), publishes `engine.json` (step 4), enters `ready` (step 5)
 /// and serves connections until a shutdown request or an OS signal has run its course (§3.4).
-async fn serve(started: &Started, logging: Option<Arc<Logging>>) -> Result<(), StartError> {
+async fn serve(
+    started: &Started,
+    logging: Option<Arc<Logging>>,
+    database: Arc<Database>,
+) -> Result<(), StartError> {
     let lifecycle = Lifecycle::new();
     let mut listener = IpcListener::bind(&started.paths)
         .map_err(|e| failed(format!("can't create the IPC endpoint: {e}")))?;
@@ -180,6 +194,10 @@ async fn serve(started: &Started, logging: Option<Arc<Logging>>) -> Result<(), S
         ops = ops.with_logging(l);
     }
     let ops = Arc::new(ops);
+    // Listen for OS signals before clients can find the engine, so a signal is always a safe
+    // cancel rather than an abrupt end.
+    let signals =
+        os_signals::listen().map_err(|e| failed(format!("can't listen for OS signals: {e}")))?;
     started.publish(listener.endpoint(), &token)?;
     // Database, migrations and restart recovery (E05, E06) will run before this point.
     lifecycle.mark_ready();
@@ -193,14 +211,10 @@ async fn serve(started: &Started, logging: Option<Arc<Logging>>) -> Result<(), S
     let signals = {
         let lifecycle = Arc::clone(&lifecycle);
         tokio::spawn(async move {
-            match os_signals::shutdown_signal().await {
-                Ok(name) => {
-                    tracing::info!(signal = name, "OS shutdown signal; cancelling safely");
-                    eprintln!("veltrix-engine: {name} received; cancelling safely");
-                    lifecycle.request_shutdown(ShutdownMode::Cancel);
-                }
-                Err(e) => tracing::error!("can't listen for OS signals: {e}"),
-            }
+            let name = signals.recv().await;
+            tracing::info!(signal = name, "OS shutdown signal; cancelling safely");
+            eprintln!("veltrix-engine: {name} received; cancelling safely");
+            lifecycle.request_shutdown(ShutdownMode::Cancel);
         })
     };
 
@@ -253,6 +267,8 @@ async fn serve(started: &Started, logging: Option<Arc<Logging>>) -> Result<(), S
     signals.abort();
     let _ = std::fs::remove_file(started.paths.info_file());
     drop(listener); // removes the Unix socket
+    // The writer finishes queued writes and checkpoints the WAL before the process exits.
+    drop(database);
     os_signals::exit_complete();
     Ok(())
 }

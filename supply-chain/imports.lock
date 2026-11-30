@@ -1,6 +1,13 @@
 
 # cargo-vet imports lock
 
+[[publisher.bitflags]]
+version = "2.13.2"
+when = "2026-09-10"
+user-id = 3204
+user-login = "KodrAus"
+user-name = "Ashley Mannix"
+
 [[publisher.bumpalo]]
 version = "3.20.3"
 when = "2026-05-22"
@@ -14,6 +21,11 @@ when = "2026-11-17"
 user-id = 6741
 user-login = "Darksonn"
 user-name = "Alice Ryhl"
+
+[[publisher.cc]]
+version = "1.12.0"
+when = "2026-11-27"
+trusted-publisher = "github:rust-lang/cc-rs"
 
 [[publisher.cfg-expr]]
 version = "0.15.8"
@@ -33,6 +45,23 @@ when = "2020-09-15"
 user-id = 2396
 user-login = "jdm"
 user-name = "Josh Bowman-Matthews"
+
+[[publisher.find-msvc-tools]]
+version = "0.1.16"
+when = "2026-11-27"
+trusted-publisher = "github:rust-lang/cc-rs"
+
+[[publisher.hashbrown]]
+version = "0.17.2"
+when = "2026-11-22"
+trusted-publisher = "github:rust-lang/hashbrown"
+
+[[publisher.hashlink]]
+version = "0.12.2"
+when = "2026-09-07"
+user-id = 4556
+user-login = "djc"
+user-name = "Dirkjan Ochtman"
 
 [[publisher.itoa]]
 version = "1.0.19"
@@ -80,6 +109,13 @@ version = "0.2.191"
 when = "2026-10-16"
 trusted-publisher = "github:rust-lang/libc"
 
+[[publisher.libsqlite3-sys]]
+version = "0.40.0"
+when = "2026-11-11"
+user-id = 5062
+user-login = "gwenn"
+user-name = "gwenn"
+
 [[publisher.memchr]]
 version = "2.8.3"
 when = "2026-07-08"
@@ -120,6 +156,20 @@ user-id = 3618
 user-login = "dtolnay"
 user-name = "David Tolnay"
 
+[[publisher.rsqlite-vfs]]
+version = "0.2.0"
+when = "2026-09-20"
+user-id = 89675
+user-login = "Spxg"
+user-name = "Nico Goh"
+
+[[publisher.rusqlite]]
+version = "0.43.0"
+when = "2026-11-15"
+user-id = 5062
+user-login = "gwenn"
+user-name = "gwenn"
+
 [[publisher.serde]]
 version = "1.0.229"
 when = "2026-07-18"
@@ -148,12 +198,29 @@ user-id = 3618
 user-login = "dtolnay"
 user-name = "David Tolnay"
 
+[[publisher.sha2]]
+version = "0.11.1"
+when = "2026-10-12"
+trusted-publisher = "github:RustCrypto/hashes"
+
+[[publisher.smallvec]]
+version = "1.16.6"
+when = "2026-11-18"
+trusted-publisher = "github:smallvec/smallvec"
+
 [[publisher.socket2]]
 version = "0.6.5"
 when = "2026-07-13"
 user-id = 6025
 user-login = "Thomasdezeeuw"
 user-name = "Thomas de Zeeuw"
+
+[[publisher.sqlite-wasm-rs]]
+version = "0.6.3"
+when = "2026-11-10"
+user-id = 89675
+user-login = "Spxg"
+user-name = "Nico Goh"
 
 [[publisher.syn]]
 version = "1.0.109"
@@ -523,6 +590,16 @@ who = "Dan Gohman <dev@sunfishcode.online>"
 criteria = "safe-to-deploy"
 delta = "0.3.9 -> 0.3.10"
 
+[[audits.bytecode-alliance.audits.fallible-iterator]]
+who = "Alex Crichton <alex@alexcrichton.com>"
+criteria = "safe-to-deploy"
+delta = "0.2.0 -> 0.3.0"
+notes = """
+This major version update has a few minor breaking changes but everything
+this crate has to do with iterators and `Result` and such. No `unsafe` or
+anything like that, all looks good.
+"""
+
 [[audits.bytecode-alliance.audits.foldhash]]
 who = "Alex Crichton <alex@alexcrichton.com>"
 criteria = "safe-to-deploy"
@@ -787,6 +864,12 @@ who = "Pat Hickey <phickey@fastly.com>"
 criteria = "safe-to-deploy"
 version = "0.2.4"
 notes = "Implements a concurrency primitive with atomics, and is not obviously incorrect"
+
+[[audits.bytecode-alliance.audits.vcpkg]]
+who = "Pat Hickey <phickey@fastly.com>"
+criteria = "safe-to-deploy"
+version = "0.2.15"
+notes = "no build.rs, no macros, no unsafe. It reads the filesystem and makes copies of DLLs into OUT_DIR."
 
 [[audits.bytecode-alliance.audits.want]]
 who = "Pat Hickey <phickey@fastly.com>"
@@ -1544,6 +1627,18 @@ who = "Mike Hommey <mh+mozilla@glandium.org>"
 criteria = "safe-to-deploy"
 delta = "0.3.1 -> 0.3.3"
 aggregated-from = "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/supply-chain/audits.toml"
+
+[[audits.mozilla.audits.fallible-iterator]]
+who = "Jan-Erik Rediger <jrediger@mozilla.com>"
+criteria = "safe-to-deploy"
+version = "0.2.0"
+aggregated-from = "https://raw.githubusercontent.com/mozilla/glean/main/supply-chain/audits.toml"
+
+[[audits.mozilla.audits.fallible-streaming-iterator]]
+who = "Jan-Erik Rediger <jrediger@mozilla.com>"
+criteria = "safe-to-deploy"
+version = "0.1.9"
+aggregated-from = "https://raw.githubusercontent.com/mozilla/glean/main/supply-chain/audits.toml"
 
 [[audits.mozilla.audits.fnv]]
 who = "Bobby Holley <bobbyholley@gmail.com>"

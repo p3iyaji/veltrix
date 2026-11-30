@@ -13,6 +13,12 @@ criteria = "safe-to-deploy"
 delta = "1.4.1 -> 1.4.8"
 notes = "Delta reviewed: static mut replaced by a once-set AtomicPtr; fn-pointer provenance casts; errno saved and restored in the signal handler; HashMap/BTreeMap replaced by a safe VecMap; new dependency errno. No new filesystem, network or process capabilities."
 
+[[trusted.bitflags]]
+criteria = "safe-to-deploy"
+user-id = 3204 # Ashley Mannix (KodrAus)
+start = "2019-05-02"
+end = "2027-11-30"
+
 [[trusted.bytes]]
 criteria = "safe-to-deploy"
 user-id = 6741 # Alice Ryhl (Darksonn)
@@ -20,10 +26,46 @@ start = "2021-01-11"
 end = "2027-11-30"
 notes = "Tokio maintainer. Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
 
+[[trusted.cc]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:rust-lang/cc-rs"
+start = "2025-09-01"
+end = "2027-11-30"
+
 [[trusted.cfg-if]]
 criteria = "safe-to-deploy"
 user-id = 55123 # rust-lang-owner
 start = "2025-06-09"
+end = "2027-11-30"
+
+[[trusted.fallible-iterator]]
+criteria = "safe-to-deploy"
+user-id = 133
+start = "2023-05-22"
+end = "2027-11-30"
+
+[[trusted.find-msvc-tools]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:rust-lang/cc-rs"
+start = "2025-09-05"
+end = "2027-11-30"
+
+[[trusted.hashbrown]]
+criteria = "safe-to-deploy"
+user-id = 2915 # Amanieu d'Antras (Amanieu)
+start = "2019-04-02"
+end = "2027-11-30"
+
+[[trusted.hashbrown]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:rust-lang/hashbrown"
+start = "2026-11-22"
+end = "2027-11-30"
+
+[[trusted.hashlink]]
+criteria = "safe-to-deploy"
+user-id = 4556 # Dirkjan Ochtman (djc)
+start = "2025-10-26"
 end = "2027-11-30"
 
 [[trusted.itoa]]
@@ -70,6 +112,12 @@ start = "2026-10-02"
 end = "2027-11-30"
 notes = "Published from the rust-lang/libc repository through crates.io trusted publishing (the Rust project's own release workflow). Mozilla and Bytecode Alliance trust the earlier rust-lang-owner publisher of this crate."
 
+[[trusted.libsqlite3-sys]]
+criteria = "safe-to-deploy"
+user-id = 5062 # gwenn (gwenn)
+start = "2019-03-10"
+end = "2027-11-30"
+
 [[trusted.memchr]]
 criteria = "safe-to-deploy"
 user-id = 189 # Andrew Gallant (BurntSushi)
@@ -110,6 +158,18 @@ start = "2019-04-23"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
 
+[[trusted.rsqlite-vfs]]
+criteria = "safe-to-deploy"
+user-id = 89675 # Nico Goh (Spxg)
+start = "2026-01-17"
+end = "2027-11-30"
+
+[[trusted.rusqlite]]
+criteria = "safe-to-deploy"
+user-id = 5062 # gwenn (gwenn)
+start = "2019-03-10"
+end = "2027-11-30"
+
 [[trusted.serde]]
 criteria = "safe-to-deploy"
 user-id = 3618 # David Tolnay (dtolnay)
@@ -138,10 +198,22 @@ start = "2019-02-28"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
 
+[[trusted.sha2]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/hashes"
+start = "2026-03-25"
+end = "2027-11-30"
+
 [[trusted.sharded-slab]]
 criteria = "safe-to-deploy"
 user-id = 1249
 start = "2019-10-02"
+end = "2027-11-30"
+
+[[trusted.smallvec]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:smallvec/smallvec"
+start = "2026-11-13"
 end = "2027-11-30"
 
 [[trusted.socket2]]
@@ -150,6 +222,12 @@ user-id = 6025 # Thomas de Zeeuw (Thomasdezeeuw)
 start = "2020-09-09"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.sqlite-wasm-rs]]
+criteria = "safe-to-deploy"
+user-id = 89675 # Nico Goh (Spxg)
+start = "2024-12-29"
+end = "2027-11-30"
 
 [[trusted.syn]]
 criteria = "safe-to-deploy"
@@ -279,6 +357,12 @@ notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo
 criteria = "safe-to-deploy"
 user-id = 33035
 start = "2025-01-17"
+end = "2027-11-30"
+
+[[trusted.vcpkg]]
+criteria = "safe-to-deploy"
+user-id = 83082
+start = "2021-04-16"
 end = "2027-11-30"
 
 [[trusted.wasi]]
