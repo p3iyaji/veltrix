@@ -2,7 +2,8 @@
 //! Spec §4.4; backlog E04-05; owner decision 2026-11-30: no validator crate).
 //!
 //! Supported: `type`, `enum`, `const`, `properties`, `required`, `additionalProperties`,
-//! `items`, `minimum`, `maximum`, `minLength`, `maxLength`, `anyOf`, and `$ref` to `#` or
+//! `items`, `minItems`, `maxItems`, `minimum`, `maximum`, `minLength`, `maxLength`, `anyOf`,
+//! and `$ref` to `#` or
 //! `#/$defs/<name>`. Annotations (`description`, `default`, `title`) are ignored. Any other
 //! keyword is reported as a schema error rather than silently ignored; the schema generator
 //! (`packages/ipc-types/scripts/generate.mjs`) refuses such keywords in the first place.
@@ -285,6 +286,16 @@ fn check(
                         add(out, path, format!("must be at least {limit} characters"));
                     } else if key == "maxLength" && len > limit {
                         add(out, path, format!("must be at most {limit} characters"));
+                    }
+                }
+            }
+            "minItems" | "maxItems" => {
+                if let (Value::Array(items), Some(limit)) = (v, whole(kw)) {
+                    let len = items.len() as u64;
+                    if key == "minItems" && len < limit {
+                        add(out, path, format!("must have at least {limit} items"));
+                    } else if key == "maxItems" && len > limit {
+                        add(out, path, format!("must have at most {limit} items"));
                     }
                 }
             }

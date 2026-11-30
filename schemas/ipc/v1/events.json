@@ -2,29 +2,94 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.veltrix.dev/ipc/v1/events.json",
   "title": "IPC events (Engine Spec §4.7)",
-  "description": "Topics, per-topic sequence numbers and replay arrive with E04-06. Clients ignore event types they don't know.",
+  "description": "Events arrive as JSON-RPC notifications with method \"event\". Clients ignore event types and fields they don't know.",
   "$defs": {
+    "Topic": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "engine, or job/<id>, run/<id>, deployment/<id>, project/<id> (UUIDs)."
+    },
     "Event": {
       "type": "object",
       "additionalProperties": false,
+      "required": [
+        "topic",
+        "seq",
+        "ts",
+        "epoch",
+        "type",
+        "data"
+      ],
+      "description": "params of the `event` notification.",
       "properties": {
         "topic": {
-          "type": "string"
+          "$ref": "#/$defs/Topic"
         },
         "seq": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "description": "Monotonic per topic within an epoch."
+        },
+        "ts": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "epoch": {
+          "$ref": "common.json#/$defs/Uuid",
+          "description": "This engine run. A new epoch means seq numbers of in-memory topics started again."
+        },
+        "type": {
+          "type": "string",
+          "description": "state, progress, log, log_gap, …"
         },
         "data": {
           "type": "object"
         }
-      },
+      }
+    },
+    "LogData": {
+      "type": "object",
+      "additionalProperties": false,
       "required": [
-        "topic",
-        "seq",
-        "data"
+        "lines"
       ],
-      "description": "The envelope every event will use."
+      "description": "data of a `log` event: lines batched every 50 ms or 200 lines.",
+      "properties": {
+        "lines": {
+          "type": "array"
+        }
+      }
+    },
+    "LogGapData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from_seq",
+        "to_seq"
+      ],
+      "description": "data of a `log_gap` event: log events dropped because the client fell behind; read them with logs.read.",
+      "properties": {
+        "from_seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "to_seq": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "EngineStateData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "description": "data of a `state` event on the `engine` topic.",
+      "properties": {
+        "state": {
+          "$ref": "common.json#/$defs/LifecycleState"
+        }
+      }
     }
   }
 }

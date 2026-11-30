@@ -458,6 +458,12 @@ impl ::std::convert::TryFrom<::std::string::String> for EngineShutdownInputMode 
 pub struct EngineShutdownResult {
     pub state: LifecycleState,
 }
+#[doc = "data of a `state` event on the `engine` topic."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EngineStateData {
+    pub state: LifecycleState,
+}
 #[doc = "engine.status: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
@@ -605,14 +611,64 @@ pub struct ErrorData {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub state: ::std::option::Option<LifecycleState>,
 }
-#[doc = "The envelope every event will use."]
+#[doc = "params of the `event` notification."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Event {
     pub data: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    #[doc = "This engine run. A new epoch means seq numbers of in-memory topics started again."]
+    pub epoch: Uuid,
+    #[doc = "Monotonic per topic within an epoch."]
     pub seq: ::std::num::NonZeroU64,
-    pub topic: ::std::string::String,
+    pub topic: Topic,
+    pub ts: Timestamp,
+    #[doc = "state, progress, log, log_gap, …"]
+    #[serde(rename = "type")]
+    pub type_: ::std::string::String,
 }
+#[doc = "events.subscribe: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EventsSubscribeInput {
+    pub topics: ::std::vec::Vec<EventsSubscribeInputTopicsItem>,
+}
+#[doc = "`EventsSubscribeInputTopicsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EventsSubscribeInputTopicsItem {
+    #[doc = "Replay events after this seq first."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub after_seq: ::std::option::Option<u64>,
+    pub topic: Topic,
+}
+#[doc = "events.subscribe: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EventsSubscribeResult {
+    pub epoch: Uuid,
+    pub topics: ::std::vec::Vec<EventsSubscribeResultTopicsItem>,
+}
+#[doc = "`EventsSubscribeResultTopicsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EventsSubscribeResultTopicsItem {
+    #[doc = "False if older events weren't available or the replay limit (10,000) was reached: page with logs.read."]
+    pub complete: bool,
+    pub last_seq: u64,
+    #[doc = "Events queued for replay; they follow this result."]
+    pub replayed: u64,
+    pub topic: Topic,
+}
+#[doc = "events.unsubscribe: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EventsUnsubscribeInput {
+    pub topics: ::std::vec::Vec<Topic>,
+}
+#[doc = "events.unsubscribe: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct EventsUnsubscribeResult {}
 #[doc = "32 bytes as 64 lowercase hexadecimal characters."]
 #[derive(
     :: serde :: Deserialize,
@@ -1016,6 +1072,19 @@ impl ::std::convert::TryFrom<::std::string::String> for LifecycleState {
         value.parse()
     }
 }
+#[doc = "data of a `log` event: lines batched every 50 ms or 200 lines."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LogData {
+    pub lines: ::std::vec::Vec<::serde_json::Value>,
+}
+#[doc = "data of a `log_gap` event: log events dropped because the client fell behind; read them with logs.read."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LogGapData {
+    pub from_seq: ::std::num::NonZeroU64,
+    pub to_seq: ::std::num::NonZeroU64,
+}
 #[doc = "Permission class, fixed per operation (Engine Spec §4.11, §4.12)."]
 #[derive(
     :: serde :: Deserialize,
@@ -1252,6 +1321,55 @@ impl ::std::str::FromStr for Timestamp {
     type Err = ::std::convert::Infallible;
     fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
         Ok(Self(value.to_string()))
+    }
+}
+#[doc = "engine, or job/<id>, run/<id>, deployment/<id>, project/<id> (UUIDs)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct Topic(::std::string::String);
+impl ::std::ops::Deref for Topic {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<Topic> for ::std::string::String {
+    fn from(value: Topic) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for Topic {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for Topic {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for Topic {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for Topic {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 #[doc = "A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs)."]

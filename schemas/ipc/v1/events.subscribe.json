@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/events.subscribe.json",
+  "title": "events.subscribe",
+  "description": "Starts delivering events for topics; with after_seq, first replays what was missed (Engine Spec §4.7).",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "topics"
+      ],
+      "properties": {
+        "topics": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "topic"
+            ],
+            "properties": {
+              "topic": {
+                "$ref": "events.json#/$defs/Topic"
+              },
+              "after_seq": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Replay events after this seq first."
+              }
+            }
+          }
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "epoch",
+        "topics"
+      ],
+      "properties": {
+        "epoch": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "topic",
+              "replayed",
+              "complete",
+              "last_seq"
+            ],
+            "properties": {
+              "topic": {
+                "$ref": "events.json#/$defs/Topic"
+              },
+              "replayed": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Events queued for replay; they follow this result."
+              },
+              "complete": {
+                "type": "boolean",
+                "description": "False if older events weren't available or the replay limit (10,000) was reached: page with logs.read."
+              },
+              "last_seq": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

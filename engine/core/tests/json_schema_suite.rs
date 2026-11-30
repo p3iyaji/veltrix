@@ -53,6 +53,14 @@ const FILES: &[(&str, &str)] = &[
         include_str!("fixtures/json-schema-test-suite/maxLength.json"),
     ),
     (
+        "minItems",
+        include_str!("fixtures/json-schema-test-suite/minItems.json"),
+    ),
+    (
+        "maxItems",
+        include_str!("fixtures/json-schema-test-suite/maxItems.json"),
+    ),
+    (
         "anyOf",
         include_str!("fixtures/json-schema-test-suite/anyOf.json"),
     ),
@@ -70,6 +78,8 @@ const SUPPORTED: &[&str] = &[
     "required",
     "additionalProperties",
     "items",
+    "minItems",
+    "maxItems",
     "minimum",
     "maximum",
     "minLength",

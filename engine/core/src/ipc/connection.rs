@@ -14,6 +14,7 @@ use tracing::Instrument;
 use super::frame::{FrameError, read_frame, write_frame};
 use super::handshake::{HELLO, HELLO_TIMEOUT, Handshake, Session};
 use super::jsonrpc::{self, Message, Request, RpcError, code};
+use crate::events::EventStream;
 use crate::registry::{self, Call};
 
 /// Handles requests after the handshake. Only registered operations the client's kind may
@@ -25,6 +26,12 @@ pub trait Handler: Send + Sync {
         session: &Session,
         call: &Call,
     ) -> impl Future<Output = Result<Value, RpcError>> + Send;
+
+    /// The connection's event stream (§4.7), registered once after the handshake. `None`: this
+    /// handler has no events.
+    fn events(&self, _session: &Session) -> Option<EventStream> {
+        None
+    }
 }
 
 /// A handler that implements nothing: every registered operation answers
@@ -124,38 +131,84 @@ where
                 "client connected"
             );
         });
-        loop {
-            let next = tokio::select! {
-                () = &mut closing => return Ended::EngineClosing,
-                next = next_payload(&mut rd, &mut wr) => next,
-            };
-            let payload = match next {
-                Ok(p) => p,
-                Err(ended) => return ended,
-            };
-            let reply = match jsonrpc::parse(&payload) {
-                Ok(Message::Request(req)) => {
-                    let correlation_id = registry::correlation_id_of(&req.params);
-                    let request = tracing::info_span!(
-                        parent: &span,
-                        "request",
-                        correlation_id = %correlation_id,
-                        operation = %req.method,
-                    );
-                    Some(
-                        answer(&session, &req, correlation_id, handler)
-                            .instrument(request)
-                            .await,
-                    )
+        let mut events = handler.events(&session);
+        // Frames are read by their own future, so waiting for an event never abandons a frame
+        // half-read; the loop below takes whole frames from the channel.
+        let (frames_tx, mut frames) = tokio::sync::mpsc::channel(1);
+        let reader = async {
+            loop {
+                let frame = read_frame(&mut rd).await;
+                let last = !matches!(frame, Ok(Some(_)));
+                if frames_tx.send(frame).await.is_err() || last {
+                    break;
                 }
-                Ok(Message::Notification { .. }) => None,
-                Err(rej) => Some(jsonrpc::failure(&rej.id, &rej.error)),
-            };
-            if let Some(reply) = reply
-                && let Err(e) = write_frame(&mut wr, &reply).await
-            {
-                return Ended::Write(e);
             }
+            std::future::pending::<()>().await;
+        };
+        let work = async {
+            loop {
+                let next = tokio::select! {
+                    biased;
+                    () = &mut closing => {
+                        // Deliver what's already queued (such as the final `stopping` state)
+                        // before closing.
+                        if let Some(stream) = events.as_mut() {
+                            let epoch = stream.epoch().to_owned();
+                            while let Some(e) = stream.try_next() {
+                                let note = jsonrpc::notification("event", e.to_params(&epoch));
+                                if write_frame(&mut wr, &note).await.is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                        return Ended::EngineClosing;
+                    }
+                    frame = frames.recv() => Incoming::Frame(frame),
+                    event = next_event(events.as_mut()) => Incoming::Event(event),
+                };
+                let out = match next {
+                    Incoming::Event(e) => {
+                        let epoch = events.as_ref().map(|s| s.epoch().to_owned()).unwrap_or_default();
+                        Some(jsonrpc::notification("event", e.to_params(&epoch)))
+                    }
+                    Incoming::Frame(None) | Incoming::Frame(Some(Ok(None))) => {
+                        return Ended::ClientClosed;
+                    }
+                    Incoming::Frame(Some(Err(FrameError::TooLarge(len)))) => {
+                        let reply = jsonrpc::failure(&Value::Null, &RpcError::frame_too_large(len));
+                        let _ = write_frame(&mut wr, &reply).await;
+                        return Ended::Frame(FrameError::TooLarge(len));
+                    }
+                    Incoming::Frame(Some(Err(e))) => return Ended::Frame(e),
+                    Incoming::Frame(Some(Ok(Some(payload)))) => match jsonrpc::parse(&payload) {
+                        Ok(Message::Request(req)) => {
+                            let correlation_id = registry::correlation_id_of(&req.params);
+                            let request = tracing::info_span!(
+                                parent: &span,
+                                "request",
+                                correlation_id = %correlation_id,
+                                operation = %req.method,
+                            );
+                            Some(
+                                answer(&session, &req, correlation_id, handler)
+                                    .instrument(request)
+                                    .await,
+                            )
+                        }
+                        Ok(Message::Notification { .. }) => None,
+                        Err(rej) => Some(jsonrpc::failure(&rej.id, &rej.error)),
+                    },
+                };
+                if let Some(out) = out
+                    && let Err(e) = write_frame(&mut wr, &out).await
+                {
+                    return Ended::Write(e);
+                }
+            }
+        };
+        tokio::select! {
+            () = reader => unreachable_end(),
+            ended = work => ended,
         }
     }
     .await;
@@ -197,6 +250,25 @@ fn handshake_required() -> RpcError {
         "PROTOCOL_HANDSHAKE_REQUIRED",
         "the first message must be engine.hello",
     )
+}
+
+/// What the connection loop woke up for.
+enum Incoming {
+    Frame(Option<Result<Option<Vec<u8>>, FrameError>>),
+    Event(crate::events::Event),
+}
+
+/// The next event, or never if the connection has no event stream.
+async fn next_event(events: Option<&mut EventStream>) -> crate::events::Event {
+    match events {
+        Some(s) => s.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The reader future never finishes on its own (it parks after the last frame).
+fn unreachable_end() -> Ended {
+    Ended::ClientClosed
 }
 
 /// The request pipeline (§4.4): registry lookup for this client kind, then envelope, `meta`

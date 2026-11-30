@@ -9,6 +9,7 @@ pub mod audit;
 pub mod canonical;
 pub mod client;
 pub mod db;
+pub mod events;
 pub mod hardening;
 pub mod instance;
 pub mod ipc;

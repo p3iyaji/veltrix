@@ -14,6 +14,7 @@ use tokio::task::JoinSet;
 
 use crate::ExitCode;
 use crate::db::Database;
+use crate::events::{self, EventBus};
 use crate::hardening;
 use crate::instance::{EngineInfo, InstanceLock, LockError};
 use crate::ipc::connection;
@@ -214,9 +215,31 @@ async fn serve(
         },
         VaultState::Unavailable(_) => None,
     };
+    // Events (§4.7): a new epoch per engine run; engine state changes go on the `engine` topic.
+    let epoch = crate::ipc::secret::uuid_v7()
+        .map_err(|e| failed(format!("can't create the event epoch: {e}")))?;
+    let bus = EventBus::new(epoch);
+    let batching = tokio::spawn(events::run_batching(Arc::clone(&bus)));
+    {
+        // Every transition, in order: the lifecycle reports each one as it happens.
+        let bus = Arc::clone(&bus);
+        bus.publish(
+            "engine",
+            "state",
+            serde_json::json!({ "state": lifecycle.state().as_str() }),
+        );
+        lifecycle.observe(move |state| {
+            bus.publish(
+                "engine",
+                "state",
+                serde_json::json!({ "state": state.as_str() }),
+            );
+        });
+    }
     let mut ops = EngineOps::new(Arc::clone(&lifecycle))
         .with_database(Arc::clone(&database))
-        .with_vault(vault);
+        .with_vault(vault)
+        .with_events(Arc::clone(&bus));
     if let Some(r) = reconciliation {
         ops = ops.with_reconciliation(r);
     }
@@ -298,6 +321,7 @@ async fn serve(
     .await;
     signals.abort();
     audit_check.abort();
+    batching.abort();
     let _ = std::fs::remove_file(started.paths.info_file());
     drop(listener); // removes the Unix socket
     // The writer finishes queued writes and checkpoints the WAL before the process exits.

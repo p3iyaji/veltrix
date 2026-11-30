@@ -43,6 +43,13 @@ export type ProtocolVersion = string;
  */
 export type LifecycleState = "starting" | "ready" | "draining" | "stopping";
 /**
+ * engine, or job/<id>, run/<id>, deployment/<id>, project/<id> (UUIDs).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "Topic".
+ */
+export type Topic = string;
+/**
  * Every code in schemas/ipc/error-catalogue.json. New codes may appear in a minor version.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -307,6 +314,15 @@ export interface EngineShutdownResult {
   state: LifecycleState;
 }
 /**
+ * data of a `state` event on the `engine` topic.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EngineStateData".
+ */
+export interface EngineStateData {
+  state: LifecycleState;
+}
+/**
  * engine.status: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -358,15 +374,115 @@ export interface ErrorData {
   explanation_id: string;
 }
 /**
- * The envelope every event will use.
+ * params of the `event` notification.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
  * via the `definition` "Event".
  */
 export interface Event {
-  topic: string;
+  topic: Topic;
+  /**
+   * Monotonic per topic within an epoch.
+   */
   seq: number;
+  ts: Timestamp;
+  /**
+   * A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs).
+   */
+  epoch: string;
+  /**
+   * state, progress, log, log_gap, …
+   */
+  type: string;
   data: {};
+}
+/**
+ * events.subscribe: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EventsSubscribeInput".
+ */
+export interface EventsSubscribeInput {
+  /**
+   * @minItems 1
+   * @maxItems 256
+   */
+  topics: [
+    {
+      topic: Topic;
+      /**
+       * Replay events after this seq first.
+       */
+      after_seq?: number;
+    },
+    ...{
+      topic: Topic;
+      /**
+       * Replay events after this seq first.
+       */
+      after_seq?: number;
+    }[]
+  ];
+}
+/**
+ * events.subscribe: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EventsSubscribeResult".
+ */
+export interface EventsSubscribeResult {
+  epoch: Uuid;
+  topics: {
+    topic: Topic;
+    /**
+     * Events queued for replay; they follow this result.
+     */
+    replayed: number;
+    /**
+     * False if older events weren't available or the replay limit (10,000) was reached: page with logs.read.
+     */
+    complete: boolean;
+    last_seq: number;
+  }[];
+}
+/**
+ * events.unsubscribe: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EventsUnsubscribeInput".
+ */
+export interface EventsUnsubscribeInput {
+  /**
+   * @minItems 1
+   * @maxItems 256
+   */
+  topics: [Topic, ...Topic[]];
+}
+/**
+ * events.unsubscribe: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EventsUnsubscribeResult".
+ */
+export interface EventsUnsubscribeResult {}
+/**
+ * data of a `log` event: lines batched every 50 ms or 200 lines.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "LogData".
+ */
+export interface LogData {
+  lines: unknown[];
+}
+/**
+ * data of a `log_gap` event: log events dropped because the client fell behind; read them with logs.read.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "LogGapData".
+ */
+export interface LogGapData {
+  from_seq: number;
+  to_seq: number;
 }
 /**
  * params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones.
