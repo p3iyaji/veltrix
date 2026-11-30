@@ -2,3 +2,24 @@
 # cargo-vet audits file
 
 [audits]
+
+[[trusted.libc]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:rust-lang/libc"
+start = "2026-10-02"
+end = "2027-11-30"
+notes = "Published from the rust-lang/libc repository through crates.io trusted publishing (the Rust project's own release workflow). Mozilla and Bytecode Alliance trust the earlier rust-lang-owner publisher of this crate."
+
+[[trusted.windows-link]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2024-07-17"
+end = "2027-11-30"
+notes = "Microsoft-maintained; trusted the same way by Mozilla and Bytecode Alliance."
+
+[[trusted.windows-sys]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-11-15"
+end = "2027-11-30"
+notes = "Microsoft-maintained Win32 bindings; trusted the same way by Mozilla and Bytecode Alliance."

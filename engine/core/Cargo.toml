@@ -12,6 +12,19 @@ publish.workspace = true
 [dependencies]
 # Internal crates are added when first used; see the dependency graph in Engine Spec §5.1.
 
+[target.'cfg(unix)'.dependencies]
+# Effective UID for the owner checks on <data> and <run> (§3.2). Later: SR-11, SR-12, peer credentials.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Owner-only ACLs on <data> and <run> (§3.2). Later: the named pipe and its peer check (§4.2).
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_System_Threading",
+] }
+
 [lints]
 workspace = true
 
