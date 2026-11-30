@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{Home, call, connect, hello, start_engine, token_of, wait_engine_exit};
+use common::{Home, call, connect, hello, start_engine, token_of};
 use serde_json::{Value, json};
 
 async fn vault_status(home: &Home, endpoint: &str) -> Value {
@@ -19,7 +19,7 @@ fn stop(engine: &mut common::Engine) {
         let _ = std::process::Command::new("kill")
             .args(["-TERM", &engine.0.id().to_string()])
             .status();
-        assert_eq!(wait_engine_exit(engine, 10), Some(0));
+        assert_eq!(common::wait_engine_exit(engine, 10), Some(0));
     }
     #[cfg(windows)]
     {

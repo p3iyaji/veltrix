@@ -182,16 +182,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dbus-secret-service-keyring-store"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7227ffd3b4896266bbc100348025cebe51d9aea94ce118a1d68f4a6463963dae"
-dependencies = [
- "dbus-secret-service",
- "keyring-core",
-]
-
-[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -747,7 +737,7 @@ version = "0.0.0"
 dependencies = [
  "apple-native-keyring-store",
  "chacha20poly1305",
- "dbus-secret-service-keyring-store",
+ "dbus-secret-service",
  "keyring-core",
  "libc",
  "rusqlite",

@@ -82,53 +82,148 @@ impl OsKeychain {
         Self { account }
     }
 
-    fn entry(&self) -> Result<keyring_core::Entry, String> {
-        install_default_store()?;
-        keyring_core::Entry::new(KEYCHAIN_SERVICE, &self.account).map_err(|e| e.to_string())
-    }
-
     /// Removes the key (tests of the real keychain clean up after themselves).
     pub fn delete(&self) -> Result<(), String> {
-        match self.entry()?.delete_credential() {
-            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.to_string()),
-        }
+        os_keychain::delete(&self.account)
     }
 }
 
 impl KeyStore for OsKeychain {
     fn load(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
-        match self.entry()?.get_secret() {
+        os_keychain::load(&self.account)
+    }
+
+    fn store(&self, key: &[u8]) -> Result<(), String> {
+        os_keychain::store(&self.account, key)
+    }
+}
+
+/// macOS and Windows: `keyring-core` with the platform's native store.
+#[cfg(any(target_os = "macos", windows))]
+mod os_keychain {
+    use zeroize::Zeroizing;
+
+    use super::KEYCHAIN_SERVICE;
+
+    /// Sets the platform's credential store as keyring-core's default, once per process.
+    fn install_default_store() -> Result<(), String> {
+        static INSTALLED: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
+        INSTALLED
+            .get_or_init(|| {
+                #[cfg(target_os = "macos")]
+                let store = apple_native_keyring_store::keychain::Store::new();
+                #[cfg(windows)]
+                let store = windows_native_keyring_store::Store::new();
+                let store = store.map_err(|e| format!("no keychain is available: {e}"))?;
+                keyring_core::set_default_store(store);
+                Ok(())
+            })
+            .clone()
+    }
+
+    fn entry(account: &str) -> Result<keyring_core::Entry, String> {
+        install_default_store()?;
+        keyring_core::Entry::new(KEYCHAIN_SERVICE, account).map_err(|e| e.to_string())
+    }
+
+    pub fn load(account: &str) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+        match entry(account)?.get_secret() {
             Ok(k) => Ok(Some(Zeroizing::new(k))),
             Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(e) => Err(e.to_string()),
         }
     }
 
-    fn store(&self, key: &[u8]) -> Result<(), String> {
-        self.entry()?.set_secret(key).map_err(|e| e.to_string())
+    pub fn store(account: &str, key: &[u8]) -> Result<(), String> {
+        entry(account)?.set_secret(key).map_err(|e| e.to_string())
+    }
+
+    pub fn delete(account: &str) -> Result<(), String> {
+        match entry(account)?.delete_credential() {
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        }
     }
 }
 
-/// Sets the platform's credential store as keyring-core's default, once per process.
-fn install_default_store() -> Result<(), String> {
-    static INSTALLED: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
-    INSTALLED
-        .get_or_init(|| {
-            #[cfg(target_os = "macos")]
-            let store = apple_native_keyring_store::keychain::Store::new();
-            #[cfg(windows)]
-            let store = windows_native_keyring_store::Store::new();
-            #[cfg(target_os = "linux")]
-            let store = dbus_secret_service_keyring_store::Store::new();
-            #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
-            let store: keyring_core::Result<std::sync::Arc<keyring_core::mock::Store>> =
-                Err(keyring_core::Error::NoDefaultStore);
-            let store = store.map_err(|e| format!("no keychain is available: {e}"))?;
-            keyring_core::set_default_store(store);
-            Ok(())
-        })
-        .clone()
+/// Linux: the Secret Service over the user's D-Bus session, with plain transfer (the bus
+/// belongs to the user; owner decision, E05-04). Items are found by two attributes.
+#[cfg(target_os = "linux")]
+mod os_keychain {
+    use std::collections::HashMap;
+
+    use dbus_secret_service::{EncryptionType, SecretService};
+    use zeroize::Zeroizing;
+
+    use super::KEYCHAIN_SERVICE;
+
+    fn attributes(account: &str) -> HashMap<&str, &str> {
+        HashMap::from([("service", KEYCHAIN_SERVICE), ("account", account)])
+    }
+
+    fn connect() -> Result<SecretService, String> {
+        SecretService::connect(EncryptionType::Plain)
+            .map_err(|e| format!("no Secret Service on the session bus: {e}"))
+    }
+
+    pub fn load(account: &str) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+        let ss = connect()?;
+        let found = ss
+            .search_items(attributes(account))
+            .map_err(|e| e.to_string())?;
+        let Some(item) = found.unlocked.first().or(found.locked.first()) else {
+            return Ok(None);
+        };
+        item.ensure_unlocked().map_err(|e| e.to_string())?;
+        item.get_secret()
+            .map(|k| Some(Zeroizing::new(k)))
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn store(account: &str, key: &[u8]) -> Result<(), String> {
+        let ss = connect()?;
+        let collection = ss.get_default_collection().map_err(|e| e.to_string())?;
+        collection.ensure_unlocked().map_err(|e| e.to_string())?;
+        collection
+            .create_item(
+                "VELTRIX vault key",
+                attributes(account),
+                key,
+                true, // replace an item with the same attributes
+                "application/octet-stream",
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn delete(account: &str) -> Result<(), String> {
+        let ss = connect()?;
+        let found = ss
+            .search_items(attributes(account))
+            .map_err(|e| e.to_string())?;
+        for item in found.unlocked.iter().chain(found.locked.iter()) {
+            item.delete().map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+}
+
+/// Elsewhere there is no supported keychain: the vault reports itself unavailable.
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+mod os_keychain {
+    use zeroize::Zeroizing;
+
+    const NONE: &str = "no supported keychain on this system";
+
+    pub fn load(_: &str) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+        Err(NONE.into())
+    }
+    pub fn store(_: &str, _: &[u8]) -> Result<(), String> {
+        Err(NONE.into())
+    }
+    pub fn delete(_: &str) -> Result<(), String> {
+        Err(NONE.into())
+    }
 }
 
 /// Debug builds only: the key in a file next to the vault (tests).
