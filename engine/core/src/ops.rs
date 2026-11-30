@@ -1,5 +1,5 @@
-//! Engine operations served so far: `engine.status` and `engine.shutdown` (Engine Spec §3.4,
-//! §4.12). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
+//! Engine operations served so far: `engine.status`, `engine.shutdown` (Engine Spec §3.4,
+//! §4.12) and `engine.debug_logging` (§15.1). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
 
 use std::sync::Arc;
 
@@ -10,17 +10,28 @@ use crate::ipc::connection::Handler;
 use crate::ipc::handshake::Session;
 use crate::ipc::jsonrpc::{Request, RpcError, code};
 use crate::lifecycle::{Lifecycle, ShutdownMode, State, not_accepting};
+use crate::logging::Logging;
 
 /// Dispatches the engine's own operations.
 #[derive(Debug, Clone)]
 pub struct EngineOps {
     lifecycle: Arc<Lifecycle>,
+    logging: Option<Arc<Logging>>,
 }
 
 impl EngineOps {
     /// Operations bound to `lifecycle`.
     pub fn new(lifecycle: Arc<Lifecycle>) -> Self {
-        Self { lifecycle }
+        Self {
+            lifecycle,
+            logging: None,
+        }
+    }
+
+    /// Adds control of the engine log (`engine.debug_logging`).
+    pub fn with_logging(mut self, logging: Arc<Logging>) -> Self {
+        self.logging = Some(logging);
+        self
     }
 
     fn status(&self, session: &Session) -> Value {
@@ -29,7 +40,31 @@ impl EngineOps {
             "active_jobs": self.lifecycle.active_work(),
             "engine_version": ENGINE_VERSION,
             "protocol": session.protocol.to_string(),
+            "log_level": self.logging.as_ref().map_or("info", |l| l.state().level),
         })
+    }
+
+    /// `{"enabled": bool}` → `{"level", "debug_until"}`. Debug ends by itself after an hour.
+    fn debug_logging(&self, request: &Request) -> Result<Value, RpcError> {
+        let enabled = match (request.params.get("enabled"), request.params.len()) {
+            (Some(Value::Bool(b)), 1) => *b,
+            _ => {
+                return Err(RpcError::protocol(
+                    code::INVALID_PARAMS,
+                    "PROTOCOL_INVALID_PARAMS",
+                    "params must be {\"enabled\": true | false}",
+                ));
+            }
+        };
+        let Some(logging) = &self.logging else {
+            return Err(RpcError::veltrix(
+                "ENGINE_LOG_UNAVAILABLE",
+                "the engine log couldn't be opened at start-up",
+                json!({}),
+            ));
+        };
+        let state = logging.set_debug(enabled);
+        Ok(json!({ "level": state.level, "debug_until": state.debug_until }))
     }
 
     fn shutdown(&self, request: &Request) -> Result<Value, RpcError> {
@@ -54,6 +89,7 @@ impl Handler for EngineOps {
         match request.method.as_str() {
             "engine.status" => Ok(self.status(session)),
             "engine.shutdown" => self.shutdown(request),
+            "engine.debug_logging" => self.debug_logging(request),
             _ => match self.lifecycle.state() {
                 State::Starting => Err(not_accepting(State::Starting)),
                 _ => Err(RpcError::unknown_method(&request.method)),
@@ -114,7 +150,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             st,
-            json!({"state":"ready","active_jobs":0,"engine_version":ENGINE_VERSION,"protocol":"1.0"})
+            json!({"state":"ready","active_jobs":0,"engine_version":ENGINE_VERSION,"protocol":"1.0","log_level":"info"})
         );
 
         for bad in [
@@ -138,5 +174,30 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(r["state"], "stopping");
+    }
+
+    #[tokio::test]
+    async fn debug_logging_checks_its_params() {
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l);
+        let s = session();
+        for bad in [
+            json!({}),
+            json!({"enabled": "yes"}),
+            json!({"enabled": true, "x": 1}),
+        ] {
+            let e = ops
+                .handle(&s, &req("engine.debug_logging", bad))
+                .await
+                .unwrap_err();
+            assert_eq!(e.data["code"], "PROTOCOL_INVALID_PARAMS");
+        }
+        // Without a log (it couldn't be opened), switching is refused, not silently ignored.
+        let e = ops
+            .handle(&s, &req("engine.debug_logging", json!({"enabled": true})))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "ENGINE_LOG_UNAVAILABLE");
     }
 }

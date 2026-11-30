@@ -20,6 +20,12 @@ start = "2021-01-11"
 end = "2027-11-30"
 notes = "Tokio maintainer. Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
 
+[[trusted.cfg-if]]
+criteria = "safe-to-deploy"
+user-id = 55123 # rust-lang-owner
+start = "2025-06-09"
+end = "2027-11-30"
+
 [[trusted.itoa]]
 criteria = "safe-to-deploy"
 user-id = 3618 # David Tolnay (dtolnay)
@@ -37,6 +43,12 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 95389 # tauri (tauri-bot)
 start = "2021-10-04"
+end = "2027-11-30"
+
+[[trusted.lazy_static]]
+criteria = "safe-to-deploy"
+user-id = 55123 # rust-lang-owner
+start = "2026-10-01"
 end = "2027-11-30"
 
 [[trusted.libappindicator]]
@@ -76,6 +88,12 @@ notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo
 criteria = "safe-to-deploy"
 user-id = 95389 # tauri (tauri-bot)
 start = "2022-12-06"
+end = "2027-11-30"
+
+[[trusted.once_cell]]
+criteria = "safe-to-deploy"
+user-id = 2699 # Alex Kladov (matklad)
+start = "2019-05-07"
 end = "2027-11-30"
 
 [[trusted.pin-project-lite]]
@@ -119,6 +137,12 @@ user-id = 3618 # David Tolnay (dtolnay)
 start = "2019-02-28"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.sharded-slab]]
+criteria = "safe-to-deploy"
+user-id = 1249
+start = "2019-10-02"
+end = "2027-11-30"
 
 [[trusted.socket2]]
 criteria = "safe-to-deploy"
@@ -194,6 +218,12 @@ user-id = 95389 # tauri (tauri-bot)
 start = "2023-01-19"
 end = "2027-11-30"
 
+[[trusted.thread_local]]
+criteria = "safe-to-deploy"
+user-id = 2915 # Amanieu d'Antras (Amanieu)
+start = "2019-09-07"
+end = "2027-11-30"
+
 [[trusted.tokio]]
 criteria = "safe-to-deploy"
 user-id = 6741 # Alice Ryhl (Darksonn)
@@ -208,6 +238,30 @@ start = "2020-10-26"
 end = "2027-11-30"
 notes = "Tokio maintainer. Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
 
+[[trusted.tracing]]
+criteria = "safe-to-deploy"
+user-id = 172786 # Hayden Stainsby (hds)
+start = "2024-11-27"
+end = "2027-11-30"
+
+[[trusted.tracing-core]]
+criteria = "safe-to-deploy"
+user-id = 172786 # Hayden Stainsby (hds)
+start = "2024-11-25"
+end = "2027-11-30"
+
+[[trusted.tracing-serde]]
+criteria = "safe-to-deploy"
+user-id = 172786 # Hayden Stainsby (hds)
+start = "2024-11-27"
+end = "2027-11-30"
+
+[[trusted.tracing-subscriber]]
+criteria = "safe-to-deploy"
+user-id = 172786 # Hayden Stainsby (hds)
+start = "2024-11-29"
+end = "2027-11-30"
+
 [[trusted.tray-icon]]
 criteria = "safe-to-deploy"
 user-id = 95389 # tauri (tauri-bot)
@@ -220,6 +274,12 @@ user-id = 3618 # David Tolnay (dtolnay)
 start = "2021-10-02"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.valuable]]
+criteria = "safe-to-deploy"
+user-id = 33035
+start = "2025-01-17"
+end = "2027-11-30"
 
 [[trusted.wasi]]
 criteria = "safe-to-deploy"

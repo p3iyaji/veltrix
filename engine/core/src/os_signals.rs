@@ -116,7 +116,7 @@ mod imp {
                 .name("session-window".into())
                 .spawn(|| {
                     if let Err(e) = run_window() {
-                        eprintln!("veltrix-engine: can't create the session window: {e}");
+                        tracing::error!("can't create the session window: {e}");
                     }
                 });
             spawned.ok().map(|_| rx)

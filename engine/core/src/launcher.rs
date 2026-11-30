@@ -33,8 +33,11 @@ use crate::serve::choose_run_dir;
 pub const START_TIMEOUT: Duration = Duration::from_secs(5);
 /// How many log lines diagnostics show (§3.6).
 pub const LOG_TAIL_LINES: usize = 200;
-/// The engine's stderr, in the logs directory, until structured logging exists (E03-09).
+/// The engine's stderr, in the logs directory: start-up failures before the engine log opens,
+/// and panic messages.
 pub const STDERR_LOG: &str = "engine-stderr.log";
+/// How many stderr lines diagnostics show.
+pub const STDERR_TAIL_LINES: usize = 50;
 /// The stderr log is cut back to empty at the next start once it is this large.
 const STDERR_LOG_MAX: u64 = 1024 * 1024;
 /// How long a stopping engine may take to exit after closing connections (§3.4: 20 s budget
@@ -173,10 +176,14 @@ pub struct Diagnostics {
     pub reason: String,
     /// The engine's last exit code, if it exited with one.
     pub exit_code: Option<i32>,
-    /// Where the engine's stderr is kept.
+    /// The newest engine log file (§15.1), if there is one.
     pub log_path: String,
-    /// Its last [`LOG_TAIL_LINES`] lines.
+    /// Its last [`LOG_TAIL_LINES`] lines (JSON).
     pub log_tail: Vec<String>,
+    /// Where the engine's stderr is kept: start-up failures before the log opens, and panics.
+    pub stderr_path: String,
+    /// Its last [`STDERR_TAIL_LINES`] lines.
+    pub stderr_tail: Vec<String>,
     /// The command that checks the environment (`doctor`, E03-08).
     pub doctor_command: String,
 }
@@ -394,15 +401,27 @@ impl Launcher {
     }
 
     fn diagnostics(&self, reason: String, exit_code: Option<i32>) -> Diagnostics {
-        let log = self.paths().ok().map(|p| p.logs.join(STDERR_LOG));
+        let logs = self.paths().ok().map(|p| p.logs);
+        let log = logs.as_deref().and_then(crate::logging::newest_log);
+        let stderr = logs.as_ref().map(|d| d.join(STDERR_LOG));
+        let shown = |p: &Option<PathBuf>| {
+            p.as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default()
+        };
         Diagnostics {
             reason,
             exit_code,
-            log_path: log
-                .as_ref()
-                .map(|p| p.display().to_string())
+            log_path: shown(&log),
+            log_tail: log
+                .as_deref()
+                .map(|p| tail(p, LOG_TAIL_LINES))
                 .unwrap_or_default(),
-            log_tail: log.as_deref().map(tail).unwrap_or_default(),
+            stderr_path: shown(&stderr),
+            stderr_tail: stderr
+                .as_deref()
+                .map(|p| tail(p, STDERR_TAIL_LINES))
+                .unwrap_or_default(),
             doctor_command: format!("{} doctor", self.engine_exe.display()),
         }
     }
@@ -439,22 +458,22 @@ fn open_stderr_log(logs: &Path) -> io::Result<File> {
     Ok(f)
 }
 
-/// The last [`LOG_TAIL_LINES`] lines of `path` (empty if it can't be read).
-fn tail(path: &Path) -> Vec<String> {
+/// The last `n` lines of `path` (empty if it can't be read).
+fn tail(path: &Path, n: usize) -> Vec<String> {
     let mut text = String::new();
     let Ok(mut f) = File::open(path) else {
         return Vec::new();
     };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
-    // 200 lines of stderr fit comfortably in 64 KiB.
-    let _ = f.seek(SeekFrom::Start(len.saturating_sub(64 * 1024)));
+    // 200 JSON log lines fit comfortably in 256 KiB.
+    let _ = f.seek(SeekFrom::Start(len.saturating_sub(256 * 1024)));
     let mut bytes = Vec::new();
     if f.read_to_end(&mut bytes).is_err() {
         return Vec::new();
     }
     text.push_str(&String::from_utf8_lossy(&bytes));
     let lines: Vec<&str> = text.lines().collect();
-    let start = lines.len().saturating_sub(LOG_TAIL_LINES);
+    let start = lines.len().saturating_sub(n);
     lines[start..].iter().map(|l| (*l).to_owned()).collect()
 }
 
@@ -469,11 +488,11 @@ mod tests {
         let p = t.path().join("log");
         let text: String = (0..500).map(|i| format!("line {i}\n")).collect();
         std::fs::write(&p, text).unwrap();
-        let lines = tail(&p);
+        let lines = tail(&p, LOG_TAIL_LINES);
         assert_eq!(lines.len(), LOG_TAIL_LINES);
         assert_eq!(lines[0], "line 300");
         assert_eq!(lines[LOG_TAIL_LINES - 1], "line 499");
-        assert!(tail(&t.path().join("missing")).is_empty());
+        assert!(tail(&t.path().join("missing"), 5).is_empty());
     }
 
     #[test]

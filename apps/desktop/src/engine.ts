@@ -8,6 +8,8 @@ export interface Diagnostics {
   exit_code: number | null;
   log_path: string;
   log_tail: string[];
+  stderr_path: string;
+  stderr_tail: string[];
   doctor_command: string;
 }
 

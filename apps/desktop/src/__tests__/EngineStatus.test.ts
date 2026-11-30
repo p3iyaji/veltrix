@@ -20,8 +20,10 @@ describe("EngineStatus", () => {
           diagnostics: {
             reason: "the engine exited during start-up with code 1",
             exit_code: 1,
-            log_path: "/logs/engine-stderr.log",
-            log_tail: ["veltrix-engine: can't prepare the runtime directory"],
+            log_path: "/logs/engine-2026-11-30.log",
+            log_tail: ['{"level":"INFO","fields":{"message":"engine ready"}}'],
+            stderr_path: "/logs/engine-stderr.log",
+            stderr_tail: ["veltrix-engine: can't prepare the runtime directory"],
             doctor_command: "/app/veltrix-engine doctor",
           },
         },
@@ -30,5 +32,6 @@ describe("EngineStatus", () => {
     expect(w.get("[role=alert]").text()).toContain("exited during start-up");
     expect(w.text()).toContain("/app/veltrix-engine doctor");
     expect(w.get("pre").text()).toContain("runtime directory");
+    expect(w.get("details").text()).toContain("engine ready");
   });
 });

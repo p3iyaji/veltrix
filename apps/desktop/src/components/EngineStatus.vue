@@ -34,7 +34,11 @@ defineProps<{ status: EngineStatus }>();
         To check your system, run <code>{{ status.diagnostics.doctor_command }}</code>.
         <span v-if="status.diagnostics.log_path">Engine log: <code>{{ status.diagnostics.log_path }}</code></span>
       </p>
-      <pre v-if="status.diagnostics.log_tail.length">{{ status.diagnostics.log_tail.join("\n") }}</pre>
+      <pre v-if="status.diagnostics.stderr_tail.length">{{ status.diagnostics.stderr_tail.join("\n") }}</pre>
+      <details v-if="status.diagnostics.log_tail.length">
+        <summary>Last {{ status.diagnostics.log_tail.length }} lines of the engine log</summary>
+        <pre>{{ status.diagnostics.log_tail.join("\n") }}</pre>
+      </details>
     </div>
   </section>
 </template>

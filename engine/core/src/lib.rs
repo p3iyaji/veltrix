@@ -11,6 +11,7 @@ pub mod instance;
 pub mod ipc;
 pub mod launcher;
 pub mod lifecycle;
+pub mod logging;
 pub mod ops;
 pub mod os_signals;
 pub mod paths;
