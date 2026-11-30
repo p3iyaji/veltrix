@@ -6,6 +6,7 @@
 use std::fmt;
 
 pub mod client;
+pub mod hardening;
 pub mod instance;
 pub mod ipc;
 pub mod launcher;
