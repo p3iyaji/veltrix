@@ -202,3 +202,33 @@ where
         .unwrap();
     read_reply(s).await
 }
+
+/// Sends one request and returns the reply.
+pub async fn call<S>(
+    s: &mut S,
+    id: u64,
+    method: &str,
+    params: serde_json::Value,
+) -> serde_json::Value
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    use tokio::io::AsyncWriteExt;
+    let msg = serde_json::json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
+    s.write_all(&frame(msg.to_string().as_bytes()))
+        .await
+        .unwrap();
+    read_reply(s).await
+}
+
+/// Waits up to `secs` for the engine to exit; returns its exit code.
+pub fn wait_engine_exit(engine: &mut Engine, secs: u64) -> Option<i32> {
+    let deadline = Instant::now() + Duration::from_secs(secs);
+    while Instant::now() < deadline {
+        if let Some(status) = engine.0.try_wait().unwrap() {
+            return status.code();
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    None
+}

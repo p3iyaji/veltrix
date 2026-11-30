@@ -50,7 +50,7 @@ fuzz_target!(|data: &[u8]| {
                 let _ = client_wr.write_all(data).await;
                 let _ = client_wr.shutdown().await;
             },
-            connection::serve(server, &HANDSHAKE, &NoOperations),
+            connection::serve(server, &HANDSHAKE, &NoOperations, std::future::pending()),
             async {
                 let mut out = Vec::new();
                 let _ = client_rd.read_to_end(&mut out).await;

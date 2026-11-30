@@ -46,6 +46,8 @@ pub enum Ended {
     Frame(FrameError),
     /// Writing a response failed.
     Write(std::io::Error),
+    /// The engine is exiting; the connection was closed between requests.
+    EngineClosing,
 }
 
 /// Reads the next frame. `Err` means the connection must end (after the frame-size error has
@@ -75,21 +77,32 @@ where
 ///   `PROTOCOL_UNKNOWN_METHOD`, exactly like a method that doesn't exist.
 /// - A frame over the size limit gets `PROTOCOL_FRAME_TOO_LARGE` (id `null`), then the
 ///   connection is closed, because the rest of the stream can't be parsed.
-pub async fn serve<S, H>(stream: S, handshake: &Handshake, handler: &H) -> Ended
+/// - When `closing` completes, the connection is closed between requests: a reply being
+///   written is finished first, so a client that asked the engine to shut down gets its answer.
+pub async fn serve<S, H, C>(stream: S, handshake: &Handshake, handler: &H, closing: C) -> Ended
 where
     S: AsyncRead + AsyncWrite + Unpin,
     H: Handler,
+    C: Future<Output = ()>,
 {
     let (mut rd, mut wr) = tokio::io::split(stream);
+    tokio::pin!(closing);
     let ended = async {
-        let session =
-            match tokio::time::timeout(HELLO_TIMEOUT, hello(&mut rd, &mut wr, handshake)).await {
+        let first = tokio::time::timeout(HELLO_TIMEOUT, hello(&mut rd, &mut wr, handshake));
+        let session = tokio::select! {
+            () = &mut closing => return Ended::EngineClosing,
+            first = first => match first {
                 Err(_) => return Ended::HelloTimeout,
                 Ok(Err(ended)) => return ended,
                 Ok(Ok(session)) => session,
-            };
+            },
+        };
         loop {
-            let payload = match next_payload(&mut rd, &mut wr).await {
+            let next = tokio::select! {
+                () = &mut closing => return Ended::EngineClosing,
+                next = next_payload(&mut rd, &mut wr) => next,
+            };
+            let payload = match next {
                 Ok(p) => p,
                 Err(ended) => return ended,
             };
@@ -200,7 +213,7 @@ mod tests {
         let (mut client, server) = tokio::io::duplex(1 << 16);
         let task = tokio::spawn(async move {
             let hs = Handshake::new(SessionToken::from_test_value(TOKEN));
-            serve(server, &hs, &Echo).await
+            serve(server, &hs, &Echo, std::future::pending()).await
         });
         client.write_all(&input).await.unwrap();
         client.shutdown().await.unwrap();
@@ -291,8 +304,35 @@ mod tests {
     async fn silent_connection_is_closed_after_the_hello_timeout() {
         let (_client, server) = tokio::io::duplex(1024);
         let hs = Handshake::new(SessionToken::from_test_value(TOKEN));
-        let ended = serve(server, &hs, &NoOperations).await;
+        let ended = serve(server, &hs, &NoOperations, std::future::pending()).await;
         assert!(matches!(ended, Ended::HelloTimeout));
+    }
+
+    #[tokio::test]
+    async fn closing_ends_an_idle_connection() {
+        let (mut client, server) = tokio::io::duplex(1 << 16);
+        client.write_all(&hello_frame("desktop")).await.unwrap();
+        let (tx, mut rx) = tokio::sync::watch::channel(false);
+        let task = tokio::spawn(async move {
+            let hs = Handshake::new(SessionToken::from_test_value(TOKEN));
+            let closing = async move {
+                let _ = rx.wait_for(|c| *c).await;
+            };
+            serve(server, &hs, &NoOperations, closing).await
+        });
+        let r = {
+            let mut header = [0u8; 4];
+            client.read_exact(&mut header).await.unwrap();
+            let mut body = vec![0u8; u32::from_be_bytes(header) as usize];
+            client.read_exact(&mut body).await.unwrap();
+            serde_json::from_slice::<Value>(&body).unwrap()
+        };
+        assert_eq!(r["result"]["protocol"], "1.0");
+        tx.send_replace(true);
+        assert!(matches!(task.await.unwrap(), Ended::EngineClosing));
+        let mut rest = Vec::new();
+        client.read_to_end(&mut rest).await.unwrap();
+        assert!(rest.is_empty());
     }
 
     #[tokio::test]

@@ -1,12 +1,14 @@
 //! `engine.hello` (Engine Spec §4.3): token check, protocol agreement and client kinds.
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
 use super::jsonrpc::{RpcError, code};
 use super::secret::{SessionToken, uuid_v7};
+use crate::lifecycle::Lifecycle;
 use crate::{ENGINE_VERSION, IPC_PROTOCOL_MAX, IPC_PROTOCOL_MIN};
 
 /// How long a new connection has to send `engine.hello`. Without a limit, idle connections
@@ -133,6 +135,7 @@ pub struct Handshake {
     token: SessionToken,
     range: ProtocolRange,
     capabilities: Vec<String>,
+    lifecycle: Option<Arc<Lifecycle>>,
 }
 
 impl Handshake {
@@ -142,7 +145,14 @@ impl Handshake {
             token,
             range: ProtocolRange::engine(),
             capabilities: Vec::new(),
+            lifecycle: None,
         }
+    }
+
+    /// Reports `lifecycle`'s state in the hello result (otherwise `ready`).
+    pub fn with_lifecycle(mut self, lifecycle: Arc<Lifecycle>) -> Self {
+        self.lifecycle = Some(lifecycle);
+        self
     }
 
     /// Checks an `engine.hello` request's parameters. On success returns the session and the
@@ -202,8 +212,7 @@ impl Handshake {
         let result = json!({
             "protocol": protocol.to_string(),
             "engine_version": ENGINE_VERSION,
-            // Lifecycle states arrive with E03-02; a serving engine is ready.
-            "state": "ready",
+            "state": self.lifecycle.as_ref().map_or("ready", |l| l.state().as_str()),
             "connection_id": connection_id,
             "capabilities": self.capabilities,
         });

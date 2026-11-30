@@ -1,19 +1,26 @@
 //! `veltrix-engine serve` start-up (Engine Spec §3.3).
 //!
-//! Implemented so far: directories, the single-instance lock (E03-01), the IPC endpoint (E04-01)
-//! and `engine.json`. Still to come: refusing elevated runs (E03-06), the database and recovery
-//! (E05, E06), framing and the handshake token (E04-02, E04-03), lifecycle states and shutdown
-//! (E03-02).
+//! Implemented so far: directories and the single-instance lock (E03-01), the IPC endpoint
+//! (E04-01), framing and the handshake (E04-02, E04-03), `engine.json`, and lifecycle states with
+//! shutdown (E03-02). Still to come: refusing elevated runs (E03-06), the database and restart
+//! recovery (E05, E06).
 
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::sync::watch;
+use tokio::task::JoinSet;
 
 use crate::ExitCode;
 use crate::instance::{EngineInfo, InstanceLock, LockError};
-use crate::ipc::connection::{self, NoOperations};
+use crate::ipc::connection;
 use crate::ipc::handshake::Handshake;
 use crate::ipc::secret::SessionToken;
-use crate::ipc::{Connection, Incoming, IpcListener};
+use crate::ipc::{Incoming, IpcListener};
+use crate::lifecycle::{Lifecycle, SAFE_CANCEL_BUDGET, ShutdownMode};
+use crate::ops::EngineOps;
+use crate::os_signals;
 use crate::paths::EnginePaths;
 use crate::secure_fs;
 
@@ -125,7 +132,7 @@ pub fn run() -> ExitCode {
         }
     };
     match runtime.block_on(serve(&started)) {
-        Ok(never) => match never {},
+        Ok(()) => ExitCode::Ok,
         Err(e) => {
             eprintln!("veltrix-engine: {e}");
             e.code
@@ -133,33 +140,85 @@ pub fn run() -> ExitCode {
     }
 }
 
-/// Creates the endpoint (§3.3 step 3), publishes `engine.json` (step 4) and accepts
-/// connections. Returns only on a start-up failure.
-async fn serve(started: &Started) -> Result<std::convert::Infallible, StartError> {
+/// Creates the endpoint (§3.3 step 3), publishes `engine.json` (step 4), enters `ready` (step 5)
+/// and serves connections until a shutdown request or an OS signal has run its course (§3.4).
+async fn serve(started: &Started) -> Result<(), StartError> {
+    let lifecycle = Lifecycle::new();
     let mut listener = IpcListener::bind(&started.paths)
         .map_err(|e| failed(format!("can't create the IPC endpoint: {e}")))?;
     // A new token every start (§4.2), so clients of an earlier engine can't reconnect.
     let token = SessionToken::generate()
         .map_err(|e| failed(format!("can't generate the session token: {e}")))?;
-    let handshake = Arc::new(Handshake::new(token.clone()));
+    let handshake = Arc::new(Handshake::new(token.clone()).with_lifecycle(Arc::clone(&lifecycle)));
+    let ops = Arc::new(EngineOps::new(Arc::clone(&lifecycle)));
     started.publish(listener.endpoint(), &token)?;
-    loop {
-        match listener.accept().await {
-            Ok(Incoming::Accepted(conn)) => {
-                tokio::spawn(hold(conn, Arc::clone(&handshake)));
+    // Database, migrations and restart recovery (E05, E06) will run before this point.
+    lifecycle.mark_ready();
+
+    let signals = {
+        let lifecycle = Arc::clone(&lifecycle);
+        tokio::spawn(async move {
+            match os_signals::shutdown_signal().await {
+                Ok(name) => {
+                    eprintln!("veltrix-engine: {name} received; cancelling safely");
+                    lifecycle.request_shutdown(ShutdownMode::Cancel);
+                }
+                Err(e) => eprintln!("veltrix-engine: can't listen for OS signals: {e}"),
             }
-            // Until engine logging exists (E03-09), rejections go to stderr.
-            Ok(Incoming::Rejected(why)) => eprintln!("veltrix-engine: {why}"),
-            Err(e) => {
-                eprintln!("veltrix-engine: accept failed: {e}");
-                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        })
+    };
+
+    let (closing_tx, _) = watch::channel(false);
+    let mut connections = JoinSet::new();
+    let accept_loop = async {
+        loop {
+            match listener.accept().await {
+                Ok(Incoming::Accepted(conn)) => {
+                    let mut closing = closing_tx.subscribe();
+                    let (handshake, ops) = (Arc::clone(&handshake), Arc::clone(&ops));
+                    connections.spawn(async move {
+                        // Bind the whole connection: an async block captures only the fields it
+                        // uses, and the connection's slot (E04-01 limit) must live as long as
+                        // the connection does.
+                        let conn = conn;
+                        let closing = async move {
+                            let _ = closing.wait_for(|c| *c).await;
+                        };
+                        connection::serve(conn.stream, &handshake, ops.as_ref(), closing).await;
+                    });
+                }
+                // Until engine logging exists (E03-09), rejections go to stderr.
+                Ok(Incoming::Rejected(why)) => eprintln!("veltrix-engine: {why}"),
+                Err(e) => {
+                    eprintln!("veltrix-engine: accept failed: {e}");
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
             }
         }
+    };
+    let report = tokio::select! {
+        never = accept_loop => match never {},
+        report = lifecycle.wait_for_exit(SAFE_CANCEL_BUDGET) => report,
+    };
+    if report.unfinished > 0 {
+        eprintln!(
+            "veltrix-engine: {} job(s) didn't reach a safe point in time; they will be marked interrupted at the next start",
+            report.unfinished
+        );
     }
+
+    // Close connections between requests, letting replies in progress (such as the answer to
+    // engine.shutdown) finish, then remove engine.json so clients don't find a dead engine.
+    closing_tx.send_replace(true);
+    let _ = tokio::time::timeout(CLOSE_GRACE, async {
+        while connections.join_next().await.is_some() {}
+    })
+    .await;
+    signals.abort();
+    let _ = std::fs::remove_file(started.paths.info_file());
+    drop(listener); // removes the Unix socket
+    Ok(())
 }
 
-/// Serves one connection; its slot is held until this returns. Until operations exist
-/// (E04-05), every request after the handshake gets `PROTOCOL_UNKNOWN_METHOD`.
-async fn hold(conn: Connection, handshake: Arc<Handshake>) {
-    connection::serve(conn.stream, &handshake, &NoOperations).await;
-}
+/// How long exiting waits for connections to finish the reply they are writing.
+const CLOSE_GRACE: Duration = Duration::from_secs(2);
