@@ -25,6 +25,7 @@ use crate::logging::{self, Logging};
 use crate::ops::EngineOps;
 use crate::os_signals;
 use crate::paths::EnginePaths;
+use crate::reconcile;
 use crate::secure_fs;
 use crate::vault::{self, Vault, VaultState};
 
@@ -201,9 +202,24 @@ async fn serve(
     let token = SessionToken::generate()
         .map_err(|e| failed(format!("can't generate the session token: {e}")))?;
     let handshake = Arc::new(Handshake::new(token.clone()).with_lifecycle(Arc::clone(&lifecycle)));
+    // Bring the vault and the secret metadata back in step (SQLite spec §7). Problems here are
+    // reported, never fatal: the engine runs on and readiness shows the missing values.
+    let reconciliation = match vault.as_ref() {
+        VaultState::Ready(v) => match reconcile::reconcile(&database, v).await {
+            Ok(r) => Some(r),
+            Err(e) => {
+                tracing::error!("{e}");
+                None
+            }
+        },
+        VaultState::Unavailable(_) => None,
+    };
     let mut ops = EngineOps::new(Arc::clone(&lifecycle))
         .with_database(Arc::clone(&database))
         .with_vault(vault);
+    if let Some(r) = reconciliation {
+        ops = ops.with_reconciliation(r);
+    }
     if let Some(l) = logging {
         ops = ops.with_logging(l);
     }
