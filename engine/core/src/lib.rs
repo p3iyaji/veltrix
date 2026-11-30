@@ -5,8 +5,10 @@
 
 use std::fmt;
 
+pub mod client;
 pub mod instance;
 pub mod ipc;
+pub mod launcher;
 pub mod lifecycle;
 pub mod ops;
 pub mod os_signals;

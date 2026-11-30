@@ -39,10 +39,11 @@ jobs:
       - name: Format
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
+      # The Tauri app (veltrix-desktop) has its own job: it needs the built UI and WebKitGTK.
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --exclude veltrix-desktop --all-targets --locked -- -D warnings
       - name: Test
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --exclude veltrix-desktop --locked
       - name: Build and smoke-test the engine binary
         run: |
           cargo build -p veltrix-core --bin veltrix-engine --locked
@@ -77,6 +78,45 @@ jobs:
       - run: pnpm -r typecheck
       - run: pnpm -r test
       - run: pnpm -r build
+
+  desktop:
+    name: Desktop app (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install WebKitGTK and a virtual display (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev xvfb
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the UI (embedded by the Tauri core)
+        run: pnpm --filter @veltrix/desktop build
+      - name: Clippy
+        run: cargo clippy -p veltrix-desktop --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test -p veltrix-desktop --locked
+      - name: Build the app and the engine sidecar
+        run: cargo build -p veltrix-desktop -p veltrix-core --features tauri/custom-protocol --locked
+      - name: The app starts the engine sidecar, which outlives it (E03-03)
+        shell: bash
+        run: tools/ci/desktop-smoke.sh target/debug/veltrix-desktop
 
   schemas:
     name: Schemas and DDL

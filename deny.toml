@@ -24,8 +24,12 @@ allow = [
     "Unicode-3.0",
     "CC0-1.0",
     "CDLA-Permissive-2.0",
+    # File-level weak copyleft (owner decision 2026-11-30, E03-03): Tauri's HTML/CSS stack
+    # (cssparser, selectors, dtoa-short) and option-ext. Distributing unmodified MPL files in an
+    # Apache-2.0 app is fine; if we ever modify one, that file's changes must be published.
+    "MPL-2.0",
 ]
-# Weak-copyleft licences (e.g. MPL-2.0) need a maintainer decision per crate: add a
+# Other weak-copyleft licences need a maintainer decision per crate: add a
 # [[licenses.exceptions]] entry with the reason. GPL/AGPL/LGPL crates are never linked (PRD §25).
 
 [licenses.private]

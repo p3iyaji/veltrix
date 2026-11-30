@@ -39,27 +39,34 @@ impl Home {
         self.data().join("run")
     }
 
-    pub fn command(&self) -> Command {
-        let mut c = Command::new(ENGINE);
-        c.arg("serve")
-            .env_clear()
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped());
+    /// The whole environment an engine in this home runs with.
+    pub fn env(&self) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+        let mut env: Vec<(std::ffi::OsString, std::ffi::OsString)> = Vec::new();
         if cfg!(windows) {
             // Windows needs these to start a process at all.
             for k in ["SystemRoot", "SYSTEMROOT", "windir", "PATH"] {
                 if let Some(v) = std::env::var_os(k) {
-                    c.env(k, v);
+                    env.push((k.into(), v));
                 }
             }
-            c.env("LOCALAPPDATA", &self.0);
+            env.push(("LOCALAPPDATA".into(), self.0.clone().into()));
         } else {
-            c.env("HOME", &self.0);
-            c.env("XDG_DATA_HOME", self.0.join("data"));
-            c.env("XDG_STATE_HOME", self.0.join("state"));
+            env.push(("HOME".into(), self.0.clone().into()));
+            env.push(("XDG_DATA_HOME".into(), self.0.join("data").into()));
+            env.push(("XDG_STATE_HOME".into(), self.0.join("state").into()));
             // No XDG_RUNTIME_DIR: <run> falls back to <data>/run.
         }
+        env
+    }
+
+    pub fn command(&self) -> Command {
+        let mut c = Command::new(ENGINE);
+        c.arg("serve")
+            .env_clear()
+            .envs(self.env())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
         c
     }
 }

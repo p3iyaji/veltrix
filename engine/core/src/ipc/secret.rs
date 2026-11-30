@@ -80,6 +80,11 @@ impl SessionToken {
         Self(value.to_owned())
     }
 
+    /// A token read back from `engine.json` by a client.
+    pub(crate) fn from_engine_json(value: String) -> Self {
+        Self(value)
+    }
+
     /// The token text, for `engine.json`.
     pub fn expose(&self) -> &str {
         &self.0

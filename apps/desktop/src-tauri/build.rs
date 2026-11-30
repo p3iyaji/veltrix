@@ -1,0 +1,10 @@
+//! Generates the Tauri context and the permissions for the app's own commands.
+
+fn main() {
+    // Every app command needs a permission, granted per window in capabilities/ (E04-10).
+    let attributes = tauri_build::Attributes::new()
+        .app_manifest(tauri_build::AppManifest::new().commands(&["engine_status"]));
+    if let Err(e) = tauri_build::try_build(attributes) {
+        panic!("tauri-build failed: {e:#}");
+    }
+}
