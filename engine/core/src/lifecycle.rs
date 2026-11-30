@@ -15,6 +15,7 @@ use std::time::Duration;
 use serde_json::json;
 use tokio::sync::watch;
 
+use crate::cancel::{CancelReason, CancelToken};
 use crate::ipc::jsonrpc::RpcError;
 
 /// How long `stopping` waits for work to reach a safe point (OS shutdown, §3.4).
@@ -85,7 +86,8 @@ type Observer = Box<dyn Fn(State) + Send + Sync>;
 pub struct Lifecycle {
     state: watch::Sender<State>,
     active: watch::Sender<usize>,
-    cancel: watch::Sender<bool>,
+    /// The root of every job's cancel token (E04-07): cancelled on entering `stopping`.
+    cancel: CancelToken,
     observer: std::sync::OnceLock<Observer>,
 }
 
@@ -104,7 +106,7 @@ impl Lifecycle {
         Arc::new(Self {
             state: watch::Sender::new(State::Starting),
             active: watch::Sender::new(0),
-            cancel: watch::Sender::new(false),
+            cancel: CancelToken::new(),
             observer: std::sync::OnceLock::new(),
         })
     }
@@ -198,7 +200,7 @@ impl Lifecycle {
         drop(state);
         Ok(WorkGuard {
             lifecycle: Arc::clone(self),
-            cancel: self.cancel.subscribe(),
+            cancel: self.cancel.child(),
         })
     }
 
@@ -226,7 +228,7 @@ impl Lifecycle {
                     }
                 }
                 State::Stopping => {
-                    self.cancel.send_replace(true);
+                    self.cancel.cancel(CancelReason::Shutdown);
                     let _ = tokio::time::timeout(budget, active.wait_for(|n| *n == 0)).await;
                     return ShutdownReport {
                         unfinished: self.active_work(),
@@ -257,18 +259,23 @@ pub fn not_accepting(state: State) -> RpcError {
 #[derive(Debug)]
 pub struct WorkGuard {
     lifecycle: Arc<Lifecycle>,
-    cancel: watch::Receiver<bool>,
+    cancel: CancelToken,
 }
 
 impl WorkGuard {
     /// Whether cancellation has been requested.
     pub fn is_cancelled(&self) -> bool {
-        *self.cancel.borrow()
+        self.cancel.is_cancelled()
     }
 
     /// Completes when cancellation is requested; work should then stop at its next safe point.
-    pub async fn cancelled(&mut self) {
-        let _ = self.cancel.wait_for(|c| *c).await;
+    pub async fn cancelled(&self) -> CancelReason {
+        self.cancel.cancelled().await
+    }
+
+    /// This work's cancel token: cancelled at shutdown, and by `job.cancel` (E06) on its own.
+    pub fn token(&self) -> &CancelToken {
+        &self.cancel
     }
 }
 
@@ -344,9 +351,9 @@ mod tests {
     async fn cancel_reaches_work_and_cooperative_work_finishes() {
         let l = Lifecycle::new();
         l.mark_ready();
-        let mut g = l.begin_work().unwrap();
+        let g = l.begin_work().unwrap();
         let worker = tokio::spawn(async move {
-            g.cancelled().await;
+            assert_eq!(g.cancelled().await, CancelReason::Shutdown);
             tokio::time::sleep(Duration::from_secs(2)).await; // reach a safe point
             drop(g);
         });
