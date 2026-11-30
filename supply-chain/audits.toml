@@ -31,6 +31,48 @@ trusted-publisher = "github:open-source-cooperative/apple-native-keyring-store"
 start = "2026-11-22"
 end = "2027-11-30"
 
+[[trusted.async-channel]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2022-08-08"
+end = "2027-11-30"
+
+[[trusted.async-executor]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2021-04-24"
+end = "2027-11-30"
+
+[[trusted.async-io]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2021-04-16"
+end = "2027-11-30"
+
+[[trusted.async-lock]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2021-04-16"
+end = "2027-11-30"
+
+[[trusted.async-process]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2021-04-24"
+end = "2027-11-30"
+
+[[trusted.async-signal]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2023-09-28"
+end = "2027-11-30"
+
+[[trusted.async-trait]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2019-07-23"
+end = "2027-11-30"
+
 [[trusted.bitflags]]
 criteria = "safe-to-deploy"
 user-id = 3204 # Ashley Mannix (KodrAus)
@@ -120,6 +162,12 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 trusted-publisher = "github:RustCrypto/traits"
 start = "2026-02-12"
+end = "2027-11-30"
+
+[[trusted.event-listener-strategy]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2025-03-27"
 end = "2027-11-30"
 
 [[trusted.fallible-iterator]]
@@ -264,6 +312,12 @@ trusted-publisher = "github:taiki-e/pin-project-lite"
 start = "2026-02-27"
 end = "2027-11-30"
 notes = "Tokio dependency, published from its GitHub repository via crates.io trusted publishing; 0.2.16 is already audited by imported auditors."
+
+[[trusted.polling]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2021-03-20"
+end = "2027-11-30"
 
 [[trusted.poly1305]]
 criteria = "safe-to-deploy"
@@ -428,6 +482,24 @@ user-id = 95389 # tauri (tauri-bot)
 start = "2021-04-14"
 end = "2027-11-30"
 
+[[trusted.tauri-plugin]]
+criteria = "safe-to-deploy"
+user-id = 95389 # tauri (tauri-bot)
+start = "2024-02-03"
+end = "2027-11-30"
+
+[[trusted.tauri-plugin-dialog]]
+criteria = "safe-to-deploy"
+user-id = 95389 # tauri (tauri-bot)
+start = "2023-05-24"
+end = "2027-11-30"
+
+[[trusted.tauri-plugin-fs]]
+criteria = "safe-to-deploy"
+user-id = 95389 # tauri (tauri-bot)
+start = "2023-05-24"
+end = "2027-11-30"
+
 [[trusted.tauri-runtime]]
 criteria = "safe-to-deploy"
 user-id = 95389 # tauri (tauri-bot)
@@ -478,6 +550,12 @@ user-id = 172786 # Hayden Stainsby (hds)
 start = "2024-11-27"
 end = "2027-11-30"
 
+[[trusted.tracing-attributes]]
+criteria = "safe-to-deploy"
+user-id = 172786 # Hayden Stainsby (hds)
+start = "2024-11-26"
+end = "2027-11-30"
+
 [[trusted.tracing-core]]
 criteria = "safe-to-deploy"
 user-id = 172786 # Hayden Stainsby (hds)
@@ -523,7 +601,7 @@ end = "2027-11-30"
 
 [[trusted.valuable]]
 criteria = "safe-to-deploy"
-user-id = 33035
+user-id = 33035 # Taiki Endo (taiki-e)
 start = "2025-01-17"
 end = "2027-11-30"
 
@@ -558,6 +636,30 @@ user-id = 95389 # tauri (tauri-bot)
 start = "2022-03-05"
 end = "2027-11-30"
 
+[[trusted.windows]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-01-15"
+end = "2027-11-30"
+
+[[trusted.windows-core]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-11-15"
+end = "2027-11-30"
+
+[[trusted.windows-implement]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2022-01-27"
+end = "2027-11-30"
+
+[[trusted.windows-interface]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2022-02-18"
+end = "2027-11-30"
+
 [[trusted.windows-link]]
 criteria = "safe-to-deploy"
 user-id = 64539 # Kenny Kerr (kennykerr)
@@ -571,12 +673,72 @@ trusted-publisher = "github:open-source-cooperative/windows-native-keyring-store
 start = "2026-05-24"
 end = "2027-11-30"
 
+[[trusted.windows-result]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2024-02-02"
+end = "2027-11-30"
+
 [[trusted.windows-sys]]
 criteria = "safe-to-deploy"
 user-id = 64539 # Kenny Kerr (kennykerr)
 start = "2021-11-15"
 end = "2027-11-30"
 notes = "Microsoft-maintained Win32 bindings; trusted the same way by Mozilla and Bytecode Alliance."
+
+[[trusted.windows-targets]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2022-09-09"
+end = "2027-11-30"
+
+[[trusted.windows_aarch64_gnullvm]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2022-09-01"
+end = "2027-11-30"
+
+[[trusted.windows_aarch64_msvc]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-11-05"
+end = "2027-11-30"
+
+[[trusted.windows_i686_gnu]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-10-28"
+end = "2027-11-30"
+
+[[trusted.windows_i686_gnullvm]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2024-04-02"
+end = "2027-11-30"
+
+[[trusted.windows_i686_msvc]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-10-27"
+end = "2027-11-30"
+
+[[trusted.windows_x86_64_gnu]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-10-28"
+end = "2027-11-30"
+
+[[trusted.windows_x86_64_gnullvm]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2022-09-01"
+end = "2027-11-30"
+
+[[trusted.windows_x86_64_msvc]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-10-27"
+end = "2027-11-30"
 
 [[trusted.wry]]
 criteria = "safe-to-deploy"

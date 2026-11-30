@@ -199,12 +199,24 @@ impl EngineClient {
     /// Calls `method` with `input`, in the `{meta, input}` envelope with a fresh
     /// `operation_id` (Engine Spec §4.4), and waits for the result.
     pub async fn call(&mut self, method: &str, input: Value) -> Result<Value, ClientError> {
-        let operation_id = crate::ipc::secret::uuid_v7().map_err(ClientError::Io)?;
-        self.call_raw(
-            method,
-            json!({ "meta": { "operation_id": operation_id }, "input": input }),
-        )
-        .await
+        self.request(method, serde_json::Map::new(), input).await
+    }
+
+    /// Calls `method` with `meta` and `input` in the `{meta, input}` envelope (Engine Spec
+    /// §4.4), adding a fresh `operation_id` if `meta` has none, and waits for the result. The
+    /// desktop core forwards the webview's calls this way (E04-09).
+    pub async fn request(
+        &mut self,
+        method: &str,
+        mut meta: serde_json::Map<String, Value>,
+        input: Value,
+    ) -> Result<Value, ClientError> {
+        if !meta.contains_key("operation_id") {
+            let operation_id = crate::ipc::secret::uuid_v7().map_err(ClientError::Io)?;
+            meta.insert("operation_id".into(), Value::String(operation_id));
+        }
+        self.call_raw(method, json!({ "meta": meta, "input": input }))
+            .await
     }
 
     /// Sends one request with exactly these `params` and waits for its response.

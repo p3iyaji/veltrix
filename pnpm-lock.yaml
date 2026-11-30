@@ -201,6 +201,9 @@ importers:
       '@tauri-apps/api':
         specifier: 2.12.5
         version: 2.12.5
+      '@veltrix/ipc-types':
+        specifier: workspace:*
+        version: link:../../packages/ipc-types
       vue:
         specifier: 3.5.46
         version: 3.5.46(typescript@6.0.3)
