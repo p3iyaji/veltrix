@@ -10,6 +10,7 @@ use crate::ENGINE_VERSION;
 use crate::audit::{self, AuditEvent};
 use crate::db::Database;
 use crate::events::{EventBus, valid_topic};
+use crate::idempotency::Idempotency;
 use crate::ipc::connection::Handler;
 use crate::ipc::handshake::Session;
 use crate::ipc::jsonrpc::{RpcError, code};
@@ -29,6 +30,7 @@ pub struct EngineOps {
     vault: Option<Arc<VaultState>>,
     reconciliation: Option<Reconciliation>,
     events: Option<Arc<EventBus>>,
+    idempotency: Option<Arc<Idempotency>>,
 }
 
 /// Most records `audit.list` returns at once.
@@ -52,6 +54,7 @@ impl EngineOps {
             vault: None,
             reconciliation: None,
             events: None,
+            idempotency: None,
         }
     }
 
@@ -154,6 +157,7 @@ impl EngineOps {
 
     /// Adds the engine database (the `audit.*` operations).
     pub fn with_database(mut self, database: Arc<Database>) -> Self {
+        self.idempotency = Some(Arc::new(Idempotency::new(Arc::clone(&database))));
         self.database = Some(database);
         self
     }
@@ -358,6 +362,28 @@ impl Handler for EngineOps {
         if self.lifecycle.state() == State::Starting && call.method() != "engine.status" {
             return Err(not_accepting(State::Starting));
         }
+        // Idempotent operations run once per key and input (§4.9).
+        if call.operation.idempotent {
+            let key = call.meta.idempotency_key.as_deref().unwrap_or_default();
+            let store = self.idempotency.as_ref().ok_or_else(|| {
+                RpcError::veltrix(
+                    "DB_UNAVAILABLE",
+                    "the engine database isn't open",
+                    json!({}),
+                )
+            })?;
+            return store
+                .run(call.method(), key, &call.input, || {
+                    self.dispatch(session, call)
+                })
+                .await;
+        }
+        self.dispatch(session, call).await
+    }
+}
+
+impl EngineOps {
+    async fn dispatch(&self, session: &Session, call: &Call) -> Result<Value, RpcError> {
         match call.method() {
             "engine.status" => Ok(self.status(session)),
             "engine.shutdown" => self.shutdown(call),
@@ -488,5 +514,39 @@ mod tests {
                 assert_ne!(e.data["code"], "PROTOCOL_UNKNOWN_METHOD", "{m}");
             }
         }
+    }
+    #[tokio::test(flavor = "multi_thread")]
+    async fn idempotent_operations_go_through_the_store() {
+        // No registered operation is idempotent yet: mark a copy of engine.shutdown as one.
+        let op: &'static crate::registry::Operation =
+            Box::leak(Box::new(crate::registry::Operation {
+                idempotent: true,
+                ..*crate::registry::find("engine.shutdown").unwrap()
+            }));
+        let t = crate::test_support::TempDir::new("ops-idem");
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(Arc::clone(&l))
+            .with_database(Arc::new(Database::open(t.path()).unwrap()));
+        let call = |mode: &str| Call {
+            operation: op,
+            meta: crate::registry::Meta {
+                idempotency_key: Some("0193a4b2-0000-7000-8000-0000000000bb".into()),
+                ..Default::default()
+            },
+            input: json!({ "mode": mode }).as_object().cloned().unwrap(),
+            correlation_id: "c".into(),
+        };
+        let first = ops.handle(&session(), &call("drain")).await.unwrap();
+        assert_eq!(first, json!({"state": "draining"}));
+        assert!(l.resume(), "back to ready");
+        // A retry is answered from the store: the engine isn't drained again.
+        let again = ops.handle(&session(), &call("drain")).await.unwrap();
+        assert_eq!(again, first);
+        assert_eq!(l.state(), State::Ready);
+        // The same key with other input is refused without running.
+        let e = ops.handle(&session(), &call("cancel")).await.unwrap_err();
+        assert_eq!(e.data["details"]["reason"], "idempotency_key_reused");
+        assert_eq!(l.state(), State::Ready);
     }
 }

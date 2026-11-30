@@ -6,11 +6,13 @@
 use std::fmt;
 
 pub mod audit;
+pub mod cancel;
 pub mod canonical;
 pub mod client;
 pub mod db;
 pub mod events;
 pub mod hardening;
+pub mod idempotency;
 pub mod instance;
 pub mod ipc;
 pub mod launcher;

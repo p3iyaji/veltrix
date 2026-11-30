@@ -272,6 +272,7 @@ async fn serve(
     };
 
     let audit_check = tokio::spawn(weekly_audit_verification(Arc::clone(&database)));
+    let idempotency_prune = tokio::spawn(crate::idempotency::prune_hourly(Arc::clone(&database)));
 
     let (closing_tx, _) = watch::channel(false);
     let mut connections = JoinSet::new();
@@ -321,6 +322,7 @@ async fn serve(
     .await;
     signals.abort();
     audit_check.abort();
+    idempotency_prune.abort();
     batching.abort();
     let _ = std::fs::remove_file(started.paths.info_file());
     drop(listener); // removes the Unix socket
