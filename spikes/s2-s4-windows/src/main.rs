@@ -21,6 +21,7 @@ fn main() -> anyhow::Result<()> {
         match a.get(1).map(String::as_str) {
             Some("pipe-server") => win::pipe_server(&a[2], a.get(3).and_then(|s| s.parse().ok()).unwrap_or(20)).await,
             Some("pipe-client") => win::pipe_client(&a[2]).await,
+            Some("pipe-squat") => win::pipe_squat(&a[2]).await,
             #[cfg(feature = "agent")]
             Some("agent") => win::agent(&a[2]).await,
             _ => anyhow::bail!("usage: pipe-server <name> [secs] | pipe-client <name> | agent <keyfile>"),
@@ -140,17 +141,17 @@ mod win {
         let (pid, sid) = client_identity(&server)?;
         r("s2-client-pid", Some(pid == child.id()), format!("client pid={pid} child pid={}", child.id()));
         r("s2-client-sid", Some(sid == me), format!("client sid={sid}"));
-        drop(server);
 
-        // T2: once our instance exists, nobody (including us) can create a *first* instance again.
-        let holder = create_engine_pipe(name, true, &me).context("re-create")?;
+        // T2: while our instance exists, nobody (including us) can create a *first* instance.
         let squat = create_engine_pipe(name, true, &me);
         r("s2-first-instance-protection", Some(squat.is_err()),
           format!("second first-instance create: {:?}", squat.err().map(|e| e.to_string())));
-        // Without the flag, a squatter could add an instance: show it is the flag that matters.
+        // The DACL also governs *adding* instances: the owner may (other users are tested separately).
         let extra = ServerOptions::new().create(name);
-        r("s2-extra-instance-without-flag", None, format!("{:?}", extra.as_ref().map(|_| "created").map_err(|e| e.to_string())));
+        r("s2-owner-can-add-instance", None, format!("{:?}", extra.as_ref().map(|_| "created").map_err(|e| e.to_string())));
         drop(extra);
+        let holder = create_engine_pipe(name, false, &me).context("listening instance")?;
+        let _keep = server; // the original instance stays open for the whole test
 
         // T3: wait for any other connection (the workflow tries as a different local user).
         println!("READY {name}");
@@ -163,6 +164,20 @@ mod win {
             Err(_) => r("s2-foreign-connection", Some(true), format!("no foreign connection within {wait_secs}s")),
         }
         Ok(())
+    }
+
+    /// Run as another user: try to add an instance to the engine pipe (name squatting).
+    pub async fn pipe_squat(name: &str) -> Result<()> {
+        match ServerOptions::new().create(name) {
+            Ok(_s) => {
+                println!("SQUAT created an instance of {name}");
+                Ok(())
+            }
+            Err(e) => {
+                println!("SQUAT refused: {e} (os error {:?})", e.raw_os_error());
+                std::process::exit(2)
+            }
+        }
     }
 
     pub async fn pipe_client(name: &str) -> Result<()> {

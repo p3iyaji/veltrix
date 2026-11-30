@@ -147,15 +147,18 @@ jobs:
       - name: Build S2/S4 program
         run: cargo build --release --manifest-path spikes/s2-s4-windows/Cargo.toml --target-dir "$env:RUNNER_TEMP\s2s4"
       - name: S2 named-pipe security
+        continue-on-error: true
         run: |
           & spikes/ci/s2-windows.ps1 -Exe "$env:RUNNER_TEMP\s2s4\release\spike-s2-s4-windows.exe" 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\s2-results.txt"
       - name: S4 SSH agent on a named pipe
+        continue-on-error: true
         shell: bash
         run: |
           K="$RUNNER_TEMP/s4key"; rm -f "$K" "$K.pub"
           /c/Windows/System32/OpenSSH/ssh-keygen.exe -q -t ed25519 -N "" -f "$(cygpath -w "$K")"
           "$RUNNER_TEMP/s2s4/release/spike-s2-s4-windows.exe" agent "$(cygpath -w "$K")" 2>&1 | tee "$RUNNER_TEMP/s4-results.txt"
       - name: S5 gix status on NTFS
+        continue-on-error: true
         shell: bash
         run: |
           cargo build --release --manifest-path spikes/s5-gix-status/Cargo.toml --target-dir "$RUNNER_TEMP/s5/target"

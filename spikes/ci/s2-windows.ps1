@@ -9,7 +9,7 @@ $pipe = "\\.\pipe\veltrix-s2-$PID"
 
 # A second local user (throwaway, runner only)
 $pw = "Vx!" + [guid]::NewGuid().ToString("N").Substring(0, 20) + "aA1"
-net user veltrixspike $pw /add | Out-Null
+New-LocalUser -Name veltrixspike -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -PasswordNeverExpires -AccountNeverExpires | Out-Null
 $cred = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\veltrixspike", (ConvertTo-SecureString $pw -AsPlainText -Force))
 
 $server = Start-Process -FilePath "$pub\s2.exe" -ArgumentList "pipe-server", $pipe, "25" `
@@ -26,7 +26,16 @@ try {
 } catch {
   Write-Output "RESULT s2-other-user-refused INFO could not start a process as another user: $_"
 }
+try {
+  $sq = Start-Process -FilePath "$pub\s2.exe" -ArgumentList "pipe-squat", $pipe -Credential $cred `
+    -RedirectStandardOutput "$pub\squat.txt" -RedirectStandardError "$pub\squat.err" -PassThru -Wait -WorkingDirectory $pub
+  $out = (Get-Content "$pub\squat.txt" -Raw) -replace "`r?`n", " "
+  $status = if ($sq.ExitCode -eq 2) { "PASS" } else { "FAIL" }
+  Write-Output "RESULT s2-other-user-cannot-squat $status exit=$($sq.ExitCode) $out"
+} catch {
+  Write-Output "RESULT s2-other-user-cannot-squat INFO could not start a process as another user: $_"
+}
 $server.WaitForExit(40000) | Out-Null
 Get-Content "$pub\server.txt"
 if (Test-Path "$pub\server.err") { Get-Content "$pub\server.err" | Select-Object -First 5 | ForEach-Object { "SERVER-ERR $_" } }
-net user veltrixspike /delete | Out-Null
+Remove-LocalUser -Name veltrixspike

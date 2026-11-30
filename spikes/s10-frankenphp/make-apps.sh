@@ -36,3 +36,4 @@ want l13-mysql-redis   && make l13-mysql-redis   '^13.0' 8.5
 want l12-pgsql-horizon && make l12-pgsql-horizon '^12.0' 8.4 laravel/horizon
 want l11-sqlite        && make l11-sqlite        '^11.0' 8.3
 want l13-api-octane    && make l13-api-octane    '^13.0' 8.5 laravel/octane
+exit 0
