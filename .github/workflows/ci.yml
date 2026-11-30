@@ -47,6 +47,13 @@ jobs:
         run: |
           cargo build -p veltrix-core --bin veltrix-engine --locked
           cargo run -q -p veltrix-core --bin veltrix-engine --locked -- version
+      - name: Other users can't reach the engine (E04-01)
+        if: runner.os == 'Linux'
+        run: tools/ci/ipc-other-user.sh target/debug/veltrix-engine
+      - name: Other users can't reach or squat the engine pipe (E04-01)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: tools/ci/ipc-other-user.ps1 -Exe target/debug/veltrix-engine.exe
 
   web:
     name: Desktop UI (${{ matrix.os }})

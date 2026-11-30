@@ -21,7 +21,9 @@ use windows_sys::Win32::Security::{
     ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, GetTokenInformation,
     PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
-use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows_sys::Win32::System::Threading::{
+    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 
 fn wide(s: &OsStr) -> Vec<u16> {
     s.encode_wide().chain(std::iter::once(0)).collect()
@@ -54,11 +56,34 @@ unsafe fn from_wide_ptr(p: *const u16) -> String {
 
 /// The current process user's SID, as a string (`S-1-5-21-…`).
 pub fn current_user_sid() -> io::Result<String> {
+    // SAFETY: GetCurrentProcess returns a pseudo-handle that needs no closing.
+    unsafe { token_user_sid(GetCurrentProcess()) }
+}
+
+/// The user SID of another process, by PID.
+pub fn process_user_sid(pid: u32) -> io::Result<String> {
+    // SAFETY: the process handle is checked for null and closed after use.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let sid = token_user_sid(process);
+        CloseHandle(process);
+        sid
+    }
+}
+
+/// Reads the user SID from `process`'s token.
+///
+/// # Safety
+/// `process` must be a valid process handle with `PROCESS_QUERY_LIMITED_INFORMATION` access.
+unsafe fn token_user_sid(process: HANDLE) -> io::Result<String> {
     // SAFETY: standard token query. The token handle is closed on every path, the buffer is
     // sized by the first GetTokenInformation call, and the SID string is freed by LocalBox.
     unsafe {
         let mut token: HANDLE = null_mut();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+        if OpenProcessToken(process, TOKEN_QUERY, &mut token) == 0 {
             return Err(io::Error::last_os_error());
         }
         let mut len = 0u32;
@@ -79,6 +104,54 @@ pub fn current_user_sid() -> io::Result<String> {
         let _free = LocalBox(s.cast());
         Ok(from_wide_ptr(s))
     }
+}
+
+/// A self-relative security descriptor built from SDDL, freed on drop.
+#[derive(Debug)]
+pub struct SecurityDescriptor(PSECURITY_DESCRIPTOR);
+
+// SAFETY: the descriptor is immutable heap memory owned by this value; Win32 only reads it.
+unsafe impl Send for SecurityDescriptor {}
+// SAFETY: as above; shared references only ever pass it to read-only Win32 calls.
+unsafe impl Sync for SecurityDescriptor {}
+
+impl SecurityDescriptor {
+    /// Parses `sddl`.
+    pub fn from_sddl(sddl: &str) -> io::Result<Self> {
+        let w = wide(OsStr::new(sddl));
+        let mut sd: PSECURITY_DESCRIPTOR = null_mut();
+        // SAFETY: the input is NUL-terminated; the output is owned by the returned value.
+        if unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                w.as_ptr(),
+                SDDL_REVISION_1,
+                &mut sd,
+                null_mut(),
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Self(sd))
+    }
+
+    /// The raw pointer, valid while `self` lives.
+    pub fn as_ptr(&self) -> PSECURITY_DESCRIPTOR {
+        self.0
+    }
+}
+
+impl Drop for SecurityDescriptor {
+    fn drop(&mut self) {
+        // SAFETY: allocated by ConvertStringSecurityDescriptorToSecurityDescriptorW; freed once.
+        unsafe { LocalFree(self.0) };
+    }
+}
+
+/// The engine pipe's descriptor (Engine Spec §4.1): full access for the current user and SYSTEM
+/// only, protected from inheritance.
+pub fn pipe_security_descriptor() -> io::Result<SecurityDescriptor> {
+    SecurityDescriptor::from_sddl(&format!("D:P(A;;GA;;;{})(A;;GA;;;SY)", current_user_sid()?))
 }
 
 /// Replaces `path`'s DACL with the owner-only one, protected from inheritance.

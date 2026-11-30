@@ -1,5 +1,7 @@
 //! E03-01 acceptance: `veltrix-engine serve` takes `engine.lock`; a second instance exits 3;
 //! `engine.json` is written atomically and owner-only; `<data>` and `<run>` are owner-only.
+//! E04-01: the endpoint in `engine.json` accepts the engine's own user, with the connection
+//! limit. Other-user refusal needs a second account: tools/ci/ipc-other-user.*.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
@@ -12,7 +14,14 @@ struct Home(PathBuf);
 
 impl Home {
     fn new(label: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("veltrix-it-{}-{label}", std::process::id()));
+        // On Unix, /tmp keeps the socket path under macOS's 103-byte limit; the per-user temp
+        // directory (/var/folders/…) plus "Library/Application Support/…" would exceed it.
+        let base = if cfg!(unix) {
+            PathBuf::from("/tmp")
+        } else {
+            std::env::temp_dir()
+        };
+        let p = base.join(format!("vx-it-{}-{label}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
         Self(p)
@@ -119,8 +128,10 @@ fn single_instance_per_user() {
     let first = Engine(home.command().spawn().unwrap());
     let info_path = home.run().join("engine.json");
     let info = wait_for_info(&info_path, first.0.id());
-    assert!(info.contains("\"protocol\": { \"min\": \"1.0\", \"max\": \"1.0\" }"));
-    assert!(info.contains("\"started_at\": \""));
+    let v: serde_json::Value = serde_json::from_str(&info).unwrap();
+    assert_eq!(v["protocol"]["min"], "1.0");
+    assert_eq!(v["protocol"]["max"], "1.0");
+    assert!(v["started_at"].as_str().unwrap().ends_with('Z'));
 
     // A second engine for the same user exits with code 3 and leaves engine.json alone.
     let (code, err) = wait_exit(home.command().spawn().unwrap());
@@ -134,7 +145,11 @@ fn single_instance_per_user() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names, ["engine.json", "engine.lock"]);
+    if cfg!(unix) {
+        assert_eq!(names, ["engine.json", "engine.lock", "engine.sock"]);
+    } else {
+        assert_eq!(names, ["engine.json", "engine.lock"]);
+    }
 
     #[cfg(unix)]
     {
@@ -182,4 +197,75 @@ fn missing_environment_is_a_startup_failure() {
     }
     let (code, err) = wait_exit(c.spawn().unwrap());
     assert_eq!(code, 1, "stderr: {err}");
+}
+
+fn endpoint_of(info: &str) -> String {
+    let v: serde_json::Value = serde_json::from_str(info).unwrap();
+    v["endpoint"]
+        .as_str()
+        .expect("endpoint in engine.json")
+        .to_owned()
+}
+
+#[cfg(unix)]
+async fn connect(endpoint: &str) -> tokio::net::UnixStream {
+    tokio::net::UnixStream::connect(endpoint).await.unwrap()
+}
+
+#[cfg(windows)]
+async fn connect(endpoint: &str) -> tokio::net::windows::named_pipe::NamedPipeClient {
+    // The engine creates the next pipe instance right after each connection; retry briefly.
+    for _ in 0..100 {
+        match tokio::net::windows::named_pipe::ClientOptions::new().open(endpoint) {
+            Ok(c) => return c,
+            Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
+        }
+    }
+    panic!("could not connect to {endpoint}");
+}
+
+/// True if the engine closed the connection within `wait`, false if it is still open.
+async fn closed_within<S: tokio::io::AsyncRead + Unpin>(s: &mut S, wait: Duration) -> bool {
+    use tokio::io::AsyncReadExt;
+    let mut buf = [0u8; 1];
+    match tokio::time::timeout(wait, s.read(&mut buf)).await {
+        Err(_) => false,    // timed out: still open
+        Ok(Ok(0)) => true,  // EOF
+        Ok(Ok(_)) => false, // the placeholder handler never writes
+        Ok(Err(_)) => true, // reset or broken pipe
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn endpoint_serves_own_user_up_to_the_limit() {
+    let home = Home::new("ipc");
+    let engine = Engine(home.command().spawn().unwrap());
+    let info = wait_for_info(&home.run().join("engine.json"), engine.0.id());
+    let endpoint = endpoint_of(&info);
+    if cfg!(unix) {
+        assert_eq!(Path::new(&endpoint), home.run().join("engine.sock"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&endpoint).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+    } else {
+        assert!(
+            endpoint.starts_with(r"\\.\pipe\veltrix-engine-"),
+            "{endpoint}"
+        );
+    }
+
+    // 16 connections stay open.
+    let mut held = Vec::new();
+    for _ in 0..16 {
+        held.push(connect(&endpoint).await);
+    }
+    for c in held.iter_mut() {
+        assert!(!closed_within(c, Duration::from_millis(50)).await);
+    }
+    // The 17th is closed by the engine.
+    let mut extra = connect(&endpoint).await;
+    assert!(closed_within(&mut extra, Duration::from_secs(5)).await);
 }

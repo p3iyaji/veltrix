@@ -17,6 +17,12 @@ pub fn ensure_private_dir(dir: &Path) -> io::Result<()> {
     imp::ensure_private_dir(dir)
 }
 
+/// The engine's effective UID.
+#[cfg(unix)]
+pub fn euid() -> u32 {
+    imp::euid()
+}
+
 /// Checks that an existing directory is private to the current user without changing it.
 /// Used for `$XDG_RUNTIME_DIR`, which the system creates (Unix only).
 #[cfg(unix)]
