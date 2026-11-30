@@ -19,6 +19,12 @@ user-id = 3204 # Ashley Mannix (KodrAus)
 start = "2019-05-02"
 end = "2027-11-30"
 
+[[trusted.block-buffer]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/utils"
+start = "2026-02-24"
+end = "2027-11-30"
+
 [[trusted.bytes]]
 criteria = "safe-to-deploy"
 user-id = 6741 # Alice Ryhl (Darksonn)
@@ -36,6 +42,24 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 55123 # rust-lang-owner
 start = "2025-06-09"
+end = "2027-11-30"
+
+[[trusted.cpufeatures]]
+criteria = "safe-to-deploy"
+user-id = 267 # Tony Arcieri (tarcieri)
+start = "2021-04-26"
+end = "2027-11-30"
+
+[[trusted.crypto-common]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/traits"
+start = "2026-02-04"
+end = "2027-11-30"
+
+[[trusted.digest]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/traits"
+start = "2026-02-12"
 end = "2027-11-30"
 
 [[trusted.fallible-iterator]]
@@ -66,6 +90,12 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 4556 # Dirkjan Ochtman (djc)
 start = "2025-10-26"
+end = "2027-11-30"
+
+[[trusted.hybrid-array]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/hybrid-array"
+start = "2026-03-08"
 end = "2027-11-30"
 
 [[trusted.itoa]]
@@ -344,6 +374,12 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 95389 # tauri (tauri-bot)
 start = "2022-12-01"
+end = "2027-11-30"
+
+[[trusted.typenum]]
+criteria = "safe-to-deploy"
+user-id = 243 # Paho Lurie-Gregg (paholg)
+start = "2019-08-25"
 end = "2027-11-30"
 
 [[trusted.unicode-ident]]

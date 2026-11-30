@@ -189,7 +189,7 @@ async fn serve(
     let token = SessionToken::generate()
         .map_err(|e| failed(format!("can't generate the session token: {e}")))?;
     let handshake = Arc::new(Handshake::new(token.clone()).with_lifecycle(Arc::clone(&lifecycle)));
-    let mut ops = EngineOps::new(Arc::clone(&lifecycle));
+    let mut ops = EngineOps::new(Arc::clone(&lifecycle)).with_database(Arc::clone(&database));
     if let Some(l) = logging {
         ops = ops.with_logging(l);
     }
@@ -217,6 +217,8 @@ async fn serve(
             lifecycle.request_shutdown(ShutdownMode::Cancel);
         })
     };
+
+    let audit_check = tokio::spawn(weekly_audit_verification(Arc::clone(&database)));
 
     let (closing_tx, _) = watch::channel(false);
     let mut connections = JoinSet::new();
@@ -265,12 +267,40 @@ async fn serve(
     })
     .await;
     signals.abort();
+    audit_check.abort();
     let _ = std::fs::remove_file(started.paths.info_file());
     drop(listener); // removes the Unix socket
     // The writer finishes queued writes and checkpoints the WAL before the process exits.
     drop(database);
     os_signals::exit_complete();
     Ok(())
+}
+
+/// How often the audit chain is verified in the background (§14).
+pub const AUDIT_VERIFY_INTERVAL: Duration = Duration::from_secs(7 * 24 * 3600);
+
+/// Verifies the audit chain once a week while the engine runs and logs the outcome. A broken
+/// chain is an error in the engine log; notifications follow with E06.
+async fn weekly_audit_verification(database: Arc<Database>) {
+    loop {
+        tokio::time::sleep(AUDIT_VERIFY_INTERVAL).await;
+        let result = database
+            .read(|c| {
+                let tx = c.unchecked_transaction()?;
+                crate::audit::verify(&tx)
+            })
+            .await;
+        match result {
+            Ok(v) if v.first_broken.is_none() => {
+                tracing::info!(checked = v.checked, "audit chain verified")
+            }
+            Ok(v) => tracing::error!(
+                result = %crate::ops::verification_json(&v),
+                "audit chain is broken"
+            ),
+            Err(e) => tracing::error!("audit verification failed: {e}"),
+        }
+    }
 }
 
 /// How long exiting waits for connections to finish the reply they are writing.

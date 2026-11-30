@@ -129,6 +129,11 @@ pub fn base64url(bytes: &[u8]) -> String {
 
 /// A UUIDv7 (RFC 9562): 48-bit Unix milliseconds, then random bits. Used for connection IDs.
 pub fn uuid_v7() -> io::Result<String> {
+    Ok(uuid_string(&uuid_v7_bytes()?))
+}
+
+/// A new UUIDv7 as its 16 bytes (the database stores IDs as BLOBs).
+pub fn uuid_v7_bytes() -> io::Result<[u8; 16]> {
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -138,15 +143,25 @@ pub fn uuid_v7() -> io::Result<String> {
     os_random(&mut b[6..])?;
     b[6] = (b[6] & 0x0f) | 0x70; // version 7
     b[8] = (b[8] & 0x3f) | 0x80; // RFC 9562 variant
-    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    Ok(format!(
+    Ok(b)
+}
+
+/// The canonical text form of a UUID: lowercase hex, `8-4-4-4-12`.
+pub fn uuid_string(b: &[u8; 16]) -> String {
+    let h = hex(b);
+    format!(
         "{}-{}-{}-{}-{}",
         &h[0..8],
         &h[8..12],
         &h[12..16],
         &h[16..20],
         &h[20..32]
-    ))
+    )
+}
+
+/// Lowercase hexadecimal.
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 #[cfg(test)]
