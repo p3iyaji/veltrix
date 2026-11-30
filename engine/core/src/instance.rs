@@ -117,6 +117,21 @@ pub fn rfc3339_utc(secs: u64) -> String {
     )
 }
 
+/// Formats milliseconds since the Unix epoch as `YYYY-MM-DDTHH:MM:SS.sssZ` (SQLite spec §3).
+pub fn rfc3339_utc_millis(millis: u64) -> String {
+    let secs = rfc3339_utc(millis / 1000);
+    format!("{}.{:03}Z", &secs[..secs.len() - 1], millis % 1000)
+}
+
+/// Now, as [`rfc3339_utc_millis`].
+pub fn now_utc_millis() -> String {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    rfc3339_utc_millis(millis)
+}
+
 /// Days since 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's algorithm).
 fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
@@ -143,6 +158,11 @@ mod tests {
         assert_eq!(rfc3339_utc(1_709_164_799), "2024-02-28T23:59:59Z");
         assert_eq!(rfc3339_utc(1_795_597_923), "2026-11-25T09:12:03Z");
         assert_eq!(rfc3339_utc(4_102_444_800), "2100-01-01T00:00:00Z");
+        assert_eq!(
+            rfc3339_utc_millis(1_795_597_923_104),
+            "2026-11-25T09:12:03.104Z"
+        );
+        assert_eq!(rfc3339_utc_millis(5), "1970-01-01T00:00:00.005Z");
     }
 
     #[test]

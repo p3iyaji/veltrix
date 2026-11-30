@@ -5,6 +5,8 @@
 
 use std::fmt;
 
+pub mod audit;
+pub mod canonical;
 pub mod client;
 pub mod db;
 pub mod hardening;
