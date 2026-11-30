@@ -8,6 +8,18 @@ members = [
     "engine/deploy",
     "engine/adapters",
     "engine/testkit",
+    "apps/desktop/src-tauri",
+]
+# The desktop app needs the built UI (apps/desktop/dist) and, on Linux, WebKitGTK; plain
+# `cargo build` / `cargo test` leave it out. Use `-p veltrix-desktop` (or `--workspace`).
+default-members = [
+    "engine/core",
+    "engine/discovery",
+    "engine/catalogue",
+    "engine/pipeline",
+    "engine/deploy",
+    "engine/adapters",
+    "engine/testkit",
 ]
 # Fuzz targets are their own workspace (nightly, never shipped).
 exclude = ["fuzz"]
@@ -24,6 +36,7 @@ publish = false
 [workspace.dependencies]
 # Internal crates. Domain crates depend on adapter *traits* only (Engine Spec §5.1).
 veltrix-adapters = { path = "engine/adapters" }
+veltrix-core = { path = "engine/core" }
 # Add the other engine crates here as they gain their first dependent.
 # External crates are added here, one PR at a time, each passing cargo-deny and cargo-vet.
 

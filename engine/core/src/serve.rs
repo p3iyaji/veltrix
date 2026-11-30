@@ -94,8 +94,9 @@ pub fn start(paths: EnginePaths) -> Result<Started, StartError> {
 }
 
 /// On Linux, `$XDG_RUNTIME_DIR` is used only if it is a directory private to this user, as the
-/// XDG specification promises; otherwise `<data>/run` is used.
-fn choose_run_dir(paths: EnginePaths) -> EnginePaths {
+/// XDG specification promises; otherwise `<data>/run` is used. Clients call this too, so they
+/// look for `engine.json` where the engine put it.
+pub fn choose_run_dir(paths: EnginePaths) -> EnginePaths {
     #[cfg(unix)]
     if let Some(xdg) = paths.xdg_runtime_dir()
         && !secure_fs::is_private_user_dir(xdg)
@@ -217,6 +218,7 @@ async fn serve(started: &Started) -> Result<(), StartError> {
     signals.abort();
     let _ = std::fs::remove_file(started.paths.info_file());
     drop(listener); // removes the Unix socket
+    os_signals::exit_complete();
     Ok(())
 }
 
