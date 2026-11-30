@@ -213,19 +213,33 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_dacl_is_owner_and_system_only() {
+        use crate::win_security::{canonical_dacl_sddl, dacl_sddl, owner_only_sddl};
+        // "D:P(A;OICI;FA;;;<user>)(A;OICI;FA;;;SY)" in Windows' spelling of the user.
+        let expected = canonical_dacl_sddl(&owner_only_sddl().unwrap()).unwrap();
+        let aces = |sddl: &str| sddl[sddl.find('(').unwrap()..].to_owned();
+        let user = expected
+            .split(")(")
+            .next()
+            .unwrap()
+            .rsplit(';')
+            .next()
+            .unwrap()
+            .to_owned();
+
         let t = TempDir::new("dacl");
         let dir = t.path().join("run");
         ensure_private_dir(&dir).unwrap();
-        let sid = crate::win_security::current_user_sid().unwrap();
-        let dacl = crate::win_security::dacl_sddl(&dir).unwrap();
-        assert_eq!(dacl, format!("D:P(A;OICI;FA;;;{sid})(A;OICI;FA;;;SY)"));
+        let dacl = dacl_sddl(&dir).unwrap();
+        // Protected ("P"; Windows may add "AI", auto-inherited), and exactly our two entries.
+        assert!(dacl.starts_with("D:P"), "{dacl}");
+        assert_eq!(aces(&dacl), aces(&expected), "{dacl}");
 
         // Files created inside inherit exactly those two entries.
         let f = dir.join("engine.json");
         write_private_atomic(&f, b"{}").unwrap();
-        let file_dacl = crate::win_security::dacl_sddl(&f).unwrap();
+        let file_dacl = dacl_sddl(&f).unwrap();
         assert!(
-            file_dacl.contains(&format!("(A;ID;FA;;;{sid})")),
+            file_dacl.contains(&format!("(A;ID;FA;;;{user})")),
             "{file_dacl}"
         );
         assert!(file_dacl.contains("(A;ID;FA;;;SY)"), "{file_dacl}");

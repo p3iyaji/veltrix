@@ -83,10 +83,7 @@ pub fn current_user_sid() -> io::Result<String> {
 
 /// Replaces `path`'s DACL with the owner-only one, protected from inheritance.
 pub fn set_owner_only_dacl(path: &Path) -> io::Result<()> {
-    let sid = current_user_sid()?;
-    let sddl = wide(OsStr::new(&format!(
-        "D:P(A;OICI;FA;;;{sid})(A;OICI;FA;;;SY)"
-    )));
+    let sddl = wide(OsStr::new(&owner_only_sddl()?));
     let name = wide(path.as_os_str());
     // SAFETY: the security descriptor is allocated by the conversion call and freed by LocalBox
     // after use; the DACL pointer points into it and isn't used after it is freed. Both strings
@@ -123,6 +120,48 @@ pub fn set_owner_only_dacl(path: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The SDDL text of the owner-only DACL for the current user.
+pub fn owner_only_sddl() -> io::Result<String> {
+    Ok(format!(
+        "D:P(A;OICI;FA;;;{})(A;OICI;FA;;;SY)",
+        current_user_sid()?
+    ))
+}
+
+/// Windows' own spelling of `sddl`'s DACL: it round-trips through a security descriptor, so
+/// well-known SIDs come back as aliases (for example `LA` for the built-in Administrator).
+pub fn canonical_dacl_sddl(sddl: &str) -> io::Result<String> {
+    let w = wide(OsStr::new(sddl));
+    // SAFETY: the descriptor and the output string are allocated by the calls and freed by
+    // LocalBox; the input string is NUL-terminated and outlives the call.
+    unsafe {
+        let mut sd: PSECURITY_DESCRIPTOR = null_mut();
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            w.as_ptr(),
+            SDDL_REVISION_1,
+            &mut sd,
+            null_mut(),
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        let _free_sd = LocalBox(sd);
+        let mut s: *mut u16 = null_mut();
+        if ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            sd,
+            SDDL_REVISION_1,
+            DACL_SECURITY_INFORMATION,
+            &mut s,
+            null_mut(),
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        let _free_s = LocalBox(s.cast());
+        Ok(from_wide_ptr(s))
+    }
 }
 
 /// `path`'s DACL in SDDL form (used by tests and, later, `doctor`).
