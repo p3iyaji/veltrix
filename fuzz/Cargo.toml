@@ -1,0 +1,28 @@
+# Fuzz targets (cargo-fuzz, nightly). A separate workspace: never shipped, not part of the
+# engine's dependency graph. Run from fuzz/ (new inputs go to corpus/, which is gitignored):
+#   cargo +nightly fuzz run ipc_frames corpus/ipc_frames seeds/ipc_frames
+[package]
+name = "veltrix-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+tokio = { version = "1", features = ["rt", "io-util"] }
+serde_json = "1"
+veltrix-core = { path = "../engine/core" }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "ipc_frames"
+path = "fuzz_targets/ipc_frames.rs"
+test = false
+doc = false
+bench = false

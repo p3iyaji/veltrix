@@ -1,0 +1,162 @@
+//! Helpers shared by the engine's integration tests.
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+pub const ENGINE: &str = env!("CARGO_BIN_EXE_veltrix-engine");
+
+pub struct Home(pub PathBuf);
+
+impl Home {
+    pub fn new(label: &str) -> Self {
+        // On Unix, /tmp keeps the socket path under macOS's 103-byte limit; the per-user temp
+        // directory (/var/folders/…) plus "Library/Application Support/…" would exceed it.
+        let base = if cfg!(unix) {
+            PathBuf::from("/tmp")
+        } else {
+            std::env::temp_dir()
+        };
+        let p = base.join(format!("vx-it-{}-{label}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(&p).unwrap();
+        Self(p)
+    }
+
+    /// `<data>` and `<run>` for this fake home, matching Engine Spec §3.2.
+    pub fn data(&self) -> PathBuf {
+        if cfg!(target_os = "macos") {
+            self.0.join("Library/Application Support/dev.veltrix")
+        } else if cfg!(windows) {
+            self.0.join("Veltrix")
+        } else {
+            self.0.join("data/veltrix")
+        }
+    }
+
+    pub fn run(&self) -> PathBuf {
+        self.data().join("run")
+    }
+
+    pub fn command(&self) -> Command {
+        let mut c = Command::new(ENGINE);
+        c.arg("serve")
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        if cfg!(windows) {
+            // Windows needs these to start a process at all.
+            for k in ["SystemRoot", "SYSTEMROOT", "windir", "PATH"] {
+                if let Some(v) = std::env::var_os(k) {
+                    c.env(k, v);
+                }
+            }
+            c.env("LOCALAPPDATA", &self.0);
+        } else {
+            c.env("HOME", &self.0);
+            c.env("XDG_DATA_HOME", self.0.join("data"));
+            c.env("XDG_STATE_HOME", self.0.join("state"));
+            // No XDG_RUNTIME_DIR: <run> falls back to <data>/run.
+        }
+        c
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+pub struct Engine(pub Child);
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+pub fn wait_for_info(path: &Path, pid: u32) -> String {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Ok(text) = std::fs::read_to_string(path)
+            && text.contains(&format!("\"pid\": {pid},"))
+        {
+            return text;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "engine.json for PID {pid} did not appear"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+pub fn wait_exit(mut child: Child) -> (i32, String) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            let mut err = String::new();
+            use std::io::Read;
+            child
+                .stderr
+                .take()
+                .unwrap()
+                .read_to_string(&mut err)
+                .unwrap();
+            return (status.code().unwrap_or(-1), err);
+        }
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("second engine did not exit");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+pub fn endpoint_of(info: &str) -> String {
+    let v: serde_json::Value = serde_json::from_str(info).unwrap();
+    v["endpoint"]
+        .as_str()
+        .expect("endpoint in engine.json")
+        .to_owned()
+}
+
+#[cfg(unix)]
+pub async fn connect(endpoint: &str) -> tokio::net::UnixStream {
+    tokio::net::UnixStream::connect(endpoint).await.unwrap()
+}
+
+#[cfg(windows)]
+pub async fn connect(endpoint: &str) -> tokio::net::windows::named_pipe::NamedPipeClient {
+    // The engine creates the next pipe instance right after each connection; retry briefly.
+    for _ in 0..100 {
+        match tokio::net::windows::named_pipe::ClientOptions::new().open(endpoint) {
+            Ok(c) => return c,
+            Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
+        }
+    }
+    panic!("could not connect to {endpoint}");
+}
+
+/// True if the engine closed the connection within `wait`, false if it is still open.
+pub async fn closed_within<S: tokio::io::AsyncRead + Unpin>(s: &mut S, wait: Duration) -> bool {
+    use tokio::io::AsyncReadExt;
+    let mut buf = [0u8; 1];
+    match tokio::time::timeout(wait, s.read(&mut buf)).await {
+        Err(_) => false,    // timed out: still open
+        Ok(Ok(0)) => true,  // EOF
+        Ok(Ok(_)) => false, // the placeholder handler never writes
+        Ok(Err(_)) => true, // reset or broken pipe
+    }
+}
+
+/// Starts an engine in `home` and returns it with its endpoint.
+pub fn start_engine(home: &Home) -> (Engine, String) {
+    let engine = Engine(home.command().spawn().unwrap());
+    let info = wait_for_info(&home.run().join("engine.json"), engine.0.id());
+    (engine, endpoint_of(&info))
+}

@@ -60,3 +60,9 @@ Thumbs.db
 *.sqlite
 *.sqlite3
 *.log
+
+# cargo-fuzz working files (seeds live in fuzz/seeds/)
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/coverage/

@@ -96,3 +96,34 @@ jobs:
         run: pnpm validate:schemas
       - name: Load SQLite DDL
         run: python3 tools/check-sqlite-ddl.py schemas/sqlite
+
+  fuzz:
+    name: Fuzz IPC framing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # Pinned nightly (cargo-fuzz needs nightly sanitizer support); the engine itself builds on
+      # the stable toolchain in rust-toolchain.toml.
+      FUZZ_TOOLCHAIN: nightly-2026-11-29
+      CARGO_FUZZ_VERSION: 0.13.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install nightly and cargo-fuzz
+        run: |
+          rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
+          cargo install --locked cargo-fuzz --version "$CARGO_FUZZ_VERSION"
+      - name: Fuzz ipc_frames for 2 minutes
+        working-directory: fuzz
+        run: |
+          mkdir -p corpus/ipc_frames
+          cargo "+$FUZZ_TOOLCHAIN" fuzz run ipc_frames corpus/ipc_frames seeds/ipc_frames -- \
+            -max_total_time=120 -rss_limit_mb=2048
+      - name: Keep crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/
+          retention-days: 14
