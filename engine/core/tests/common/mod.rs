@@ -42,6 +42,10 @@ impl Home {
     /// The whole environment an engine in this home runs with.
     pub fn env(&self) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
         let mut env: Vec<(std::ffi::OsString, std::ffi::OsString)> = Vec::new();
+        // Windows CI runs elevated; debug engines accept this there (E03-06).
+        if let Some(v) = std::env::var_os("VELTRIX_ALLOW_ELEVATED") {
+            env.push(("VELTRIX_ALLOW_ELEVATED".into(), v));
+        }
         if cfg!(windows) {
             // Windows needs these to start a process at all.
             for k in ["SystemRoot", "SYSTEMROOT", "windir", "PATH"] {

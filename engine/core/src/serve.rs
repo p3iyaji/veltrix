@@ -2,8 +2,8 @@
 //!
 //! Implemented so far: directories and the single-instance lock (E03-01), the IPC endpoint
 //! (E04-01), framing and the handshake (E04-02, E04-03), `engine.json`, and lifecycle states with
-//! shutdown (E03-02). Still to come: refusing elevated runs (E03-06), the database and restart
-//! recovery (E05, E06).
+//! shutdown (E03-02), and refusing elevated runs with core dumps off (E03-06). Still to come:
+//! the database and restart recovery (E05, E06).
 
 use std::fmt;
 use std::sync::Arc;
@@ -13,6 +13,7 @@ use tokio::sync::watch;
 use tokio::task::JoinSet;
 
 use crate::ExitCode;
+use crate::hardening;
 use crate::instance::{EngineInfo, InstanceLock, LockError};
 use crate::ipc::connection;
 use crate::ipc::handshake::Handshake;
@@ -108,6 +109,15 @@ pub fn choose_run_dir(paths: EnginePaths) -> EnginePaths {
 
 /// `serve`: start, then serve connections until the process is terminated.
 pub fn run() -> ExitCode {
+    // Step 0 (§3.3): before anything touches the filesystem, so a root run creates nothing.
+    if let Err(e) = hardening::refuse_elevated() {
+        eprintln!("veltrix-engine: {e}");
+        return ExitCode::Elevated;
+    }
+    if let Err(e) = hardening::disable_core_dumps() {
+        eprintln!("veltrix-engine: can't disable core dumps: {e}");
+        return ExitCode::StartupFailed;
+    }
     let paths = match EnginePaths::from_env() {
         Ok(p) => p,
         Err(e) => {

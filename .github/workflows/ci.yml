@@ -29,6 +29,9 @@ jobs:
         os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      # Windows runners are elevated; debug engines accept this, release engines never (E03-06).
+      VELTRIX_ALLOW_ELEVATED: ${{ startsWith(matrix.os, 'windows') && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,6 +51,15 @@ jobs:
         run: |
           cargo build -p veltrix-core --bin veltrix-engine --locked
           cargo run -q -p veltrix-core --bin veltrix-engine --locked -- version
+      - name: The engine refuses to run as root (E03-06)
+        if: runner.os != 'Windows'
+        run: |
+          set +e
+          sudo -n target/debug/veltrix-engine serve
+          code=$?
+          set -e
+          echo "exit code under sudo: $code"
+          test "$code" -eq 4
       - name: Other users can't reach the engine (E04-01)
         if: runner.os == 'Linux'
         run: tools/ci/ipc-other-user.sh target/debug/veltrix-engine
@@ -87,6 +99,8 @@ jobs:
         os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
+    env:
+      VELTRIX_ALLOW_ELEVATED: ${{ startsWith(matrix.os, 'windows') && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
