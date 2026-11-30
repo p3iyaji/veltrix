@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/errors.json",
+  "title": "IPC errors (Engine Spec §4.6)",
+  "$defs": {
+    "ErrorData": {
+      "type": "object",
+      "description": "The `error.data` of every failure. Clients ignore fields they don't know.",
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Catalogue code, such as ENGINE_STARTING. See KnownErrorCode; new codes may appear in a minor version."
+        },
+        "message": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "details": {
+          "type": "object"
+        },
+        "state": {
+          "$ref": "common.json#/$defs/LifecycleState"
+        },
+        "engine": {
+          "$ref": "common.json#/$defs/ProtocolRange"
+        }
+      }
+    },
+    "RpcError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "integer",
+          "description": "JSON-RPC code: -32700/-32600/-32601/-32602/-32603 or -32000 for VELTRIX errors."
+        },
+        "message": {
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ErrorData"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "data"
+      ]
+    },
+    "KnownErrorCode": {
+      "type": "string",
+      "description": "Codes the engine uses in protocol 1.0 so far.",
+      "enum": [
+        "AUDIT_EXPORT_FAILED",
+        "AUTH_INVALID_TOKEN",
+        "DB_CORRUPT",
+        "DB_ERROR",
+        "DB_MIGRATION_FAILED",
+        "DB_SCHEMA_TOO_NEW",
+        "DB_UNAVAILABLE",
+        "ENGINE_DRAINING",
+        "ENGINE_INTERNAL",
+        "ENGINE_LOG_UNAVAILABLE",
+        "ENGINE_STARTING",
+        "ENGINE_STOPPING",
+        "PROTOCOL_FRAME_TOO_LARGE",
+        "PROTOCOL_HANDSHAKE_REQUIRED",
+        "PROTOCOL_INCOMPATIBLE",
+        "PROTOCOL_INVALID_PARAMS",
+        "PROTOCOL_INVALID_REQUEST",
+        "PROTOCOL_PARSE_ERROR",
+        "PROTOCOL_UNKNOWN_METHOD",
+        "VAULT_CORRUPT",
+        "VAULT_DECRYPT_FAILED",
+        "VAULT_KEYCHAIN_UNAVAILABLE",
+        "VAULT_NOT_OPENED"
+      ]
+    }
+  }
+}

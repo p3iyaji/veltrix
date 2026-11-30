@@ -1,0 +1,19 @@
+{
+  "name": "@veltrix/ipc-types",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "TypeScript types for the VELTRIX engine IPC, generated from schemas/ipc/v1 (Engine Spec §4.10)",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0",
+    "json-schema-to-typescript": "16.0.0",
+    "typescript": "6.0.3"
+  }
+}

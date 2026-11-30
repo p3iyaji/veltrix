@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/audit.list.json",
+  "title": "audit.list",
+  "description": "Pages through the audit log, oldest first (Engine Spec §14).",
+  "since": "1.0",
+  "$defs": {
+    "Params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "after_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 100
+        }
+      },
+      "required": []
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/AuditRecord"
+          }
+        },
+        "next_after_seq": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "records",
+        "next_after_seq"
+      ]
+    }
+  }
+}

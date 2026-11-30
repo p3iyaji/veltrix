@@ -25,6 +25,18 @@ pub mod frame;
 pub mod handshake;
 pub mod jsonrpc;
 pub mod secret;
+/// Message types generated from `schemas/ipc/v1` by cargo-typify (Engine Spec §4.10). Don't edit:
+/// run `pnpm generate:ipc`; CI fails when this file is out of date.
+#[rustfmt::skip]
+#[allow(
+    missing_docs,
+    missing_debug_implementations,
+    clippy::all,
+    clippy::pedantic,
+    clippy::unwrap_used,
+    clippy::expect_used
+)]
+pub mod types;
 
 /// Maximum concurrent client connections (§4.1).
 pub const MAX_CONNECTIONS: usize = 16;

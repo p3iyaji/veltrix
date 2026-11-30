@@ -12,7 +12,8 @@
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "validate:schemas": "node tools/validate-schemas.mjs schemas/veltrix/v1"
+    "validate:schemas": "node tools/validate-schemas.mjs schemas/veltrix/v1",
+    "generate:ipc": "pnpm --filter @veltrix/ipc-types generate && cargo typify --no-builder packages/ipc-types/bundle.json --output engine/core/src/ipc/types.rs"
   },
   "devDependencies": {
     "ajv": "8.20.0",

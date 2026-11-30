@@ -1,0 +1,594 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/bundle.json",
+  "title": "IpcV1",
+  "description": "Generated from schemas/ipc/v1 by packages/ipc-types/scripts/generate.mjs. Do not edit.",
+  "$defs": {
+    "AuditExportParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Absolute path of a new file; never overwritten."
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "description": "audit.export: params."
+    },
+    "AuditExportResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "records": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_hash": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hash32"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "records",
+        "last_hash"
+      ],
+      "description": "audit.export: result."
+    },
+    "AuditListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "after_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 100
+        }
+      },
+      "required": [],
+      "description": "audit.list: params."
+    },
+    "AuditListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AuditRecord"
+          }
+        },
+        "next_after_seq": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "records",
+        "next_after_seq"
+      ],
+      "description": "audit.list: result."
+    },
+    "AuditRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "ts": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "actor": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "subject_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subject_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "correlation_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "data": {
+          "type": "object",
+          "description": "Details; never secret values."
+        },
+        "prev_hash": {
+          "$ref": "#/$defs/Hash32"
+        },
+        "hash": {
+          "$ref": "#/$defs/Hash32"
+        }
+      },
+      "required": [
+        "seq",
+        "id",
+        "ts",
+        "actor",
+        "action",
+        "subject_type",
+        "subject_id",
+        "project_id",
+        "correlation_id",
+        "data",
+        "prev_hash",
+        "hash"
+      ],
+      "description": "One audit record with its hashes (Engine Spec §14); also one line of an export."
+    },
+    "AuditVerifyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "description": "audit.verify: params."
+    },
+    "AuditVerifyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "checked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_good_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "from_checkpoint": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "first_broken": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "seq": {
+                  "type": "integer"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "records_missing",
+                    "prev_hash_mismatch",
+                    "record_altered"
+                  ]
+                }
+              },
+              "required": [
+                "seq",
+                "reason"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ok",
+        "checked",
+        "last_good_seq",
+        "from_checkpoint",
+        "first_broken"
+      ],
+      "description": "audit.verify: result."
+    },
+    "ClientKind": {
+      "type": "string",
+      "enum": [
+        "desktop",
+        "git-credential",
+        "trigger"
+      ],
+      "description": "Who is connecting; decides the allow-list (Engine Spec §4.3)."
+    },
+    "EngineDebugLoggingParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "description": "engine.debug_logging: params."
+    },
+    "EngineDebugLoggingResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": [
+            "info",
+            "debug"
+          ]
+        },
+        "debug_until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "level",
+        "debug_until"
+      ],
+      "description": "engine.debug_logging: result."
+    },
+    "EngineHelloParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "client": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "client_version": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "protocol": {
+          "$ref": "#/$defs/ProtocolRange"
+        }
+      },
+      "required": [
+        "token",
+        "client",
+        "client_version",
+        "protocol"
+      ],
+      "description": "engine.hello: params."
+    },
+    "EngineHelloResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/LifecycleState"
+        },
+        "connection_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "engine_version",
+        "state",
+        "connection_id",
+        "capabilities"
+      ],
+      "description": "engine.hello: result."
+    },
+    "EngineShutdownParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "drain",
+            "cancel"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "description": "engine.shutdown: params."
+    },
+    "EngineShutdownResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/LifecycleState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "description": "engine.shutdown: result."
+    },
+    "EngineStatusParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "description": "engine.status: params."
+    },
+    "EngineStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/LifecycleState"
+        },
+        "active_jobs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "protocol": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "log_level": {
+          "type": "string",
+          "enum": [
+            "info",
+            "debug"
+          ]
+        },
+        "vault": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "ready",
+                "unavailable"
+              ]
+            },
+            "missing_values": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "description": "Vault state (Engine Spec §10.4); missing_values when ready, code and message when unavailable."
+        }
+      },
+      "required": [
+        "state",
+        "active_jobs",
+        "engine_version",
+        "protocol",
+        "log_level",
+        "vault"
+      ],
+      "description": "engine.status: result."
+    },
+    "ErrorData": {
+      "type": "object",
+      "description": "The `error.data` of every failure. Clients ignore fields they don't know.",
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Catalogue code, such as ENGINE_STARTING. See KnownErrorCode; new codes may appear in a minor version."
+        },
+        "message": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "details": {
+          "type": "object"
+        },
+        "state": {
+          "$ref": "#/$defs/LifecycleState"
+        },
+        "engine": {
+          "$ref": "#/$defs/ProtocolRange"
+        }
+      }
+    },
+    "Event": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "topic",
+        "seq",
+        "data"
+      ],
+      "description": "The envelope every event will use."
+    },
+    "Hash32": {
+      "type": "string",
+      "description": "32 bytes as 64 lowercase hexadecimal characters."
+    },
+    "KnownErrorCode": {
+      "type": "string",
+      "description": "Codes the engine uses in protocol 1.0 so far.",
+      "enum": [
+        "AUDIT_EXPORT_FAILED",
+        "AUTH_INVALID_TOKEN",
+        "DB_CORRUPT",
+        "DB_ERROR",
+        "DB_MIGRATION_FAILED",
+        "DB_SCHEMA_TOO_NEW",
+        "DB_UNAVAILABLE",
+        "ENGINE_DRAINING",
+        "ENGINE_INTERNAL",
+        "ENGINE_LOG_UNAVAILABLE",
+        "ENGINE_STARTING",
+        "ENGINE_STOPPING",
+        "PROTOCOL_FRAME_TOO_LARGE",
+        "PROTOCOL_HANDSHAKE_REQUIRED",
+        "PROTOCOL_INCOMPATIBLE",
+        "PROTOCOL_INVALID_PARAMS",
+        "PROTOCOL_INVALID_REQUEST",
+        "PROTOCOL_PARSE_ERROR",
+        "PROTOCOL_UNKNOWN_METHOD",
+        "VAULT_CORRUPT",
+        "VAULT_DECRYPT_FAILED",
+        "VAULT_KEYCHAIN_UNAVAILABLE",
+        "VAULT_NOT_OPENED"
+      ]
+    },
+    "LifecycleState": {
+      "type": "string",
+      "enum": [
+        "starting",
+        "ready",
+        "draining",
+        "stopping"
+      ],
+      "description": "Engine Spec §3.4."
+    },
+    "ProtocolRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "$ref": "#/$defs/ProtocolVersion"
+        },
+        "max": {
+          "$ref": "#/$defs/ProtocolVersion"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ]
+    },
+    "ProtocolVersion": {
+      "type": "string",
+      "description": "major.minor, e.g. \"1.0\"."
+    },
+    "RpcError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "integer",
+          "description": "JSON-RPC code: -32700/-32600/-32601/-32602/-32603 or -32000 for VELTRIX errors."
+        },
+        "message": {
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ErrorData"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "data"
+      ]
+    },
+    "Timestamp": {
+      "type": "string",
+      "description": "UTC time, RFC 3339, e.g. 2026-11-30T09:12:03.104Z."
+    },
+    "Uuid": {
+      "type": "string",
+      "description": "A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs)."
+    }
+  }
+}

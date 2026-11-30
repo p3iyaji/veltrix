@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/engine.status.json",
+  "title": "engine.status",
+  "description": "Engine state and health (Engine Spec §3.4).",
+  "since": "1.0",
+  "$defs": {
+    "Params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "$ref": "common.json#/$defs/LifecycleState"
+        },
+        "active_jobs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "protocol": {
+          "$ref": "common.json#/$defs/ProtocolVersion"
+        },
+        "log_level": {
+          "type": "string",
+          "enum": [
+            "info",
+            "debug"
+          ]
+        },
+        "vault": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "ready",
+                "unavailable"
+              ]
+            },
+            "missing_values": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "description": "Vault state (Engine Spec §10.4); missing_values when ready, code and message when unavailable."
+        }
+      },
+      "required": [
+        "state",
+        "active_jobs",
+        "engine_version",
+        "protocol",
+        "log_level",
+        "vault"
+      ]
+    }
+  }
+}
