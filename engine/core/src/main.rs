@@ -2,7 +2,7 @@
 
 #![allow(clippy::print_stdout)] // the CLI's version output is its product
 
-use veltrix_core::{ExitCode, Subcommand, parse_args, version_text};
+use veltrix_core::{ExitCode, Subcommand, parse_args, serve, version_text};
 
 fn main() -> std::process::ExitCode {
     let sub = match parse_args(std::env::args().skip(1)) {
@@ -17,12 +17,10 @@ fn main() -> std::process::ExitCode {
             print!("{}", version_text());
             ExitCode::Ok.into()
         }
-        // Implemented by backlog stories E03-01 (serve), E07-05 (git-credential),
-        // E23-02 (trigger) and E03-08 (doctor).
-        Subcommand::Serve
-        | Subcommand::GitCredential(_)
-        | Subcommand::Trigger(_)
-        | Subcommand::Doctor => {
+        Subcommand::Serve => serve::run().into(),
+        // Implemented by backlog stories E07-05 (git-credential), E23-02 (trigger) and
+        // E03-08 (doctor).
+        Subcommand::GitCredential(_) | Subcommand::Trigger(_) | Subcommand::Doctor => {
             eprintln!("veltrix-engine: not implemented in this build");
             ExitCode::NotImplemented.into()
         }

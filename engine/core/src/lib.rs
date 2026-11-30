@@ -5,6 +5,15 @@
 
 use std::fmt;
 
+pub mod instance;
+pub mod paths;
+pub mod secure_fs;
+pub mod serve;
+#[cfg(test)]
+mod test_support;
+#[cfg(windows)]
+pub mod win_security;
+
 /// Engine version (SemVer), taken from the crate version.
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -22,6 +31,8 @@ pub const DB_SCHEMA_VERSION: u32 = 1;
 pub enum ExitCode {
     /// Success.
     Ok = 0,
+    /// Start-up failed: a directory, the lock or `engine.json` couldn't be prepared (§3.3).
+    StartupFailed = 1,
     /// The subcommand exists but isn't implemented yet in this build.
     NotImplemented = 2,
     /// Another engine instance already holds `engine.lock` (§3.3).
