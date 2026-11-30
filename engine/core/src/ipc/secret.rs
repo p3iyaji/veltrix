@@ -159,6 +159,20 @@ pub fn uuid_string(b: &[u8; 16]) -> String {
     )
 }
 
+/// The 16 bytes of a UUID in canonical lowercase form, or `None`.
+pub fn parse_uuid(s: &str) -> Option<[u8; 16]> {
+    if !crate::registry::is_uuid(s) {
+        return None;
+    }
+    let digits: Vec<u8> = s.bytes().filter(|b| *b != b'-').collect();
+    let mut out = [0u8; 16];
+    for (i, pair) in digits.chunks(2).enumerate() {
+        let text = std::str::from_utf8(pair).ok()?;
+        out[i] = u8::from_str_radix(text, 16).ok()?;
+    }
+    Some(out)
+}
+
 /// Lowercase hexadecimal.
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|x| format!("{x:02x}")).collect()
@@ -213,5 +227,13 @@ mod tests {
         assert_eq!(&u[14..15], "7");
         assert!(matches!(&u[19..20], "8" | "9" | "a" | "b"));
         assert_ne!(u, uuid_v7().unwrap());
+    }
+
+    #[test]
+    fn uuids_parse_back_to_their_bytes() {
+        let b = uuid_v7_bytes().unwrap();
+        assert_eq!(parse_uuid(&uuid_string(&b)), Some(b));
+        assert_eq!(parse_uuid("0193A4B2-0000-7000-8000-000000000001"), None);
+        assert_eq!(parse_uuid("0193a4b2-0000-7000-8000-00000000000"), None);
     }
 }

@@ -1,5 +1,9 @@
 // Generated from schemas/ipc/v1 by scripts/generate.mjs. Do not edit; run `pnpm generate:ipc`.
 import type {
+  ApprovalConfirmInput,
+  ApprovalConfirmResult,
+  ApprovalRejectInput,
+  ApprovalRejectResult,
   AuditExportInput,
   AuditExportResult,
   AuditListInput,
@@ -26,6 +30,8 @@ import type {
  * and whether its params use the {meta, input} envelope (all but engine.hello).
  */
 export const METHODS = {
+  "approval.confirm": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "approval.reject": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "audit.export": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "audit.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "audit.verify": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -41,6 +47,8 @@ export type Method = keyof typeof METHODS;
 
 /** Input and result types per method. */
 export interface MethodTypes {
+  "approval.confirm": { input: ApprovalConfirmInput; result: ApprovalConfirmResult };
+  "approval.reject": { input: ApprovalRejectInput; result: ApprovalRejectResult };
   "audit.export": { input: AuditExportInput; result: AuditExportResult };
   "audit.list": { input: AuditListInput; result: AuditListResult };
   "audit.verify": { input: AuditVerifyInput; result: AuditVerifyResult };

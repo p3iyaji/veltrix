@@ -1,13 +1,6 @@
 // Generated from schemas/ipc/v1 by scripts/generate.mjs. Do not edit; run `pnpm generate:ipc`.
 
 /**
- * 32 bytes as 64 lowercase hexadecimal characters.
- *
- * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "Hash32".
- */
-export type Hash32 = string;
-/**
  * A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs).
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -21,6 +14,13 @@ export type Uuid = string;
  * via the `definition` "Timestamp".
  */
 export type Timestamp = string;
+/**
+ * 32 bytes as 64 lowercase hexadecimal characters.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "Hash32".
+ */
+export type Hash32 = string;
 /**
  * Who is connecting; decides the allow-list (Engine Spec §4.3).
  *
@@ -130,6 +130,43 @@ export type OperationClass =
  */
 export interface IpcV1 {
   [k: string]: unknown | undefined;
+}
+/**
+ * approval.confirm: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ApprovalConfirmInput".
+ */
+export interface ApprovalConfirmInput {
+  challenge_id: Uuid;
+}
+/**
+ * approval.confirm: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ApprovalConfirmResult".
+ */
+export interface ApprovalConfirmResult {
+  confirmation_token: string;
+  expires_at: Timestamp;
+}
+/**
+ * approval.reject: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ApprovalRejectInput".
+ */
+export interface ApprovalRejectInput {
+  challenge_id: Uuid;
+}
+/**
+ * approval.reject: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ApprovalRejectResult".
+ */
+export interface ApprovalRejectResult {
+  challenge_id: Uuid;
 }
 /**
  * audit.export: input.
@@ -485,7 +522,7 @@ export interface LogGapData {
   to_seq: number;
 }
 /**
- * params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones.
+ * params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones; confirmation_token when repeating a call after approval.confirm (§4.11).
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
  * via the `definition` "RequestMeta".
@@ -502,6 +539,10 @@ export interface RequestMeta {
   project_id?: Uuid;
   idempotency_key?: string;
   timeout_ms?: number;
+  /**
+   * The single-use token from approval.confirm, sent when the call that returned CONFIRM_REQUIRED is repeated.
+   */
+  confirmation_token?: string;
 }
 /**
  * This interface was referenced by `IpcV1`'s JSON-Schema

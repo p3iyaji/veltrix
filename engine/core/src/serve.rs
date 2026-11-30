@@ -272,7 +272,7 @@ async fn serve(
     };
 
     let audit_check = tokio::spawn(weekly_audit_verification(Arc::clone(&database)));
-    let idempotency_prune = tokio::spawn(crate::idempotency::prune_hourly(Arc::clone(&database)));
+    let pruning = tokio::spawn(hourly_pruning(Arc::clone(&database)));
 
     let (closing_tx, _) = watch::channel(false);
     let mut connections = JoinSet::new();
@@ -322,7 +322,7 @@ async fn serve(
     .await;
     signals.abort();
     audit_check.abort();
-    idempotency_prune.abort();
+    pruning.abort();
     batching.abort();
     let _ = std::fs::remove_file(started.paths.info_file());
     drop(listener); // removes the Unix socket
@@ -355,6 +355,33 @@ async fn weekly_audit_verification(database: Arc<Database>) {
                 "audit chain is broken"
             ),
             Err(e) => tracing::error!("audit verification failed: {e}"),
+        }
+    }
+}
+
+/// How often expired protocol state is deleted.
+pub const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
+
+/// Deletes expired idempotency keys (§4.9) and confirmation challenges (§4.11) every
+/// [`PRUNE_INTERVAL`] while the engine runs (SQLite spec §6 retention).
+async fn hourly_pruning(database: Arc<Database>) {
+    loop {
+        tokio::time::sleep(PRUNE_INTERVAL).await;
+        for (what, pruned) in [
+            (
+                "idempotency keys",
+                crate::idempotency::prune(&database).await,
+            ),
+            (
+                "confirmation challenges",
+                crate::confirm::prune(&database).await,
+            ),
+        ] {
+            match pruned {
+                Ok(0) => {}
+                Ok(n) => tracing::debug!(deleted = n, "expired {what} deleted"),
+                Err(e) => tracing::error!("can't delete expired {what}: {e}"),
+            }
         }
     }
 }

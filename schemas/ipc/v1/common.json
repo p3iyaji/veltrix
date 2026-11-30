@@ -154,7 +154,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [],
-      "description": "params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones.",
+      "description": "params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones; confirmation_token when repeating a call after approval.confirm (§4.11).",
       "properties": {
         "operation_id": {
           "$ref": "#/$defs/Uuid",
@@ -175,6 +175,12 @@
         "timeout_ms": {
           "type": "integer",
           "minimum": 1
+        },
+        "confirmation_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The single-use token from approval.confirm, sent when the call that returned CONFIRM_REQUIRED is repeated."
         }
       }
     }

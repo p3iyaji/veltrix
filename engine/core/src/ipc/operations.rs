@@ -7,6 +7,26 @@ use crate::registry::{Operation, OperationClass};
 /// Every operation with a schema (Engine Spec §4.12). Anything else is rejected.
 pub const OPERATIONS: &[Operation] = &[
     Operation {
+        method: "approval.confirm",
+        since: "1.0",
+        class: OperationClass::HighRisk,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "ApprovalConfirmInput",
+    },
+    Operation {
+        method: "approval.reject",
+        since: "1.0",
+        class: OperationClass::HighRisk,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "ApprovalRejectInput",
+    },
+    Operation {
         method: "audit.export",
         since: "1.0",
         class: OperationClass::Read,

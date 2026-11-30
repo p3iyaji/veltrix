@@ -14,7 +14,7 @@
 //! - Requests with the same key at the same time run one after the other, so the second sees
 //!   the first's outcome instead of running twice.
 //!
-//! Expired keys are deleted by [`prune`], hourly (SQLite spec §6 retention).
+//! Expired keys are deleted by [`prune`], hourly (`serve`; SQLite spec §6 retention).
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -33,16 +33,13 @@ use crate::ipc::secret::hex;
 /// How long a key and its outcome are kept.
 pub const TTL: Duration = Duration::from_secs(24 * 3600);
 
-/// How often expired keys are deleted.
-pub const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
-
 /// The hash of an operation's input: SHA-256 of its canonical JSON (RFC 8785), in hex.
 pub fn input_hash(input: &Map<String, Value>) -> String {
     let canonical = canonical_json(&Value::Object(input.clone()));
     hex(&Sha256::digest(canonical.as_bytes()))
 }
 
-fn now_millis() -> u64 {
+pub(crate) fn now_millis() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -58,11 +55,20 @@ pub fn key_reused(method: &str) -> RpcError {
     )
 }
 
-/// Whether `outcome` is kept for replay: results, and errors that aren't retryable.
+/// Whether `outcome` is kept for replay: results, and errors that aren't retryable. Never the
+/// confirmation errors (§4.11): the same call is repeated, with the same key, once confirmed.
 fn worth_storing(outcome: &Result<Value, RpcError>) -> bool {
     match outcome {
         Ok(_) => true,
-        Err(e) => e.data.get("retryable").and_then(Value::as_bool) == Some(false),
+        Err(e) => {
+            let code = e
+                .data
+                .get("code")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            e.data.get("retryable").and_then(Value::as_bool) == Some(false)
+                && !code.starts_with("CONFIRM_")
+        }
     }
 }
 
@@ -233,18 +239,6 @@ pub async fn prune(database: &Database) -> Result<usize, DbError> {
     database
         .write(move |tx| tx.execute("DELETE FROM idempotency_keys WHERE expires_at <= ?1", [now]))
         .await
-}
-
-/// Prunes expired keys every [`PRUNE_INTERVAL`] while the engine runs.
-pub async fn prune_hourly(database: Arc<Database>) {
-    loop {
-        tokio::time::sleep(PRUNE_INTERVAL).await;
-        match prune(&database).await {
-            Ok(0) => {}
-            Ok(n) => tracing::debug!(deleted = n, "expired idempotency keys deleted"),
-            Err(e) => tracing::error!("can't delete expired idempotency keys: {e}"),
-        }
-    }
 }
 
 #[cfg(test)]

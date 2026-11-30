@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/approval.confirm.json",
+  "title": "approval.confirm",
+  "description": "Confirms a challenge from CONFIRM_REQUIRED and returns a single-use token bound to the challenge's bindings; the original call is then repeated with meta.confirmation_token (Engine Spec §4.11). Never asks for a confirmation itself. For high-risk operations only the Tauri core calls it, after its native dialog (E04-09).",
+  "since": "1.0",
+  "class": "high-risk",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "challenge_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "challenge_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "confirmation_token": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expires_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "confirmation_token",
+        "expires_at"
+      ]
+    }
+  }
+}
