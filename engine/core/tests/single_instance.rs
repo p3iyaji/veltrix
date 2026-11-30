@@ -81,7 +81,14 @@ fn missing_environment_is_a_startup_failure() {
     let mut c = Command::new(ENGINE);
     c.arg("serve").env_clear().stderr(Stdio::piped());
     if cfg!(windows) {
-        for k in ["SystemRoot", "SYSTEMROOT", "windir", "PATH"] {
+        // VELTRIX_ALLOW_ELEVATED: Windows CI runs elevated (E03-06).
+        for k in [
+            "SystemRoot",
+            "SYSTEMROOT",
+            "windir",
+            "PATH",
+            "VELTRIX_ALLOW_ELEVATED",
+        ] {
             if let Some(v) = std::env::var_os(k) {
                 c.env(k, v);
             }
