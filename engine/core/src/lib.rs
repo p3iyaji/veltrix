@@ -7,6 +7,9 @@ use std::fmt;
 
 pub mod instance;
 pub mod ipc;
+pub mod lifecycle;
+pub mod ops;
+pub mod os_signals;
 pub mod paths;
 pub mod secure_fs;
 pub mod serve;
