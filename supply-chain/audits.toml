@@ -11,7 +11,7 @@ notes = "Delta reviewed: link names for other operating systems, documentation a
 who = "p3iyaji <136143109+p3iyaji@users.noreply.github.com>"
 criteria = "safe-to-deploy"
 delta = "1.4.1 -> 1.4.8"
-notes = "lta reviewed: static mut replaced by a once-set AtomicPtr; fn-pointer provenance casts; errno saved and restored in the signal handler; HashMap/BTreeMap replaced by a safe VecMap; new dependency errno. No new filesystem, network or process capabilities."
+notes = "Delta reviewed: static mut replaced by a once-set AtomicPtr; fn-pointer provenance casts; errno saved and restored in the signal handler; HashMap/BTreeMap replaced by a safe VecMap; new dependency errno. No new filesystem, network or process capabilities."
 
 [[trusted.bytes]]
 criteria = "safe-to-deploy"
