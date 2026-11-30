@@ -22,10 +22,6 @@ url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 [imports.zcash]
 url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/audits.toml"
 
-[[exemptions.aho-corasick]]
-version = "1.1.5"
-criteria = "safe-to-deploy"
-
 [[exemptions.alloc-no-stdlib]]
 version = "3.0.0"
 criteria = "safe-to-deploy"
@@ -116,10 +112,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.cookie]]
 version = "0.18.3"
-criteria = "safe-to-deploy"
-
-[[exemptions.core-foundation]]
-version = "0.10.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.core-graphics]]
@@ -498,10 +490,6 @@ criteria = "safe-to-deploy"
 version = "0.8.3"
 criteria = "safe-to-deploy"
 
-[[exemptions.libdbus-sys]]
-version = "0.2.7"
-criteria = "safe-to-deploy"
-
 [[exemptions.libloading]]
 version = "0.7.3"
 criteria = "safe-to-deploy"
@@ -520,10 +508,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.lock_api]]
 version = "0.4.14"
-criteria = "safe-to-deploy"
-
-[[exemptions.log]]
-version = "0.4.35"
 criteria = "safe-to-deploy"
 
 [[exemptions.markup5ever]]
@@ -716,18 +700,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.ref-cast-impl]]
 version = "1.0.27"
-criteria = "safe-to-deploy"
-
-[[exemptions.regex]]
-version = "1.13.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.regex-automata]]
-version = "0.4.19"
-criteria = "safe-to-deploy"
-
-[[exemptions.regex-syntax]]
-version = "0.8.12"
 criteria = "safe-to-deploy"
 
 [[exemptions.reqwest]]

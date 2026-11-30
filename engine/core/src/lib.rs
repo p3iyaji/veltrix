@@ -22,6 +22,7 @@ pub mod secure_fs;
 pub mod serve;
 #[cfg(test)]
 mod test_support;
+pub mod vault;
 #[cfg(windows)]
 pub mod win_security;
 

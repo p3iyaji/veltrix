@@ -127,7 +127,7 @@ impl From<rusqlite::Error> for DbError {
 }
 
 /// Applies the per-connection pragmas (§2). `journal_mode` is set by the writer only.
-fn apply_pragmas(conn: &Connection) -> rusqlite::Result<()> {
+pub(crate) fn apply_pragmas(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
         "PRAGMA synchronous = FULL;
          PRAGMA foreign_keys = ON;
@@ -146,6 +146,16 @@ pub fn migrate(conn: &mut Connection) -> Result<u32, DbError> {
 }
 
 fn migrate_with(conn: &mut Connection, migrations: &[Migration]) -> Result<u32, DbError> {
+    run_migrations(conn, migrations, ("engine_meta", "schema_version"))
+}
+
+/// Brings `conn` to the newest of `migrations`, recording the version in `PRAGMA user_version`
+/// and in `meta` (a `(table, key)` the migrations create). Shared by `engine.db` and `vault.db`.
+pub fn run_migrations(
+    conn: &mut Connection,
+    migrations: &[Migration],
+    meta: (&str, &str),
+) -> Result<u32, DbError> {
     let current: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     let latest = migrations.last().map_or(0, |m| m.version);
     if current > latest {
@@ -176,9 +186,12 @@ fn migrate_with(conn: &mut Connection, migrations: &[Migration]) -> Result<u32, 
         tx.pragma_update(None, "user_version", m.version)
             .map_err(|e| failed(e.to_string()))?;
         tx.execute(
-            "INSERT INTO engine_meta (key, value) VALUES ('schema_version', ?1)
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            [m.version.to_string()],
+            &format!(
+                "INSERT INTO {} (key, value) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                meta.0
+            ),
+            [meta.1.to_owned(), m.version.to_string()],
         )
         .map_err(|e| failed(e.to_string()))?;
         let dangling = foreign_key_problems(&tx).map_err(|e| failed(e.to_string()))?;

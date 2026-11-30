@@ -7,6 +7,8 @@
 set -euo pipefail
 
 app="$1"
+# Debug builds keep the vault key in a file in the throwaway home, not the runner's keychain.
+export VELTRIX_TEST_KEYSTORE=file
 # Under /tmp: the engine socket path must stay within macOS's 103 bytes.
 home="$(mktemp -d /tmp/vx-smoke.XXXXXX)"
 prefix=()

@@ -36,6 +36,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install libdbus and a keyring for the vault (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config gnome-keyring dbus
       - name: Install pinned toolchain (rust-toolchain.toml)
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -47,6 +52,15 @@ jobs:
         run: cargo clippy --workspace --exclude veltrix-desktop --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --exclude veltrix-desktop --locked
+      - name: The vault key round-trips through the real OS keychain (E05-04)
+        if: runner.os != 'Linux'
+        run: cargo test -p veltrix-core --lib --locked vault::tests::os_keychain_round_trip -- --ignored
+      - name: The vault key round-trips through the Secret Service (E05-04)
+        if: runner.os == 'Linux'
+        run: |
+          dbus-run-session -- bash -c '
+            printf "ci-keyring" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            cargo test -p veltrix-core --lib --locked vault::tests::os_keychain_round_trip -- --ignored'
       - name: Build and smoke-test the engine binary
         run: |
           cargo build -p veltrix-core --bin veltrix-engine --locked
@@ -110,7 +124,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev xvfb
+            libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev xvfb \
+            libdbus-1-dev pkg-config
       - name: Install pinned toolchain (rust-toolchain.toml)
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -164,6 +179,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install libdbus (the engine's Linux keychain store)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
       - name: Install nightly and cargo-fuzz
         run: |
           rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal

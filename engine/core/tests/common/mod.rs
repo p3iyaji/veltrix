@@ -53,6 +53,8 @@ impl Home {
     /// The whole environment an engine in this home runs with.
     pub fn env(&self) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
         let mut env: Vec<(std::ffi::OsString, std::ffi::OsString)> = Vec::new();
+        // Keep the vault key in a file in the test home, not the user's keychain (E05-04).
+        env.push(("VELTRIX_TEST_KEYSTORE".into(), "file".into()));
         // Windows CI runs elevated; debug engines accept this there (E03-06).
         if let Some(v) = std::env::var_os("VELTRIX_ALLOW_ELEVATED") {
             env.push(("VELTRIX_ALLOW_ELEVATED".into(), v));

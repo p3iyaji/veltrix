@@ -13,6 +13,24 @@ criteria = "safe-to-deploy"
 delta = "1.4.1 -> 1.4.8"
 notes = "Delta reviewed: static mut replaced by a once-set AtomicPtr; fn-pointer provenance casts; errno saved and restored in the signal handler; HashMap/BTreeMap replaced by a safe VecMap; new dependency errno. No new filesystem, network or process capabilities."
 
+[[trusted.aead]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/traits"
+start = "2026-06-08"
+end = "2027-11-30"
+
+[[trusted.aho-corasick]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2019-03-28"
+end = "2027-11-30"
+
+[[trusted.apple-native-keyring-store]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:open-source-cooperative/apple-native-keyring-store"
+start = "2026-11-22"
+end = "2027-11-30"
+
 [[trusted.bitflags]]
 criteria = "safe-to-deploy"
 user-id = 3204 # Ashley Mannix (KodrAus)
@@ -44,6 +62,36 @@ user-id = 55123 # rust-lang-owner
 start = "2025-06-09"
 end = "2027-11-30"
 
+[[trusted.chacha20]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/stream-ciphers"
+start = "2026-02-06"
+end = "2027-11-30"
+
+[[trusted.chacha20poly1305]]
+criteria = "safe-to-deploy"
+user-id = 267 # Tony Arcieri (tarcieri)
+start = "2019-08-30"
+end = "2027-11-30"
+
+[[trusted.cipher]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/traits"
+start = "2026-02-04"
+end = "2027-11-30"
+
+[[trusted.cmov]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/utils"
+start = "2026-04-02"
+end = "2027-11-30"
+
+[[trusted.core-foundation]]
+criteria = "safe-to-deploy"
+user-id = 2396 # Josh Bowman-Matthews (jdm)
+start = "2019-11-12"
+end = "2027-11-30"
+
 [[trusted.cpufeatures]]
 criteria = "safe-to-deploy"
 user-id = 267 # Tony Arcieri (tarcieri)
@@ -54,6 +102,24 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 trusted-publisher = "github:RustCrypto/traits"
 start = "2026-02-04"
+end = "2027-11-30"
+
+[[trusted.ctutils]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/utils"
+start = "2026-04-02"
+end = "2027-11-30"
+
+[[trusted.dbus-secret-service]]
+criteria = "safe-to-deploy"
+user-id = 103233 # Daniel Brotsky (brotskydotcom)
+start = "2024-07-05"
+end = "2027-11-30"
+
+[[trusted.dbus-secret-service-keyring-store]]
+criteria = "safe-to-deploy"
+user-id = 103233 # Daniel Brotsky (brotskydotcom)
+start = "2025-08-26"
 end = "2027-11-30"
 
 [[trusted.digest]]
@@ -98,6 +164,12 @@ trusted-publisher = "github:RustCrypto/hybrid-array"
 start = "2026-03-08"
 end = "2027-11-30"
 
+[[trusted.inout]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/utils"
+start = "2026-10-14"
+end = "2027-11-30"
+
 [[trusted.itoa]]
 criteria = "safe-to-deploy"
 user-id = 3618 # David Tolnay (dtolnay)
@@ -115,6 +187,12 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 95389 # tauri (tauri-bot)
 start = "2021-10-04"
+end = "2027-11-30"
+
+[[trusted.keyring-core]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:open-source-cooperative/keyring-core"
+start = "2026-10-13"
 end = "2027-11-30"
 
 [[trusted.lazy_static]]
@@ -142,10 +220,22 @@ start = "2026-10-02"
 end = "2027-11-30"
 notes = "Published from the rust-lang/libc repository through crates.io trusted publishing (the Rust project's own release workflow). Mozilla and Bytecode Alliance trust the earlier rust-lang-owner publisher of this crate."
 
+[[trusted.libdbus-sys]]
+criteria = "safe-to-deploy"
+user-id = 429 # diwic
+start = "2019-07-18"
+end = "2027-11-30"
+
 [[trusted.libsqlite3-sys]]
 criteria = "safe-to-deploy"
 user-id = 5062 # gwenn (gwenn)
 start = "2019-03-10"
+end = "2027-11-30"
+
+[[trusted.log]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:rust-lang/log"
+start = "2026-10-30"
 end = "2027-11-30"
 
 [[trusted.memchr]]
@@ -181,12 +271,36 @@ start = "2026-02-27"
 end = "2027-11-30"
 notes = "Tokio dependency, published from its GitHub repository via crates.io trusted publishing; 0.2.16 is already audited by imported auditors."
 
+[[trusted.poly1305]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/universal-hashes"
+start = "2026-05-10"
+end = "2027-11-30"
+
 [[trusted.proc-macro2]]
 criteria = "safe-to-deploy"
 user-id = 3618 # David Tolnay (dtolnay)
 start = "2019-04-23"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.regex]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2019-02-27"
+end = "2027-11-30"
+
+[[trusted.regex-automata]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2019-02-25"
+end = "2027-11-30"
+
+[[trusted.regex-syntax]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2019-03-30"
+end = "2027-11-30"
 
 [[trusted.rsqlite-vfs]]
 criteria = "safe-to-deploy"
@@ -198,6 +312,24 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 5062 # gwenn (gwenn)
 start = "2019-03-10"
+end = "2027-11-30"
+
+[[trusted.secrecy]]
+criteria = "safe-to-deploy"
+user-id = 19631 # Tony Arcieri (iqlusion) (tony-iqlusion)
+start = "2019-05-23"
+end = "2027-11-30"
+
+[[trusted.security-framework]]
+criteria = "safe-to-deploy"
+user-id = 988 # Kornel (kornelski)
+start = "2019-02-27"
+end = "2027-11-30"
+
+[[trusted.security-framework-sys]]
+criteria = "safe-to-deploy"
+user-id = 988 # Kornel (kornelski)
+start = "2019-02-27"
 end = "2027-11-30"
 
 [[trusted.serde]]
@@ -389,6 +521,12 @@ start = "2021-10-02"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
 
+[[trusted.universal-hash]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/traits"
+start = "2026-02-27"
+end = "2027-11-30"
+
 [[trusted.valuable]]
 criteria = "safe-to-deploy"
 user-id = 33035
@@ -433,6 +571,12 @@ start = "2024-07-17"
 end = "2027-11-30"
 notes = "Microsoft-maintained; trusted the same way by Mozilla and Bytecode Alliance."
 
+[[trusted.windows-native-keyring-store]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:open-source-cooperative/windows-native-keyring-store"
+start = "2026-05-24"
+end = "2027-11-30"
+
 [[trusted.windows-sys]]
 criteria = "safe-to-deploy"
 user-id = 64539 # Kenny Kerr (kennykerr)
@@ -444,6 +588,18 @@ notes = "Microsoft-maintained Win32 bindings; trusted the same way by Mozilla an
 criteria = "safe-to-deploy"
 user-id = 95389 # tauri (tauri-bot)
 start = "2021-03-11"
+end = "2027-11-30"
+
+[[trusted.zeroize]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/utils"
+start = "2026-06-12"
+end = "2027-11-30"
+
+[[trusted.zeroize_derive]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/utils"
+start = "2026-06-12"
 end = "2027-11-30"
 
 [[trusted.zmij]]

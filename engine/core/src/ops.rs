@@ -15,6 +15,7 @@ use crate::ipc::jsonrpc::{Request, RpcError, code};
 use crate::ipc::secret::hex;
 use crate::lifecycle::{Lifecycle, ShutdownMode, State, not_accepting};
 use crate::logging::Logging;
+use crate::vault::VaultState;
 
 /// Dispatches the engine's own operations.
 #[derive(Debug, Clone)]
@@ -22,6 +23,7 @@ pub struct EngineOps {
     lifecycle: Arc<Lifecycle>,
     logging: Option<Arc<Logging>>,
     database: Option<Arc<Database>>,
+    vault: Option<Arc<VaultState>>,
 }
 
 /// Most records `audit.list` returns at once.
@@ -42,6 +44,25 @@ impl EngineOps {
             lifecycle,
             logging: None,
             database: None,
+            vault: None,
+        }
+    }
+
+    /// Adds the vault (its state in `engine.status`; secret operations later).
+    pub fn with_vault(mut self, vault: Arc<VaultState>) -> Self {
+        self.vault = Some(vault);
+        self
+    }
+
+    fn vault_json(&self) -> Value {
+        match self.vault.as_deref() {
+            Some(VaultState::Ready(_)) => json!({ "state": "ready" }),
+            Some(VaultState::Unavailable(e)) => json!({
+                "state": "unavailable",
+                "code": e.code(),
+                "message": e.to_string(),
+            }),
+            None => json!({ "state": "unavailable", "code": "VAULT_NOT_OPENED" }),
         }
     }
 
@@ -165,6 +186,7 @@ impl EngineOps {
             "engine_version": ENGINE_VERSION,
             "protocol": session.protocol.to_string(),
             "log_level": self.logging.as_ref().map_or("info", |l| l.state().level),
+            "vault": self.vault_json(),
         })
     }
 
@@ -307,7 +329,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             st,
-            json!({"state":"ready","active_jobs":0,"engine_version":ENGINE_VERSION,"protocol":"1.0","log_level":"info"})
+            json!({"state":"ready","active_jobs":0,"engine_version":ENGINE_VERSION,"protocol":"1.0","log_level":"info","vault":{"state":"unavailable","code":"VAULT_NOT_OPENED"}})
         );
 
         for bad in [
