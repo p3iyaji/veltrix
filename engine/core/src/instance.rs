@@ -40,18 +40,34 @@ impl InstanceLock {
 
 /// Contents of `engine.json` (Engine Spec §3.3).
 ///
-/// `endpoint` and `token` are added by E04-01 and E04-03, when the IPC endpoint exists. Until a
-/// client finds both, it treats the engine as not ready.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `token` is added by E04-03. A client that finds `endpoint` or `token` missing treats the
+/// engine as not ready.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct EngineInfo {
     /// Engine process ID.
     pub pid: u32,
+    /// Socket path or pipe name (§4.1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub endpoint: Option<String>,
+    /// Engine version.
+    pub engine_version: &'static str,
+    /// Supported IPC protocol range.
+    pub protocol: ProtocolRange,
     /// Start time, RFC 3339 UTC with second precision.
     pub started_at: String,
 }
 
+/// IPC protocol range, as `major.minor`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct ProtocolRange {
+    /// Oldest supported.
+    pub min: &'static str,
+    /// Newest supported.
+    pub max: &'static str,
+}
+
 impl EngineInfo {
-    /// Info for the current process, started now.
+    /// Info for the current process, started now, without an endpoint yet.
     pub fn current() -> Self {
         let secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -59,17 +75,22 @@ impl EngineInfo {
             .unwrap_or(0);
         Self {
             pid: std::process::id(),
+            endpoint: None,
+            engine_version: ENGINE_VERSION,
+            protocol: ProtocolRange {
+                min: IPC_PROTOCOL_MIN,
+                max: IPC_PROTOCOL_MAX,
+            },
             started_at: rfc3339_utc(secs),
         }
     }
 
-    /// JSON text. Every value is a number or a string built from digits, dots, dashes and
-    /// colons, so no escaping is needed. When E04 adds the endpoint path, this moves to serde.
+    /// Pretty-printed JSON text.
     pub fn to_json(&self) -> String {
-        format!(
-            "{{\n  \"pid\": {},\n  \"engine_version\": \"{}\",\n  \"protocol\": {{ \"min\": \"{}\", \"max\": \"{}\" }},\n  \"started_at\": \"{}\"\n}}\n",
-            self.pid, ENGINE_VERSION, IPC_PROTOCOL_MIN, IPC_PROTOCOL_MAX, self.started_at
-        )
+        // Serialising plain strings and numbers can't fail.
+        let mut s = serde_json::to_string_pretty(self).unwrap_or_default();
+        s.push('\n');
+        s
     }
 
     /// Writes `<run>/engine.json` atomically, owner-only.
@@ -121,15 +142,20 @@ mod tests {
 
     #[test]
     fn json_shape() {
-        let info = EngineInfo {
-            pid: 41233,
-            started_at: "2026-11-25T09:12:03Z".into(),
-        };
-        let json = info.to_json();
-        assert!(json.contains("\"pid\": 41233,"));
-        assert!(json.contains(&format!("\"engine_version\": \"{ENGINE_VERSION}\"")));
-        assert!(json.contains("\"protocol\": { \"min\": \"1.0\", \"max\": \"1.0\" }"));
-        assert!(json.contains("\"started_at\": \"2026-11-25T09:12:03Z\""));
+        let mut info = EngineInfo::current();
+        info.pid = 41233;
+        info.started_at = "2026-11-25T09:12:03Z".into();
+        let v: serde_json::Value = serde_json::from_str(&info.to_json()).unwrap();
+        assert_eq!(v["pid"], 41233);
+        assert!(v.get("endpoint").is_none());
+        assert_eq!(v["engine_version"], ENGINE_VERSION);
+        assert_eq!(v["protocol"]["min"], "1.0");
+        assert_eq!(v["protocol"]["max"], "1.0");
+        assert_eq!(v["started_at"], "2026-11-25T09:12:03Z");
+
+        info.endpoint = Some(r"\\.\pipe\veltrix-engine-ab".into());
+        let v: serde_json::Value = serde_json::from_str(&info.to_json()).unwrap();
+        assert_eq!(v["endpoint"], r"\\.\pipe\veltrix-engine-ab");
     }
 
     #[test]

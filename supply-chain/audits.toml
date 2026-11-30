@@ -3,12 +3,124 @@
 
 [audits]
 
+[[trusted.bytes]]
+criteria = "safe-to-deploy"
+user-id = 6741 # Alice Ryhl (Darksonn)
+start = "2021-01-11"
+end = "2027-11-30"
+notes = "Tokio maintainer. Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.itoa]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2019-05-02"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
 [[trusted.libc]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:rust-lang/libc"
 start = "2026-10-02"
 end = "2027-11-30"
 notes = "Published from the rust-lang/libc repository through crates.io trusted publishing (the Rust project's own release workflow). Mozilla and Bytecode Alliance trust the earlier rust-lang-owner publisher of this crate."
+
+[[trusted.memchr]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2019-07-07"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.mio]]
+criteria = "safe-to-deploy"
+user-id = 6025 # Thomas de Zeeuw (Thomasdezeeuw)
+start = "2019-12-17"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.pin-project-lite]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:taiki-e/pin-project-lite"
+start = "2026-02-27"
+end = "2027-11-30"
+notes = "Tokio dependency, published from its GitHub repository via crates.io trusted publishing; 0.2.16 is already audited by imported auditors."
+
+[[trusted.proc-macro2]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2019-04-23"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.serde]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2019-03-01"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.serde_core]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2025-09-13"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.serde_derive]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2019-03-01"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.serde_json]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2019-02-28"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.socket2]]
+criteria = "safe-to-deploy"
+user-id = 6025 # Thomas de Zeeuw (Thomasdezeeuw)
+start = "2020-09-09"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.syn]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2019-03-01"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.tokio]]
+criteria = "safe-to-deploy"
+user-id = 6741 # Alice Ryhl (Darksonn)
+start = "2020-12-25"
+end = "2027-11-30"
+notes = "Tokio maintainer. Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.tokio-macros]]
+criteria = "safe-to-deploy"
+user-id = 6741 # Alice Ryhl (Darksonn)
+start = "2020-10-26"
+end = "2027-11-30"
+notes = "Tokio maintainer. Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.unicode-ident]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2021-10-02"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.wasi]]
+criteria = "safe-to-deploy"
+user-id = 1 # Alex Crichton (alexcrichton)
+start = "2020-06-03"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
 
 [[trusted.windows-link]]
 criteria = "safe-to-deploy"
@@ -23,3 +135,10 @@ user-id = 64539 # Kenny Kerr (kennykerr)
 start = "2021-11-15"
 end = "2027-11-30"
 notes = "Microsoft-maintained Win32 bindings; trusted the same way by Mozilla and Bytecode Alliance."
+
+[[trusted.zmij]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2025-12-18"
+end = "2027-11-30"
+notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."

@@ -1,13 +1,15 @@
 //! `veltrix-engine serve` start-up (Engine Spec §3.3).
 //!
-//! Implemented so far (E03-01): directories, the single-instance lock and `engine.json`.
-//! Still to come: refusing elevated runs (E03-06), the database and recovery (E05, E06), the IPC
-//! endpoint and token (E04-01, E04-03), lifecycle states and shutdown (E03-02).
+//! Implemented so far: directories, the single-instance lock (E03-01), the IPC endpoint (E04-01)
+//! and `engine.json`. Still to come: refusing elevated runs (E03-06), the database and recovery
+//! (E05, E06), framing and the handshake token (E04-02, E04-03), lifecycle states and shutdown
+//! (E03-02).
 
 use std::fmt;
 
 use crate::ExitCode;
 use crate::instance::{EngineInfo, InstanceLock, LockError};
+use crate::ipc::{Connection, Incoming, IpcListener};
 use crate::paths::EnginePaths;
 use crate::secure_fs;
 
@@ -35,17 +37,28 @@ fn failed(message: String) -> StartError {
     }
 }
 
-/// A started engine. Dropping it releases the single-instance lock.
+/// A started engine: directories ready and the single-instance lock held. Dropping it releases
+/// the lock.
 #[derive(Debug)]
 pub struct Started {
     /// Resolved directories.
     pub paths: EnginePaths,
-    /// What was written to `engine.json`.
-    pub info: EngineInfo,
     _lock: InstanceLock,
 }
 
-/// Runs start-up steps 1 and 4 of §3.3.
+impl Started {
+    /// Writes `engine.json` (§3.3 step 4). Only the lock holder can call this, so a losing second
+    /// instance never touches the file.
+    pub fn publish(&self, endpoint: &str) -> Result<EngineInfo, StartError> {
+        let mut info = EngineInfo::current();
+        info.endpoint = Some(endpoint.to_owned());
+        info.write(&self.paths)
+            .map_err(|e| failed(format!("can't write engine.json: {e}")))?;
+        Ok(info)
+    }
+}
+
+/// Runs start-up step 1 of §3.3: directories and the single-instance lock.
 pub fn start(paths: EnginePaths) -> Result<Started, StartError> {
     secure_fs::ensure_private_dir(&paths.data)
         .map_err(|e| failed(format!("can't prepare the data directory: {e}")))?;
@@ -65,16 +78,7 @@ pub fn start(paths: EnginePaths) -> Result<Started, StartError> {
             return Err(failed(format!("can't take the engine lock: {e}")));
         }
     };
-
-    // Only the lock holder writes engine.json, so a losing second instance never touches it.
-    let info = EngineInfo::current();
-    info.write(&paths)
-        .map_err(|e| failed(format!("can't write engine.json: {e}")))?;
-    Ok(Started {
-        paths,
-        info,
-        _lock: lock,
-    })
+    Ok(Started { paths, _lock: lock })
 }
 
 /// On Linux, `$XDG_RUNTIME_DIR` is used only if it is a directory private to this user, as the
@@ -89,7 +93,7 @@ fn choose_run_dir(paths: EnginePaths) -> EnginePaths {
     paths
 }
 
-/// `serve`: start, then stay running until the process is terminated.
+/// `serve`: start, then serve connections until the process is terminated.
 pub fn run() -> ExitCode {
     let paths = match EnginePaths::from_env() {
         Ok(p) => p,
@@ -98,18 +102,55 @@ pub fn run() -> ExitCode {
             return ExitCode::StartupFailed;
         }
     };
-    match start(paths) {
-        Ok(started) => {
-            // Until E03-02 adds lifecycle states and shutdown, the engine simply waits. The OS
-            // releases the lock when the process ends.
-            loop {
-                std::thread::park();
-                let _ = &started;
-            }
+    let started = match start(paths) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("veltrix-engine: {e}");
+            return e.code;
         }
+    };
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("veltrix-engine: can't start the async runtime: {e}");
+            return ExitCode::StartupFailed;
+        }
+    };
+    match runtime.block_on(serve(&started)) {
+        Ok(never) => match never {},
         Err(e) => {
             eprintln!("veltrix-engine: {e}");
             e.code
         }
     }
+}
+
+/// Creates the endpoint (§3.3 step 3), publishes `engine.json` (step 4) and accepts
+/// connections. Returns only on a start-up failure.
+async fn serve(started: &Started) -> Result<std::convert::Infallible, StartError> {
+    let mut listener = IpcListener::bind(&started.paths)
+        .map_err(|e| failed(format!("can't create the IPC endpoint: {e}")))?;
+    started.publish(listener.endpoint())?;
+    loop {
+        match listener.accept().await {
+            Ok(Incoming::Accepted(conn)) => {
+                tokio::spawn(hold(conn));
+            }
+            // Until engine logging exists (E03-09), rejections go to stderr.
+            Ok(Incoming::Rejected(why)) => eprintln!("veltrix-engine: {why}"),
+            Err(e) => {
+                eprintln!("veltrix-engine: accept failed: {e}");
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+        }
+    }
+}
+
+/// Placeholder connection handler until framing and JSON-RPC exist (E04-02): keeps the
+/// connection (and its slot) until the client closes it, discarding input.
+async fn hold(mut conn: Connection) {
+    let _ = tokio::io::copy(&mut conn.stream, &mut tokio::io::sink()).await;
 }
