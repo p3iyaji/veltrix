@@ -4,6 +4,6 @@
 |---|---|---|
 | `veltrix/v1/` | JSON Schemas (draft 2020-12) for `.veltrix/` files, plus examples | `pnpm validate:schemas` |
 | `sqlite/engine/`, `sqlite/vault/` | SQLite DDL migrations (`V<n>__<name>.sql`) | `python3 tools/check-sqlite-ddl.py` |
-| `ipc/` *(planned, E09-01)* | Engine IPC message schemas | – |
+| `ipc/v1/` | Engine IPC: one file per operation (`$defs.Params`, `$defs.Result`, `since`), plus `common.json`, `errors.json`, `events.json`. Rust and TypeScript types are generated from them (`pnpm generate:ipc`) | CI job *IPC contract* (generated types up to date) and the engine's contract tests (`engine/core/tests/ipc_contract.rs`) |
 
 Published schema IDs use `https://schemas.veltrix.dev/v1/…`. The domain is not registered yet (see the trademark and domain check). Each file carries an integer `schema_version`. Older versions are upgraded in memory and never silently rewritten.

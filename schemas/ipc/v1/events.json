@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/events.json",
+  "title": "IPC events (Engine Spec §4.7)",
+  "description": "Topics, per-topic sequence numbers and replay arrive with E04-06. Clients ignore event types they don't know.",
+  "$defs": {
+    "Event": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "topic",
+        "seq",
+        "data"
+      ],
+      "description": "The envelope every event will use."
+    }
+  }
+}

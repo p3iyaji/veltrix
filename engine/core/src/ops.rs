@@ -28,6 +28,17 @@ pub struct EngineOps {
     reconciliation: Option<Reconciliation>,
 }
 
+/// Every method [`EngineOps`] serves, besides the handshake. Each has a schema in
+/// `schemas/ipc/v1/<method>.json` (Engine Spec §4.10); a test keeps the two lists equal.
+pub const METHODS: &[&str] = &[
+    "engine.status",
+    "engine.shutdown",
+    "engine.debug_logging",
+    "audit.list",
+    "audit.verify",
+    "audit.export",
+];
+
 /// Most records `audit.list` returns at once.
 pub const AUDIT_LIST_MAX: u32 = 500;
 
@@ -390,5 +401,19 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(e.data["code"], "ENGINE_LOG_UNAVAILABLE");
+    }
+
+    #[tokio::test]
+    async fn every_listed_method_is_dispatched() {
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l);
+        for m in METHODS {
+            // Bad params, no database: whatever the answer, it isn't "unknown method".
+            let r = ops.handle(&session(), &req(m, json!({"bogus": 1}))).await;
+            if let Err(e) = r {
+                assert_ne!(e.data["code"], "PROTOCOL_UNKNOWN_METHOD", "{m}");
+            }
+        }
     }
 }

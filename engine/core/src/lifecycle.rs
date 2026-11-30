@@ -119,7 +119,11 @@ impl Lifecycle {
 
     /// Applies a shutdown request and returns the resulting state. Requests never move the
     /// engine backwards: `drain` while stopping stays stopping.
+    ///
+    /// The state returned is the one this request produced, not a fresh read: the shutdown
+    /// driver may already have moved an idle engine on from `draining` to `stopping`.
     pub fn request_shutdown(&self, mode: ShutdownMode) -> State {
+        let mut result = State::Stopping;
         self.state.send_if_modified(|s| {
             let next = match (*s, mode) {
                 (State::Stopping, _) => State::Stopping,
@@ -129,9 +133,10 @@ impl Lifecycle {
             };
             let change = next != *s;
             *s = next;
+            result = next;
             change
         });
-        self.state()
+        result
     }
 
     /// `draining → ready` (for example, the user chose *Later* during an upgrade). Returns

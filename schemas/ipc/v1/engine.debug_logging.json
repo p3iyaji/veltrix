@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/engine.debug_logging.json",
+  "title": "engine.debug_logging",
+  "description": "Switches debug logging on for one hour, or back off (Engine Spec §15.1).",
+  "since": "1.0",
+  "$defs": {
+    "Params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": [
+            "info",
+            "debug"
+          ]
+        },
+        "debug_until": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "level",
+        "debug_until"
+      ]
+    }
+  }
+}

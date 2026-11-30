@@ -116,7 +116,7 @@ JSON
   for c in "Engine (ubuntu-24.04)" "Engine (macos-15)" "Engine (windows-2025)" \
            "Desktop UI (ubuntu-24.04)" "Desktop UI (macos-15)" "Desktop UI (windows-2025)" \
            "Desktop app (ubuntu-24.04)" "Desktop app (macos-15)" "Desktop app (windows-2025)" \
-           "Schemas and DDL" "Fuzz IPC framing" \
+           "Schemas and DDL" "Fuzz IPC framing" "IPC contract" \
            "cargo-deny (advisories, licences, bans, sources)" "cargo-vet" "pnpm audit" \
            "Dependency review"; do
     checks+="${checks:+,}{\"context\": \"$c\", \"integration_id\": 15368}"

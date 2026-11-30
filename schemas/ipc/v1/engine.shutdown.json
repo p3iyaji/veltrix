@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/engine.shutdown.json",
+  "title": "engine.shutdown",
+  "description": "drain: finish jobs then quit; cancel: cancel safely and quit (Engine Spec §3.4).",
+  "since": "1.0",
+  "$defs": {
+    "Params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "drain",
+            "cancel"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "$ref": "common.json#/$defs/LifecycleState"
+        }
+      },
+      "required": [
+        "state"
+      ]
+    }
+  }
+}

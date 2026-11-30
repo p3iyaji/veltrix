@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/engine.hello.json",
+  "title": "engine.hello",
+  "description": "The handshake; must be the first message on a connection (Engine Spec §4.3).",
+  "since": "1.0",
+  "$defs": {
+    "Params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "client": {
+          "$ref": "common.json#/$defs/ClientKind"
+        },
+        "client_version": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "protocol": {
+          "$ref": "common.json#/$defs/ProtocolRange"
+        }
+      },
+      "required": [
+        "token",
+        "client",
+        "client_version",
+        "protocol"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "$ref": "common.json#/$defs/ProtocolVersion"
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "common.json#/$defs/LifecycleState"
+        },
+        "connection_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "engine_version",
+        "state",
+        "connection_id",
+        "capabilities"
+      ]
+    }
+  }
+}
