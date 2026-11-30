@@ -25,6 +25,13 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
 # The audit hash chain (§14, decision E17). RustCrypto, trusted by publisher (owner, E05-08).
 sha2 = { version = "0.11", default-features = false }
+# The vault (§10.4, decision E13; E05-04). XChaCha20-Poly1305 without its getrandom feature: the
+# engine draws nonces from the OS itself (ipc::secret::os_random). Secrets in memory are
+# zeroised and never printed.
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+zeroize = "1"
+secrecy = "0.10"
+
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "json", "registry"] }
 
@@ -32,9 +39,29 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 # Paused clock for timeout tests.
 tokio = { version = "1", features = ["test-util"] }
 
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+# OS keychain access on macOS and Windows: the core crate, with one store per OS below.
+keyring-core = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The vault key in the macOS Keychain.
+# The ordinary user keychain ("legacy keychain" store): the engine is not sandboxed.
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The vault key in the Secret Service (GNOME Keyring, KWallet) over D-Bus, used directly: no
+# transfer encryption, since the session bus belongs to the user (owner decision, E05-04).
+# (The keyring store crate for it requires an encryption feature.) Needs libdbus.
+dbus-secret-service = "4"
+
 [target.'cfg(unix)'.dependencies]
 # Effective UID for the owner checks on <data> and <run> (§3.2). Later: SR-11, SR-12, peer credentials.
 libc = "0.2"
+
+[target.'cfg(windows)'.dependencies.windows-native-keyring-store]
+# The vault key in Windows Credential Manager. No `search` feature (it pulls in regex).
+version = "1"
+default-features = false
 
 [target.'cfg(windows)'.dependencies]
 # Owner-only ACLs on <data> and <run> (§3.2). Later: the named pipe and its peer check (§4.2).

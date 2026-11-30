@@ -26,6 +26,7 @@ use crate::ops::EngineOps;
 use crate::os_signals;
 use crate::paths::EnginePaths;
 use crate::secure_fs;
+use crate::vault::{self, Vault, VaultState};
 
 /// A start-up failure, with the exit code the process should end with.
 #[derive(Debug)]
@@ -152,6 +153,16 @@ pub fn run() -> ExitCode {
             return ExitCode::StartupFailed;
         }
     };
+    // The vault (§10.4). Without its key the engine still runs; operations that need secrets
+    // fail with the reason, and engine.status reports it.
+    let keys = vault::key_store_for(&started.paths.data);
+    let vault = Arc::new(match Vault::open(&started.paths.data, keys.as_ref()) {
+        Ok(v) => VaultState::Ready(v),
+        Err(e) => {
+            tracing::warn!(code = e.code(), "{e}");
+            VaultState::Unavailable(e)
+        }
+    });
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -162,7 +173,7 @@ pub fn run() -> ExitCode {
             return ExitCode::StartupFailed;
         }
     };
-    match runtime.block_on(serve(&started, logging, database)) {
+    match runtime.block_on(serve(&started, logging, database, vault)) {
         Ok(()) => {
             tracing::info!("engine stopped");
             ExitCode::Ok
@@ -181,6 +192,7 @@ async fn serve(
     started: &Started,
     logging: Option<Arc<Logging>>,
     database: Arc<Database>,
+    vault: Arc<VaultState>,
 ) -> Result<(), StartError> {
     let lifecycle = Lifecycle::new();
     let mut listener = IpcListener::bind(&started.paths)
@@ -189,7 +201,9 @@ async fn serve(
     let token = SessionToken::generate()
         .map_err(|e| failed(format!("can't generate the session token: {e}")))?;
     let handshake = Arc::new(Handshake::new(token.clone()).with_lifecycle(Arc::clone(&lifecycle)));
-    let mut ops = EngineOps::new(Arc::clone(&lifecycle)).with_database(Arc::clone(&database));
+    let mut ops = EngineOps::new(Arc::clone(&lifecycle))
+        .with_database(Arc::clone(&database))
+        .with_vault(vault);
     if let Some(l) = logging {
         ops = ops.with_logging(l);
     }
