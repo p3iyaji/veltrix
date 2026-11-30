@@ -7,10 +7,12 @@ use std::future::Future;
 
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tracing::Instrument;
 
 use super::frame::{FrameError, read_frame, write_frame};
 use super::handshake::{HELLO, HELLO_TIMEOUT, Handshake, Session};
 use super::jsonrpc::{self, Message, Request, RpcError, code};
+use super::secret::uuid_v7;
 
 /// Handles requests after a successful handshake. Only methods the client's kind may call
 /// reach it.
@@ -92,11 +94,33 @@ where
         let session = tokio::select! {
             () = &mut closing => return Ended::EngineClosing,
             first = first => match first {
-                Err(_) => return Ended::HelloTimeout,
-                Ok(Err(ended)) => return ended,
+                Err(_) => {
+                    tracing::warn!("connection closed: no engine.hello within {} s", HELLO_TIMEOUT.as_secs());
+                    return Ended::HelloTimeout;
+                }
+                Ok(Err(ended)) => {
+                    if let Ended::HandshakeRefused(e) = &ended {
+                        // The catalogue code only: never the parameters, which hold the token.
+                        tracing::warn!(code = %e.data["code"].as_str().unwrap_or("?"), "handshake refused");
+                    }
+                    return ended;
+                }
                 Ok(Ok(session)) => session,
             },
         };
+        // Every line logged for this connection carries its ID (§15.1).
+        let span = tracing::info_span!(
+            "connection",
+            connection_id = %session.connection_id,
+            client = ?session.client,
+        );
+        span.in_scope(|| {
+            tracing::info!(
+                client_version = %session.client_version,
+                protocol = %session.protocol,
+                "client connected"
+            );
+        });
         loop {
             let next = tokio::select! {
                 () = &mut closing => return Ended::EngineClosing,
@@ -107,7 +131,17 @@ where
                 Err(ended) => return ended,
             };
             let reply = match jsonrpc::parse(&payload) {
-                Ok(Message::Request(req)) => Some(answer(&session, &req, handler).await),
+                Ok(Message::Request(req)) => {
+                    let correlation_id =
+                        uuid_v7().unwrap_or_else(|_| session.connection_id.clone());
+                    let request = tracing::info_span!(
+                        parent: &span,
+                        "request",
+                        correlation_id = %correlation_id,
+                        operation = %req.method,
+                    );
+                    Some(answer(&session, &req, handler).instrument(request).await)
+                }
                 Ok(Message::Notification { .. }) => None,
                 Err(rej) => Some(jsonrpc::failure(&rej.id, &rej.error)),
             };
@@ -172,8 +206,14 @@ async fn answer<H: Handler>(session: &Session, req: &Request, handler: &H) -> Ve
         handler.handle(session, req).await
     };
     match result {
-        Ok(v) => jsonrpc::success(&req.id, v),
-        Err(e) => jsonrpc::failure(&req.id, &e),
+        Ok(v) => {
+            tracing::debug!("succeeded");
+            jsonrpc::success(&req.id, v)
+        }
+        Err(e) => {
+            tracing::debug!(code = %e.data["code"].as_str().unwrap_or("?"), "refused");
+            jsonrpc::failure(&req.id, &e)
+        }
     }
 }
 

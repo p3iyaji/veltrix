@@ -16,6 +16,10 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync"
 # engine.json now; IPC messages from E04-02.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Engine logs (§15.1, E03-09): JSON lines, level switchable at run time. No ANSI, no env filter,
+# no `log` bridge: only what the engine needs.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "json", "registry"] }
 
 [dev-dependencies]
 # Paused clock for timeout tests.

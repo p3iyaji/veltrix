@@ -35,6 +35,17 @@ impl Home {
         }
     }
 
+    /// The engine log directory for this fake home (§3.2).
+    pub fn logs(&self) -> PathBuf {
+        if cfg!(target_os = "macos") {
+            self.0.join("Library/Logs/Veltrix")
+        } else if cfg!(windows) {
+            self.data().join("logs")
+        } else {
+            self.0.join("state/veltrix/logs")
+        }
+    }
+
     pub fn run(&self) -> PathBuf {
         self.data().join("run")
     }

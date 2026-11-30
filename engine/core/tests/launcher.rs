@@ -161,7 +161,17 @@ async fn a_crashed_engine_is_restarted_once_then_diagnostics_are_shown() {
     match next(&mut rx).await {
         Status::Failed { diagnostics } => {
             assert!(!diagnostics.reason.is_empty());
-            assert!(diagnostics.log_path.ends_with("engine-stderr.log"));
+            assert!(diagnostics.stderr_path.ends_with("engine-stderr.log"));
+            // Both engines started and logged before being killed.
+            assert!(diagnostics.log_path.contains("engine-"), "{diagnostics:?}");
+            assert!(
+                diagnostics
+                    .log_tail
+                    .iter()
+                    .any(|l| l.contains("engine ready")),
+                "{:?}",
+                diagnostics.log_tail
+            );
             assert!(diagnostics.doctor_command.ends_with(" doctor"));
         }
         other => panic!("expected failed, got {other:?}"),
@@ -207,11 +217,11 @@ async fn start_up_failures_are_retried_once_with_the_engine_log() {
             assert_eq!(diagnostics.exit_code, Some(1));
             assert!(
                 diagnostics
-                    .log_tail
+                    .stderr_tail
                     .iter()
                     .any(|l| l.contains("runtime directory")),
                 "{:?}",
-                diagnostics.log_tail
+                diagnostics.stderr_tail
             );
         }
         other => panic!("expected failed, got {other:?}"),

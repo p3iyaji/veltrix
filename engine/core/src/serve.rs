@@ -20,6 +20,7 @@ use crate::ipc::handshake::Handshake;
 use crate::ipc::secret::SessionToken;
 use crate::ipc::{Incoming, IpcListener};
 use crate::lifecycle::{Lifecycle, SAFE_CANCEL_BUDGET, ShutdownMode};
+use crate::logging::{self, Logging};
 use crate::ops::EngineOps;
 use crate::os_signals;
 use crate::paths::EnginePaths;
@@ -132,6 +133,15 @@ pub fn run() -> ExitCode {
             return e.code;
         }
     };
+    // Only the lock holder logs, so a losing second instance never writes to the engine log.
+    // Without a log the engine still runs: diagnostics then rely on stderr.
+    let logging = match logging::init(&started.paths.logs) {
+        Ok(l) => Some(l),
+        Err(e) => {
+            eprintln!("veltrix-engine: can't open the engine log: {e}");
+            None
+        }
+    };
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -142,9 +152,13 @@ pub fn run() -> ExitCode {
             return ExitCode::StartupFailed;
         }
     };
-    match runtime.block_on(serve(&started)) {
-        Ok(()) => ExitCode::Ok,
+    match runtime.block_on(serve(&started, logging)) {
+        Ok(()) => {
+            tracing::info!("engine stopped");
+            ExitCode::Ok
+        }
         Err(e) => {
+            tracing::error!("start-up failed: {e}");
             eprintln!("veltrix-engine: {e}");
             e.code
         }
@@ -153,7 +167,7 @@ pub fn run() -> ExitCode {
 
 /// Creates the endpoint (§3.3 step 3), publishes `engine.json` (step 4), enters `ready` (step 5)
 /// and serves connections until a shutdown request or an OS signal has run its course (§3.4).
-async fn serve(started: &Started) -> Result<(), StartError> {
+async fn serve(started: &Started, logging: Option<Arc<Logging>>) -> Result<(), StartError> {
     let lifecycle = Lifecycle::new();
     let mut listener = IpcListener::bind(&started.paths)
         .map_err(|e| failed(format!("can't create the IPC endpoint: {e}")))?;
@@ -161,20 +175,31 @@ async fn serve(started: &Started) -> Result<(), StartError> {
     let token = SessionToken::generate()
         .map_err(|e| failed(format!("can't generate the session token: {e}")))?;
     let handshake = Arc::new(Handshake::new(token.clone()).with_lifecycle(Arc::clone(&lifecycle)));
-    let ops = Arc::new(EngineOps::new(Arc::clone(&lifecycle)));
+    let mut ops = EngineOps::new(Arc::clone(&lifecycle));
+    if let Some(l) = logging {
+        ops = ops.with_logging(l);
+    }
+    let ops = Arc::new(ops);
     started.publish(listener.endpoint(), &token)?;
     // Database, migrations and restart recovery (E05, E06) will run before this point.
     lifecycle.mark_ready();
+    tracing::info!(
+        pid = std::process::id(),
+        version = crate::ENGINE_VERSION,
+        endpoint = listener.endpoint(),
+        "engine ready"
+    );
 
     let signals = {
         let lifecycle = Arc::clone(&lifecycle);
         tokio::spawn(async move {
             match os_signals::shutdown_signal().await {
                 Ok(name) => {
+                    tracing::info!(signal = name, "OS shutdown signal; cancelling safely");
                     eprintln!("veltrix-engine: {name} received; cancelling safely");
                     lifecycle.request_shutdown(ShutdownMode::Cancel);
                 }
-                Err(e) => eprintln!("veltrix-engine: can't listen for OS signals: {e}"),
+                Err(e) => tracing::error!("can't listen for OS signals: {e}"),
             }
         })
     };
@@ -198,10 +223,9 @@ async fn serve(started: &Started) -> Result<(), StartError> {
                         connection::serve(conn.stream, &handshake, ops.as_ref(), closing).await;
                     });
                 }
-                // Until engine logging exists (E03-09), rejections go to stderr.
-                Ok(Incoming::Rejected(why)) => eprintln!("veltrix-engine: {why}"),
+                Ok(Incoming::Rejected(why)) => tracing::warn!("{why}"),
                 Err(e) => {
-                    eprintln!("veltrix-engine: accept failed: {e}");
+                    tracing::error!("accept failed: {e}");
                     tokio::time::sleep(Duration::from_millis(100)).await;
                 }
             }
@@ -212,11 +236,12 @@ async fn serve(started: &Started) -> Result<(), StartError> {
         report = lifecycle.wait_for_exit(SAFE_CANCEL_BUDGET) => report,
     };
     if report.unfinished > 0 {
-        eprintln!(
-            "veltrix-engine: {} job(s) didn't reach a safe point in time; they will be marked interrupted at the next start",
-            report.unfinished
+        tracing::warn!(
+            unfinished = report.unfinished,
+            "jobs didn't reach a safe point in time; they will be marked interrupted at the next start"
         );
     }
+    tracing::info!(state = %lifecycle.state(), "engine exiting");
 
     // Close connections between requests, letting replies in progress (such as the answer to
     // engine.shutdown) finish, then remove engine.json so clients don't find a dead engine.
