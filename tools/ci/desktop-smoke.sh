@@ -41,7 +41,7 @@ stop_app() {
   if is_windows; then
     taskkill //F //IM veltrix-desktop.exe >/dev/null 2>&1 || true
   else
-    pkill -f "$app" || true
+    pkill -x veltrix-desktop || true  # by name: -f would also match this script's own command line
   fi
   sleep 2
 }
