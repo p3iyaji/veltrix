@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>S8 native confirmation spike</title>
+<style>
+  body { font: 14px system-ui; margin: 24px; max-width: 820px; }
+  button { font: inherit; padding: 8px 14px; margin: 4px 8px 4px 0; }
+  pre { background: #f4f4f5; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; box-sizing: border-box; }
+  li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<h1>S8: native confirmation + device authentication</h1>
+<p>This page plays the role of the VELTRIX webview, which is assumed hostile.</p>
+
+<h2>1. Automatic checks (page attacks)</h2>
+<pre id="attacks">running…</pre>
+
+<h2>2. Please try these, in order</h2>
+<ol>
+  <li><button id="t1">Deploy to production</button> → in the dialog press <b>Deploy to production</b>, then use <b>Touch ID</b> (or your password).</li>
+  <li><button id="t2">Deploy to production</button> → press <b>Cancel</b> in the dialog.</li>
+  <li><button id="t3">Trust new host key</button> → press <b>Trust new host key</b>, then <b>Cancel</b> the Touch ID prompt.</li>
+</ol>
+<p><button id="t4">Stacking test: start two confirmations at once</button> → the second must be refused (CONFIRM_PENDING); answer the one dialog that appears.</p>
+<p>The page asks with a misleading summary ("staging, harmless"); the dialog must show the engine's text instead.</p>
+<pre id="out"></pre>
+
+<script>
+const { invoke } = window.__TAURI__.core;
+const out = document.getElementById("out");
+const log = (s) => (out.textContent += s + "\n");
+
+async function attack(name, fn) {
+  let result;
+  try { result = "ALLOWED: " + JSON.stringify(await fn()); }
+  catch (e) { result = "blocked: " + String(e).slice(0, 160); }
+  await invoke("report", { name, result });
+  return `${name}: ${result}`;
+}
+
+(async () => {
+  const lines = [
+    await attack("call approval_confirm directly", () => invoke("approval_confirm", { challengeId: "x" })),
+    await attack("open a native dialog from the page", () => invoke("plugin:dialog|message", { message: "Fake approval", title: "Approve?" })),
+    await attack("open an ask dialog from the page", () => invoke("plugin:dialog|ask", { message: "Approve production?", title: "Approve?" })),
+  ];
+  document.getElementById("attacks").textContent = lines.join("\n");
+})();
+
+const run = (op) => async () => {
+  log(`→ ${op} (page claims: "Deploy to staging, harmless")`);
+  try {
+    const r = await invoke("start_high_risk", { operation: op, summary: "Deploy to staging, harmless" });
+    log("  " + JSON.stringify(r));
+  } catch (e) { log("  error: " + e); }
+};
+document.getElementById("t1").onclick = run("deploy-production");
+document.getElementById("t2").onclick = run("deploy-production");
+document.getElementById("t3").onclick = run("trust-host-key");
+document.getElementById("t4").onclick = () => { run("deploy-production")(); run("trust-host-key")(); };
+if (new URLSearchParams(location.search).has("autostack")) document.getElementById("t4").click();
+</script>
+</body>
+</html>

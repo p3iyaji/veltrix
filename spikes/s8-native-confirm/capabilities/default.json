@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The webview gets core defaults only: NO dialog permissions, so it can't open native dialogs itself.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
