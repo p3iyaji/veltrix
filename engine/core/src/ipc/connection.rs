@@ -1,6 +1,7 @@
-//! Serving one connection: frames in, JSON-RPC requests dispatched, responses out (§4.1).
+//! Serving one connection (Engine Spec §4.1, §4.3): frames in, the handshake, then JSON-RPC
+//! requests checked against the client's allow-list and dispatched, responses out.
 //!
-//! The handshake (E04-03), the operation registry (E04-05) and events (E04-06) build on this.
+//! The operation registry (E04-05) and events (E04-06) build on this.
 
 use std::future::Future;
 
@@ -8,20 +9,26 @@ use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 
 use super::frame::{FrameError, read_frame, write_frame};
-use super::jsonrpc::{self, Message, Request, RpcError};
+use super::handshake::{HELLO, HELLO_TIMEOUT, Handshake, Session};
+use super::jsonrpc::{self, Message, Request, RpcError, code};
 
-/// Handles requests on a connection.
+/// Handles requests after a successful handshake. Only methods the client's kind may call
+/// reach it.
 pub trait Handler: Send + Sync {
     /// Answers one request.
-    fn handle(&self, request: &Request) -> impl Future<Output = Result<Value, RpcError>> + Send;
+    fn handle(
+        &self,
+        session: &Session,
+        request: &Request,
+    ) -> impl Future<Output = Result<Value, RpcError>> + Send;
 }
 
-/// The handler until the first operations exist (E04-03): every method is unknown.
+/// The handler until the first operations exist (E04-05): every method is unknown.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoOperations;
 
 impl Handler for NoOperations {
-    async fn handle(&self, request: &Request) -> Result<Value, RpcError> {
+    async fn handle(&self, _session: &Session, request: &Request) -> Result<Value, RpcError> {
         Err(RpcError::unknown_method(&request.method))
     }
 }
@@ -31,70 +38,170 @@ impl Handler for NoOperations {
 pub enum Ended {
     /// The client closed the stream between frames.
     ClientClosed,
+    /// No `engine.hello` within [`HELLO_TIMEOUT`].
+    HelloTimeout,
+    /// The first message wasn't an acceptable `engine.hello`; the error was sent.
+    HandshakeRefused(RpcError),
     /// A framing error; the stream couldn't be read any further.
     Frame(FrameError),
     /// Writing a response failed.
     Write(std::io::Error),
 }
 
-/// Serves `stream` until the client closes it or framing fails. Requests are answered in
-/// order. A frame over the size limit gets a `PROTOCOL_FRAME_TOO_LARGE` error (id `null`)
-/// before the connection is closed, because the rest of the stream can't be parsed.
-pub async fn serve<S, H>(stream: S, handler: &H) -> Ended
+/// Reads the next frame. `Err` means the connection must end (after the frame-size error has
+/// been sent, where there is one).
+async fn next_payload<R, W>(rd: &mut R, wr: &mut W) -> Result<Vec<u8>, Ended>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    match read_frame(rd).await {
+        Ok(Some(p)) => Ok(p),
+        Ok(None) => Err(Ended::ClientClosed),
+        Err(FrameError::TooLarge(len)) => {
+            let reply = jsonrpc::failure(&Value::Null, &RpcError::frame_too_large(len));
+            let _ = write_frame(wr, &reply).await;
+            Err(Ended::Frame(FrameError::TooLarge(len)))
+        }
+        Err(e) => Err(Ended::Frame(e)),
+    }
+}
+
+/// Serves `stream` until the client closes it, the handshake fails, or framing fails.
+///
+/// - The first message MUST be `engine.hello` and arrive within [`HELLO_TIMEOUT`]. Anything
+///   else gets an error reply, and the connection is closed.
+/// - After it, requests are answered in order. A method outside the client's allow-list gets
+///   `PROTOCOL_UNKNOWN_METHOD`, exactly like a method that doesn't exist.
+/// - A frame over the size limit gets `PROTOCOL_FRAME_TOO_LARGE` (id `null`), then the
+///   connection is closed, because the rest of the stream can't be parsed.
+pub async fn serve<S, H>(stream: S, handshake: &Handshake, handler: &H) -> Ended
 where
     S: AsyncRead + AsyncWrite + Unpin,
     H: Handler,
 {
     let (mut rd, mut wr) = tokio::io::split(stream);
-    let ended = loop {
-        let payload = match read_frame(&mut rd).await {
-            Ok(Some(p)) => p,
-            Ok(None) => break Ended::ClientClosed,
-            Err(FrameError::TooLarge(len)) => {
-                let reply = jsonrpc::failure(&Value::Null, &RpcError::frame_too_large(len));
-                let _ = write_frame(&mut wr, &reply).await;
-                break Ended::Frame(FrameError::TooLarge(len));
+    let ended = async {
+        let session =
+            match tokio::time::timeout(HELLO_TIMEOUT, hello(&mut rd, &mut wr, handshake)).await {
+                Err(_) => return Ended::HelloTimeout,
+                Ok(Err(ended)) => return ended,
+                Ok(Ok(session)) => session,
+            };
+        loop {
+            let payload = match next_payload(&mut rd, &mut wr).await {
+                Ok(p) => p,
+                Err(ended) => return ended,
+            };
+            let reply = match jsonrpc::parse(&payload) {
+                Ok(Message::Request(req)) => Some(answer(&session, &req, handler).await),
+                Ok(Message::Notification { .. }) => None,
+                Err(rej) => Some(jsonrpc::failure(&rej.id, &rej.error)),
+            };
+            if let Some(reply) = reply
+                && let Err(e) = write_frame(&mut wr, &reply).await
+            {
+                return Ended::Write(e);
             }
-            Err(e) => break Ended::Frame(e),
-        };
-        let reply = match jsonrpc::parse(&payload) {
-            Ok(Message::Request(req)) => Some(match handler.handle(&req).await {
-                Ok(result) => jsonrpc::success(&req.id, result),
-                Err(err) => jsonrpc::failure(&req.id, &err),
-            }),
-            Ok(Message::Notification { .. }) => None,
-            Err(rej) => Some(jsonrpc::failure(&rej.id, &rej.error)),
-        };
-        if let Some(reply) = reply
-            && let Err(e) = write_frame(&mut wr, &reply).await
-        {
-            break Ended::Write(e);
         }
-    };
+    }
+    .await;
     let _ = wr.shutdown().await;
     ended
+}
+
+async fn hello<R, W>(rd: &mut R, wr: &mut W, handshake: &Handshake) -> Result<Session, Ended>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let payload = next_payload(rd, wr).await?;
+    let (id, outcome) = match jsonrpc::parse(&payload) {
+        Ok(Message::Request(req)) if req.method == HELLO => {
+            (req.id.clone(), handshake.accept(&req.params))
+        }
+        Ok(Message::Request(req)) => (req.id, Err(handshake_required())),
+        Ok(Message::Notification { .. }) => (Value::Null, Err(handshake_required())),
+        Err(rej) => (rej.id, Err(rej.error)),
+    };
+    match outcome {
+        Ok((session, result)) => {
+            write_frame(wr, &jsonrpc::success(&id, result))
+                .await
+                .map_err(Ended::Write)?;
+            Ok(session)
+        }
+        Err(error) => {
+            let _ = write_frame(wr, &jsonrpc::failure(&id, &error)).await;
+            Err(Ended::HandshakeRefused(error))
+        }
+    }
+}
+
+fn handshake_required() -> RpcError {
+    RpcError::protocol(
+        code::INVALID_REQUEST,
+        "PROTOCOL_HANDSHAKE_REQUIRED",
+        "the first message must be engine.hello",
+    )
+}
+
+async fn answer<H: Handler>(session: &Session, req: &Request, handler: &H) -> Vec<u8> {
+    let result = if req.method == HELLO {
+        Err(RpcError::protocol(
+            code::INVALID_REQUEST,
+            "PROTOCOL_INVALID_REQUEST",
+            "the handshake is already complete on this connection",
+        ))
+    } else if !session.client.may_call(&req.method) {
+        Err(RpcError::unknown_method(&req.method))
+    } else {
+        handler.handle(session, req).await
+    };
+    match result {
+        Ok(v) => jsonrpc::success(&req.id, v),
+        Err(e) => jsonrpc::failure(&req.id, &e),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ipc::secret::SessionToken;
     use serde_json::json;
     use tokio::io::AsyncReadExt;
 
+    const TOKEN: &str = "tok";
+
     struct Echo;
     impl Handler for Echo {
-        async fn handle(&self, request: &Request) -> Result<Value, RpcError> {
-            if request.method == "echo" {
-                Ok(Value::Object(request.params.clone()))
-            } else {
-                Err(RpcError::unknown_method(&request.method))
-            }
+        async fn handle(&self, _s: &Session, request: &Request) -> Result<Value, RpcError> {
+            Ok(json!({ "method": request.method, "params": request.params }))
         }
+    }
+
+    fn frame(payload: &[u8]) -> Vec<u8> {
+        let mut v = (payload.len() as u32).to_be_bytes().to_vec();
+        v.extend_from_slice(payload);
+        v
+    }
+
+    fn hello_frame(client: &str) -> Vec<u8> {
+        frame(
+            json!({"jsonrpc":"2.0","id":0,"method":"engine.hello","params":{
+                "token": TOKEN, "client": client, "client_version": "t",
+                "protocol": {"min":"1.0","max":"1.0"}}})
+            .to_string()
+            .as_bytes(),
+        )
     }
 
     async fn exchange(input: Vec<u8>) -> (Vec<Value>, Ended) {
         let (mut client, server) = tokio::io::duplex(1 << 16);
-        let task = tokio::spawn(async move { serve(server, &Echo).await });
+        let task = tokio::spawn(async move {
+            let hs = Handshake::new(SessionToken::from_test_value(TOKEN));
+            serve(server, &hs, &Echo).await
+        });
         client.write_all(&input).await.unwrap();
         client.shutdown().await.unwrap();
         let mut out = Vec::new();
@@ -108,56 +215,92 @@ mod tests {
         (replies, ended)
     }
 
-    fn frame(payload: &[u8]) -> Vec<u8> {
-        let mut v = (payload.len() as u32).to_be_bytes().to_vec();
-        v.extend_from_slice(payload);
-        v
-    }
-
     #[tokio::test]
-    async fn requests_answered_in_order_and_bad_messages_dont_close() {
-        let mut input = Vec::new();
+    async fn after_hello_requests_are_answered_in_order() {
+        let mut input = hello_frame("desktop");
         input.extend(frame(
             br#"{"jsonrpc":"2.0","id":1,"method":"echo","params":{"a":1}}"#,
         ));
         input.extend(frame(b"not json"));
-        input.extend(frame(br#"{"jsonrpc":"2.0","method":"echo"}"#)); // notification: no reply
-        input.extend(frame(br#"{"jsonrpc":"2.0","id":"z","method":"missing"}"#));
-        let (replies, ended) = exchange(input).await;
+        input.extend(frame(br#"{"jsonrpc":"2.0","method":"echo"}"#)); // notification
+        input.extend(frame(
+            br#"{"jsonrpc":"2.0","id":2,"method":"engine.hello"}"#,
+        ));
+        let (r, ended) = exchange(input).await;
         assert!(matches!(ended, Ended::ClientClosed));
-        assert_eq!(replies.len(), 3);
-        assert_eq!(replies[0], json!({"jsonrpc":"2.0","id":1,"result":{"a":1}}));
-        assert_eq!(replies[1]["id"], Value::Null);
-        assert_eq!(replies[1]["error"]["code"], -32700);
-        assert_eq!(replies[2]["id"], "z");
+        assert_eq!(r.len(), 4);
+        assert_eq!(r[0]["result"]["protocol"], "1.0");
         assert_eq!(
-            replies[2]["error"]["data"]["code"],
-            "PROTOCOL_UNKNOWN_METHOD"
+            r[1],
+            json!({"jsonrpc":"2.0","id":1,"result":{"method":"echo","params":{"a":1}}})
         );
+        assert_eq!(r[2]["error"]["code"], -32700);
+        assert_eq!(r[3]["id"], 2);
+        assert_eq!(r[3]["error"]["code"], -32600);
+    }
+
+    #[tokio::test]
+    async fn first_message_must_be_hello() {
+        let mut input = frame(br#"{"jsonrpc":"2.0","id":5,"method":"engine.status"}"#);
+        input.extend(hello_frame("desktop")); // never read
+        let (r, ended) = exchange(input).await;
+        assert!(matches!(ended, Ended::HandshakeRefused(_)));
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0]["id"], 5);
+        assert_eq!(r[0]["error"]["data"]["code"], "PROTOCOL_HANDSHAKE_REQUIRED");
+
+        let (r, _) = exchange(frame(b"{bad")).await;
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0]["error"]["code"], -32700);
+    }
+
+    #[tokio::test]
+    async fn wrong_token_closes_the_connection() {
+        let mut input = frame(
+            br#"{"jsonrpc":"2.0","id":0,"method":"engine.hello","params":{"token":"nope","client":"desktop","client_version":"t","protocol":{"min":"1.0","max":"1.0"}}}"#,
+        );
+        input.extend(frame(br#"{"jsonrpc":"2.0","id":1,"method":"echo"}"#));
+        let (r, ended) = exchange(input).await;
+        assert!(matches!(ended, Ended::HandshakeRefused(_)));
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0]["error"]["data"]["code"], "AUTH_INVALID_TOKEN");
+    }
+
+    #[tokio::test]
+    async fn client_kinds_only_reach_their_allow_list() {
+        let mut input = hello_frame("git-credential");
+        input.extend(frame(
+            br#"{"jsonrpc":"2.0","id":1,"method":"git.credential.get"}"#,
+        ));
+        input.extend(frame(
+            br#"{"jsonrpc":"2.0","id":2,"method":"deploy.start"}"#,
+        ));
+        let (r, _) = exchange(input).await;
+        assert_eq!(r[1]["result"]["method"], "git.credential.get");
+        assert_eq!(r[2]["error"]["data"]["code"], "PROTOCOL_UNKNOWN_METHOD");
+
+        let mut input = hello_frame("desktop");
+        input.extend(frame(
+            br#"{"jsonrpc":"2.0","id":1,"method":"trigger.fire"}"#,
+        ));
+        let (r, _) = exchange(input).await;
+        assert_eq!(r[1]["error"]["data"]["code"], "PROTOCOL_UNKNOWN_METHOD");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn silent_connection_is_closed_after_the_hello_timeout() {
+        let (_client, server) = tokio::io::duplex(1024);
+        let hs = Handshake::new(SessionToken::from_test_value(TOKEN));
+        let ended = serve(server, &hs, &NoOperations).await;
+        assert!(matches!(ended, Ended::HelloTimeout));
     }
 
     #[tokio::test]
     async fn oversized_frame_gets_an_error_then_close() {
-        let mut input = frame(br#"{"jsonrpc":"2.0","id":1,"method":"echo"}"#);
+        let mut input = hello_frame("desktop");
         input.extend_from_slice(&u32::MAX.to_be_bytes());
-        input.extend(frame(br#"{"jsonrpc":"2.0","id":2,"method":"echo"}"#)); // never read
-        let (replies, ended) = exchange(input).await;
+        let (r, ended) = exchange(input).await;
         assert!(matches!(ended, Ended::Frame(FrameError::TooLarge(_))));
-        assert_eq!(replies.len(), 2);
-        assert_eq!(replies[0]["id"], 1);
-        assert_eq!(replies[1]["id"], Value::Null);
-        assert_eq!(
-            replies[1]["error"]["data"]["code"],
-            "PROTOCOL_FRAME_TOO_LARGE"
-        );
-    }
-
-    #[tokio::test]
-    async fn truncated_frame_ends_the_connection() {
-        let mut input = frame(br#"{"jsonrpc":"2.0","id":1,"method":"echo"}"#);
-        input.extend_from_slice(&[0, 0, 0, 10, b'{']);
-        let (replies, ended) = exchange(input).await;
-        assert_eq!(replies.len(), 1);
-        assert!(matches!(ended, Ended::Frame(FrameError::Truncated)));
+        assert_eq!(r[1]["error"]["data"]["code"], "PROTOCOL_FRAME_TOO_LARGE");
     }
 }

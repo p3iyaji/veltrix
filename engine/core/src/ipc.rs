@@ -22,7 +22,9 @@ use crate::paths::EnginePaths;
 
 pub mod connection;
 pub mod frame;
+pub mod handshake;
 pub mod jsonrpc;
+pub mod secret;
 
 /// Maximum concurrent client connections (§4.1).
 pub const MAX_CONNECTIONS: usize = 16;

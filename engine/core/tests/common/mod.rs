@@ -160,3 +160,45 @@ pub fn start_engine(home: &Home) -> (Engine, String) {
     let info = wait_for_info(&home.run().join("engine.json"), engine.0.id());
     (engine, endpoint_of(&info))
 }
+
+/// The session token from `engine.json`.
+pub fn token_of(home: &Home) -> String {
+    let info = std::fs::read_to_string(home.run().join("engine.json")).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&info).unwrap();
+    v["token"]
+        .as_str()
+        .expect("token in engine.json")
+        .to_owned()
+}
+
+/// One length-prefixed frame.
+pub fn frame(payload: &[u8]) -> Vec<u8> {
+    let mut v = (payload.len() as u32).to_be_bytes().to_vec();
+    v.extend_from_slice(payload);
+    v
+}
+
+/// Reads one reply frame as JSON.
+pub async fn read_reply<S: tokio::io::AsyncRead + Unpin>(s: &mut S) -> serde_json::Value {
+    use tokio::io::AsyncReadExt;
+    let mut header = [0u8; 4];
+    s.read_exact(&mut header).await.unwrap();
+    let mut body = vec![0u8; u32::from_be_bytes(header) as usize];
+    s.read_exact(&mut body).await.unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
+/// Sends `engine.hello` and returns the reply.
+pub async fn hello<S>(s: &mut S, token: &str, client: &str) -> serde_json::Value
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    use tokio::io::AsyncWriteExt;
+    let msg = serde_json::json!({"jsonrpc":"2.0","id":0,"method":"engine.hello","params":{
+        "token": token, "client": client, "client_version": "test",
+        "protocol": {"min": "1.0", "max": "1.0"}}});
+    s.write_all(&frame(msg.to_string().as_bytes()))
+        .await
+        .unwrap();
+    read_reply(s).await
+}
