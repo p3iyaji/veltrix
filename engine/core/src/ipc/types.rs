@@ -826,6 +826,10 @@ pub enum KnownErrorCode {
     AuthInvalidToken,
     #[serde(rename = "AUTH_PEER_MISMATCH")]
     AuthPeerMismatch,
+    #[serde(rename = "CONFIRM_COOLDOWN")]
+    ConfirmCooldown,
+    #[serde(rename = "CONFIRM_DECLINED")]
+    ConfirmDeclined,
     #[serde(rename = "CONFIRM_EXPIRED")]
     ConfirmExpired,
     #[serde(rename = "CONFIRM_MISMATCH")]
@@ -864,6 +868,8 @@ pub enum KnownErrorCode {
     EngineStarting,
     #[serde(rename = "ENGINE_STOPPING")]
     EngineStopping,
+    #[serde(rename = "ENGINE_UNAVAILABLE")]
+    EngineUnavailable,
     #[serde(rename = "GIT_AUTH_FAILED")]
     GitAuthFailed,
     #[serde(rename = "GIT_CONFLICT")]
@@ -946,6 +952,8 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::AuthClientNotAllowed => f.write_str("AUTH_CLIENT_NOT_ALLOWED"),
             Self::AuthInvalidToken => f.write_str("AUTH_INVALID_TOKEN"),
             Self::AuthPeerMismatch => f.write_str("AUTH_PEER_MISMATCH"),
+            Self::ConfirmCooldown => f.write_str("CONFIRM_COOLDOWN"),
+            Self::ConfirmDeclined => f.write_str("CONFIRM_DECLINED"),
             Self::ConfirmExpired => f.write_str("CONFIRM_EXPIRED"),
             Self::ConfirmMismatch => f.write_str("CONFIRM_MISMATCH"),
             Self::ConfirmPending => f.write_str("CONFIRM_PENDING"),
@@ -965,6 +973,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::EngineLogUnavailable => f.write_str("ENGINE_LOG_UNAVAILABLE"),
             Self::EngineStarting => f.write_str("ENGINE_STARTING"),
             Self::EngineStopping => f.write_str("ENGINE_STOPPING"),
+            Self::EngineUnavailable => f.write_str("ENGINE_UNAVAILABLE"),
             Self::GitAuthFailed => f.write_str("GIT_AUTH_FAILED"),
             Self::GitConflict => f.write_str("GIT_CONFLICT"),
             Self::GitNotInstalled => f.write_str("GIT_NOT_INSTALLED"),
@@ -1013,6 +1022,8 @@ impl ::std::str::FromStr for KnownErrorCode {
             "AUTH_CLIENT_NOT_ALLOWED" => Ok(Self::AuthClientNotAllowed),
             "AUTH_INVALID_TOKEN" => Ok(Self::AuthInvalidToken),
             "AUTH_PEER_MISMATCH" => Ok(Self::AuthPeerMismatch),
+            "CONFIRM_COOLDOWN" => Ok(Self::ConfirmCooldown),
+            "CONFIRM_DECLINED" => Ok(Self::ConfirmDeclined),
             "CONFIRM_EXPIRED" => Ok(Self::ConfirmExpired),
             "CONFIRM_MISMATCH" => Ok(Self::ConfirmMismatch),
             "CONFIRM_PENDING" => Ok(Self::ConfirmPending),
@@ -1032,6 +1043,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "ENGINE_LOG_UNAVAILABLE" => Ok(Self::EngineLogUnavailable),
             "ENGINE_STARTING" => Ok(Self::EngineStarting),
             "ENGINE_STOPPING" => Ok(Self::EngineStopping),
+            "ENGINE_UNAVAILABLE" => Ok(Self::EngineUnavailable),
             "GIT_AUTH_FAILED" => Ok(Self::GitAuthFailed),
             "GIT_CONFLICT" => Ok(Self::GitConflict),
             "GIT_NOT_INSTALLED" => Ok(Self::GitNotInstalled),

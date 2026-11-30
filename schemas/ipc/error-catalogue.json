@@ -33,6 +33,22 @@
       "why": "Only programs running as you may talk to your engine.",
       "fix": "No action needed: the connection was refused. If you didn't expect this, check for unknown software running on this computer."
     },
+    "CONFIRM_COOLDOWN": {
+      "rpc_code": -32000,
+      "retryable": true,
+      "explanation_id": "confirm.cooldown",
+      "title": "Confirmations are paused for a minute",
+      "why": "Several confirmations were cancelled in a short time. VELTRIX pauses new ones briefly so a stream of prompts can't wear you down.",
+      "fix": "Wait a minute, then start the action again."
+    },
+    "CONFIRM_DECLINED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "confirm.declined",
+      "title": "The action was not confirmed",
+      "why": "The confirmation was cancelled, or device authentication didn't succeed, so nothing was run.",
+      "fix": "Start the action again if you meant to run it, and confirm when asked."
+    },
     "CONFIRM_EXPIRED": {
       "rpc_code": -32000,
       "retryable": true,
@@ -184,6 +200,14 @@
       "title": "The engine is shutting down",
       "why": "New work isn't accepted.",
       "fix": "Wait until VELTRIX has restarted."
+    },
+    "ENGINE_UNAVAILABLE": {
+      "rpc_code": -32000,
+      "retryable": true,
+      "explanation_id": "engine.unavailable",
+      "title": "The VELTRIX engine isn't connected",
+      "why": "The app couldn't reach the engine, or lost its connection to it.",
+      "fix": "Wait for the engine status to show it is running, then try again. If it doesn't recover, open the diagnostics."
     },
     "GIT_AUTH_FAILED": {
       "rpc_code": -32000,

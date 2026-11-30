@@ -3,7 +3,7 @@
 fn main() {
     // Every app command needs a permission, granted per window in capabilities/ (E04-10).
     let attributes = tauri_build::Attributes::new()
-        .app_manifest(tauri_build::AppManifest::new().commands(&["engine_status"]));
+        .app_manifest(tauri_build::AppManifest::new().commands(&["engine_status", "engine_call"]));
     if let Err(e) = tauri_build::try_build(attributes) {
         panic!("tauri-build failed: {e:#}");
     }

@@ -1,0 +1,540 @@
+//! The webview's way to the engine, through the Tauri core (Engine Spec §4.11; backlog E04-09).
+//!
+//! The webview calls `engine_call(method, input, meta)`. The core forwards it over its own
+//! engine connection as the `desktop` client, with two exceptions:
+//!
+//! - **`approval.*` and `engine.hello` are never forwarded.** Only the core answers
+//!   confirmations, so a compromised page can start a production deployment but never approve
+//!   one. `meta.confirmation_token` from the page is dropped.
+//! - **`CONFIRM_REQUIRED` is handled here.** The core shows the engine's summary in a native
+//!   dialog (a sheet on the focused main window), asks for device authentication for
+//!   `high-risk` operations, then confirms the challenge and repeats the call with the token.
+//!   The page sees only the final result, or `CONFIRM_DECLINED`; never a challenge ID or token.
+//!   `secret-write` confirmations get the same dialog without device authentication (owner
+//!   decision, 2026-11-30).
+//!
+//! **Against prompt flooding** (threat T-IPC-6, spike S8): one confirmation at a time (a second
+//! one is `CONFIRM_PENDING`), and after [`MAX_CANCELS`] cancellations within [`CANCEL_WINDOW`]
+//! new ones are refused for [`COOLDOWN`] (`CONFIRM_COOLDOWN`).
+
+use std::collections::VecDeque;
+use std::future::Future;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde_json::{Map, Value, json};
+use tokio::time::Instant;
+use veltrix_core::ipc::jsonrpc::RpcError;
+use veltrix_core::registry::{self, OperationClass};
+
+/// Cancellations that start the cooldown…
+pub const MAX_CANCELS: usize = 3;
+/// …when they happen within this time.
+pub const CANCEL_WINDOW: Duration = Duration::from_secs(120);
+/// How long new confirmations are refused after that.
+pub const COOLDOWN: Duration = Duration::from_secs(60);
+
+/// The engine, as the core reaches it.
+pub trait Engine: Send + Sync {
+    /// Calls `method` with `meta` and `input` (adding an `operation_id` if `meta` has none).
+    fn request(
+        &self,
+        method: &str,
+        meta: Map<String, Value>,
+        input: Value,
+    ) -> impl Future<Output = Result<Value, RpcError>> + Send;
+}
+
+/// What the user is asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prompt {
+    /// The engine's summary of the action. The only text shown; never the page's.
+    pub summary: String,
+    /// Whether device authentication follows the dialog (`high-risk`).
+    pub device_auth: bool,
+}
+
+/// The user's answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Decision {
+    /// Confirmed (and authenticated, where asked and supported).
+    Approved,
+    /// Not confirmed: `"dialog"` (cancelled), `"device_auth"` (failed or cancelled) or
+    /// `"no_window"`.
+    Declined(&'static str),
+}
+
+/// Asks the user: native dialogs, or the e2e test responder.
+pub trait Confirmer: Send + Sync {
+    /// Shows `prompt` and waits for the answer.
+    fn confirm(&self, prompt: Prompt) -> impl Future<Output = Decision> + Send;
+}
+
+#[derive(Debug, Default)]
+struct GateState {
+    pending: bool,
+    cancels: VecDeque<Instant>,
+    cooldown_until: Option<Instant>,
+}
+
+/// One confirmation at a time, and the cooldown after repeated cancellations.
+#[derive(Debug, Default)]
+pub struct Gate(Mutex<GateState>);
+
+/// Holds the gate while a confirmation is shown.
+#[derive(Debug)]
+pub struct Pending<'a>(&'a Gate);
+
+impl Drop for Pending<'_> {
+    fn drop(&mut self) {
+        self.0.state().pending = false;
+    }
+}
+
+impl Gate {
+    fn state(&self) -> std::sync::MutexGuard<'_, GateState> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// `Err` while cooling down.
+    pub fn check_cooldown(&self) -> Result<(), RpcError> {
+        let mut s = self.state();
+        match s.cooldown_until {
+            Some(until) if Instant::now() < until => {
+                let seconds = (until - Instant::now()).as_secs().max(1);
+                Err(RpcError::veltrix(
+                    "CONFIRM_COOLDOWN",
+                    "several confirmations were cancelled; new ones are paused for a minute",
+                    json!({ "retry_after_seconds": seconds }),
+                ))
+            }
+            Some(_) => {
+                s.cooldown_until = None;
+                Ok(())
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Starts a confirmation, unless one is open or the gate is cooling down.
+    pub fn begin(&self) -> Result<Pending<'_>, RpcError> {
+        self.check_cooldown()?;
+        let mut s = self.state();
+        if s.pending {
+            return Err(RpcError::veltrix(
+                "CONFIRM_PENDING",
+                "another confirmation is already open",
+                json!({}),
+            ));
+        }
+        s.pending = true;
+        Ok(Pending(self))
+    }
+
+    /// Counts a cancellation; the third within [`CANCEL_WINDOW`] starts the cooldown.
+    pub fn cancelled(&self) {
+        let now = Instant::now();
+        let mut s = self.state();
+        while s.cancels.front().is_some_and(|t| now - *t > CANCEL_WINDOW) {
+            s.cancels.pop_front();
+        }
+        s.cancels.push_back(now);
+        if s.cancels.len() >= MAX_CANCELS {
+            s.cancels.clear();
+            s.cooldown_until = Some(now + COOLDOWN);
+        }
+    }
+}
+
+/// The bridge: an engine connection, a way to ask the user, and the gate.
+#[derive(Debug)]
+pub struct Bridge<E, C> {
+    engine: E,
+    confirmer: C,
+    gate: Gate,
+}
+
+/// Methods the page may never call: confirmations belong to the core, and the core does the
+/// handshake.
+fn reserved(method: &str) -> bool {
+    method.starts_with("approval.") || method == veltrix_core::ipc::handshake::HELLO
+}
+
+/// Device authentication is asked for `high-risk` operations only (SR-07).
+fn needs_device_auth(class: Option<OperationClass>) -> bool {
+    class == Some(OperationClass::HighRisk)
+}
+
+fn error_code(e: &RpcError) -> &str {
+    e.data
+        .get("code")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+}
+
+fn declined(reason: &str) -> RpcError {
+    RpcError::veltrix(
+        "CONFIRM_DECLINED",
+        "the action was not confirmed",
+        json!({ "reason": reason }),
+    )
+}
+
+impl<E: Engine, C: Confirmer> Bridge<E, C> {
+    /// A bridge to `engine` that asks the user through `confirmer`.
+    pub fn new(engine: E, confirmer: C) -> Self {
+        Self {
+            engine,
+            confirmer,
+            gate: Gate::default(),
+        }
+    }
+
+    /// Forwards a call from the page (see the module docs).
+    pub async fn call(
+        &self,
+        method: &str,
+        meta: Option<Map<String, Value>>,
+        input: Value,
+    ) -> Result<Value, RpcError> {
+        if reserved(method) {
+            return Err(RpcError::unknown_method(method));
+        }
+        let mut meta = meta.unwrap_or_default();
+        meta.remove("confirmation_token");
+        if !meta.contains_key("operation_id") {
+            let id = veltrix_core::ipc::secret::uuid_v7()
+                .map_err(|e| RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({})))?;
+            meta.insert("operation_id".into(), Value::String(id));
+        }
+        let class = registry::find(method).map(|op| op.class);
+        if class == Some(OperationClass::HighRisk) {
+            self.gate.check_cooldown()?;
+        }
+
+        let challenge = match self
+            .engine
+            .request(method, meta.clone(), input.clone())
+            .await
+        {
+            Err(e) if error_code(&e) == "CONFIRM_REQUIRED" => e,
+            other => return other,
+        };
+        let details = challenge.data.get("details").cloned().unwrap_or_default();
+        let (Some(challenge_id), Some(summary)) = (
+            details.get("challenge_id").and_then(Value::as_str),
+            details.get("summary").and_then(Value::as_str),
+        ) else {
+            return Err(RpcError::veltrix(
+                "ENGINE_INTERNAL",
+                "the engine asked for confirmation without a challenge",
+                json!({}),
+            ));
+        };
+        let ids = json!({ "challenge_id": challenge_id });
+
+        let pending = match self.gate.begin() {
+            Ok(p) => p,
+            Err(e) => {
+                self.reject(&ids).await;
+                return Err(e);
+            }
+        };
+        let decision = self
+            .confirmer
+            .confirm(Prompt {
+                summary: summary.to_owned(),
+                device_auth: needs_device_auth(class),
+            })
+            .await;
+        if let Decision::Declined(reason) = decision {
+            self.gate.cancelled();
+            drop(pending);
+            self.reject(&ids).await;
+            return Err(declined(reason));
+        }
+        let confirmed = self
+            .engine
+            .request("approval.confirm", Map::new(), ids)
+            .await;
+        drop(pending);
+        let token = confirmed?
+            .get("confirmation_token")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                RpcError::veltrix(
+                    "ENGINE_INTERNAL",
+                    "approval.confirm returned no token",
+                    json!({}),
+                )
+            })?;
+        meta.insert("confirmation_token".into(), Value::String(token));
+        self.engine.request(method, meta, input).await
+    }
+
+    /// Closes a challenge that won't be confirmed. Best effort: it expires anyway.
+    async fn reject(&self, ids: &Value) {
+        let _ = self
+            .engine
+            .request("approval.reject", Map::new(), ids.clone())
+            .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::Mutex as StdMutex;
+
+    /// One request the fake engine received: method, meta, input.
+    type Request = (String, Map<String, Value>, Value);
+    type Setup = (
+        Bridge<Arc<FakeEngine>, Arc<Responder>>,
+        Arc<FakeEngine>,
+        Arc<Responder>,
+    );
+
+    /// An engine that needs confirmation for `risky.*` (a copy of the engine's rules, enough
+    /// to drive the bridge) and records every request.
+    #[derive(Default)]
+    struct FakeEngine {
+        log: StdMutex<Vec<Request>>,
+        issued: StdMutex<u32>,
+    }
+
+    impl FakeEngine {
+        fn methods(&self) -> Vec<String> {
+            self.log
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|r| r.0.clone())
+                .collect()
+        }
+    }
+
+    impl Engine for Arc<FakeEngine> {
+        async fn request(
+            &self,
+            method: &str,
+            meta: Map<String, Value>,
+            input: Value,
+        ) -> Result<Value, RpcError> {
+            self.log
+                .lock()
+                .unwrap()
+                .push((method.to_owned(), meta.clone(), input.clone()));
+            match method {
+                "approval.confirm" => Ok(json!({ "confirmation_token": "tok", "expires_at": "t" })),
+                "approval.reject" => Ok(json!({})),
+                // A high-risk operation by class in the registry would do; none is registered
+                // yet, so the fake decides by method.
+                m if m.starts_with("risky.") => {
+                    if meta.get("confirmation_token").and_then(Value::as_str) == Some("tok") {
+                        Ok(json!({ "ran": m }))
+                    } else {
+                        let mut n = self.issued.lock().unwrap();
+                        *n += 1;
+                        Err(RpcError::veltrix(
+                            "CONFIRM_REQUIRED",
+                            "needs confirmation",
+                            json!({ "challenge_id": format!("c-{n}"),
+                                    "summary": "Deploy sha256:3f2a to production",
+                                    "binds": {}, "expires_at": "t" }),
+                        ))
+                    }
+                }
+                m => Ok(json!({ "ran": m })),
+            }
+        }
+    }
+
+    /// Answers with a fixed decision and records the prompts it was shown.
+    struct Responder {
+        answer: Decision,
+        prompts: StdMutex<Vec<Prompt>>,
+        /// Holds the dialog open until notified.
+        hold: Option<Arc<tokio::sync::Notify>>,
+    }
+
+    impl Responder {
+        fn new(answer: Decision) -> Self {
+            Self {
+                answer,
+                prompts: StdMutex::new(Vec::new()),
+                hold: None,
+            }
+        }
+    }
+
+    impl Confirmer for Arc<Responder> {
+        async fn confirm(&self, prompt: Prompt) -> Decision {
+            self.prompts.lock().unwrap().push(prompt);
+            if let Some(hold) = &self.hold {
+                hold.notified().await;
+            }
+            self.answer.clone()
+        }
+    }
+
+    fn bridge(answer: Decision) -> Setup {
+        let engine = Arc::new(FakeEngine::default());
+        let responder = Arc::new(Responder::new(answer));
+        (
+            Bridge::new(Arc::clone(&engine), Arc::clone(&responder)),
+            engine,
+            responder,
+        )
+    }
+
+    #[tokio::test]
+    async fn ordinary_calls_are_forwarded_with_an_operation_id() {
+        let (b, engine, responder) = bridge(Decision::Approved);
+        let r = b.call("engine.status", None, json!({})).await.unwrap();
+        assert_eq!(r, json!({ "ran": "engine.status" }));
+        let log = engine.log.lock().unwrap();
+        assert!(log[0].1["operation_id"].is_string());
+        assert!(responder.prompts.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_page_can_never_confirm_or_bring_a_token() {
+        let (b, engine, _) = bridge(Decision::Approved);
+        for m in ["approval.confirm", "approval.reject", "engine.hello"] {
+            let e = b
+                .call(m, None, json!({ "challenge_id": "c-1" }))
+                .await
+                .unwrap_err();
+            assert_eq!(error_code(&e), "PROTOCOL_UNKNOWN_METHOD", "{m}");
+        }
+        assert!(engine.methods().is_empty(), "nothing reached the engine");
+
+        // A token the page made up is dropped, so the engine asks for confirmation.
+        let (b, engine, responder) = bridge(Decision::Declined("dialog"));
+        let mut meta = Map::new();
+        meta.insert("confirmation_token".into(), json!("tok"));
+        let e = b
+            .call("risky.deploy", Some(meta), json!({}))
+            .await
+            .unwrap_err();
+        assert_eq!(error_code(&e), "CONFIRM_DECLINED");
+        assert!(
+            engine.log.lock().unwrap()[0]
+                .1
+                .get("confirmation_token")
+                .is_none()
+        );
+        assert_eq!(responder.prompts.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_approved_confirmation_repeats_the_call_with_the_token() {
+        let (b, engine, responder) = bridge(Decision::Approved);
+        let r = b
+            .call("risky.deploy", None, json!({ "env": "prod" }))
+            .await
+            .unwrap();
+        assert_eq!(r, json!({ "ran": "risky.deploy" }));
+        assert_eq!(
+            engine.methods(),
+            ["risky.deploy", "approval.confirm", "risky.deploy"]
+        );
+        let log = engine.log.lock().unwrap();
+        assert_eq!(log[1].2, json!({ "challenge_id": "c-1" }));
+        assert_eq!(log[2].1["confirmation_token"], "tok");
+        // The same operation, input and ID the first time and the second.
+        assert_eq!(log[0].1["operation_id"], log[2].1["operation_id"]);
+        assert_eq!(log[0].2, log[2].2);
+        // The engine's text is what the user saw.
+        let prompts = responder.prompts.lock().unwrap();
+        assert_eq!(prompts[0].summary, "Deploy sha256:3f2a to production");
+        // Not registered as high-risk, so no device authentication (secret-write path).
+        assert!(!prompts[0].device_auth);
+    }
+
+    #[test]
+    fn device_authentication_is_for_high_risk_only() {
+        assert!(needs_device_auth(Some(OperationClass::HighRisk)));
+        assert!(!needs_device_auth(Some(OperationClass::SecretWrite)));
+        assert!(!needs_device_auth(None));
+    }
+
+    #[tokio::test]
+    async fn a_declined_confirmation_rejects_the_challenge() {
+        let (b, engine, _) = bridge(Decision::Declined("device_auth"));
+        let e = b.call("risky.deploy", None, json!({})).await.unwrap_err();
+        assert_eq!(error_code(&e), "CONFIRM_DECLINED");
+        assert_eq!(e.data["details"]["reason"], "device_auth");
+        assert_eq!(engine.methods(), ["risky.deploy", "approval.reject"]);
+    }
+
+    #[tokio::test]
+    async fn only_one_confirmation_is_open_at_a_time() {
+        let engine = Arc::new(FakeEngine::default());
+        let hold = Arc::new(tokio::sync::Notify::new());
+        let responder = Arc::new(Responder {
+            hold: Some(Arc::clone(&hold)),
+            ..Responder::new(Decision::Approved)
+        });
+        let b = Arc::new(Bridge::new(Arc::clone(&engine), Arc::clone(&responder)));
+        let first = {
+            let b = Arc::clone(&b);
+            tokio::spawn(async move { b.call("risky.deploy", None, json!({})).await })
+        };
+        while responder.prompts.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        let e = b.call("risky.restore", None, json!({})).await.unwrap_err();
+        assert_eq!(error_code(&e), "CONFIRM_PENDING");
+        assert_eq!(
+            responder.prompts.lock().unwrap().len(),
+            1,
+            "no second dialog"
+        );
+        hold.notify_one();
+        assert!(first.await.unwrap().is_ok());
+        // The refused request's challenge was closed; afterwards a new one can be confirmed.
+        assert!(engine.methods().contains(&"approval.reject".to_owned()));
+        hold.notify_one();
+        assert!(b.call("risky.restore", None, json!({})).await.is_ok());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn three_cancellations_in_two_minutes_pause_confirmations() {
+        let (b, _, responder) = bridge(Decision::Declined("dialog"));
+        for _ in 0..3 {
+            let e = b.call("risky.deploy", None, json!({})).await.unwrap_err();
+            assert_eq!(error_code(&e), "CONFIRM_DECLINED");
+            tokio::time::advance(Duration::from_secs(30)).await;
+        }
+        let e = b.call("risky.deploy", None, json!({})).await.unwrap_err();
+        assert_eq!(error_code(&e), "CONFIRM_COOLDOWN");
+        assert_eq!(e.data["retryable"], true);
+        assert_eq!(
+            responder.prompts.lock().unwrap().len(),
+            3,
+            "no dialog while cooling down"
+        );
+        tokio::time::advance(COOLDOWN).await;
+        let e = b.call("risky.deploy", None, json!({})).await.unwrap_err();
+        assert_eq!(
+            error_code(&e),
+            "CONFIRM_DECLINED",
+            "asked again after the pause"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cancellations_spread_out_dont_pause() {
+        let (b, _, _) = bridge(Decision::Declined("dialog"));
+        for _ in 0..5 {
+            let e = b.call("risky.deploy", None, json!({})).await.unwrap_err();
+            assert_eq!(error_code(&e), "CONFIRM_DECLINED");
+            tokio::time::advance(Duration::from_secs(61)).await;
+        }
+    }
+}

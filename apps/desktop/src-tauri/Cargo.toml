@@ -14,6 +14,24 @@ publish.workspace = true
 # needs. Exact pins; upgrades go through review like any dependency.
 tauri = { version = "=2.12.7", features = [] }
 veltrix-core.workspace = true
+# Native confirmation dialogs (Engine Spec §4.11, spike S8; E04-09). Pinned with Tauri.
+tauri-plugin-dialog = "=2.8.4"
+# Device authentication (SR-07): Touch ID or password, Windows Hello, polkit. Behind the
+# `DeviceAuth` trait so it can be replaced by direct OS bindings.
+robius-authentication = "=0.3.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+
+[features]
+# Replaces native dialogs and device authentication with a test responder
+# (VELTRIX_E2E_CONFIRM=approve|decline). Never in a release artefact (Engine Spec §16; the
+# release check comes with E10).
+e2e-confirm = []
+
+[dev-dependencies]
+# Paused time for the anti-flooding tests.
+tokio = { version = "1", features = ["test-util"] }
 
 [build-dependencies]
 tauri-build = { version = "=2.7.6", features = [] }

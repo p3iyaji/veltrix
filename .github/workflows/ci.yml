@@ -139,6 +139,8 @@ jobs:
         run: pnpm --filter @veltrix/desktop build
       - name: Clippy
         run: cargo clippy -p veltrix-desktop --all-targets --locked -- -D warnings
+      - name: Clippy with the e2e confirmation responder (E04-09)
+        run: cargo clippy -p veltrix-desktop --all-targets --locked --features e2e-confirm -- -D warnings
       - name: Test
         run: cargo test -p veltrix-desktop --locked
       - name: Build the app and the engine sidecar
