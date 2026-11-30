@@ -4,8 +4,15 @@
   "title": "engine.shutdown",
   "description": "drain: finish jobs then quit; cancel: cancel safely and quit (Engine Spec §3.4).",
   "since": "1.0",
+  "class": "local-exec",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
   "$defs": {
-    "Params": {
+    "Input": {
       "type": "object",
       "additionalProperties": false,
       "properties": {

@@ -227,8 +227,24 @@ where
     read_reply(s).await
 }
 
-/// Sends one request and returns the reply.
+/// Sends one operation in the `{meta, input}` envelope (a fresh `operation_id` each time)
+/// and returns the reply.
 pub async fn call<S>(
+    s: &mut S,
+    id: u64,
+    method: &str,
+    input: serde_json::Value,
+) -> serde_json::Value
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    let operation_id = veltrix_core::ipc::secret::uuid_v7().unwrap();
+    let params = serde_json::json!({"meta": {"operation_id": operation_id}, "input": input});
+    call_raw(s, id, method, params).await
+}
+
+/// Sends one request with exactly these `params` and returns the reply.
+pub async fn call_raw<S>(
     s: &mut S,
     id: u64,
     method: &str,

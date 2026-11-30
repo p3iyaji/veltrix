@@ -4,8 +4,15 @@
   "title": "engine.status",
   "description": "Engine state and health (Engine Spec §3.4).",
   "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
   "$defs": {
-    "Params": {
+    "Input": {
       "type": "object",
       "additionalProperties": false,
       "properties": {},

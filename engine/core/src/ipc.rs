@@ -20,10 +20,14 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::paths::EnginePaths;
 
+pub mod catalogue;
 pub mod connection;
 pub mod frame;
 pub mod handshake;
 pub mod jsonrpc;
+/// The operation registry, generated from `schemas/ipc/v1` (Engine Spec §4.12). Don't edit.
+#[rustfmt::skip]
+pub mod operations;
 pub mod secret;
 /// Message types generated from `schemas/ipc/v1` by cargo-typify (Engine Spec §4.10). Don't edit:
 /// run `pnpm generate:ipc`; CI fails when this file is out of date.

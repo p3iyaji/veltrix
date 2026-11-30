@@ -15,9 +15,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use veltrix_core::ipc::types::{
-    AuditExportParams, AuditExportResult, AuditListParams, AuditListResult, AuditVerifyResult,
-    EngineDebugLoggingParams, EngineDebugLoggingResult, EngineHelloResult, EngineShutdownParams,
-    EngineShutdownParamsMode, EngineShutdownResult, EngineStatusResult, KnownErrorCode, RpcError,
+    AuditExportInput, AuditExportResult, AuditListInput, AuditListResult, AuditVerifyResult,
+    EngineDebugLoggingInput, EngineDebugLoggingResult, EngineHelloResult, EngineShutdownInput,
+    EngineShutdownInputMode, EngineShutdownResult, EngineStatusResult, KnownErrorCode, RpcError,
 };
 
 const SHARED: &[&str] = &["common", "errors", "events"];
@@ -36,10 +36,9 @@ fn schema_methods() -> BTreeSet<String> {
 
 #[test]
 fn every_served_method_has_a_schema_and_back() {
-    let served: BTreeSet<String> = veltrix_core::ops::METHODS
+    let served: BTreeSet<String> = veltrix_core::ipc::operations::OPERATIONS
         .iter()
-        .chain([&veltrix_core::ipc::handshake::HELLO])
-        .map(|m| (*m).to_owned())
+        .map(|op| op.method.to_owned())
         .collect();
     assert_eq!(served, schema_methods());
 }
@@ -59,7 +58,7 @@ fn error(reply: &Value) -> RpcError {
     e
 }
 
-fn params<T: serde::Serialize>(p: T) -> Value {
+fn input<T: serde::Serialize>(p: T) -> Value {
     serde_json::to_value(p).unwrap()
 }
 
@@ -72,23 +71,23 @@ async fn the_engine_speaks_its_schemas() {
     let _: EngineHelloResult = result(&hello(&mut c, &token_of(&home), "desktop").await);
     let _: EngineStatusResult = result(&call(&mut c, 1, "engine.status", json!({})).await);
 
-    let on = EngineDebugLoggingParams { enabled: true };
+    let on = EngineDebugLoggingInput { enabled: true };
     let r: EngineDebugLoggingResult =
-        result(&call(&mut c, 2, "engine.debug_logging", params(on)).await);
+        result(&call(&mut c, 2, "engine.debug_logging", input(on)).await);
     assert!(r.debug_until.is_some());
 
     let export = home.0.join("contract.jsonl");
-    let p = AuditExportParams {
+    let p = AuditExportInput {
         path: export.to_string_lossy().into_owned(),
     };
-    let r: AuditExportResult = result(&call(&mut c, 3, "audit.export", params(p)).await);
+    let r: AuditExportResult = result(&call(&mut c, 3, "audit.export", input(p)).await);
     assert_eq!(r.records, 0);
 
-    let p = AuditListParams {
+    let p = AuditListInput {
         after_seq: 0,
         limit: std::num::NonZeroU64::new(10).unwrap(),
     };
-    let r: AuditListResult = result(&call(&mut c, 4, "audit.list", params(p)).await);
+    let r: AuditListResult = result(&call(&mut c, 4, "audit.list", input(p)).await);
     assert_eq!(r.records.len(), 1, "the export was audited");
     let v: AuditVerifyResult = result(&call(&mut c, 5, "audit.verify", json!({})).await);
     assert!(v.ok);
@@ -101,7 +100,7 @@ async fn the_engine_speaks_its_schemas() {
             &mut c,
             7,
             "audit.export",
-            params(AuditExportParams {
+            input(AuditExportInput {
                 path: export.to_string_lossy().into_owned(),
             }),
         )
@@ -111,10 +110,10 @@ async fn the_engine_speaks_its_schemas() {
     let e = error(&call(&mut c, 8, "no.such.method", json!({})).await);
     assert_eq!(e.data.code, "PROTOCOL_UNKNOWN_METHOD");
 
-    let p = EngineShutdownParams {
-        mode: EngineShutdownParamsMode::Drain,
+    let p = EngineShutdownInput {
+        mode: EngineShutdownInputMode::Drain,
     };
-    let _: EngineShutdownResult = result(&call(&mut c, 9, "engine.shutdown", params(p)).await);
+    let _: EngineShutdownResult = result(&call(&mut c, 9, "engine.shutdown", input(p)).await);
 }
 
 #[tokio::test(flavor = "multi_thread")]

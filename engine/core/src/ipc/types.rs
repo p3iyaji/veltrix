@@ -3,10 +3,10 @@
 #![allow(clippy::match_single_binding)]
 #![allow(clippy::clone_on_copy)]
 
-#[doc = "audit.export: params."]
+#[doc = "audit.export: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
-pub struct AuditExportParams {
+pub struct AuditExportInput {
     #[doc = "Absolute path of a new file; never overwritten."]
     pub path: ::std::string::String,
 }
@@ -19,16 +19,16 @@ pub struct AuditExportResult {
     pub path: ::std::string::String,
     pub records: u64,
 }
-#[doc = "audit.list: params."]
+#[doc = "audit.list: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
-pub struct AuditListParams {
+pub struct AuditListInput {
     #[serde(default)]
     pub after_seq: u64,
     #[serde(default = "defaults::default_nzu64::<::std::num::NonZeroU64, 100>")]
     pub limit: ::std::num::NonZeroU64,
 }
-impl ::std::default::Default for AuditListParams {
+impl ::std::default::Default for AuditListInput {
     fn default() -> Self {
         Self {
             after_seq: Default::default(),
@@ -66,10 +66,10 @@ pub struct AuditRecord {
     pub subject_type: ::std::option::Option<::std::string::String>,
     pub ts: Timestamp,
 }
-#[doc = "audit.verify: params."]
+#[doc = "audit.verify: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
-pub struct AuditVerifyParams {}
+pub struct AuditVerifyInput {}
 #[doc = "audit.verify: result."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -144,6 +144,20 @@ impl ::std::convert::TryFrom<::std::string::String> for AuditVerifyResultFirstBr
         value.parse()
     }
 }
+#[doc = "One entry of schemas/ipc/error-catalogue.json (Engine Spec §4.6, UX §11.2)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogueEntry {
+    pub explanation_id: ::std::string::String,
+    #[doc = "The primary fix."]
+    pub fix: ::std::string::String,
+    pub retryable: bool,
+    pub rpc_code: i64,
+    #[doc = "What happened."]
+    pub title: ::std::string::String,
+    #[doc = "Why, in one sentence."]
+    pub why: ::std::string::String,
+}
 #[doc = "Who is connecting; decides the allow-list (Engine Spec §4.3)."]
 #[derive(
     :: serde :: Deserialize,
@@ -199,10 +213,10 @@ impl ::std::convert::TryFrom<::std::string::String> for ClientKind {
         value.parse()
     }
 }
-#[doc = "engine.debug_logging: params."]
+#[doc = "engine.debug_logging: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
-pub struct EngineDebugLoggingParams {
+pub struct EngineDebugLoggingInput {
     pub enabled: bool,
 }
 #[doc = "engine.debug_logging: result."]
@@ -264,37 +278,37 @@ impl ::std::convert::TryFrom<::std::string::String> for EngineDebugLoggingResult
         value.parse()
     }
 }
-#[doc = "engine.hello: params."]
+#[doc = "engine.hello: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
-pub struct EngineHelloParams {
+pub struct EngineHelloInput {
     pub client: ClientKind,
-    pub client_version: EngineHelloParamsClientVersion,
+    pub client_version: EngineHelloInputClientVersion,
     pub protocol: ProtocolRange,
-    pub token: EngineHelloParamsToken,
+    pub token: EngineHelloInputToken,
 }
-#[doc = "`EngineHelloParamsClientVersion`"]
+#[doc = "`EngineHelloInputClientVersion`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
-pub struct EngineHelloParamsClientVersion(::std::string::String);
-impl ::std::ops::Deref for EngineHelloParamsClientVersion {
+pub struct EngineHelloInputClientVersion(::std::string::String);
+impl ::std::ops::Deref for EngineHelloInputClientVersion {
     type Target = ::std::string::String;
     fn deref(&self) -> &::std::string::String {
         &self.0
     }
 }
-impl ::std::convert::From<EngineHelloParamsClientVersion> for ::std::string::String {
-    fn from(value: EngineHelloParamsClientVersion) -> Self {
+impl ::std::convert::From<EngineHelloInputClientVersion> for ::std::string::String {
+    fn from(value: EngineHelloInputClientVersion) -> Self {
         value.0
     }
 }
-impl ::std::str::FromStr for EngineHelloParamsClientVersion {
+impl ::std::str::FromStr for EngineHelloInputClientVersion {
     type Err = self::error::ConversionError;
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         ::std::convert::TryFrom::try_from(value)
     }
 }
-impl ::std::convert::TryFrom<&str> for EngineHelloParamsClientVersion {
+impl ::std::convert::TryFrom<&str> for EngineHelloInputClientVersion {
     type Error = self::error::ConversionError;
     fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         if value.chars().count() > 64usize {
@@ -303,7 +317,7 @@ impl ::std::convert::TryFrom<&str> for EngineHelloParamsClientVersion {
         Ok(Self(value.to_string()))
     }
 }
-impl ::std::convert::TryFrom<::std::string::String> for EngineHelloParamsClientVersion {
+impl ::std::convert::TryFrom<::std::string::String> for EngineHelloInputClientVersion {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -311,7 +325,7 @@ impl ::std::convert::TryFrom<::std::string::String> for EngineHelloParamsClientV
         ::std::convert::TryFrom::try_from(value.as_str())
     }
 }
-impl<'de> ::serde::Deserialize<'de> for EngineHelloParamsClientVersion {
+impl<'de> ::serde::Deserialize<'de> for EngineHelloInputClientVersion {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -322,28 +336,28 @@ impl<'de> ::serde::Deserialize<'de> for EngineHelloParamsClientVersion {
             })
     }
 }
-#[doc = "`EngineHelloParamsToken`"]
+#[doc = "`EngineHelloInputToken`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
-pub struct EngineHelloParamsToken(::std::string::String);
-impl ::std::ops::Deref for EngineHelloParamsToken {
+pub struct EngineHelloInputToken(::std::string::String);
+impl ::std::ops::Deref for EngineHelloInputToken {
     type Target = ::std::string::String;
     fn deref(&self) -> &::std::string::String {
         &self.0
     }
 }
-impl ::std::convert::From<EngineHelloParamsToken> for ::std::string::String {
-    fn from(value: EngineHelloParamsToken) -> Self {
+impl ::std::convert::From<EngineHelloInputToken> for ::std::string::String {
+    fn from(value: EngineHelloInputToken) -> Self {
         value.0
     }
 }
-impl ::std::str::FromStr for EngineHelloParamsToken {
+impl ::std::str::FromStr for EngineHelloInputToken {
     type Err = self::error::ConversionError;
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         ::std::convert::TryFrom::try_from(value)
     }
 }
-impl ::std::convert::TryFrom<&str> for EngineHelloParamsToken {
+impl ::std::convert::TryFrom<&str> for EngineHelloInputToken {
     type Error = self::error::ConversionError;
     fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         if value.chars().count() > 256usize {
@@ -352,7 +366,7 @@ impl ::std::convert::TryFrom<&str> for EngineHelloParamsToken {
         Ok(Self(value.to_string()))
     }
 }
-impl ::std::convert::TryFrom<::std::string::String> for EngineHelloParamsToken {
+impl ::std::convert::TryFrom<::std::string::String> for EngineHelloInputToken {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -360,7 +374,7 @@ impl ::std::convert::TryFrom<::std::string::String> for EngineHelloParamsToken {
         ::std::convert::TryFrom::try_from(value.as_str())
     }
 }
-impl<'de> ::serde::Deserialize<'de> for EngineHelloParamsToken {
+impl<'de> ::serde::Deserialize<'de> for EngineHelloInputToken {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -381,13 +395,13 @@ pub struct EngineHelloResult {
     pub protocol: ProtocolVersion,
     pub state: LifecycleState,
 }
-#[doc = "engine.shutdown: params."]
+#[doc = "engine.shutdown: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
-pub struct EngineShutdownParams {
-    pub mode: EngineShutdownParamsMode,
+pub struct EngineShutdownInput {
+    pub mode: EngineShutdownInputMode,
 }
-#[doc = "`EngineShutdownParamsMode`"]
+#[doc = "`EngineShutdownInputMode`"]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -400,13 +414,13 @@ pub struct EngineShutdownParams {
     PartialEq,
     PartialOrd,
 )]
-pub enum EngineShutdownParamsMode {
+pub enum EngineShutdownInputMode {
     #[serde(rename = "drain")]
     Drain,
     #[serde(rename = "cancel")]
     Cancel,
 }
-impl ::std::fmt::Display for EngineShutdownParamsMode {
+impl ::std::fmt::Display for EngineShutdownInputMode {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Drain => f.write_str("drain"),
@@ -414,7 +428,7 @@ impl ::std::fmt::Display for EngineShutdownParamsMode {
         }
     }
 }
-impl ::std::str::FromStr for EngineShutdownParamsMode {
+impl ::std::str::FromStr for EngineShutdownInputMode {
     type Err = self::error::ConversionError;
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
@@ -424,13 +438,13 @@ impl ::std::str::FromStr for EngineShutdownParamsMode {
         }
     }
 }
-impl ::std::convert::TryFrom<&str> for EngineShutdownParamsMode {
+impl ::std::convert::TryFrom<&str> for EngineShutdownInputMode {
     type Error = self::error::ConversionError;
     fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
-impl ::std::convert::TryFrom<::std::string::String> for EngineShutdownParamsMode {
+impl ::std::convert::TryFrom<::std::string::String> for EngineShutdownInputMode {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -444,10 +458,10 @@ impl ::std::convert::TryFrom<::std::string::String> for EngineShutdownParamsMode
 pub struct EngineShutdownResult {
     pub state: LifecycleState,
 }
-#[doc = "engine.status: params."]
+#[doc = "engine.status: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
-pub struct EngineStatusParams {}
+pub struct EngineStatusInput {}
 #[doc = "engine.status: result."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -578,10 +592,14 @@ impl ::std::convert::TryFrom<::std::string::String> for EngineStatusResultVaultS
 pub struct ErrorData {
     #[doc = "Catalogue code, such as ENGINE_STARTING. See KnownErrorCode; new codes may appear in a minor version."]
     pub code: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub correlation_id: ::std::option::Option<Uuid>,
     #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
     pub details: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub engine: ::std::option::Option<ProtocolRange>,
+    #[doc = "Key of the catalogue entry with the plain-language explanation and fix."]
+    pub explanation_id: ::std::string::String,
     pub message: ::std::string::String,
     pub retryable: bool,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -656,7 +674,7 @@ impl ::std::convert::From<::serde_json::Value> for IpcV1 {
         Self(value)
     }
 }
-#[doc = "Codes the engine uses in protocol 1.0 so far."]
+#[doc = "Every code in schemas/ipc/error-catalogue.json. New codes may appear in a minor version."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -672,8 +690,22 @@ impl ::std::convert::From<::serde_json::Value> for IpcV1 {
 pub enum KnownErrorCode {
     #[serde(rename = "AUDIT_EXPORT_FAILED")]
     AuditExportFailed,
+    #[serde(rename = "AUTH_CLIENT_NOT_ALLOWED")]
+    AuthClientNotAllowed,
     #[serde(rename = "AUTH_INVALID_TOKEN")]
     AuthInvalidToken,
+    #[serde(rename = "AUTH_PEER_MISMATCH")]
+    AuthPeerMismatch,
+    #[serde(rename = "CONFIRM_EXPIRED")]
+    ConfirmExpired,
+    #[serde(rename = "CONFIRM_MISMATCH")]
+    ConfirmMismatch,
+    #[serde(rename = "CONFIRM_PENDING")]
+    ConfirmPending,
+    #[serde(rename = "CONFIRM_REQUIRED")]
+    ConfirmRequired,
+    #[serde(rename = "DB_BUSY")]
+    DbBusy,
     #[serde(rename = "DB_CORRUPT")]
     DbCorrupt,
     #[serde(rename = "DB_ERROR")]
@@ -684,6 +716,14 @@ pub enum KnownErrorCode {
     DbSchemaTooNew,
     #[serde(rename = "DB_UNAVAILABLE")]
     DbUnavailable,
+    #[serde(rename = "DEPLOY_DIGEST_MISMATCH")]
+    DeployDigestMismatch,
+    #[serde(rename = "DEPLOY_HEALTH_FAILED")]
+    DeployHealthFailed,
+    #[serde(rename = "DEPLOY_POLICY_BLOCKED")]
+    DeployPolicyBlocked,
+    #[serde(rename = "DEPLOY_RECOVERY_FAILED")]
+    DeployRecoveryFailed,
     #[serde(rename = "ENGINE_DRAINING")]
     EngineDraining,
     #[serde(rename = "ENGINE_INTERNAL")]
@@ -694,6 +734,26 @@ pub enum KnownErrorCode {
     EngineStarting,
     #[serde(rename = "ENGINE_STOPPING")]
     EngineStopping,
+    #[serde(rename = "GIT_AUTH_FAILED")]
+    GitAuthFailed,
+    #[serde(rename = "GIT_CONFLICT")]
+    GitConflict,
+    #[serde(rename = "GIT_NOT_INSTALLED")]
+    GitNotInstalled,
+    #[serde(rename = "GIT_TOO_OLD")]
+    GitTooOld,
+    #[serde(rename = "JOB_CANCELLED")]
+    JobCancelled,
+    #[serde(rename = "JOB_NOT_FOUND")]
+    JobNotFound,
+    #[serde(rename = "JOB_TIMEOUT")]
+    JobTimeout,
+    #[serde(rename = "LOCK_HELD")]
+    LockHeld,
+    #[serde(rename = "LOCK_LOST")]
+    LockLost,
+    #[serde(rename = "LOCK_STALE")]
+    LockStale,
     #[serde(rename = "PROTOCOL_FRAME_TOO_LARGE")]
     ProtocolFrameTooLarge,
     #[serde(rename = "PROTOCOL_HANDSHAKE_REQUIRED")]
@@ -708,30 +768,83 @@ pub enum KnownErrorCode {
     ProtocolParseError,
     #[serde(rename = "PROTOCOL_UNKNOWN_METHOD")]
     ProtocolUnknownMethod,
+    #[serde(rename = "RUNTIME_API_TOO_OLD")]
+    RuntimeApiTooOld,
+    #[serde(rename = "RUNTIME_CAPABILITY_MISSING")]
+    RuntimeCapabilityMissing,
+    #[serde(rename = "RUNTIME_IMAGE_PULL_FAILED")]
+    RuntimeImagePullFailed,
+    #[serde(rename = "RUNTIME_NOT_FOUND")]
+    RuntimeNotFound,
+    #[serde(rename = "SSH_AUTH_FAILED")]
+    SshAuthFailed,
+    #[serde(rename = "SSH_HOSTKEY_CHANGED")]
+    SshHostkeyChanged,
+    #[serde(rename = "SSH_HOSTKEY_UNKNOWN")]
+    SshHostkeyUnknown,
+    #[serde(rename = "SSH_PERMISSION_DENIED")]
+    SshPermissionDenied,
+    #[serde(rename = "SSH_UNREACHABLE")]
+    SshUnreachable,
+    #[serde(rename = "STATE_INTERRUPTED")]
+    StateInterrupted,
+    #[serde(rename = "STATE_INVALID_TRANSITION")]
+    StateInvalidTransition,
+    #[serde(rename = "VALIDATION_CONFIG_DRIFT")]
+    ValidationConfigDrift,
+    #[serde(rename = "VALIDATION_PIPELINE")]
+    ValidationPipeline,
+    #[serde(rename = "VALIDATION_SCHEMA")]
+    ValidationSchema,
     #[serde(rename = "VAULT_CORRUPT")]
     VaultCorrupt,
     #[serde(rename = "VAULT_DECRYPT_FAILED")]
     VaultDecryptFailed,
     #[serde(rename = "VAULT_KEYCHAIN_UNAVAILABLE")]
     VaultKeychainUnavailable,
+    #[serde(rename = "VAULT_LOCKED")]
+    VaultLocked,
     #[serde(rename = "VAULT_NOT_OPENED")]
     VaultNotOpened,
+    #[serde(rename = "VAULT_SECRET_MISSING")]
+    VaultSecretMissing,
 }
 impl ::std::fmt::Display for KnownErrorCode {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::AuditExportFailed => f.write_str("AUDIT_EXPORT_FAILED"),
+            Self::AuthClientNotAllowed => f.write_str("AUTH_CLIENT_NOT_ALLOWED"),
             Self::AuthInvalidToken => f.write_str("AUTH_INVALID_TOKEN"),
+            Self::AuthPeerMismatch => f.write_str("AUTH_PEER_MISMATCH"),
+            Self::ConfirmExpired => f.write_str("CONFIRM_EXPIRED"),
+            Self::ConfirmMismatch => f.write_str("CONFIRM_MISMATCH"),
+            Self::ConfirmPending => f.write_str("CONFIRM_PENDING"),
+            Self::ConfirmRequired => f.write_str("CONFIRM_REQUIRED"),
+            Self::DbBusy => f.write_str("DB_BUSY"),
             Self::DbCorrupt => f.write_str("DB_CORRUPT"),
             Self::DbError => f.write_str("DB_ERROR"),
             Self::DbMigrationFailed => f.write_str("DB_MIGRATION_FAILED"),
             Self::DbSchemaTooNew => f.write_str("DB_SCHEMA_TOO_NEW"),
             Self::DbUnavailable => f.write_str("DB_UNAVAILABLE"),
+            Self::DeployDigestMismatch => f.write_str("DEPLOY_DIGEST_MISMATCH"),
+            Self::DeployHealthFailed => f.write_str("DEPLOY_HEALTH_FAILED"),
+            Self::DeployPolicyBlocked => f.write_str("DEPLOY_POLICY_BLOCKED"),
+            Self::DeployRecoveryFailed => f.write_str("DEPLOY_RECOVERY_FAILED"),
             Self::EngineDraining => f.write_str("ENGINE_DRAINING"),
             Self::EngineInternal => f.write_str("ENGINE_INTERNAL"),
             Self::EngineLogUnavailable => f.write_str("ENGINE_LOG_UNAVAILABLE"),
             Self::EngineStarting => f.write_str("ENGINE_STARTING"),
             Self::EngineStopping => f.write_str("ENGINE_STOPPING"),
+            Self::GitAuthFailed => f.write_str("GIT_AUTH_FAILED"),
+            Self::GitConflict => f.write_str("GIT_CONFLICT"),
+            Self::GitNotInstalled => f.write_str("GIT_NOT_INSTALLED"),
+            Self::GitTooOld => f.write_str("GIT_TOO_OLD"),
+            Self::JobCancelled => f.write_str("JOB_CANCELLED"),
+            Self::JobNotFound => f.write_str("JOB_NOT_FOUND"),
+            Self::JobTimeout => f.write_str("JOB_TIMEOUT"),
+            Self::LockHeld => f.write_str("LOCK_HELD"),
+            Self::LockLost => f.write_str("LOCK_LOST"),
+            Self::LockStale => f.write_str("LOCK_STALE"),
             Self::ProtocolFrameTooLarge => f.write_str("PROTOCOL_FRAME_TOO_LARGE"),
             Self::ProtocolHandshakeRequired => f.write_str("PROTOCOL_HANDSHAKE_REQUIRED"),
             Self::ProtocolIncompatible => f.write_str("PROTOCOL_INCOMPATIBLE"),
@@ -739,10 +852,26 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::ProtocolInvalidRequest => f.write_str("PROTOCOL_INVALID_REQUEST"),
             Self::ProtocolParseError => f.write_str("PROTOCOL_PARSE_ERROR"),
             Self::ProtocolUnknownMethod => f.write_str("PROTOCOL_UNKNOWN_METHOD"),
+            Self::RuntimeApiTooOld => f.write_str("RUNTIME_API_TOO_OLD"),
+            Self::RuntimeCapabilityMissing => f.write_str("RUNTIME_CAPABILITY_MISSING"),
+            Self::RuntimeImagePullFailed => f.write_str("RUNTIME_IMAGE_PULL_FAILED"),
+            Self::RuntimeNotFound => f.write_str("RUNTIME_NOT_FOUND"),
+            Self::SshAuthFailed => f.write_str("SSH_AUTH_FAILED"),
+            Self::SshHostkeyChanged => f.write_str("SSH_HOSTKEY_CHANGED"),
+            Self::SshHostkeyUnknown => f.write_str("SSH_HOSTKEY_UNKNOWN"),
+            Self::SshPermissionDenied => f.write_str("SSH_PERMISSION_DENIED"),
+            Self::SshUnreachable => f.write_str("SSH_UNREACHABLE"),
+            Self::StateInterrupted => f.write_str("STATE_INTERRUPTED"),
+            Self::StateInvalidTransition => f.write_str("STATE_INVALID_TRANSITION"),
+            Self::ValidationConfigDrift => f.write_str("VALIDATION_CONFIG_DRIFT"),
+            Self::ValidationPipeline => f.write_str("VALIDATION_PIPELINE"),
+            Self::ValidationSchema => f.write_str("VALIDATION_SCHEMA"),
             Self::VaultCorrupt => f.write_str("VAULT_CORRUPT"),
             Self::VaultDecryptFailed => f.write_str("VAULT_DECRYPT_FAILED"),
             Self::VaultKeychainUnavailable => f.write_str("VAULT_KEYCHAIN_UNAVAILABLE"),
+            Self::VaultLocked => f.write_str("VAULT_LOCKED"),
             Self::VaultNotOpened => f.write_str("VAULT_NOT_OPENED"),
+            Self::VaultSecretMissing => f.write_str("VAULT_SECRET_MISSING"),
         }
     }
 }
@@ -751,17 +880,38 @@ impl ::std::str::FromStr for KnownErrorCode {
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
             "AUDIT_EXPORT_FAILED" => Ok(Self::AuditExportFailed),
+            "AUTH_CLIENT_NOT_ALLOWED" => Ok(Self::AuthClientNotAllowed),
             "AUTH_INVALID_TOKEN" => Ok(Self::AuthInvalidToken),
+            "AUTH_PEER_MISMATCH" => Ok(Self::AuthPeerMismatch),
+            "CONFIRM_EXPIRED" => Ok(Self::ConfirmExpired),
+            "CONFIRM_MISMATCH" => Ok(Self::ConfirmMismatch),
+            "CONFIRM_PENDING" => Ok(Self::ConfirmPending),
+            "CONFIRM_REQUIRED" => Ok(Self::ConfirmRequired),
+            "DB_BUSY" => Ok(Self::DbBusy),
             "DB_CORRUPT" => Ok(Self::DbCorrupt),
             "DB_ERROR" => Ok(Self::DbError),
             "DB_MIGRATION_FAILED" => Ok(Self::DbMigrationFailed),
             "DB_SCHEMA_TOO_NEW" => Ok(Self::DbSchemaTooNew),
             "DB_UNAVAILABLE" => Ok(Self::DbUnavailable),
+            "DEPLOY_DIGEST_MISMATCH" => Ok(Self::DeployDigestMismatch),
+            "DEPLOY_HEALTH_FAILED" => Ok(Self::DeployHealthFailed),
+            "DEPLOY_POLICY_BLOCKED" => Ok(Self::DeployPolicyBlocked),
+            "DEPLOY_RECOVERY_FAILED" => Ok(Self::DeployRecoveryFailed),
             "ENGINE_DRAINING" => Ok(Self::EngineDraining),
             "ENGINE_INTERNAL" => Ok(Self::EngineInternal),
             "ENGINE_LOG_UNAVAILABLE" => Ok(Self::EngineLogUnavailable),
             "ENGINE_STARTING" => Ok(Self::EngineStarting),
             "ENGINE_STOPPING" => Ok(Self::EngineStopping),
+            "GIT_AUTH_FAILED" => Ok(Self::GitAuthFailed),
+            "GIT_CONFLICT" => Ok(Self::GitConflict),
+            "GIT_NOT_INSTALLED" => Ok(Self::GitNotInstalled),
+            "GIT_TOO_OLD" => Ok(Self::GitTooOld),
+            "JOB_CANCELLED" => Ok(Self::JobCancelled),
+            "JOB_NOT_FOUND" => Ok(Self::JobNotFound),
+            "JOB_TIMEOUT" => Ok(Self::JobTimeout),
+            "LOCK_HELD" => Ok(Self::LockHeld),
+            "LOCK_LOST" => Ok(Self::LockLost),
+            "LOCK_STALE" => Ok(Self::LockStale),
             "PROTOCOL_FRAME_TOO_LARGE" => Ok(Self::ProtocolFrameTooLarge),
             "PROTOCOL_HANDSHAKE_REQUIRED" => Ok(Self::ProtocolHandshakeRequired),
             "PROTOCOL_INCOMPATIBLE" => Ok(Self::ProtocolIncompatible),
@@ -769,10 +919,26 @@ impl ::std::str::FromStr for KnownErrorCode {
             "PROTOCOL_INVALID_REQUEST" => Ok(Self::ProtocolInvalidRequest),
             "PROTOCOL_PARSE_ERROR" => Ok(Self::ProtocolParseError),
             "PROTOCOL_UNKNOWN_METHOD" => Ok(Self::ProtocolUnknownMethod),
+            "RUNTIME_API_TOO_OLD" => Ok(Self::RuntimeApiTooOld),
+            "RUNTIME_CAPABILITY_MISSING" => Ok(Self::RuntimeCapabilityMissing),
+            "RUNTIME_IMAGE_PULL_FAILED" => Ok(Self::RuntimeImagePullFailed),
+            "RUNTIME_NOT_FOUND" => Ok(Self::RuntimeNotFound),
+            "SSH_AUTH_FAILED" => Ok(Self::SshAuthFailed),
+            "SSH_HOSTKEY_CHANGED" => Ok(Self::SshHostkeyChanged),
+            "SSH_HOSTKEY_UNKNOWN" => Ok(Self::SshHostkeyUnknown),
+            "SSH_PERMISSION_DENIED" => Ok(Self::SshPermissionDenied),
+            "SSH_UNREACHABLE" => Ok(Self::SshUnreachable),
+            "STATE_INTERRUPTED" => Ok(Self::StateInterrupted),
+            "STATE_INVALID_TRANSITION" => Ok(Self::StateInvalidTransition),
+            "VALIDATION_CONFIG_DRIFT" => Ok(Self::ValidationConfigDrift),
+            "VALIDATION_PIPELINE" => Ok(Self::ValidationPipeline),
+            "VALIDATION_SCHEMA" => Ok(Self::ValidationSchema),
             "VAULT_CORRUPT" => Ok(Self::VaultCorrupt),
             "VAULT_DECRYPT_FAILED" => Ok(Self::VaultDecryptFailed),
             "VAULT_KEYCHAIN_UNAVAILABLE" => Ok(Self::VaultKeychainUnavailable),
+            "VAULT_LOCKED" => Ok(Self::VaultLocked),
             "VAULT_NOT_OPENED" => Ok(Self::VaultNotOpened),
+            "VAULT_SECRET_MISSING" => Ok(Self::VaultSecretMissing),
             _ => Err("invalid value".into()),
         }
     }
@@ -850,6 +1016,77 @@ impl ::std::convert::TryFrom<::std::string::String> for LifecycleState {
         value.parse()
     }
 }
+#[doc = "Permission class, fixed per operation (Engine Spec §4.11, §4.12)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum OperationClass {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "local-exec")]
+    LocalExec,
+    #[serde(rename = "repo-write")]
+    RepoWrite,
+    #[serde(rename = "secret-write")]
+    SecretWrite,
+    #[serde(rename = "remote-read")]
+    RemoteRead,
+    #[serde(rename = "remote-change")]
+    RemoteChange,
+    #[serde(rename = "high-risk")]
+    HighRisk,
+}
+impl ::std::fmt::Display for OperationClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::LocalExec => f.write_str("local-exec"),
+            Self::RepoWrite => f.write_str("repo-write"),
+            Self::SecretWrite => f.write_str("secret-write"),
+            Self::RemoteRead => f.write_str("remote-read"),
+            Self::RemoteChange => f.write_str("remote-change"),
+            Self::HighRisk => f.write_str("high-risk"),
+        }
+    }
+}
+impl ::std::str::FromStr for OperationClass {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "local-exec" => Ok(Self::LocalExec),
+            "repo-write" => Ok(Self::RepoWrite),
+            "secret-write" => Ok(Self::SecretWrite),
+            "remote-read" => Ok(Self::RemoteRead),
+            "remote-change" => Ok(Self::RemoteChange),
+            "high-risk" => Ok(Self::HighRisk),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for OperationClass {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for OperationClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "`ProtocolRange`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -896,6 +1133,75 @@ impl ::std::str::FromStr for ProtocolVersion {
     type Err = ::std::convert::Infallible;
     fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
         Ok(Self(value.to_string()))
+    }
+}
+#[doc = "params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RequestMeta {
+    #[doc = "Defaults to operation_id."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub correlation_id: ::std::option::Option<Uuid>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub idempotency_key: ::std::option::Option<RequestMetaIdempotencyKey>,
+    #[doc = "Generated by the client; becomes the job ID of long-running operations."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub operation_id: ::std::option::Option<Uuid>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub project_id: ::std::option::Option<Uuid>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub timeout_ms: ::std::option::Option<::std::num::NonZeroU64>,
+}
+#[doc = "`RequestMetaIdempotencyKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RequestMetaIdempotencyKey(::std::string::String);
+impl ::std::ops::Deref for RequestMetaIdempotencyKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RequestMetaIdempotencyKey> for ::std::string::String {
+    fn from(value: RequestMetaIdempotencyKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RequestMetaIdempotencyKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RequestMetaIdempotencyKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RequestMetaIdempotencyKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RequestMetaIdempotencyKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 #[doc = "`RpcError`"]

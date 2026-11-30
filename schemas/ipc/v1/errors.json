@@ -9,7 +9,8 @@
       "required": [
         "code",
         "message",
-        "retryable"
+        "retryable",
+        "explanation_id"
       ],
       "properties": {
         "code": {
@@ -30,6 +31,13 @@
         },
         "engine": {
           "$ref": "common.json#/$defs/ProtocolRange"
+        },
+        "correlation_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "explanation_id": {
+          "type": "string",
+          "description": "Key of the catalogue entry with the plain-language explanation and fix."
         }
       }
     },
@@ -54,34 +62,42 @@
         "data"
       ]
     },
-    "KnownErrorCode": {
-      "type": "string",
-      "description": "Codes the engine uses in protocol 1.0 so far.",
-      "enum": [
-        "AUDIT_EXPORT_FAILED",
-        "AUTH_INVALID_TOKEN",
-        "DB_CORRUPT",
-        "DB_ERROR",
-        "DB_MIGRATION_FAILED",
-        "DB_SCHEMA_TOO_NEW",
-        "DB_UNAVAILABLE",
-        "ENGINE_DRAINING",
-        "ENGINE_INTERNAL",
-        "ENGINE_LOG_UNAVAILABLE",
-        "ENGINE_STARTING",
-        "ENGINE_STOPPING",
-        "PROTOCOL_FRAME_TOO_LARGE",
-        "PROTOCOL_HANDSHAKE_REQUIRED",
-        "PROTOCOL_INCOMPATIBLE",
-        "PROTOCOL_INVALID_PARAMS",
-        "PROTOCOL_INVALID_REQUEST",
-        "PROTOCOL_PARSE_ERROR",
-        "PROTOCOL_UNKNOWN_METHOD",
-        "VAULT_CORRUPT",
-        "VAULT_DECRYPT_FAILED",
-        "VAULT_KEYCHAIN_UNAVAILABLE",
-        "VAULT_NOT_OPENED"
-      ]
+    "CatalogueEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rpc_code",
+        "retryable",
+        "explanation_id",
+        "title",
+        "why",
+        "fix"
+      ],
+      "description": "One entry of schemas/ipc/error-catalogue.json (Engine Spec §4.6, UX §11.2).",
+      "properties": {
+        "rpc_code": {
+          "type": "integer"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "explanation_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "What happened."
+        },
+        "why": {
+          "type": "string",
+          "description": "Why, in one sentence."
+        },
+        "fix": {
+          "type": "string",
+          "description": "The primary fix."
+        }
+      }
     }
-  }
+  },
+  "description": "Error envelope (Engine Spec §4.6). KnownErrorCode is generated from ../error-catalogue.json."
 }
