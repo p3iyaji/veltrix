@@ -681,7 +681,11 @@ BEGIN SELECT RAISE(ABORT, 'append-only: deployment_steps'); END;
 
 CREATE TRIGGER change_plan_steps_no_update BEFORE UPDATE ON change_plan_steps
 BEGIN SELECT RAISE(ABORT, 'immutable: change_plan_steps'); END;
+CREATE TRIGGER change_plan_steps_no_delete BEFORE DELETE ON change_plan_steps
+BEGIN SELECT RAISE(ABORT, 'immutable: change_plan_steps'); END;
 CREATE TRIGGER change_plan_step_runs_no_update BEFORE UPDATE ON change_plan_step_runs
+BEGIN SELECT RAISE(ABORT, 'append-only: change_plan_step_runs'); END;
+CREATE TRIGGER change_plan_step_runs_no_delete BEFORE DELETE ON change_plan_step_runs
 BEGIN SELECT RAISE(ABORT, 'append-only: change_plan_step_runs'); END;
 
 CREATE TRIGGER migration_records_no_update BEFORE UPDATE ON migration_records
@@ -691,15 +695,28 @@ BEGIN SELECT RAISE(ABORT, 'append-only: migration_records'); END;
 
 CREATE TRIGGER config_approvals_no_update BEFORE UPDATE ON config_approvals
 BEGIN SELECT RAISE(ABORT, 'append-only: config_approvals'); END;
+CREATE TRIGGER config_approvals_no_delete BEFORE DELETE ON config_approvals
+BEGIN SELECT RAISE(ABORT, 'append-only: config_approvals'); END;
 
+-- Compatibility reports are pruned by retention (last 20 per project and level, SQLite spec §9).
 CREATE TRIGGER compatibility_checks_no_update BEFORE UPDATE ON compatibility_checks
 BEGIN SELECT RAISE(ABORT, 'append-only: compatibility_checks'); END;
+CREATE TRIGGER compatibility_checks_no_delete BEFORE DELETE ON compatibility_checks
+WHEN (SELECT active FROM engine_flags WHERE name = 'retention') = 0
+BEGIN SELECT RAISE(ABORT, 'append-only: compatibility_checks'); END;
 CREATE TRIGGER compatibility_reports_no_update BEFORE UPDATE ON compatibility_reports
+BEGIN SELECT RAISE(ABORT, 'append-only: compatibility_reports'); END;
+CREATE TRIGGER compatibility_reports_no_delete BEFORE DELETE ON compatibility_reports
+WHEN (SELECT active FROM engine_flags WHERE name = 'retention') = 0
 BEGIN SELECT RAISE(ABORT, 'append-only: compatibility_reports'); END;
 
 CREATE TRIGGER readiness_reports_no_update BEFORE UPDATE ON readiness_reports
 BEGIN SELECT RAISE(ABORT, 'immutable: readiness_reports'); END;
+CREATE TRIGGER readiness_reports_no_delete BEFORE DELETE ON readiness_reports
+BEGIN SELECT RAISE(ABORT, 'immutable: readiness_reports'); END;
 CREATE TRIGGER deployment_diffs_no_update BEFORE UPDATE ON deployment_diffs
+BEGIN SELECT RAISE(ABORT, 'immutable: deployment_diffs'); END;
+CREATE TRIGGER deployment_diffs_no_delete BEFORE DELETE ON deployment_diffs
 BEGIN SELECT RAISE(ABORT, 'immutable: deployment_diffs'); END;
 
 -- Releases: immutable, never deleted (kept indefinitely, PRD §14.5).
@@ -756,6 +773,8 @@ WHEN NEW.facts IS NOT OLD.facts OR NEW.proposal IS NOT OLD.proposal OR NEW.proje
   OR (OLD.confirmed_at IS NOT NULL AND (NEW.confirmed_at IS NOT OLD.confirmed_at
       OR NEW.confirmed_config_hash IS NOT OLD.confirmed_config_hash))
 BEGIN SELECT RAISE(ABORT, 'frozen columns: project_profile_versions'); END;
+CREATE TRIGGER profile_versions_no_delete BEFORE DELETE ON project_profile_versions
+BEGIN SELECT RAISE(ABORT, 'history: project_profile_versions'); END;
 
 CREATE TRIGGER host_keys_frozen BEFORE UPDATE ON server_host_keys
 WHEN NEW.fingerprint_sha256 IS NOT OLD.fingerprint_sha256 OR NEW.public_key IS NOT OLD.public_key
@@ -769,3 +788,5 @@ CREATE TRIGGER change_plans_frozen BEFORE UPDATE ON change_plans
 WHEN NEW.plan_hash IS NOT OLD.plan_hash OR NEW.server_id IS NOT OLD.server_id
   OR NEW.based_on_inspection_hash IS NOT OLD.based_on_inspection_hash OR NEW.created_at IS NOT OLD.created_at
 BEGIN SELECT RAISE(ABORT, 'frozen columns: change_plans'); END;
+CREATE TRIGGER change_plans_no_delete BEFORE DELETE ON change_plans
+BEGIN SELECT RAISE(ABORT, 'history: change_plans'); END;

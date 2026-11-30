@@ -13,9 +13,22 @@ use std::io;
 /// The hidden window's class name (Windows).
 pub const SESSION_WINDOW_CLASS: &str = "VeltrixEngineSession";
 
-/// Waits for the first shutdown signal and returns its name.
-pub async fn shutdown_signal() -> io::Result<&'static str> {
-    imp::wait().await
+/// Shutdown signals being listened for.
+#[derive(Debug)]
+pub struct ShutdownSignals(imp::Signals);
+
+/// Starts listening for shutdown signals. Call before the engine becomes visible to clients
+/// (before `engine.json` is written): from then on a signal means *cancel safely*, never the
+/// default "terminate at once". Must be called inside the Tokio runtime.
+pub fn listen() -> io::Result<ShutdownSignals> {
+    imp::Signals::listen().map(ShutdownSignals)
+}
+
+impl ShutdownSignals {
+    /// Waits for the first shutdown signal and returns its name.
+    pub async fn recv(self) -> &'static str {
+        self.0.recv().await
+    }
 }
 
 /// Called once the engine has finished shutting down, just before the process exits. Releases a
@@ -30,15 +43,31 @@ mod imp {
     use std::io;
     use tokio::signal::unix::{SignalKind, signal};
 
-    pub async fn wait() -> io::Result<&'static str> {
-        let mut term = signal(SignalKind::terminate())?;
-        let mut int = signal(SignalKind::interrupt())?;
-        let mut hup = signal(SignalKind::hangup())?;
-        Ok(tokio::select! {
-            _ = term.recv() => "SIGTERM",
-            _ = int.recv() => "SIGINT",
-            _ = hup.recv() => "SIGHUP",
-        })
+    use tokio::signal::unix::Signal;
+
+    #[derive(Debug)]
+    pub struct Signals {
+        term: Signal,
+        int: Signal,
+        hup: Signal,
+    }
+
+    impl Signals {
+        pub fn listen() -> io::Result<Self> {
+            Ok(Self {
+                term: signal(SignalKind::terminate())?,
+                int: signal(SignalKind::interrupt())?,
+                hup: signal(SignalKind::hangup())?,
+            })
+        }
+
+        pub async fn recv(mut self) -> &'static str {
+            tokio::select! {
+                _ = self.term.recv() => "SIGTERM",
+                _ = self.int.recv() => "SIGINT",
+                _ = self.hup.recv() => "SIGHUP",
+            }
+        }
     }
 }
 
@@ -47,30 +76,50 @@ mod imp {
     use std::io;
     use tokio::signal::windows;
 
-    pub async fn wait() -> io::Result<&'static str> {
-        let session_end = session::start();
-        let session_end = async {
-            if let Some(rx) = session_end
-                && rx.await.is_ok()
-            {
-                return;
+    use tokio::signal::windows::{CtrlBreak, CtrlC, CtrlClose, CtrlLogoff, CtrlShutdown};
+    use tokio::sync::oneshot;
+
+    #[derive(Debug)]
+    pub struct Signals {
+        close: CtrlClose,
+        logoff: CtrlLogoff,
+        shutdown: CtrlShutdown,
+        c: CtrlC,
+        brk: CtrlBreak,
+        session_end: Option<oneshot::Receiver<()>>,
+    }
+
+    impl Signals {
+        pub fn listen() -> io::Result<Self> {
+            Ok(Self {
+                close: windows::ctrl_close()?,
+                logoff: windows::ctrl_logoff()?,
+                shutdown: windows::ctrl_shutdown()?,
+                c: windows::ctrl_c()?,
+                brk: windows::ctrl_break()?,
+                session_end: session::start(),
+            })
+        }
+
+        pub async fn recv(mut self) -> &'static str {
+            let session_end = async {
+                if let Some(rx) = self.session_end.take()
+                    && rx.await.is_ok()
+                {
+                    return;
+                }
+                // No window (it couldn't be created): only console events remain.
+                std::future::pending::<()>().await;
+            };
+            tokio::select! {
+                _ = self.close.recv() => "CTRL_CLOSE",
+                _ = self.logoff.recv() => "CTRL_LOGOFF",
+                _ = self.shutdown.recv() => "CTRL_SHUTDOWN",
+                _ = self.c.recv() => "CTRL_C",
+                _ = self.brk.recv() => "CTRL_BREAK",
+                () = session_end => "WM_ENDSESSION",
             }
-            // No window (it couldn't be created): only console events remain.
-            std::future::pending::<()>().await;
-        };
-        let mut close = windows::ctrl_close()?;
-        let mut logoff = windows::ctrl_logoff()?;
-        let mut shutdown = windows::ctrl_shutdown()?;
-        let mut c = windows::ctrl_c()?;
-        let mut brk = windows::ctrl_break()?;
-        Ok(tokio::select! {
-            _ = close.recv() => "CTRL_CLOSE",
-            _ = logoff.recv() => "CTRL_LOGOFF",
-            _ = shutdown.recv() => "CTRL_SHUTDOWN",
-            _ = c.recv() => "CTRL_C",
-            _ = brk.recv() => "CTRL_BREAK",
-            () = session_end => "WM_ENDSESSION",
-        })
+        }
     }
 
     /// The hidden session window.

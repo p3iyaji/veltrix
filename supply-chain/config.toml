@@ -62,10 +62,6 @@ criteria = "safe-to-deploy"
 version = "0.10.2"
 criteria = "safe-to-deploy"
 
-[[exemptions.bitflags]]
-version = "2.13.2"
-criteria = "safe-to-deploy"
-
 [[exemptions.block-buffer]]
 version = "0.12.1"
 criteria = "safe-to-deploy"
@@ -100,10 +96,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.cargo_toml]]
 version = "1.0.1"
-criteria = "safe-to-deploy"
-
-[[exemptions.cc]]
-version = "1.12.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.cesu8]]
@@ -270,10 +262,6 @@ criteria = "safe-to-deploy"
 version = "0.3.6"
 criteria = "safe-to-deploy"
 
-[[exemptions.find-msvc-tools]]
-version = "0.1.16"
-criteria = "safe-to-deploy"
-
 [[exemptions.flate2]]
 version = "1.1.11"
 criteria = "safe-to-deploy"
@@ -368,10 +356,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.gtk3-macros]]
 version = "0.18.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.hashbrown]]
-version = "0.17.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.html5ever]]
@@ -850,10 +834,6 @@ criteria = "safe-to-deploy"
 version = "0.5.0"
 criteria = "safe-to-deploy"
 
-[[exemptions.sha2]]
-version = "0.11.2"
-criteria = "safe-to-deploy"
-
 [[exemptions.simd-adler32]]
 version = "0.3.10"
 criteria = "safe-to-deploy"
@@ -864,10 +844,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.slab]]
 version = "0.4.12"
-criteria = "safe-to-deploy"
-
-[[exemptions.smallvec]]
-version = "1.16.6"
 criteria = "safe-to-deploy"
 
 [[exemptions.softbuffer]]
