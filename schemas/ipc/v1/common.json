@@ -305,6 +305,46 @@
         "result",
         "error"
       ]
+    },
+    "LogRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "ts",
+        "stream",
+        "step",
+        "line"
+      ],
+      "description": "A stored log line: a LogLine with its event seq.",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The seq of the log event that carried the line on job/<id>."
+        },
+        "ts": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "stream": {
+          "enum": [
+            "stdout",
+            "stderr",
+            "system"
+          ]
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The step that wrote it, if any."
+        },
+        "line": {
+          "type": "string",
+          "maxLength": 16500
+        }
+      }
     }
   }
 }

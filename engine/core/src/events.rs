@@ -13,10 +13,11 @@
 //!   full, *log* events are dropped and replaced by one `log_gap` event per topic giving the
 //!   dropped seq range; *state* events are never dropped.
 //! - **Batching:** log lines are coalesced into one `log` event every [`BATCH_INTERVAL`] or
-//!   [`BATCH_LINES`] lines, whichever comes first.
+//!   [`BATCH_LINES`] lines, whichever comes first. A [`LogSink`] (job log files, E06-06) gets
+//!   each batch with its seq as it goes out, so log events replay later with the same seq.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -97,6 +98,13 @@ pub trait ReplaySource: Send + Sync {
     fn last_seq(&self, _topic: &str) -> u64 {
         0
     }
+}
+
+/// Stores log batches as they are published (job log files, E06-06).
+pub trait LogSink: Send + Sync {
+    /// Batch `seq` of `topic` is going out with `lines`. Called under the bus's lock, in seq
+    /// order per topic: keep it quick.
+    fn persist(&self, topic: &str, seq: u64, lines: &[Value]);
 }
 
 /// What a subscription to one topic replayed.
@@ -187,6 +195,7 @@ pub struct EventBus {
     epoch: String,
     inner: Mutex<Inner>,
     sources: Vec<Arc<dyn ReplaySource>>,
+    sink: OnceLock<Arc<dyn LogSink>>,
 }
 
 impl std::fmt::Debug for EventBus {
@@ -212,7 +221,13 @@ impl EventBus {
                 subscribers: HashMap::new(),
             }),
             sources,
+            sink: OnceLock::new(),
         })
+    }
+
+    /// Sends every log batch to `sink` from now on (once; later calls are ignored).
+    pub fn set_log_sink(&self, sink: Arc<dyn LogSink>) {
+        let _ = self.sink.set(sink);
     }
 
     /// This engine run's ID.
@@ -227,11 +242,14 @@ impl EventBus {
     /// Creates `topic`'s state on first use, continuing from its durable source's last seq.
     fn ensure_topic(&self, inner: &mut Inner, topic: &str) {
         if !inner.topics.contains_key(topic) {
+            // Every source that holds the topic (state transitions and log files for a job).
             let last_seq = self
                 .sources
                 .iter()
-                .find(|s| s.owns(topic))
-                .map_or(0, |s| s.last_seq(topic));
+                .filter(|s| s.owns(topic))
+                .map(|s| s.last_seq(topic))
+                .max()
+                .unwrap_or(0);
             inner.topics.insert(
                 topic.to_owned(),
                 Topic {
@@ -248,7 +266,7 @@ impl EventBus {
     pub fn publish(&self, topic: &str, kind: &str, data: Value) -> u64 {
         let mut inner = self.lock();
         self.ensure_topic(&mut inner, topic);
-        Self::flush_topic(&mut inner, topic);
+        self.flush_topic(&mut inner, topic);
         Self::emit(&mut inner, topic, None, kind, data, Delivery::State)
     }
 
@@ -258,7 +276,7 @@ impl EventBus {
     pub fn reserve(&self, topic: &str) -> u64 {
         let mut inner = self.lock();
         self.ensure_topic(&mut inner, topic);
-        Self::flush_topic(&mut inner, topic);
+        self.flush_topic(&mut inner, topic);
         let t = inner.topics.entry(topic.to_owned()).or_default();
         t.last_seq += 1;
         t.held += 1;
@@ -269,21 +287,21 @@ impl EventBus {
     pub fn publish_reserved(&self, topic: &str, seq: u64, kind: &str, data: Value) {
         let mut inner = self.lock();
         Self::emit(&mut inner, topic, Some(seq), kind, data, Delivery::State);
-        Self::unhold(&mut inner, topic);
+        self.unhold(&mut inner, topic);
     }
 
     /// Gives up a reservation (its transaction rolled back). The seq stays unused: seqs are
     /// monotonic, not contiguous.
     pub fn release(&self, topic: &str) {
         let mut inner = self.lock();
-        Self::unhold(&mut inner, topic);
+        self.unhold(&mut inner, topic);
     }
 
-    fn unhold(inner: &mut Inner, topic: &str) {
+    fn unhold(&self, inner: &mut Inner, topic: &str) {
         if let Some(t) = inner.topics.get_mut(topic) {
             t.held = t.held.saturating_sub(1);
             if t.held == 0 && t.pending_lines.len() >= BATCH_LINES {
-                Self::flush_topic(inner, topic);
+                self.flush_topic(inner, topic);
             }
         }
     }
@@ -295,7 +313,7 @@ impl EventBus {
         let t = inner.topics.entry(topic.to_owned()).or_default();
         t.pending_lines.push(line);
         if t.pending_lines.len() >= BATCH_LINES {
-            Self::flush_topic(&mut inner, topic);
+            self.flush_topic(&mut inner, topic);
         }
     }
 
@@ -310,18 +328,22 @@ impl EventBus {
             .map(|(k, _)| k.clone())
             .collect();
         for topic in waiting {
-            Self::flush_topic(&mut inner, &topic);
+            self.flush_topic(&mut inner, &topic);
         }
     }
 
-    fn flush_topic(inner: &mut Inner, topic: &str) {
+    fn flush_topic(&self, inner: &mut Inner, topic: &str) {
         let lines = match inner.topics.get_mut(topic) {
             Some(t) if t.held == 0 && !t.pending_lines.is_empty() => {
                 std::mem::take(&mut t.pending_lines)
             }
             _ => return,
         };
-        Self::emit(
+        let seq = inner.topics.get(topic).map_or(0, |t| t.last_seq) + 1;
+        if let Some(sink) = self.sink.get() {
+            sink.persist(topic, seq, &lines);
+        }
+        let emitted = Self::emit(
             inner,
             topic,
             None,
@@ -329,6 +351,7 @@ impl EventBus {
             json!({ "lines": lines }),
             Delivery::Log,
         );
+        debug_assert_eq!(emitted, seq);
     }
 
     fn emit(
@@ -440,10 +463,16 @@ impl EventBus {
     }
 
     fn replay(&self, inner: &Inner, topic: &str, after: u64, budget: usize) -> (Vec<Event>, bool) {
-        if let Some(src) = self.sources.iter().find(|s| s.owns(topic)) {
-            // Durable state events, merged with this run's log events still in the window
-            // (job log files become a durable source with E06-06).
-            let mut events = src.replay(topic, after, budget + 1);
+        let owners: Vec<_> = self.sources.iter().filter(|s| s.owns(topic)).collect();
+        if !owners.is_empty() {
+            // Every durable source (state transitions, job log files), merged with this run's
+            // events still in the window that no source holds (yet).
+            let mut events: Vec<Event> = owners
+                .iter()
+                .flat_map(|src| src.replay(topic, after, budget + 1))
+                .collect();
+            events.sort_by_key(|e| e.seq);
+            events.dedup_by_key(|e| e.seq);
             if let Some(t) = inner.topics.get(topic) {
                 let durable: HashSet<u64> = events.iter().map(|e| e.seq).collect();
                 events.extend(

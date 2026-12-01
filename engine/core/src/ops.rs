@@ -127,6 +127,36 @@ impl EngineOps {
         Ok(json!({ "state": state }))
     }
 
+    /// `logs.read {job_id, from_seq?, limit?}`: a page of the job's log (§9.3).
+    async fn logs_read(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = job_id_of(&call.input)?;
+        let jobs = self.jobs()?;
+        if jobs.get(id).await?.is_none() {
+            return Err(RpcError::from(crate::state::StateError::NotFound(
+                crate::state::Entity::Job,
+                id,
+            )));
+        }
+        let from = call
+            .input
+            .get("from_seq")
+            .and_then(Value::as_u64)
+            .unwrap_or(1);
+        let limit = call
+            .input
+            .get("limit")
+            .and_then(Value::as_u64)
+            .map_or(1000, |n| usize::try_from(n).unwrap_or(1000));
+        let Some(logs) = jobs.logs().cloned() else {
+            return Ok(json!({ "lines": [], "next_seq": null, "truncated": false }));
+        };
+        let page = tokio::task::spawn_blocking(move || logs.read(&id, from, limit))
+            .await
+            .map_err(|e| RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({})))?
+            .map_err(|e| RpcError::veltrix("JOB_LOG_UNAVAILABLE", e.to_string(), json!({})))?;
+        Ok(json!({ "lines": page.lines, "next_seq": page.next_seq, "truncated": page.truncated }))
+    }
+
     /// Adds the event bus (`events.subscribe`, `events.unsubscribe`).
     pub fn with_events(mut self, bus: Arc<EventBus>) -> Self {
         self.events = Some(bus);
@@ -487,6 +517,7 @@ impl EngineOps {
             "job.list" => self.job_list(call).await,
             "job.cancel" => self.job_cancel(call).await,
             "job.resume" => self.job_resume(call).await,
+            "logs.read" => self.logs_read(call).await,
             "approval.confirm" => confirm::confirm(self.database()?, call).await,
             "approval.reject" => confirm::reject(self.database()?, call).await,
             // Registered (it has a schema) but its story hasn't implemented it yet.

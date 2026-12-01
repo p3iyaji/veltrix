@@ -55,7 +55,10 @@
       "description": "data of a `log` event: lines batched every 50 ms or 200 lines.",
       "properties": {
         "lines": {
-          "type": "array"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LogLine"
+          }
         }
       }
     },
@@ -131,6 +134,54 @@
             "$ref": "common.json#/$defs/Uuid"
           },
           "description": "Queued jobs whose kind has no runner: left queued."
+        }
+      }
+    },
+    "LogLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ts",
+        "stream",
+        "step",
+        "line"
+      ],
+      "description": "One line of job output (Engine Spec §9.3), masked (§12.2) and cut at 16 KiB.",
+      "properties": {
+        "ts": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "stream": {
+          "enum": [
+            "stdout",
+            "stderr",
+            "system"
+          ]
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The step that wrote it, if any."
+        },
+        "line": {
+          "type": "string",
+          "maxLength": 16500
+        }
+      }
+    },
+    "LogTruncatedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "limit_bytes"
+      ],
+      "description": "data of a `log_truncated` event on job/<id>: the job reached its log cap (200 MB); later output is dropped (Engine Spec §9.3).",
+      "properties": {
+        "limit_bytes": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     }
