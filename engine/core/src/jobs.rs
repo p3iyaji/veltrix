@@ -20,26 +20,54 @@
 //!   [`CancelToken`] is cancelled; the runner stops at its next safe point and the job ends
 //!   `cancelled`. The final state arrives as an event on `job/<id>`.
 //!
+//! - **Timeouts (§6.3):** each kind has a maximum time per attempt ([`JobRunner::timeout`]); a
+//!   submission may ask for less. When it runs out, the job's token is cancelled with reason
+//!   `timeout` and the job ends `timed_out` (`JOB_TIMEOUT`) once the runner stops. Timeouts are
+//!   never retried.
+//! - **Retries (§6.3):** a submission declares up to [`MAX_RETRIES`] retries (default none).
+//!   Only errors marked `retryable` are retried: the job goes `failed` → `queued` with
+//!   `attempt + 1` and waits out the backoff ([`BACKOFF`]) at the back of the queue, where it can
+//!   still be cancelled. Kinds that change a server refuse retries unless the step is declared
+//!   idempotent ([`JobRunner::retriable`]).
+//! - **Stopping what a job started:** child processes through [`crate::cancel::run_child`]
+//!   (process groups; job objects on Windows), anything else (containers, E08-03) through
+//!   [`CancelToken::stop_on_cancel`].
+//!
 //! No real job kind exists yet: the first ones (discovery, pipeline runs) register their
-//! [`JobRunner`]s in their own stories. Timeouts and retries come with E06-03.
+//! [`JobRunner`]s in their own stories.
 
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
 
 use serde_json::{Map, Value, json};
+use tokio::time::Instant;
 
 use crate::cancel::{CancelReason, CancelToken};
 use crate::canonical::canonical_json;
 use crate::db::{Database, DbError};
 use crate::events::EventBus;
-use crate::idempotency::input_hash;
-use crate::instance::now_utc_millis;
+use crate::idempotency::{input_hash, now_millis};
+use crate::instance::{now_utc_millis, rfc3339_utc_millis};
 use crate::ipc::jsonrpc::RpcError;
 use crate::ipc::secret::{parse_uuid, uuid_string};
 use crate::lifecycle::{Lifecycle, State as EngineState, WorkGuard};
 use crate::state::{Entity, StateError, StateMachines};
+
+/// The most retries a submission may declare (§6.3).
+pub const MAX_RETRIES: u8 = 3;
+
+/// The wait before retry 1, 2 and 3 (§6.3).
+pub const BACKOFF: [Duration; MAX_RETRIES as usize] = [
+    Duration::from_secs(5),
+    Duration::from_secs(30),
+    Duration::from_secs(120),
+];
+
+/// Maximum time per attempt for kinds that don't say (§6.3: a pipeline step's 60 minutes).
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 /// Something a running job holds a slot of (§6.2).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -120,6 +148,27 @@ pub struct Submission {
     pub parent_id: Option<[u8; 16]>,
     /// The request's correlation ID.
     pub correlation_id: [u8; 16],
+    /// Retries after a `retryable` error, at most [`MAX_RETRIES`] (§6.3).
+    pub retries: u8,
+    /// Time limit per attempt, if shorter than the kind's [`JobRunner::timeout`].
+    pub timeout: Option<Duration>,
+}
+
+impl Submission {
+    /// A submission with no retries and the kind's time limit.
+    pub fn new(id: [u8; 16], kind: impl Into<String>, input: Map<String, Value>) -> Self {
+        Self {
+            id,
+            kind: kind.into(),
+            input,
+            project_id: None,
+            environment_id: None,
+            parent_id: None,
+            correlation_id: id,
+            retries: 0,
+            timeout: None,
+        }
+    }
 }
 
 /// What a runner gets.
@@ -131,8 +180,10 @@ pub struct JobContext {
     pub input: Map<String, Value>,
     /// Its project.
     pub project_id: Option<[u8; 16]>,
-    /// Cancelled by `job.cancel` (reason `user`) or at shutdown (`shutdown`). Check it at
-    /// safe points ([`CancelToken::checkpoint`]).
+    /// Which attempt this is (1 for the first run).
+    pub attempt: u8,
+    /// Cancelled by `job.cancel` (reason `user`), at shutdown (`shutdown`) or when the attempt
+    /// runs out of time (`timeout`). Check it at safe points ([`CancelToken::checkpoint`]).
     pub token: CancelToken,
     bus: Option<Arc<EventBus>>,
 }
@@ -164,6 +215,16 @@ pub trait JobRunner: Send + Sync + 'static {
     fn urgent(&self) -> bool {
         false
     }
+    /// Maximum time per attempt (§6.3): pipeline step 60 min, pipeline run 4 h, deployment
+    /// 2 h, change-plan apply 1 h, discovery 5 min.
+    fn timeout(&self) -> Duration {
+        DEFAULT_TIMEOUT
+    }
+    /// Whether `job` may be retried. `false` for remote steps that change a server, unless
+    /// the step is declared idempotent in its pack (§6.3, §10.3).
+    fn retriable(&self, _job: &Submission) -> bool {
+        true
+    }
     /// Does the work. Its `Ok` value is the job's result.
     fn run(&self, ctx: JobContext) -> JobFuture;
 }
@@ -173,6 +234,12 @@ struct Queued {
     resources: Vec<Resource>,
     urgent: bool,
     guard: WorkGuard,
+    /// 1 for the first run.
+    attempt: u8,
+    /// Time limit per attempt.
+    timeout: Duration,
+    /// A retry waits for its backoff.
+    not_before: Option<Instant>,
 }
 
 struct Running {
@@ -194,6 +261,7 @@ pub struct Scheduler {
     bus: Option<Arc<EventBus>>,
     runners: HashMap<&'static str, Arc<dyn JobRunner>>,
     limits: Limits,
+    backoff: [Duration; MAX_RETRIES as usize],
     board: Mutex<Board>,
     me: Weak<Scheduler>,
 }
@@ -225,6 +293,18 @@ impl Scheduler {
         runners: Vec<Arc<dyn JobRunner>>,
         limits: Limits,
     ) -> Arc<Self> {
+        Self::with_backoff(database, lifecycle, bus, runners, limits, BACKOFF)
+    }
+
+    /// [`Scheduler::new`] with other retry waits (tests).
+    pub(crate) fn with_backoff(
+        database: Arc<Database>,
+        lifecycle: Arc<Lifecycle>,
+        bus: Option<Arc<EventBus>>,
+        runners: Vec<Arc<dyn JobRunner>>,
+        limits: Limits,
+        backoff: [Duration; MAX_RETRIES as usize],
+    ) -> Arc<Self> {
         let scheduler = Arc::new_cyclic(|me| Self {
             machines: StateMachines::new(Arc::clone(&database), bus.clone()),
             database,
@@ -232,6 +312,7 @@ impl Scheduler {
             bus,
             runners: runners.into_iter().map(|r| (r.kind(), r)).collect(),
             limits,
+            backoff,
             board: Mutex::new(Board::default()),
             me: me.clone(),
         });
@@ -270,6 +351,28 @@ impl Scheduler {
                 json!({}),
             )
         })?;
+        let refuse = |reason: &str, message: &str| {
+            Err(RpcError::veltrix(
+                "VALIDATION_SCHEMA",
+                message.to_owned(),
+                json!({ "reason": reason }),
+            ))
+        };
+        if s.retries > MAX_RETRIES {
+            return refuse("too_many_retries", "a job may be retried at most 3 times");
+        }
+        if s.retries > 0 && !runner.retriable(&s) {
+            return refuse(
+                "not_retriable",
+                "this step changes a server and isn't declared idempotent, so it can't be retried",
+            );
+        }
+        if s.timeout.is_some_and(|t| t.is_zero()) {
+            return refuse("timeout", "a job's time limit must be more than zero");
+        }
+        let timeout = s
+            .timeout
+            .map_or(runner.timeout(), |t| t.min(runner.timeout()));
         let hash = input_hash(&s.input);
         if let Some(existing) = self.existing(&s, &hash).await? {
             return Ok(existing);
@@ -284,13 +387,15 @@ impl Scheduler {
             s.environment_id,
             s.correlation_id,
         );
+        let max_attempts = i64::from(s.retries) + 1;
+        let timeout_ms = i64::try_from(timeout.as_millis()).unwrap_or(i64::MAX);
         let created = self
             .machines
             .create(Entity::Job, s.id, "queued", s.correlation_id, move |tx| {
                 tx.execute(
                     "INSERT INTO jobs (id, kind, parent_id, project_id, environment_id, state,
-                       input_hash, input, correlation_id, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, 'queued', ?6, ?7, ?8, ?9)",
+                       input_hash, input, correlation_id, created_at, max_attempts, timeout_ms)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 'queued', ?6, ?7, ?8, ?9, ?10, ?11)",
                     rusqlite::params![
                         id.as_slice(),
                         kind,
@@ -301,6 +406,8 @@ impl Scheduler {
                         input,
                         corr.as_slice(),
                         now_utc_millis(),
+                        max_attempts,
+                        timeout_ms,
                     ],
                 )
                 .map(drop)
@@ -319,6 +426,9 @@ impl Scheduler {
             resources,
             urgent: runner.urgent(),
             guard,
+            attempt: 1,
+            timeout,
+            not_before: None,
         });
         self.dispatch();
         let state = self.get(s.id).await?.map_or_else(
@@ -373,9 +483,15 @@ impl Scheduler {
             // Urgent first, then in submission order (a stable sort keeps the order).
             board.queue.sort_by_key(|q| !q.urgent);
             let mut waiting_for: Vec<Resource> = Vec::new();
+            let now = Instant::now();
             let mut i = 0;
             while i < board.queue.len() {
                 let q = &board.queue[i];
+                // A retry waiting out its backoff holds no place in the line.
+                if q.not_before.is_some_and(|t| t > now) {
+                    i += 1;
+                    continue;
+                }
                 let blocked = q.resources.iter().any(|r| waiting_for.contains(r));
                 let free = q
                     .resources
@@ -408,19 +524,23 @@ impl Scheduler {
         }
     }
 
-    async fn run(self: Arc<Self>, q: Queued, token: CancelToken) {
+    async fn run(self: Arc<Self>, mut q: Queued, token: CancelToken) {
         let id = q.submission.id;
         let corr = q.submission.correlation_id;
+        let attempt = q.attempt;
         let runner = self.runners.get(q.submission.kind.as_str()).cloned();
         let started = if token.is_cancelled() {
             Err(())
         } else {
             let now = now_utc_millis();
+            let limit = u64::try_from(q.timeout.as_millis()).unwrap_or(u64::MAX);
+            let timeout_at = rfc3339_utc_millis(now_millis().saturating_add(limit));
             self.machines
                 .transition(Entity::Job, id, "running", None, corr, move |tx| {
                     tx.execute(
-                        "UPDATE jobs SET started_at = ?1 WHERE id = ?2",
-                        rusqlite::params![now, id.as_slice()],
+                        "UPDATE jobs SET started_at = COALESCE(started_at, ?1), timeout_at = ?2,
+                           attempt = ?3 WHERE id = ?4",
+                        rusqlite::params![now, timeout_at, attempt, id.as_slice()],
                     )
                     .map(drop)
                 })
@@ -429,42 +549,73 @@ impl Scheduler {
                 .map_err(|e| tracing::warn!(job = %uuid_string(&id), "can't start job: {e}"))
         };
         let outcome = match (started, runner) {
-            (Ok(()), Some(runner)) => Some(
-                runner
+            (Ok(()), Some(runner)) => {
+                // Out of time: the runner is cancelled like any other cancel (§6.3).
+                let clock = {
+                    let (token, limit) = (token.clone(), q.timeout);
+                    tokio::spawn(async move {
+                        tokio::time::sleep(limit).await;
+                        token.cancel(CancelReason::Timeout);
+                    })
+                };
+                let outcome = runner
                     .run(JobContext {
                         id,
                         input: q.submission.input.clone(),
                         project_id: q.submission.project_id,
+                        attempt,
                         token: token.clone(),
                         bus: self.bus.clone(),
                     })
-                    .await,
-            ),
+                    .await;
+                clock.abort();
+                Some(outcome)
+            }
             _ => None,
         };
-        self.finish(id, corr, &token, outcome).await;
+        let retry = self
+            .finish(id, corr, &token, attempt, q.submission.retries, outcome)
+            .await;
 
-        {
-            let mut board = self.board();
-            board.running.remove(&id);
-            for r in &q.resources {
-                if let Some(n) = board.used.get_mut(r) {
-                    *n = n.saturating_sub(1);
-                }
+        let mut board = self.board();
+        board.running.remove(&id);
+        for r in &q.resources {
+            if let Some(n) = board.used.get_mut(r) {
+                *n = n.saturating_sub(1);
             }
         }
-        drop(q.guard);
+        // Back in line after its backoff, unless the engine is stopping: then its row stays
+        // `queued` for restart recovery (the queue was let go of at `stopping`).
+        if retry && self.lifecycle.state() != EngineState::Stopping {
+            let wait = self.backoff[usize::from(attempt - 1).min(BACKOFF.len() - 1)];
+            q.attempt += 1;
+            q.not_before = Some(Instant::now() + wait);
+            board.queue.push(q);
+            drop(board);
+            let me = Arc::downgrade(&self);
+            tokio::spawn(async move {
+                tokio::time::sleep(wait).await;
+                if let Some(me) = me.upgrade() {
+                    me.dispatch();
+                }
+            });
+        } else {
+            drop(board);
+            drop(q.guard);
+        }
         self.dispatch();
     }
 
-    /// Records how a job ended.
+    /// Records how a job ended. Returns whether it goes back in line for a retry.
     async fn finish(
         &self,
         id: [u8; 16],
         corr: [u8; 16],
         token: &CancelToken,
+        attempt: u8,
+        retries: u8,
         outcome: Option<Result<Value, RpcError>>,
-    ) {
+    ) -> bool {
         let now = now_utc_millis();
         let finished = move |result: Option<String>, error: Option<String>| {
             let now = now.clone();
@@ -481,7 +632,7 @@ impl Scheduler {
             // Never started because the engine is stopping: it stays queued for restart
             // recovery.
             (Some(CancelReason::Shutdown), None) if current.as_deref() == Some("queued") => {
-                return;
+                return false;
             }
             // Cancelled before it started.
             (Some(_), None) if current.as_deref() == Some("queued") => {
@@ -509,7 +660,13 @@ impl Scheduler {
                     )
                     .await
             }
+            // Out of time: final, never retried.
             (Some(CancelReason::Timeout), _) => {
+                let e = RpcError::veltrix(
+                    "JOB_TIMEOUT",
+                    "the job ran past its time limit and was stopped",
+                    json!({}),
+                );
                 self.machines
                     .transition(
                         Entity::Job,
@@ -517,7 +674,7 @@ impl Scheduler {
                         "timed_out",
                         None,
                         corr,
-                        finished(None, None),
+                        finished(None, Some(error_json(&e).to_string())),
                     )
                     .await
             }
@@ -550,6 +707,11 @@ impl Scheduler {
                         finished(Some(result.to_string()), None),
                     )
                     .await
+            }
+            // A retryable error with retries left: `failed` (the error code is the reason; the
+            // finish fields are kept for the last attempt), then `queued` for the next one.
+            (None, Some(Err(e))) if e.data["retryable"] == true && attempt <= retries => {
+                return self.retry(id, corr, attempt, retries, &e).await;
             }
             (None, Some(Err(e))) => {
                 self.machines
@@ -586,6 +748,50 @@ impl Scheduler {
         if let Err(e) = done {
             tracing::error!(job = %uuid_string(&id), "can't record how the job ended: {e}");
         }
+        false
+    }
+
+    /// A retryable error with retries left: `failed` (the error code is the reason; the finish
+    /// fields are left for the last attempt), then `queued` with the next attempt number.
+    async fn retry(
+        &self,
+        id: [u8; 16],
+        corr: [u8; 16],
+        attempt: u8,
+        retries: u8,
+        e: &RpcError,
+    ) -> bool {
+        let code = e.data["code"].as_str().unwrap_or_default().to_owned();
+        tracing::info!(job = %uuid_string(&id), attempt, %code, "job failed; retrying");
+        let next = attempt + 1;
+        let queued = match self
+            .machines
+            .transition(Entity::Job, id, "failed", Some(code), corr, |_| Ok(()))
+            .await
+        {
+            Ok(_) => {
+                self.machines
+                    .transition(
+                        Entity::Job,
+                        id,
+                        "queued",
+                        Some(format!("retry {attempt} of {retries}")),
+                        corr,
+                        move |tx| {
+                            tx.execute(
+                                "UPDATE jobs SET attempt = ?1 WHERE id = ?2",
+                                rusqlite::params![next, id.as_slice()],
+                            )
+                            .map(drop)
+                        },
+                    )
+                    .await
+            }
+            Err(e) => Err(e),
+        };
+        queued
+            .map_err(|e| tracing::error!(job = %uuid_string(&id), "can't queue the retry: {e}"))
+            .is_ok()
     }
 
     async fn state_of(&self, id: [u8; 16]) -> Option<String> {
@@ -734,7 +940,7 @@ pub struct ListFilter {
 }
 
 const JOB_COLUMNS: &str = "id, kind, state, parent_id, project_id, attempt, correlation_id, \
-                           created_at, started_at, finished_at, result, error";
+                           created_at, started_at, finished_at, result, error, max_attempts, timeout_at";
 
 fn job_json(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     let uuid = |b: Option<Vec<u8>>| {
@@ -758,6 +964,8 @@ fn job_json(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "finished_at": r.get::<_, Option<String>>(9)?,
         "result": parsed(r.get(10)?),
         "error": parsed(r.get(11)?),
+        "max_attempts": r.get::<_, i64>(12)?,
+        "timeout_at": r.get::<_, Option<String>>(13)?,
     }))
 }
 
@@ -882,6 +1090,8 @@ mod tests {
             environment_id: None,
             parent_id: None,
             correlation_id: CORR,
+            retries: 0,
+            timeout: None,
         }
     }
 
@@ -1184,5 +1394,270 @@ mod tests {
                 s.release[k].notify_one();
             }
         }
+    }
+
+    /// Fails with the job's `codes[attempt - 1]` while there are codes left, then succeeds.
+    /// With `sleep_ms` it first waits that long, stopping if cancelled.
+    struct Flaky {
+        runs: Arc<AtomicUsize>,
+        timeout: Duration,
+        retriable: bool,
+    }
+
+    impl JobRunner for Flaky {
+        fn kind(&self) -> &'static str {
+            "t.flaky"
+        }
+        fn resources(&self, _: &Submission) -> Vec<Resource> {
+            vec![Resource::Discovery]
+        }
+        fn timeout(&self) -> Duration {
+            self.timeout
+        }
+        fn retriable(&self, _: &Submission) -> bool {
+            self.retriable
+        }
+        fn run(&self, ctx: JobContext) -> JobFuture {
+            self.runs.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                if let Some(ms) = ctx.input.get("sleep_ms").and_then(Value::as_u64) {
+                    ctx.token
+                        .run(tokio::time::sleep(Duration::from_millis(ms)))
+                        .await?;
+                }
+                let code = ctx.input.get("codes").and_then(|c| {
+                    c.get(usize::from(ctx.attempt) - 1)
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                });
+                match code {
+                    Some(code) => Err(RpcError::veltrix(&code, "flaky", json!({}))),
+                    None => Ok(json!({ "attempt": ctx.attempt })),
+                }
+            })
+        }
+    }
+
+    struct FlakySetup {
+        s: Setup,
+        db: Arc<Database>,
+        runs: Arc<AtomicUsize>,
+    }
+
+    fn flaky(name: &str, timeout: Duration, retriable: bool, backoff: Duration) -> FlakySetup {
+        let t = TempDir::new(name);
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        let lifecycle = Lifecycle::new();
+        lifecycle.mark_ready();
+        let runs = Arc::new(AtomicUsize::new(0));
+        let runner = Arc::new(Flaky {
+            runs: Arc::clone(&runs),
+            timeout,
+            retriable,
+        });
+        let scheduler = Scheduler::with_backoff(
+            Arc::clone(&db),
+            Arc::clone(&lifecycle),
+            None,
+            vec![runner],
+            Limits::default(),
+            [backoff, backoff * 2, backoff * 3],
+        );
+        FlakySetup {
+            s: Setup {
+                _t: t,
+                lifecycle,
+                scheduler,
+                release: HashMap::new(),
+                started: Arc::default(),
+            },
+            db,
+            runs,
+        }
+    }
+
+    fn flaky_sub(id: u8, input: Value, retries: u8) -> Submission {
+        Submission {
+            retries,
+            correlation_id: CORR,
+            ..Submission::new([id; 16], "t.flaky", input.as_object().cloned().unwrap())
+        }
+    }
+
+    async fn path(db: &Database, id: u8) -> Vec<String> {
+        db.read(move |c| {
+            let mut st = c.prepare(
+                "SELECT to_state FROM state_transitions WHERE entity_id = ?1 ORDER BY seq",
+            )?;
+            st.query_map([[id; 16].as_slice()], |r| r.get(0))?.collect()
+        })
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn retryable_errors_are_retried_after_a_backoff() {
+        let f = flaky(
+            "jobs-retry",
+            DEFAULT_TIMEOUT,
+            true,
+            Duration::from_millis(20),
+        );
+        let codes = json!({ "codes": ["DB_BUSY", "SSH_UNREACHABLE"] });
+        f.s.scheduler.submit(flaky_sub(1, codes, 3)).await.unwrap();
+        wait_for(&f.s, 1, "succeeded").await;
+        let job = f.s.scheduler.get([1; 16]).await.unwrap().unwrap();
+        assert_eq!(job["attempt"], 3);
+        assert_eq!(job["result"], json!({ "attempt": 3 }));
+        assert!(
+            job["error"].is_null(),
+            "only the last attempt's outcome is kept"
+        );
+        assert_eq!(f.runs.load(Ordering::SeqCst), 3);
+        assert_eq!(
+            path(&f.db, 1).await,
+            [
+                "queued",
+                "running",
+                "failed",
+                "queued",
+                "running",
+                "failed",
+                "queued",
+                "running",
+                "succeeded"
+            ]
+        );
+        assert_eq!(f.s.lifecycle.active_work(), 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn retries_run_out_and_other_errors_are_final() {
+        let f = flaky(
+            "jobs-retry-out",
+            DEFAULT_TIMEOUT,
+            true,
+            Duration::from_millis(10),
+        );
+        // One retry declared, two retryable failures: it ends failed on attempt 2.
+        let busy = json!({ "codes": ["DB_BUSY", "DB_BUSY"] });
+        f.s.scheduler.submit(flaky_sub(1, busy, 1)).await.unwrap();
+        wait_for(&f.s, 1, "failed").await;
+        let job = f.s.scheduler.get([1; 16]).await.unwrap().unwrap();
+        assert_eq!(job["attempt"], 2);
+        assert_eq!(job["error"]["data"]["code"], "DB_BUSY");
+        assert!(job["finished_at"].is_string());
+        // An error that isn't retryable is final whatever was declared.
+        let fatal = json!({ "codes": ["ENGINE_INTERNAL"] });
+        f.s.scheduler.submit(flaky_sub(2, fatal, 3)).await.unwrap();
+        wait_for(&f.s, 2, "failed").await;
+        assert_eq!(f.runs.load(Ordering::SeqCst), 3);
+        // No retries declared: final too.
+        let busy = json!({ "codes": ["DB_BUSY"] });
+        f.s.scheduler.submit(flaky_sub(3, busy, 0)).await.unwrap();
+        wait_for(&f.s, 3, "failed").await;
+        assert_eq!(f.runs.load(Ordering::SeqCst), 4);
+        assert_eq!(f.s.lifecycle.active_work(), 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_job_that_runs_out_of_time_is_stopped_and_never_retried() {
+        // The kind's limit (100 ms) caps the hour the submission asks for.
+        let f = flaky(
+            "jobs-timeout",
+            Duration::from_millis(100),
+            true,
+            Duration::ZERO,
+        );
+        let slow = Submission {
+            timeout: Some(Duration::from_secs(3600)),
+            ..flaky_sub(1, json!({ "sleep_ms": 60_000 }), 3)
+        };
+        let started = std::time::Instant::now();
+        f.s.scheduler.submit(slow).await.unwrap();
+        wait_for(&f.s, 1, "timed_out").await;
+        assert!(started.elapsed() < Duration::from_secs(5));
+        let job = f.s.scheduler.get([1; 16]).await.unwrap().unwrap();
+        assert_eq!(job["error"]["data"]["code"], "JOB_TIMEOUT");
+        assert!(job["timeout_at"].is_string() && job["finished_at"].is_string());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(f.runs.load(Ordering::SeqCst), 1, "not retried");
+        assert_eq!(state(&f.s, 1).await, "timed_out");
+
+        // A submission may ask for less than the kind's limit.
+        let f = flaky("jobs-timeout-less", DEFAULT_TIMEOUT, true, Duration::ZERO);
+        let slow = Submission {
+            timeout: Some(Duration::from_millis(100)),
+            ..flaky_sub(1, json!({ "sleep_ms": 60_000 }), 0)
+        };
+        f.s.scheduler.submit(slow).await.unwrap();
+        wait_for(&f.s, 1, "timed_out").await;
+        assert_eq!(f.s.lifecycle.active_work(), 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn retry_declarations_are_checked() {
+        let f = flaky("jobs-retry-refused", DEFAULT_TIMEOUT, false, Duration::ZERO);
+        let reason = |e: RpcError| e.data["details"]["reason"].as_str().map(str::to_owned);
+        let e =
+            f.s.scheduler
+                .submit(flaky_sub(1, json!({}), 4))
+                .await
+                .unwrap_err();
+        assert_eq!(reason(e).as_deref(), Some("too_many_retries"));
+        // This kind changes a server and isn't idempotent: no retries.
+        let e =
+            f.s.scheduler
+                .submit(flaky_sub(1, json!({}), 1))
+                .await
+                .unwrap_err();
+        assert_eq!(reason(e).as_deref(), Some("not_retriable"));
+        let zero = Submission {
+            timeout: Some(Duration::ZERO),
+            ..flaky_sub(1, json!({}), 0)
+        };
+        let e = f.s.scheduler.submit(zero).await.unwrap_err();
+        assert_eq!(reason(e).as_deref(), Some("timeout"));
+        // Nothing was written.
+        assert!(f.s.scheduler.get([1; 16]).await.unwrap().is_none());
+        f.s.scheduler
+            .submit(flaky_sub(1, json!({}), 0))
+            .await
+            .unwrap();
+        wait_for(&f.s, 1, "succeeded").await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_retry_waiting_out_its_backoff_can_be_cancelled_or_left_for_restart() {
+        let f = flaky(
+            "jobs-retry-wait",
+            DEFAULT_TIMEOUT,
+            true,
+            Duration::from_secs(60),
+        );
+        let busy = || json!({ "codes": ["DB_BUSY"] });
+        f.s.scheduler.submit(flaky_sub(1, busy(), 1)).await.unwrap();
+        f.s.scheduler.submit(flaky_sub(2, busy(), 1)).await.unwrap();
+        for id in [1, 2] {
+            for _ in 0..500 {
+                let job = f.s.scheduler.get([id; 16]).await.unwrap().unwrap();
+                if job["state"] == "queued" && job["attempt"] == 2 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
+        assert_eq!(f.s.lifecycle.active_work(), 2, "waiting retries are work");
+        assert_eq!(
+            f.s.scheduler.cancel([1; 16], CORR).await.unwrap(),
+            "cancelled"
+        );
+        // *Cancel safely and quit*: the other stays queued and doesn't hold the engine up.
+        f.s.lifecycle
+            .request_shutdown(crate::lifecycle::ShutdownMode::Cancel);
+        let report = f.s.lifecycle.wait_for_exit(Duration::from_secs(5)).await;
+        assert_eq!(report.unfinished, 0);
+        assert_eq!(state(&f.s, 2).await, "queued");
+        assert_eq!(f.runs.load(Ordering::SeqCst), 2);
     }
 }

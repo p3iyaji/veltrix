@@ -817,6 +817,8 @@ pub struct Job {
     pub finished_at: ::std::option::Option<Timestamp>,
     pub job_id: Uuid,
     pub kind: ::std::string::String,
+    #[doc = "1 + the retries declared (§6.3)."]
+    pub max_attempts: ::std::num::NonZeroU64,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub parent_id: ::std::option::Option<Uuid>,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -826,6 +828,9 @@ pub struct Job {
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub started_at: ::std::option::Option<Timestamp>,
     pub state: JobState,
+    #[doc = "When the current attempt runs out of time (§6.3)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub timeout_at: ::std::option::Option<Timestamp>,
 }
 #[doc = "job.cancel: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

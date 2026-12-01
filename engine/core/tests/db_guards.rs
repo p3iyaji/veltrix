@@ -66,9 +66,11 @@ const CLASS_C: &[ClassC] = &[
             "config_hash",
             "correlation_id",
             "created_at",
+            "max_attempts",
+            "timeout_ms",
         ],
         set_once: &[("finished_at", &["finished_at", "result", "error"])],
-        allowed: "state = 'succeeded', attempt = 2, checkpoint = 'step-3'",
+        allowed: "state = 'succeeded', attempt = 2, checkpoint = 'step-3', timeout_at = 'x'",
     },
     ClassC {
         table: "pipeline_runs",

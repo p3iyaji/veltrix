@@ -8,9 +8,12 @@
 //! - **Interruptible steps:** [`CancelToken::run`] abandons a future when a cancel arrives (it
 //!   is dropped), for steps whose partial work is discarded anyway.
 //! - **Child processes:** [`run_child`] stops a child on cancel: `SIGTERM` to its process group,
-//!   then `SIGKILL` after a grace period (Unix); the process is terminated on Windows, where a
-//!   windowless engine can't send console signals. Whole process trees on Windows (job objects)
-//!   and container stop/kill follow with E06-03.
+//!   then `SIGKILL` after a grace period (Unix). On Windows, where a windowless engine can't send
+//!   console signals, the child runs in a job object and its whole process tree is terminated
+//!   (E06-03).
+//! - **Anything else that must be stopped** (containers, E08-03): [`CancelToken::stop_on_cancel`]
+//!   calls a [`Stop`] target's `stop` on cancel, then its `kill` if the work hasn't ended after
+//!   a grace period (E06-03).
 //!
 //! Tokens form a tree: cancelling one cancels everything derived from it. The lifecycle owns the
 //! root and cancels it with [`CancelReason::Shutdown`] on entering `stopping` (§3.4), so every
@@ -19,11 +22,12 @@
 //! an event.
 
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use tokio::process::{Child, Command};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 /// Why work was cancelled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,6 +194,47 @@ impl CancelToken {
             out = step => Ok(out),
         }
     }
+
+    /// Stops `target` if a cancel arrives while the returned guard is alive: `stop` first, then
+    /// `kill` if the guard hasn't been dropped `grace` after the cancel (a container step: its
+    /// runner drops the guard once the container has exited, §4.8). Dropping the guard (the
+    /// work ended) disarms it.
+    pub fn stop_on_cancel(&self, target: Arc<dyn Stop>, grace: Duration) -> StopGuard {
+        let (ended, mut ended_rx) = oneshot::channel::<()>();
+        let token = self.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                biased;
+                _ = &mut ended_rx => return,
+                _ = token.cancelled() => {}
+            }
+            let stopped = async {
+                target.stop().await;
+                let _ = ended_rx.await;
+            };
+            if tokio::time::timeout(grace, stopped).await.is_err() {
+                target.kill().await;
+            }
+        });
+        StopGuard { _ended: ended }
+    }
+}
+
+/// A boxed future for [`Stop`].
+pub type StopFuture<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+
+/// Something outside the engine that work started and a cancel must stop (a container, E08).
+pub trait Stop: Send + Sync + 'static {
+    /// Asks it to stop (a container's `stop`).
+    fn stop(&self) -> StopFuture<'_>;
+    /// Forces it (a container's `kill`).
+    fn kill(&self) -> StopFuture<'_>;
+}
+
+/// Keeps a [`CancelToken::stop_on_cancel`] armed; drop it when the work has ended.
+#[derive(Debug)]
+pub struct StopGuard {
+    _ended: oneshot::Sender<()>,
 }
 
 /// How long a child process gets to exit after `SIGTERM` before it is killed.
@@ -197,7 +242,8 @@ pub const CHILD_GRACE: Duration = Duration::from_secs(10);
 
 /// Prepares `command` so [`stop_child`] reaches everything it starts: its own process group on
 /// Unix (Git, for example, runs `ssh` and remote helpers as children), a new process group on
-/// Windows. The child is also killed if its handle is dropped.
+/// Windows ([`run_child`] also puts it in a job object there). The child is also killed if its
+/// handle is dropped.
 pub fn own_group(command: &mut Command) -> &mut Command {
     #[cfg(unix)]
     command.process_group(0);
@@ -262,18 +308,108 @@ pub enum ChildOutcome {
 }
 
 /// Waits for `child`, stopping it if `token` is cancelled first.
+///
+/// On Windows the child is first put in a job object, and a cancel terminates every process in
+/// it, so helpers it started stop too. Processes it starts before it is added (the moment after
+/// spawning) escape; if the job object can't be made, only the child itself is stopped. The
+/// job object kills whatever is left in it when `run_child` returns.
 pub async fn run_child(
     child: &mut Child,
     token: &CancelToken,
     grace: Duration,
 ) -> std::io::Result<ChildOutcome> {
+    #[cfg(windows)]
+    let tree = win_tree::JobObject::holding(child)
+        .map_err(|e| tracing::warn!("can't put the child in a job object: {e}"))
+        .ok();
     let reason = tokio::select! {
         biased;
         reason = token.cancelled() => reason,
         status = child.wait() => return status.map(ChildOutcome::Exited),
     };
+    #[cfg(windows)]
+    if let Some(tree) = &tree {
+        tree.terminate();
+    }
     let status = stop_child(child, grace).await?;
     Ok(ChildOutcome::Cancelled(reason, status))
+}
+
+/// Whole process trees on Windows: a job object that kills its processes when terminated or
+/// closed.
+#[cfg(windows)]
+#[allow(unsafe_code)] // Win32 job-object APIs; each block has a SAFETY comment.
+mod win_tree {
+    use std::io;
+
+    use tokio::process::Child;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, TerminateJobObject,
+    };
+
+    /// An owned job-object handle.
+    pub(super) struct JobObject(HANDLE);
+
+    // SAFETY: a job-object handle may be used and closed from any thread.
+    unsafe impl Send for JobObject {}
+    // SAFETY: as above; the Win32 calls made through `&self` are thread-safe.
+    unsafe impl Sync for JobObject {}
+
+    impl JobObject {
+        /// A new job object (killing its processes when closed) holding `child`.
+        pub(super) fn holding(child: &Child) -> io::Result<Self> {
+            let process = child
+                .raw_handle()
+                .ok_or_else(|| io::Error::other("the child has exited"))?;
+            // SAFETY: null attributes and name are allowed; the handle is owned by the returned
+            // value (closed on drop) from here on.
+            let job = Self(unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) });
+            if job.0.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            // SAFETY: a zeroed JOBOBJECT_EXTENDED_LIMIT_INFORMATION is a valid value (plain
+            // integers and nested structs of integers).
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let len = u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
+                .map_err(io::Error::other)?;
+            // SAFETY: `info` lives across the call and `len` is its size, as the information
+            // class requires.
+            let set = unsafe {
+                SetInformationJobObject(
+                    job.0,
+                    JobObjectExtendedLimitInformation,
+                    (&raw const info).cast(),
+                    len,
+                )
+            };
+            if set == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            // SAFETY: both handles are valid: the job's is owned here, and the child's lives
+            // as long as `child`, which is borrowed for this call.
+            if unsafe { AssignProcessToJobObject(job.0, process.cast()) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(job)
+        }
+
+        /// Terminates every process in it.
+        pub(super) fn terminate(&self) {
+            // SAFETY: the handle is valid until drop.
+            unsafe { TerminateJobObject(self.0, 1) };
+        }
+    }
+
+    impl Drop for JobObject {
+        fn drop(&mut self) {
+            // SAFETY: the handle is owned and closed exactly once.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
 }
 
 #[cfg(test)]
@@ -424,6 +560,119 @@ mod tests {
             ChildOutcome::Cancelled(CancelReason::Shutdown, _)
         ));
         assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_cancelled_childs_whole_tree_is_terminated() {
+        use tokio::io::AsyncBufReadExt;
+        fn running(pid: u32) -> bool {
+            let out = std::process::Command::new("tasklist")
+                .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout)
+                .to_lowercase()
+                .contains("ping.exe")
+        }
+        // PowerShell starts `ping` and prints its PID; neither stops by itself for a minute.
+        let mut cmd = Command::new("powershell");
+        cmd.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$i = New-Object Diagnostics.ProcessStartInfo 'ping', '-n 60 127.0.0.1'; \
+             $i.UseShellExecute = $false; $i.RedirectStandardOutput = $true; \
+             $p = [Diagnostics.Process]::Start($i); $p.Id; [Console]::Out.Flush(); \
+             Start-Sleep 60",
+        ])
+        .stdout(std::process::Stdio::piped());
+        let mut child = own_group(&mut cmd).spawn().unwrap();
+        let mut lines = tokio::io::BufReader::new(child.stdout.take().unwrap()).lines();
+        let token = CancelToken::new();
+        let canceller = token.clone();
+        let grandchild = tokio::spawn(async move {
+            let pid: u32 = lines
+                .next_line()
+                .await
+                .unwrap()
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
+            assert!(running(pid));
+            canceller.cancel(CancelReason::User);
+            pid
+        });
+        let outcome = run_child(&mut child, &token, CHILD_GRACE).await.unwrap();
+        assert!(matches!(
+            outcome,
+            ChildOutcome::Cancelled(CancelReason::User, _)
+        ));
+        let pid = grandchild.await.unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while running(pid) && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(!running(pid), "the grandchild survived");
+    }
+
+    /// Records what it was asked to do.
+    #[derive(Default)]
+    struct Target {
+        calls: Mutex<Vec<&'static str>>,
+    }
+
+    impl Stop for Target {
+        fn stop(&self) -> StopFuture<'_> {
+            Box::pin(async { lock(&self.calls).push("stop") })
+        }
+        fn kill(&self) -> StopFuture<'_> {
+            Box::pin(async { lock(&self.calls).push("kill") })
+        }
+    }
+
+    async fn settle() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    #[tokio::test]
+    async fn a_stop_target_is_stopped_on_cancel_and_killed_only_after_the_grace() {
+        // The work ends within the grace: stopped, not killed.
+        let target = Arc::new(Target::default());
+        let token = CancelToken::new();
+        let guard = token.stop_on_cancel(
+            Arc::clone(&target) as Arc<dyn Stop>,
+            Duration::from_millis(300),
+        );
+        token.cancel(CancelReason::User);
+        settle().await;
+        assert_eq!(*lock(&target.calls), ["stop"]);
+        drop(guard);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(*lock(&target.calls), ["stop"]);
+
+        // The work doesn't end: killed after the grace.
+        let target = Arc::new(Target::default());
+        let token = CancelToken::new();
+        let _guard = token.stop_on_cancel(
+            Arc::clone(&target) as Arc<dyn Stop>,
+            Duration::from_millis(100),
+        );
+        token.cancel(CancelReason::Timeout);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(*lock(&target.calls), ["stop", "kill"]);
+    }
+
+    #[tokio::test]
+    async fn a_disarmed_stop_target_is_left_alone() {
+        let target = Arc::new(Target::default());
+        let token = CancelToken::new();
+        drop(token.stop_on_cancel(Arc::clone(&target) as Arc<dyn Stop>, Duration::ZERO));
+        settle().await;
+        token.cancel(CancelReason::Shutdown);
+        settle().await;
+        assert!(lock(&target.calls).is_empty());
     }
 
     #[tokio::test]

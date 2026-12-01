@@ -167,9 +167,9 @@ pub static JOB: Machine = Machine {
         ("cancelling", "interrupted"),
         ("interrupted", "queued"),
         ("interrupted", "cancelled"),
-        // Retry of a retryable error (§6.3).
+        // Retry of a retryable error (§6.3). Timeouts are never retried (owner decision,
+        // 2026-12-01).
         ("failed", "queued"),
-        ("timed_out", "queued"),
     ],
 };
 
@@ -788,8 +788,9 @@ mod tests {
         // A half-activated release is recovered, never left interrupted.
         assert!(!DEPLOYMENT.allows("activating", "interrupted"));
         assert!(DEPLOYMENT.allows("activating", "recovering"));
-        // Jobs: retry only from failed or timed out; succeeded is final.
-        assert!(JOB.allows("timed_out", "queued"));
+        // Jobs: retry only after a failure; timeouts and successes are final.
+        assert!(JOB.allows("failed", "queued"));
+        assert!(!JOB.allows("timed_out", "queued"));
         assert!(!JOB.allows("succeeded", "queued"));
         assert!(!APPROVAL.allows("consumed", "approved"));
     }
