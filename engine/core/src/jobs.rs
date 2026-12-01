@@ -1495,6 +1495,18 @@ mod tests {
         .unwrap()
     }
 
+    /// The job once its last attempt has finished.
+    async fn finished(s: &Setup, id: u8) -> Value {
+        for _ in 0..500 {
+            let job = s.scheduler.get([id; 16]).await.unwrap().unwrap();
+            if job["finished_at"].is_string() {
+                return job;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("job {id} didn't finish");
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn retryable_errors_are_retried_after_a_backoff() {
         let f = flaky(
@@ -1542,8 +1554,9 @@ mod tests {
         // One retry declared, two retryable failures: it ends failed on attempt 2.
         let busy = json!({ "codes": ["DB_BUSY", "DB_BUSY"] });
         f.s.scheduler.submit(flaky_sub(1, busy, 1)).await.unwrap();
-        wait_for(&f.s, 1, "failed").await;
-        let job = f.s.scheduler.get([1; 16]).await.unwrap().unwrap();
+        // Attempt 1 passes through `failed` on its way back to `queued`: wait for the end.
+        let job = finished(&f.s, 1).await;
+        assert_eq!(job["state"], "failed");
         assert_eq!(job["attempt"], 2);
         assert_eq!(job["error"]["data"]["code"], "DB_BUSY");
         assert!(job["finished_at"].is_string());
