@@ -218,7 +218,10 @@ async fn serve(
     // Events (§4.7): a new epoch per engine run; engine state changes go on the `engine` topic.
     let epoch = crate::ipc::secret::uuid_v7()
         .map_err(|e| failed(format!("can't create the event epoch: {e}")))?;
-    let bus = EventBus::new(epoch);
+    // State events of jobs, runs and deployments replay from the database (§4.7, E06-02).
+    let transitions = crate::state::TransitionReplay::new(&database)
+        .map_err(|e| failed(format!("can't open the event replay reader: {e}")))?;
+    let bus = EventBus::with_sources(epoch, vec![Arc::new(transitions)]);
     let batching = tokio::spawn(events::run_batching(Arc::clone(&bus)));
     {
         // Every transition, in order: the lifecycle reports each one as it happens.

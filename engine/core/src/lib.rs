@@ -26,6 +26,7 @@ pub mod reconcile;
 pub mod registry;
 pub mod secure_fs;
 pub mod serve;
+pub mod state;
 #[cfg(test)]
 mod test_support;
 pub mod validate;
@@ -42,7 +43,7 @@ pub const IPC_PROTOCOL_MIN: &str = "1.0";
 pub const IPC_PROTOCOL_MAX: &str = "1.0";
 
 /// Engine database schema version (`schemas/sqlite/engine/V1__initial.sql`).
-pub const DB_SCHEMA_VERSION: u32 = 1;
+pub const DB_SCHEMA_VERSION: u32 = 2;
 
 /// Process exit codes shared by all subcommands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -179,6 +180,6 @@ mod tests {
         let text = version_text();
         assert!(text.starts_with("veltrix-engine "));
         assert!(text.contains("ipc-protocol 1.0..1.0"));
-        assert!(text.contains("db-schema 1"));
+        assert!(text.contains(&format!("db-schema {DB_SCHEMA_VERSION}")));
     }
 }
