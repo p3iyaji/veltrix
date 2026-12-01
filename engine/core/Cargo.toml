@@ -72,6 +72,8 @@ windows-sys = { version = "0.61.2", features = [
   "Win32_Security_Cryptography",
   "Win32_System_Pipes",
   "Win32_System_Threading",
+  # Job objects: cancelling a child stops its whole process tree (§4.8, E06-03).
+  "Win32_System_JobObjects",
   # The hidden window that receives WM_QUERYENDSESSION / WM_ENDSESSION (§3.4, E03-03).
   "Win32_Graphics_Gdi",
   "Win32_System_LibraryLoader",

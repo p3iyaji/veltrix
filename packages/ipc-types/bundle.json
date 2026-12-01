@@ -771,6 +771,12 @@
           "type": "integer",
           "minimum": 1
         },
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "1 + the retries declared (§6.3)."
+        },
         "correlation_id": {
           "$ref": "#/$defs/Uuid"
         },
@@ -786,6 +792,17 @@
               "type": "null"
             }
           ]
+        },
+        "timeout_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the current attempt runs out of time (§6.3)."
         },
         "finished_at": {
           "anyOf": [
@@ -811,9 +828,11 @@
         "parent_id",
         "project_id",
         "attempt",
+        "max_attempts",
         "correlation_id",
         "created_at",
         "started_at",
+        "timeout_at",
         "finished_at",
         "result",
         "error"

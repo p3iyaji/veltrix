@@ -50,6 +50,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "state_seq",
         sql: include_str!("../../../schemas/sqlite/engine/V2__state_seq.sql"),
     },
+    Migration {
+        version: 3,
+        name: "job_limits",
+        sql: include_str!("../../../schemas/sqlite/engine/V3__job_limits.sql"),
+    },
 ];
 
 /// One forward-only schema migration.

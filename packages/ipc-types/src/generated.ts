@@ -536,9 +536,17 @@ export interface Job {
   parent_id: Uuid | null;
   project_id: Uuid | null;
   attempt: number;
+  /**
+   * 1 + the retries declared (§6.3).
+   */
+  max_attempts: number;
   correlation_id: Uuid;
   created_at: Timestamp;
   started_at: Timestamp | null;
+  /**
+   * When the current attempt runs out of time (§6.3).
+   */
+  timeout_at: Timestamp | null;
   finished_at: Timestamp | null;
   /**
    * The job's result, once succeeded.
