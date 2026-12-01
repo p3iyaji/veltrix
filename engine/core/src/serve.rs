@@ -221,12 +221,12 @@ async fn serve(
     // State events of jobs, runs and deployments replay from the database (§4.7, E06-02).
     let transitions = crate::state::TransitionReplay::new(&database)
         .map_err(|e| failed(format!("can't open the event replay reader: {e}")))?;
-    // Job output goes to log files (§9.3, E06-06), masked first. No masking until E06-07; no job
-    // kind writes logs before then.
+    // Job output goes to log files (§9.3, E06-06), masked first (§12.2, E06-07): jobs register
+    // each secret before it is released to them.
     let job_logs = crate::joblogs::JobLogs::new(
         &started.paths.data,
         Arc::clone(&database),
-        Arc::new(crate::joblogs::NoMasking),
+        crate::masking::Masking::new(),
     )
     .map_err(|e| failed(format!("can't open the job log reader: {e}")))?;
     // Job topics replay from both: state events from the database, log events from the files.

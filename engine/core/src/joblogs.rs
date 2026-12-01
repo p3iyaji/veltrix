@@ -16,8 +16,7 @@
 //!   [`MAX_JOB_BYTES`] of output a job's further lines are dropped and one `log_truncated` event
 //!   says so.
 //! - **Masking:** every line passes through a [`Masker`] before anything else sees it, so
-//!   secrets never reach the file or a client (§12.2). Until E06-07 the engine uses
-//!   [`NoMasking`]; no job kind writes logs before then.
+//!   secrets never reach the file or a client (§12.2; [`crate::masking`], E06-07).
 //!
 //! The bus calls [`LogSink::persist`] under its lock, so writing is synchronous and short: a
 //! line is appended to an in-memory frame, and a full frame (about 64 KiB) is compressed and
@@ -51,14 +50,25 @@ const HEADER_MAGIC: u32 = 0x184D_2A5A;
 /// first_seq, last_seq, compressed length: three little-endian u64s.
 const HEADER_LEN: u32 = 24;
 
-/// Removes secrets from a line before it is stored or sent (§12.2; E06-07).
+/// Removes secrets from job output before it is stored or sent (§12.2). The engine's is
+/// [`crate::masking::Masking`].
 pub trait Masker: Send + Sync {
     /// `line` of job `job` with every known secret replaced.
     fn mask(&self, job: &[u8; 16], line: &str) -> String;
+    /// `v` with job `job`'s secrets masked in every string (results, errors, events).
+    fn mask_value(&self, _job: &[u8; 16], v: &Value) -> Value {
+        v.clone()
+    }
+    /// Registers secret `name` for job `job` before it is released to it. Returns whether it
+    /// will be masked (values under 6 characters aren't).
+    fn protect(&self, _job: [u8; 16], _name: &str, _value: &secrecy::SecretString) -> bool {
+        false
+    }
+    /// Drops job `job`'s secrets (an attempt ended).
+    fn forget(&self, _job: &[u8; 16]) {}
 }
 
-/// Masks nothing. Used until secret masking exists (E06-07); no job kind writes logs before
-/// then.
+/// Masks nothing (tests of other parts).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoMasking;
 
@@ -281,6 +291,11 @@ impl JobLogs {
                 },
             )
             .unwrap_or((0, None, None, false))
+    }
+
+    /// The masker every line goes through.
+    pub fn masker(&self) -> &Arc<dyn Masker> {
+        &self.masker
     }
 
     /// Masks and limits one line of job `job` before it is published (§9.3, §12.2).

@@ -229,11 +229,24 @@ impl JobContext {
         }
     }
 
-    /// Publishes a `progress` event (`step`, `percent`, `message`, §4.7).
+    /// Publishes a `progress` event (`step`, `percent`, `message`, §4.7), masked.
     pub fn progress(&self, data: Value) {
         if let Some(bus) = &self.bus {
+            let data = match &self.logs {
+                Some(logs) => logs.masker().mask_value(&self.id, &data),
+                None => data,
+            };
             bus.publish(&self.topic(), "progress", data);
         }
+    }
+
+    /// Registers secret `name` for masking (§12.2). Call it **before** releasing the value to
+    /// the job (an environment variable, a mounted file, a command). Returns whether it will
+    /// be masked: values under 6 characters aren't, and readiness warns about them.
+    pub fn protect(&self, name: &str, value: &secrecy::SecretString) -> bool {
+        self.logs
+            .as_ref()
+            .is_some_and(|logs| logs.masker().protect(self.id, name, value))
     }
 }
 
@@ -696,7 +709,8 @@ impl Scheduler {
                     })
                     .await;
                 clock.abort();
-                Some(outcome)
+                // Results and errors are stored and sent: mask them too (§12.2).
+                Some(self.masked(id, outcome))
             }
             _ => None,
         };
@@ -704,10 +718,12 @@ impl Scheduler {
             .finish(id, corr, &token, attempt, q.submission.retries, outcome)
             .await;
         // After the final state change, which sent the job's last log lines out (§9.3).
-        if let Some(logs) = self.logs.get()
-            && let Err(e) = logs.finish(id).await
-        {
-            tracing::error!(job = %uuid_string(&id), "can't close the job log: {e}");
+        if let Some(logs) = self.logs.get() {
+            if let Err(e) = logs.finish(id).await {
+                tracing::error!(job = %uuid_string(&id), "can't close the job log: {e}");
+            }
+            // The next attempt registers its secrets again.
+            logs.masker().forget(&id);
         }
 
         let mut board = self.board();
@@ -737,6 +753,20 @@ impl Scheduler {
             drop(q.guard);
         }
         self.dispatch();
+    }
+
+    fn masked(&self, id: [u8; 16], outcome: Result<Value, RpcError>) -> Result<Value, RpcError> {
+        let Some(m) = self.logs.get().map(|l| l.masker()) else {
+            return outcome;
+        };
+        match outcome {
+            Ok(v) => Ok(m.mask_value(&id, &v)),
+            Err(mut e) => {
+                e.message = m.mask(&id, &e.message);
+                e.data = m.mask_value(&id, &e.data);
+                Err(e)
+            }
+        }
     }
 
     /// Records how a job ended. Returns whether it goes back in line for a retry.
@@ -2352,5 +2382,108 @@ mod tests {
             kinds.iter().filter(|k| *k == "log").count() >= 3,
             "{kinds:?}"
         );
+    }
+
+    /// Registers a secret, then leaks it every way a job can.
+    struct Leaky;
+
+    const TOKEN: &str = "tok_9f8e7d6c5b4a";
+
+    impl JobRunner for Leaky {
+        fn kind(&self) -> &'static str {
+            "t.leaky"
+        }
+        fn resources(&self, _: &Submission) -> Vec<Resource> {
+            vec![]
+        }
+        fn run(&self, ctx: JobContext) -> JobFuture {
+            Box::pin(async move {
+                assert!(ctx.protect("API_TOKEN", &secrecy::SecretString::from(TOKEN.to_owned())));
+                ctx.log(
+                    Stream::Stdout,
+                    None,
+                    &format!("curl -H 'Authorization: {TOKEN}'"),
+                );
+                ctx.progress(json!({ "message": format!("using {TOKEN}") }));
+                if ctx.input.get("fail").is_some() {
+                    return Err(RpcError::veltrix(
+                        "ENGINE_INTERNAL",
+                        format!("rejected {TOKEN}"),
+                        json!({ "token": TOKEN }),
+                    ));
+                }
+                Ok(json!({ "echo": TOKEN }))
+            })
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_protected_secret_never_reaches_logs_events_or_stored_results() {
+        let t = TempDir::new("jobs-mask");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        let lifecycle = Lifecycle::new();
+        lifecycle.mark_ready();
+        let masking = crate::masking::Masking::new();
+        let logs = JobLogs::new(t.path(), Arc::clone(&db), Arc::clone(&masking) as _).unwrap();
+        let bus = EventBus::with_sources("e".into(), vec![Arc::clone(&logs) as _]);
+        bus.set_log_sink(Arc::clone(&logs) as _);
+        let scheduler = Scheduler::new(
+            Arc::clone(&db),
+            Arc::clone(&lifecycle),
+            Some(Arc::clone(&bus)),
+            vec![Arc::new(Leaky)],
+            Limits::default(),
+        );
+        scheduler.attach_logs(Arc::clone(&logs));
+        let mut events = bus.connect("c");
+        let topics: Vec<(String, Option<u64>)> = [1u8, 2]
+            .iter()
+            .map(|i| (format!("job/{}", uuid_string(&[*i; 16])), None))
+            .collect();
+        bus.subscribe("c", &topics).unwrap();
+        let s = Setup {
+            _t: t,
+            lifecycle,
+            scheduler,
+            release: HashMap::new(),
+            started: Arc::default(),
+        };
+        let sub = |id: u8, input: Value| Submission {
+            correlation_id: CORR,
+            ..Submission::new([id; 16], "t.leaky", input.as_object().cloned().unwrap())
+        };
+        s.scheduler.submit(sub(1, json!({}))).await.unwrap();
+        s.scheduler
+            .submit(sub(2, json!({ "fail": true })))
+            .await
+            .unwrap();
+        let ok = finished(&s, 1).await;
+        let failed = finished(&s, 2).await;
+        assert_eq!(ok["result"], json!({ "echo": "•••[API_TOKEN]" }));
+        assert_eq!(failed["error"]["message"], "rejected •••[API_TOKEN]");
+        assert!(!failed.to_string().contains(TOKEN), "{failed}");
+
+        let mut seen = String::new();
+        while let Ok(e) = tokio::time::timeout(Duration::from_millis(100), events.next()).await {
+            seen.push_str(&e.data.to_string());
+        }
+        assert!(seen.contains("•••[API_TOKEN]"), "{seen}");
+        assert!(!seen.contains(TOKEN), "{seen}");
+        for id in [1u8, 2] {
+            let page = logs.read(&[id; 16], 1, 100).unwrap();
+            let text = serde_json::to_string(&page.lines).unwrap();
+            assert!(
+                text.contains("•••[API_TOKEN]") && !text.contains(TOKEN),
+                "{text}"
+            );
+        }
+        // Secrets are dropped when the attempt ends (just after its end is recorded).
+        for _ in 0..200 {
+            if masking.set(&[1; 16]).is_none() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(masking.set(&[1; 16]).is_none());
     }
 }
