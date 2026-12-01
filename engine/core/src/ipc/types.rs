@@ -804,6 +804,226 @@ impl ::std::convert::From<::serde_json::Value> for IpcV1 {
         Self(value)
     }
 }
+#[doc = "A job record (Engine Spec §6.1)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Job {
+    pub attempt: ::std::num::NonZeroU64,
+    pub correlation_id: Uuid,
+    pub created_at: Timestamp,
+    #[doc = "The RpcError-shaped error, once failed."]
+    pub error: ::serde_json::Value,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub finished_at: ::std::option::Option<Timestamp>,
+    pub job_id: Uuid,
+    pub kind: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub parent_id: ::std::option::Option<Uuid>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub project_id: ::std::option::Option<Uuid>,
+    #[doc = "The job's result, once succeeded."]
+    pub result: ::serde_json::Value,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub started_at: ::std::option::Option<Timestamp>,
+    pub state: JobState,
+}
+#[doc = "job.cancel: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JobCancelInput {
+    pub job_id: Uuid,
+}
+#[doc = "job.cancel: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JobCancelResult {
+    pub state: JobState,
+}
+#[doc = "job.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JobGetInput {
+    pub job_id: Uuid,
+}
+#[doc = "job.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JobGetResult {
+    pub job: Job,
+}
+#[doc = "job.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JobListInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub before_job_id: ::std::option::Option<Uuid>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<JobListInputKind>,
+    #[serde(default = "defaults::default_nzu64::<::std::num::NonZeroU64, 50>")]
+    pub limit: ::std::num::NonZeroU64,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub project_id: ::std::option::Option<Uuid>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub states: ::std::vec::Vec<JobState>,
+}
+impl ::std::default::Default for JobListInput {
+    fn default() -> Self {
+        Self {
+            before_job_id: Default::default(),
+            kind: Default::default(),
+            limit: defaults::default_nzu64::<::std::num::NonZeroU64, 50>(),
+            project_id: Default::default(),
+            states: Default::default(),
+        }
+    }
+}
+#[doc = "`JobListInputKind`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct JobListInputKind(::std::string::String);
+impl ::std::ops::Deref for JobListInputKind {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<JobListInputKind> for ::std::string::String {
+    fn from(value: JobListInputKind) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for JobListInputKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for JobListInputKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for JobListInputKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for JobListInputKind {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "job.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JobListResult {
+    pub jobs: ::std::vec::Vec<Job>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_before_job_id: ::std::option::Option<Uuid>,
+}
+#[doc = "Job state (Engine Spec §7.2)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum JobState {
+    #[serde(rename = "queued")]
+    Queued,
+    #[serde(rename = "preparing")]
+    Preparing,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "waiting_approval")]
+    WaitingApproval,
+    #[serde(rename = "cancelling")]
+    Cancelling,
+    #[serde(rename = "succeeded")]
+    Succeeded,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "timed_out")]
+    TimedOut,
+    #[serde(rename = "cancelled")]
+    Cancelled,
+    #[serde(rename = "skipped")]
+    Skipped,
+    #[serde(rename = "interrupted")]
+    Interrupted,
+}
+impl ::std::fmt::Display for JobState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Queued => f.write_str("queued"),
+            Self::Preparing => f.write_str("preparing"),
+            Self::Running => f.write_str("running"),
+            Self::WaitingApproval => f.write_str("waiting_approval"),
+            Self::Cancelling => f.write_str("cancelling"),
+            Self::Succeeded => f.write_str("succeeded"),
+            Self::Failed => f.write_str("failed"),
+            Self::TimedOut => f.write_str("timed_out"),
+            Self::Cancelled => f.write_str("cancelled"),
+            Self::Skipped => f.write_str("skipped"),
+            Self::Interrupted => f.write_str("interrupted"),
+        }
+    }
+}
+impl ::std::str::FromStr for JobState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "queued" => Ok(Self::Queued),
+            "preparing" => Ok(Self::Preparing),
+            "running" => Ok(Self::Running),
+            "waiting_approval" => Ok(Self::WaitingApproval),
+            "cancelling" => Ok(Self::Cancelling),
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            "timed_out" => Ok(Self::TimedOut),
+            "cancelled" => Ok(Self::Cancelled),
+            "skipped" => Ok(Self::Skipped),
+            "interrupted" => Ok(Self::Interrupted),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for JobState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for JobState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "Every code in schemas/ipc/error-catalogue.json. New codes may appear in a minor version."]
 #[derive(
     :: serde :: Deserialize,

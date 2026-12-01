@@ -16,6 +16,7 @@ use crate::ipc::connection::Handler;
 use crate::ipc::handshake::Session;
 use crate::ipc::jsonrpc::{RpcError, code};
 use crate::ipc::secret::hex;
+use crate::jobs::{ListFilter, Scheduler, job_id_of};
 use crate::lifecycle::{Lifecycle, ShutdownMode, State, not_accepting};
 use crate::logging::Logging;
 use crate::reconcile::Reconciliation;
@@ -32,6 +33,7 @@ pub struct EngineOps {
     reconciliation: Option<Reconciliation>,
     events: Option<Arc<EventBus>>,
     idempotency: Option<Arc<Idempotency>>,
+    jobs: Option<Arc<Scheduler>>,
 }
 
 /// Most records `audit.list` returns at once.
@@ -56,7 +58,66 @@ impl EngineOps {
             reconciliation: None,
             events: None,
             idempotency: None,
+            jobs: None,
         }
+    }
+
+    /// Adds the job scheduler (`job.get`, `job.list`, `job.cancel`).
+    pub fn with_jobs(mut self, jobs: Arc<Scheduler>) -> Self {
+        self.jobs = Some(jobs);
+        self
+    }
+
+    fn jobs(&self) -> Result<&Arc<Scheduler>, RpcError> {
+        self.jobs.as_ref().ok_or_else(|| {
+            RpcError::veltrix(
+                "DB_UNAVAILABLE",
+                "the job scheduler isn't running",
+                json!({}),
+            )
+        })
+    }
+
+    async fn job_get(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = job_id_of(&call.input)?;
+        match self.jobs()?.get(id).await? {
+            Some(job) => Ok(json!({ "job": job })),
+            None => Err(crate::state::StateError::NotFound(crate::state::Entity::Job, id).into()),
+        }
+    }
+
+    async fn job_list(&self, call: &Call) -> Result<Value, RpcError> {
+        let i = &call.input;
+        let uuid = |k: &str| {
+            i.get(k)
+                .and_then(Value::as_str)
+                .and_then(crate::ipc::secret::parse_uuid)
+        };
+        let filter = ListFilter {
+            states: i
+                .get("states")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            kind: i.get("kind").and_then(Value::as_str).map(str::to_owned),
+            project_id: uuid("project_id"),
+            before: uuid("before_job_id"),
+            limit: i.get("limit").and_then(Value::as_u64).unwrap_or(50) as u32,
+        };
+        let (jobs, next) = self.jobs()?.list(filter).await?;
+        Ok(json!({ "jobs": jobs, "next_before_job_id": next }))
+    }
+
+    async fn job_cancel(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = job_id_of(&call.input)?;
+        let corr = crate::ipc::secret::parse_uuid(&call.correlation_id).unwrap_or(id);
+        let state = self.jobs()?.cancel(id, corr).await?;
+        Ok(json!({ "state": state }))
     }
 
     /// Adds the event bus (`events.subscribe`, `events.unsubscribe`).
@@ -415,6 +476,9 @@ impl EngineOps {
             "audit.export" => self.audit_export(call).await,
             "events.subscribe" => self.events_subscribe(session, call),
             "events.unsubscribe" => self.events_unsubscribe(session, call),
+            "job.get" => self.job_get(call).await,
+            "job.list" => self.job_list(call).await,
+            "job.cancel" => self.job_cancel(call).await,
             "approval.confirm" => confirm::confirm(self.database()?, call).await,
             "approval.reject" => confirm::reject(self.database()?, call).await,
             // Registered (it has a schema) but its story hasn't implemented it yet.

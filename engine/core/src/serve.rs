@@ -239,8 +239,17 @@ async fn serve(
             );
         });
     }
+    // Jobs (§6, E06-01). Job kinds register their runners in their own stories.
+    let jobs = crate::jobs::Scheduler::new(
+        Arc::clone(&database),
+        Arc::clone(&lifecycle),
+        Some(Arc::clone(&bus)),
+        Vec::new(),
+        crate::jobs::Limits::default(),
+    );
     let mut ops = EngineOps::new(Arc::clone(&lifecycle))
         .with_database(Arc::clone(&database))
+        .with_jobs(jobs)
         .with_vault(vault)
         .with_events(Arc::clone(&bus));
     if let Some(r) = reconciliation {

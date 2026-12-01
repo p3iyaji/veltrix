@@ -50,6 +50,24 @@ export type LifecycleState = "starting" | "ready" | "draining" | "stopping";
  */
 export type Topic = string;
 /**
+ * Job state (Engine Spec §7.2).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "JobState".
+ */
+export type JobState =
+  | "queued"
+  | "preparing"
+  | "running"
+  | "waiting_approval"
+  | "cancelling"
+  | "succeeded"
+  | "failed"
+  | "timed_out"
+  | "cancelled"
+  | "skipped"
+  | "interrupted";
+/**
  * Every code in schemas/ipc/error-catalogue.json. New codes may appear in a minor version.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -505,6 +523,110 @@ export interface EventsUnsubscribeInput {
  * via the `definition` "EventsUnsubscribeResult".
  */
 export interface EventsUnsubscribeResult {}
+/**
+ * A job record (Engine Spec §6.1).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "Job".
+ */
+export interface Job {
+  job_id: Uuid;
+  kind: string;
+  state: JobState;
+  parent_id: Uuid | null;
+  project_id: Uuid | null;
+  attempt: number;
+  correlation_id: Uuid;
+  created_at: Timestamp;
+  started_at: Timestamp | null;
+  finished_at: Timestamp | null;
+  /**
+   * The job's result, once succeeded.
+   */
+  result: {
+    [k: string]: unknown | undefined;
+  };
+  /**
+   * The RpcError-shaped error, once failed.
+   */
+  error: {
+    [k: string]: unknown | undefined;
+  };
+}
+/**
+ * job.cancel: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "JobCancelInput".
+ */
+export interface JobCancelInput {
+  job_id: Uuid;
+}
+/**
+ * job.cancel: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "JobCancelResult".
+ */
+export interface JobCancelResult {
+  state: JobState;
+}
+/**
+ * job.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "JobGetInput".
+ */
+export interface JobGetInput {
+  job_id: Uuid;
+}
+/**
+ * job.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "JobGetResult".
+ */
+export interface JobGetResult {
+  job: Job;
+}
+/**
+ * job.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "JobListInput".
+ */
+export interface JobListInput {
+  /**
+   * @minItems 1
+   * @maxItems 11
+   */
+  states?:
+    | [JobState]
+    | [JobState, JobState]
+    | [JobState, JobState, JobState]
+    | [JobState, JobState, JobState, JobState]
+    | [JobState, JobState, JobState, JobState, JobState]
+    | [JobState, JobState, JobState, JobState, JobState, JobState]
+    | [JobState, JobState, JobState, JobState, JobState, JobState, JobState]
+    | [JobState, JobState, JobState, JobState, JobState, JobState, JobState, JobState]
+    | [JobState, JobState, JobState, JobState, JobState, JobState, JobState, JobState, JobState]
+    | [JobState, JobState, JobState, JobState, JobState, JobState, JobState, JobState, JobState, JobState]
+    | [JobState, JobState, JobState, JobState, JobState, JobState, JobState, JobState, JobState, JobState, JobState];
+  kind?: string;
+  project_id?: Uuid;
+  before_job_id?: Uuid;
+  limit?: number;
+}
+/**
+ * job.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "JobListResult".
+ */
+export interface JobListResult {
+  jobs: Job[];
+  next_before_job_id: Uuid | null;
+}
 /**
  * data of a `log` event: lines batched every 50 ms or 200 lines.
  *

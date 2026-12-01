@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/job.list.json",
+  "title": "job.list",
+  "description": "Jobs, newest first, optionally filtered (Engine Spec §6.1). Page with before_job_id.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "states": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/JobState"
+          },
+          "minItems": 1,
+          "maxItems": 11
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "project_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "before_job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
+        }
+      },
+      "required": []
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/Job"
+          }
+        },
+        "next_before_job_id": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "jobs",
+        "next_before_job_id"
+      ]
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/job.get.json",
+  "title": "job.get",
+  "description": "One job (Engine Spec §6.1).",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "job_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "job": {
+          "$ref": "common.json#/$defs/Job"
+        }
+      },
+      "required": [
+        "job"
+      ]
+    }
+  }
+}
