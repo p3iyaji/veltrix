@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/job.cancel.json",
+  "title": "job.cancel",
+  "description": "Asks a job to cancel (Engine Spec §4.8). Answers at once with the job's state; the final state arrives as an event on job/<id>. Cancellation is cooperative.",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "job_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "$ref": "common.json#/$defs/JobState"
+        }
+      },
+      "required": [
+        "state"
+      ]
+    }
+  }
+}

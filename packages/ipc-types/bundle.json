@@ -733,6 +733,221 @@
       "type": "string",
       "description": "32 bytes as 64 lowercase hexadecimal characters."
     },
+    "Job": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A job record (Engine Spec §6.1).",
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "description": "The job's result, once succeeded."
+        },
+        "error": {
+          "description": "The RpcError-shaped error, once failed."
+        }
+      },
+      "required": [
+        "job_id",
+        "kind",
+        "state",
+        "parent_id",
+        "project_id",
+        "attempt",
+        "correlation_id",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "result",
+        "error"
+      ]
+    },
+    "JobCancelInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "description": "job.cancel: input."
+    },
+    "JobCancelResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/JobState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "description": "job.cancel: result."
+    },
+    "JobGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "description": "job.get: input."
+    },
+    "JobGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "job": {
+          "$ref": "#/$defs/Job"
+        }
+      },
+      "required": [
+        "job"
+      ],
+      "description": "job.get: result."
+    },
+    "JobListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "states": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JobState"
+          },
+          "minItems": 1,
+          "maxItems": 11
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "project_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "before_job_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
+        }
+      },
+      "required": [],
+      "description": "job.list: input."
+    },
+    "JobListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Job"
+          }
+        },
+        "next_before_job_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "jobs",
+        "next_before_job_id"
+      ],
+      "description": "job.list: result."
+    },
+    "JobState": {
+      "type": "string",
+      "description": "Job state (Engine Spec §7.2).",
+      "enum": [
+        "queued",
+        "preparing",
+        "running",
+        "waiting_approval",
+        "cancelling",
+        "succeeded",
+        "failed",
+        "timed_out",
+        "cancelled",
+        "skipped",
+        "interrupted"
+      ]
+    },
     "KnownErrorCode": {
       "type": "string",
       "enum": [

@@ -183,6 +183,109 @@
           "description": "The single-use token from approval.confirm, sent when the call that returned CONFIRM_REQUIRED is repeated."
         }
       }
+    },
+    "JobState": {
+      "type": "string",
+      "description": "Job state (Engine Spec §7.2).",
+      "enum": [
+        "queued",
+        "preparing",
+        "running",
+        "waiting_approval",
+        "cancelling",
+        "succeeded",
+        "failed",
+        "timed_out",
+        "cancelled",
+        "skipped",
+        "interrupted"
+      ]
+    },
+    "Job": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A job record (Engine Spec §6.1).",
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "description": "The job's result, once succeeded."
+        },
+        "error": {
+          "description": "The RpcError-shaped error, once failed."
+        }
+      },
+      "required": [
+        "job_id",
+        "kind",
+        "state",
+        "parent_id",
+        "project_id",
+        "attempt",
+        "correlation_id",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "result",
+        "error"
+      ]
     }
   }
 }
