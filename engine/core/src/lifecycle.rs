@@ -89,6 +89,9 @@ pub struct Lifecycle {
     /// The root of every job's cancel token (E04-07): cancelled on entering `stopping`.
     cancel: CancelToken,
     observer: std::sync::OnceLock<Observer>,
+    /// Held across each state change and its report to the observer, so reports follow the
+    /// order of the changes even when two threads change the state at once.
+    transitions: std::sync::Mutex<()>,
 }
 
 impl fmt::Debug for Lifecycle {
@@ -108,6 +111,7 @@ impl Lifecycle {
             active: watch::Sender::new(0),
             cancel: CancelToken::new(),
             observer: std::sync::OnceLock::new(),
+            transitions: std::sync::Mutex::new(()),
         })
     }
 
@@ -115,6 +119,12 @@ impl Lifecycle {
     /// no state is skipped however quickly the next one follows. Set once.
     pub fn observe(&self, f: impl Fn(State) + Send + Sync + 'static) {
         let _ = self.observer.set(Box::new(f));
+    }
+
+    fn order(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.transitions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn changed(&self, to: State) {
@@ -135,6 +145,7 @@ impl Lifecycle {
 
     /// `starting → ready`, once start-up has finished.
     pub fn mark_ready(&self) {
+        let _order = self.order();
         let changed = self.state.send_if_modified(|s| {
             let change = *s == State::Starting;
             if change {
@@ -153,6 +164,7 @@ impl Lifecycle {
     /// The state returned is the one this request produced, not a fresh read: the shutdown
     /// driver may already have moved an idle engine on from `draining` to `stopping`.
     pub fn request_shutdown(&self, mode: ShutdownMode) -> State {
+        let _order = self.order();
         let mut result = State::Stopping;
         let changed = self.state.send_if_modified(|s| {
             let next = match (*s, mode) {
@@ -175,6 +187,7 @@ impl Lifecycle {
     /// `draining → ready` (for example, the user chose *Later* during an upgrade). Returns
     /// whether the engine is now ready.
     pub fn resume(&self) -> bool {
+        let _order = self.order();
         let changed = self.state.send_if_modified(|s| {
             let change = *s == State::Draining;
             if change {
@@ -400,5 +413,30 @@ mod tests {
             *seen.lock().unwrap(),
             [State::Ready, State::Draining, State::Stopping]
         );
+    }
+
+    #[test]
+    fn reports_follow_the_order_of_concurrent_changes() {
+        // A drain request and the shutdown driver's move to stopping can race; the observer
+        // must never see stopping before draining.
+        for _ in 0..500 {
+            let l = Lifecycle::new();
+            let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let log = Arc::clone(&seen);
+            l.observe(move |s| log.lock().unwrap().push(s));
+            l.mark_ready();
+            let other = {
+                let l = Arc::clone(&l);
+                std::thread::spawn(move || l.request_shutdown(ShutdownMode::Drain))
+            };
+            l.request_shutdown(ShutdownMode::Cancel);
+            other.join().unwrap();
+            let seen = seen.lock().unwrap().clone();
+            assert!(
+                seen == [State::Ready, State::Draining, State::Stopping]
+                    || seen == [State::Ready, State::Stopping],
+                "{seen:?}"
+            );
+        }
     }
 }
