@@ -1,11 +1,11 @@
-//! `job.get`, `job.list` and `job.cancel` against the real engine (Engine Spec §6.1, §4.8;
-//! backlog E06-01). The scheduler itself is tested in-process with test job kinds: no real job
+//! `job.get`, `job.list`, `job.cancel` and `job.resume` against the real engine (Engine Spec
+//! §6.1, §4.8, §8.3; backlog E06-01, E06-04). The scheduler itself is tested in-process with test job kinds: no real job
 //! kind is registered yet.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
-use common::{Home, call, connect, hello, start_engine, token_of};
+use common::{Home, call, call_raw, connect, hello, start_engine, token_of};
 use serde_json::json;
 
 const UNKNOWN: &str = "0193a4b2-0000-7000-8000-00000000abcd";
@@ -28,6 +28,17 @@ async fn job_operations_answer_through_the_registry() {
     assert_eq!(r["error"]["data"]["code"], "JOB_NOT_FOUND", "{r}");
 
     let r = call(&mut c, 3, "job.cancel", json!({ "job_id": UNKNOWN })).await;
+    assert_eq!(r["error"]["data"]["code"], "JOB_NOT_FOUND", "{r}");
+
+    // job.resume is idempotent: it needs an idempotency key.
+    let r = call(&mut c, 6, "job.resume", json!({ "job_id": UNKNOWN })).await;
+    assert!(r["error"].is_object(), "{r}");
+    let meta = json!({
+        "operation_id": veltrix_core::ipc::secret::uuid_v7().unwrap(),
+        "idempotency_key": veltrix_core::ipc::secret::uuid_v7().unwrap(),
+    });
+    let params = json!({ "meta": meta, "input": { "job_id": UNKNOWN } });
+    let r = call_raw(&mut c, 7, "job.resume", params).await;
     assert_eq!(r["error"]["data"]["code"], "JOB_NOT_FOUND", "{r}");
 
     // Validated by the schema before the handler sees it.

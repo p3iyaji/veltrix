@@ -217,6 +217,22 @@ impl Lifecycle {
         })
     }
 
+    /// Registers work found by restart recovery (queued jobs, §8.3): like
+    /// [`Lifecycle::begin_work`], but also while `starting`, because recovery runs before the
+    /// engine is ready.
+    pub fn begin_recovered_work(self: &Arc<Self>) -> Result<WorkGuard, RpcError> {
+        let state = self.state.borrow();
+        if !matches!(*state, State::Starting | State::Ready) {
+            return Err(not_accepting(*state));
+        }
+        self.active.send_modify(|n| *n += 1);
+        drop(state);
+        Ok(WorkGuard {
+            lifecycle: Arc::clone(self),
+            cancel: self.cancel.child(),
+        })
+    }
+
     /// Watches state changes.
     pub fn subscribe(&self) -> watch::Receiver<State> {
         self.state.subscribe()

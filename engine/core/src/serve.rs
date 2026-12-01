@@ -247,6 +247,11 @@ async fn serve(
         Vec::new(),
         crate::jobs::Limits::default(),
     );
+    // Restart recovery (§8.3, E06-04), before the engine is ready. Leftover containers are
+    // cleared once the runtime adapter exists (E08-03).
+    jobs.recover(None)
+        .await
+        .map_err(|e| failed(format!("restart recovery failed: {}", e.message)))?;
     let mut ops = EngineOps::new(Arc::clone(&lifecycle))
         .with_database(Arc::clone(&database))
         .with_jobs(jobs)
@@ -264,7 +269,6 @@ async fn serve(
     let signals =
         os_signals::listen().map_err(|e| failed(format!("can't listen for OS signals: {e}")))?;
     started.publish(listener.endpoint(), &token)?;
-    // Database, migrations and restart recovery (E05, E06) will run before this point.
     lifecycle.mark_ready();
     tracing::info!(
         pid = std::process::id(),

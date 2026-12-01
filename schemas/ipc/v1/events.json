@@ -90,6 +90,49 @@
           "$ref": "common.json#/$defs/LifecycleState"
         }
       }
+    },
+    "RecoveredData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "interrupted_jobs",
+        "interrupted_runs",
+        "failed_change_plans",
+        "requeued",
+        "unscheduled"
+      ],
+      "description": "data of a `recovered` event on the `engine` topic: what restart recovery did (Engine Spec §8.3). Sent once at start-up when there was anything to recover; the jobs stay findable with job.list.",
+      "properties": {
+        "interrupted_jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/Uuid"
+          }
+        },
+        "interrupted_runs": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/Uuid"
+          }
+        },
+        "failed_change_plans": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/Uuid"
+          }
+        },
+        "requeued": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unscheduled": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/Uuid"
+          },
+          "description": "Queued jobs whose kind has no runner: left queued."
+        }
+      }
     }
   }
 }
