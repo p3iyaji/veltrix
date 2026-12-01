@@ -205,16 +205,23 @@ impl JobLogs {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let mut file = OpenOptions::new()
-            .create(true)
-            .read(true)
-            .append(true)
-            .open(&path)?;
-        let (good_end, _) = scan(&mut file)?;
-        if good_end < file.metadata()?.len() {
-            tracing::warn!(job = %uuid_string(&job), "dropping a log frame cut short");
-            file.set_len(good_end)?;
+        // Drop a frame a crash cut short. Truncating needs a writable handle: Windows refuses
+        // it through an append-only one.
+        {
+            let mut check = OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .read(true)
+                .write(true)
+                .open(&path)?;
+            let (good_end, _) = scan(&mut check)?;
+            if good_end < check.metadata()?.len() {
+                tracing::warn!(job = %uuid_string(&job), "dropping a log frame cut short");
+                check.set_len(good_end)?;
+                check.sync_data()?;
+            }
         }
+        let file = OpenOptions::new().append(true).open(&path)?;
         let now = now_utc_millis();
         let rel = relative.clone();
         self.database
