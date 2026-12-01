@@ -33,6 +33,16 @@
 //!   (process groups; job objects on Windows), anything else (containers, E08-03) through
 //!   [`CancelToken::stop_on_cancel`].
 //!
+//! - **Restart recovery (§8.3, E06-04):** [`Scheduler::recover`] runs at start-up, before the
+//!   engine is ready. Jobs and pipeline runs left `preparing`, `running` or `cancelling` become
+//!   `interrupted` (reason `restart`), and what they left behind is cleared through
+//!   [`Leftovers`]. Change plans left `applying` become `failed`. Each gets an audit event, and
+//!   one `recovered` event on the `engine` topic sums it up. Queued jobs go back in line in the
+//!   order they were submitted and start once the engine is ready.
+//! - **Resume:** [`Scheduler::resume`] (`job.resume`) puts an `interrupted` job back in line,
+//!   with its attempt number, retries and time limit; its runner gets the last checkpoint.
+//!   `job.cancel` ends an interrupted job `cancelled`.
+//!
 //! No real job kind exists yet: the first ones (discovery, pipeline runs) register their
 //! [`JobRunner`]s in their own stories.
 
@@ -45,6 +55,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 use tokio::time::Instant;
 
+use crate::audit::{self, AuditEvent};
 use crate::cancel::{CancelReason, CancelToken};
 use crate::canonical::canonical_json;
 use crate::db::{Database, DbError};
@@ -182,6 +193,8 @@ pub struct JobContext {
     pub project_id: Option<[u8; 16]>,
     /// Which attempt this is (1 for the first run).
     pub attempt: u8,
+    /// The last completed step (`jobs.checkpoint`, §8.1), when resuming: continue after it.
+    pub checkpoint: Option<String>,
     /// Cancelled by `job.cancel` (reason `user`), at shutdown (`shutdown`) or when the attempt
     /// runs out of time (`timeout`). Check it at safe points ([`CancelToken::checkpoint`]).
     pub token: CancelToken,
@@ -240,6 +253,59 @@ struct Queued {
     timeout: Duration,
     /// A retry waits for its backoff.
     not_before: Option<Instant>,
+    /// Where a resumed job continues.
+    checkpoint: Option<String>,
+}
+
+/// Clears what an interrupted job left behind: containers, networks and volumes labelled with
+/// its ID (§8.3). The runtime adapter implements it (E08-03).
+pub trait Leftovers: Send + Sync {
+    /// Stops and removes job `id`'s labelled resources. Logs its own failures.
+    fn clear(&self, id: [u8; 16]) -> crate::cancel::StopFuture<'_>;
+}
+
+/// What restart recovery did.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Recovery {
+    /// Jobs set to `interrupted`.
+    pub interrupted_jobs: Vec<[u8; 16]>,
+    /// Pipeline runs set to `interrupted`.
+    pub interrupted_runs: Vec<[u8; 16]>,
+    /// Change plans set to `failed` (partial).
+    pub failed_change_plans: Vec<[u8; 16]>,
+    /// Queued jobs back in line.
+    pub requeued: usize,
+    /// Queued jobs whose kind has no runner: left queued, not scheduled.
+    pub unscheduled: Vec<[u8; 16]>,
+}
+
+impl Recovery {
+    fn is_empty(&self) -> bool {
+        self.interrupted_jobs.is_empty()
+            && self.interrupted_runs.is_empty()
+            && self.failed_change_plans.is_empty()
+            && self.requeued == 0
+            && self.unscheduled.is_empty()
+    }
+
+    fn json(&self) -> Value {
+        let ids = |v: &[[u8; 16]]| v.iter().map(uuid_string).collect::<Vec<_>>();
+        json!({
+            "interrupted_jobs": ids(&self.interrupted_jobs),
+            "interrupted_runs": ids(&self.interrupted_runs),
+            "failed_change_plans": ids(&self.failed_change_plans),
+            "requeued": self.requeued,
+            "unscheduled": ids(&self.unscheduled),
+        })
+    }
+}
+
+/// A job as stored, enough to queue it again.
+struct Stored {
+    submission: Submission,
+    state: String,
+    attempt: u8,
+    checkpoint: Option<String>,
 }
 
 struct Running {
@@ -315,6 +381,19 @@ impl Scheduler {
             backoff,
             board: Mutex::new(Board::default()),
             me: me.clone(),
+        });
+        // Recovered jobs wait for the engine to be ready.
+        let me = Arc::downgrade(&scheduler);
+        let mut states = lifecycle.subscribe();
+        tokio::spawn(async move {
+            if states
+                .wait_for(|s| *s != EngineState::Starting)
+                .await
+                .is_ok()
+                && let Some(s) = me.upgrade()
+            {
+                s.dispatch();
+            }
         });
         let me = Arc::downgrade(&scheduler);
         let mut states = lifecycle.subscribe();
@@ -429,6 +508,7 @@ impl Scheduler {
             attempt: 1,
             timeout,
             not_before: None,
+            checkpoint: None,
         });
         self.dispatch();
         let state = self.get(s.id).await?.map_or_else(
@@ -473,8 +553,12 @@ impl Scheduler {
 
     /// Starts every queued job that can run now.
     fn dispatch(&self) {
-        // Nothing new starts once the engine is stopping: queued jobs stay queued.
-        if self.lifecycle.state() == EngineState::Stopping {
+        // Jobs start once the engine is ready (recovered ones wait for that), and still while
+        // draining; nothing new starts once it is stopping: queued jobs stay queued.
+        if !matches!(
+            self.lifecycle.state(),
+            EngineState::Ready | EngineState::Draining
+        ) {
             return;
         }
         let mut starts = Vec::new();
@@ -564,6 +648,7 @@ impl Scheduler {
                         input: q.submission.input.clone(),
                         project_id: q.submission.project_id,
                         attempt,
+                        checkpoint: q.checkpoint.clone(),
                         token: token.clone(),
                         bus: self.bus.clone(),
                     })
@@ -725,6 +810,8 @@ impl Scheduler {
                     )
                     .await
             }
+            // Cancelled while it was being put back in line: it has ended already.
+            (None, None) if current.as_deref() == Some("cancelled") => return false,
             // Couldn't start (logged above), or no runner: fail it.
             (None, None) => {
                 let e = RpcError::veltrix("ENGINE_INTERNAL", "the job couldn't start", json!({}));
@@ -826,17 +913,7 @@ impl Scheduler {
             }
         };
         if let Some(q) = queued {
-            let now = now_utc_millis();
-            let t = self
-                .machines
-                .transition(Entity::Job, id, "cancelled", None, corr, move |tx| {
-                    tx.execute(
-                        "UPDATE jobs SET finished_at = ?1 WHERE id = ?2",
-                        rusqlite::params![now, id.as_slice()],
-                    )
-                    .map(drop)
-                })
-                .await;
+            let t = self.end_cancelled(id, corr).await;
             drop(q.guard);
             return Ok(t?.to);
         }
@@ -844,18 +921,279 @@ impl Scheduler {
             .state_of(id)
             .await
             .ok_or_else(|| RpcError::from(StateError::NotFound(Entity::Job, id)))?;
-        if state == "running" {
-            // The runner may finish first; then the job keeps its final state.
-            if let Ok(t) = self
-                .machines
-                .transition(Entity::Job, id, "cancelling", None, corr, |_| Ok(()))
-                .await
-            {
-                return Ok(t.to);
+        match state.as_str() {
+            "running" => {
+                // The runner may finish first; then the job keeps its final state.
+                if let Ok(t) = self
+                    .machines
+                    .transition(Entity::Job, id, "cancelling", None, corr, |_| Ok(()))
+                    .await
+                {
+                    return Ok(t.to);
+                }
+                Ok(self.state_of(id).await.unwrap_or(state))
             }
-            return Ok(self.state_of(id).await.unwrap_or(state));
+            // Interrupted (§8.3), or queued but not in line (no runner for its kind): it ends
+            // here. If it was resumed in the meantime, it keeps its new state.
+            "interrupted" | "queued" => match self.end_cancelled(id, corr).await {
+                Ok(t) => Ok(t.to),
+                Err(_) => Ok(self.state_of(id).await.unwrap_or(state)),
+            },
+            _ => Ok(state),
         }
-        Ok(state)
+    }
+
+    async fn end_cancelled(
+        &self,
+        id: [u8; 16],
+        corr: [u8; 16],
+    ) -> Result<crate::state::Transition, StateError> {
+        let now = now_utc_millis();
+        self.machines
+            .transition(Entity::Job, id, "cancelled", None, corr, move |tx| {
+                tx.execute(
+                    "UPDATE jobs SET finished_at = ?1 WHERE id = ?2",
+                    rusqlite::params![now, id.as_slice()],
+                )
+                .map(drop)
+            })
+            .await
+    }
+
+    /// `job.resume`: puts an `interrupted` job back in line (§8.3) and answers with its state.
+    /// It keeps its attempt number, retries and time limit; its runner continues after the
+    /// last checkpoint.
+    pub async fn resume(&self, id: [u8; 16], corr: [u8; 16]) -> Result<String, RpcError> {
+        let stored = self
+            .load(id)
+            .await?
+            .ok_or_else(|| RpcError::from(StateError::NotFound(Entity::Job, id)))?;
+        let not_resumable = |state: &str| {
+            RpcError::veltrix(
+                "STATE_INVALID_TRANSITION",
+                format!("a job that is {state} can't be resumed"),
+                json!({ "state": state }),
+            )
+        };
+        if stored.state != "interrupted" {
+            return Err(not_resumable(&stored.state));
+        }
+        if !self.runners.contains_key(stored.submission.kind.as_str()) {
+            return Err(RpcError::veltrix(
+                "ENGINE_INTERNAL",
+                format!("no runner for job kind {}", stored.submission.kind),
+                json!({}),
+            ));
+        }
+        let guard = self.lifecycle.begin_work()?;
+        let mut event = AuditEvent::new(
+            "job.resumed",
+            json!({ "kind": stored.submission.kind, "checkpoint": stored.checkpoint }),
+        );
+        event.subject_type = Some("job".into());
+        event.subject_id = Some(id);
+        event.project_id = stored.submission.project_id;
+        event.correlation_id = Some(corr);
+        let resumed = self
+            .machines
+            .transition(
+                Entity::Job,
+                id,
+                "queued",
+                Some("resume".into()),
+                corr,
+                move |tx| audit::record(tx, &event).map(drop),
+            )
+            .await;
+        match resumed {
+            Ok(_) => {}
+            // Resumed or cancelled at the same moment.
+            Err(StateError::Invalid { .. }) => {
+                let now = self.state_of(id).await.unwrap_or_default();
+                return Err(not_resumable(&now));
+            }
+            Err(e) => return Err(e.into()),
+        }
+        self.enqueue(stored, guard);
+        self.dispatch();
+        Ok(self.state_of(id).await.unwrap_or_else(|| "queued".into()))
+    }
+
+    /// Puts a stored job in line. `false` if its kind has no runner.
+    fn enqueue(&self, stored: Stored, guard: WorkGuard) -> bool {
+        let Some(runner) = self.runners.get(stored.submission.kind.as_str()) else {
+            return false;
+        };
+        let timeout = stored
+            .submission
+            .timeout
+            .map_or(runner.timeout(), |t| t.min(runner.timeout()));
+        let queued = Queued {
+            resources: runner.resources(&stored.submission),
+            urgent: runner.urgent(),
+            submission: stored.submission,
+            guard,
+            attempt: stored.attempt,
+            timeout,
+            not_before: None,
+            checkpoint: stored.checkpoint,
+        };
+        self.board().queue.push(queued);
+        true
+    }
+
+    /// Job `id` as stored.
+    async fn load(&self, id: [u8; 16]) -> Result<Option<Stored>, RpcError> {
+        self.database
+            .read(move |c| {
+                use rusqlite::OptionalExtension;
+                c.query_row(
+                    "SELECT kind, input, project_id, environment_id, parent_id, correlation_id,
+                       max_attempts, timeout_ms, attempt, checkpoint, state
+                     FROM jobs WHERE id = ?1",
+                    [id.as_slice()],
+                    |r| {
+                        let uuid =
+                            |b: Option<Vec<u8>>| b.and_then(|b| <[u8; 16]>::try_from(b).ok());
+                        let input: String = r.get(1)?;
+                        let input = match serde_json::from_str::<Value>(&input) {
+                            Ok(Value::Object(m)) => m,
+                            _ => Map::new(),
+                        };
+                        let retries = r.get::<_, i64>(6)?.saturating_sub(1);
+                        let attempt = r.get::<_, i64>(8)?;
+                        Ok(Stored {
+                            submission: Submission {
+                                id,
+                                kind: r.get(0)?,
+                                input,
+                                project_id: uuid(r.get(2)?),
+                                environment_id: uuid(r.get(3)?),
+                                parent_id: uuid(r.get(4)?),
+                                correlation_id: uuid(r.get(5)?).unwrap_or(id),
+                                retries: u8::try_from(retries).unwrap_or(0),
+                                timeout: r
+                                    .get::<_, Option<i64>>(7)?
+                                    .and_then(|ms| u64::try_from(ms).ok())
+                                    .map(Duration::from_millis),
+                            },
+                            attempt: u8::try_from(attempt).unwrap_or(u8::MAX),
+                            checkpoint: r.get(9)?,
+                            state: r.get(10)?,
+                        })
+                    },
+                )
+                .optional()
+            })
+            .await
+            .map_err(db_error)
+    }
+
+    /// IDs from `sql` (one blob column), in its order.
+    async fn ids(&self, sql: &'static str) -> Result<Vec<[u8; 16]>, RpcError> {
+        self.database
+            .read(move |c| {
+                let mut st = c.prepare(sql)?;
+                st.query_map([], |r| r.get::<_, Vec<u8>>(0))?
+                    .map(|b| b.map(|b| <[u8; 16]>::try_from(b).unwrap_or_default()))
+                    .collect()
+            })
+            .await
+            .map_err(db_error)
+    }
+
+    /// Restart recovery (§8.3; see the module docs). Run it at start-up, before the engine is
+    /// ready; queued jobs start when it is.
+    pub async fn recover(&self, leftovers: Option<&dyn Leftovers>) -> Result<Recovery, RpcError> {
+        let corr = crate::ipc::secret::uuid_v7_bytes().unwrap_or_default();
+        let mut rec = Recovery::default();
+        let audited = |action: &'static str, kind: &'static str, id: [u8; 16]| {
+            let mut event = AuditEvent::new(action, json!({ "reason": "restart" }));
+            event.subject_type = Some(kind.into());
+            event.subject_id = Some(id);
+            event.correlation_id = Some(corr);
+            move |tx: &rusqlite::Transaction<'_>| audit::record(tx, &event).map(drop)
+        };
+        let to = |s: &str| Some(s.to_owned());
+
+        for id in self
+            .ids("SELECT id FROM jobs WHERE state IN ('preparing', 'running', 'cancelling') ORDER BY id")
+            .await?
+        {
+            self.machines
+                .transition(Entity::Job, id, "interrupted", to("restart"), corr, audited("job.interrupted", "job", id))
+                .await?;
+            rec.interrupted_jobs.push(id);
+            if let Some(l) = leftovers {
+                l.clear(id).await;
+            }
+        }
+        for id in self
+            .ids("SELECT id FROM pipeline_runs WHERE state IN ('preparing', 'running', 'cancelling') ORDER BY id")
+            .await?
+        {
+            self.machines
+                .transition(Entity::PipelineRun, id, "interrupted", to("restart"), corr, audited("pipeline_run.interrupted", "pipeline_run", id))
+                .await?;
+            rec.interrupted_runs.push(id);
+        }
+        for id in self
+            .ids("SELECT id FROM change_plans WHERE state = 'applying' ORDER BY id")
+            .await?
+        {
+            self.machines
+                .transition(
+                    Entity::ChangePlan,
+                    id,
+                    "failed",
+                    to("restart"),
+                    corr,
+                    audited("change_plan.failed", "change_plan", id),
+                )
+                .await?;
+            rec.failed_change_plans.push(id);
+        }
+        // Back in line in submission order (UUIDv7 IDs sort by creation).
+        for id in self
+            .ids("SELECT id FROM jobs WHERE state = 'queued' ORDER BY id")
+            .await?
+        {
+            // Already in line (recovery ran before in this engine run).
+            let in_line = {
+                let board = self.board();
+                board.running.contains_key(&id) || board.queue.iter().any(|q| q.submission.id == id)
+            };
+            if in_line {
+                continue;
+            }
+            let Some(stored) = self.load(id).await? else {
+                continue;
+            };
+            if !self.runners.contains_key(stored.submission.kind.as_str()) {
+                tracing::warn!(job = %uuid_string(&id), kind = %stored.submission.kind,
+                    "queued job has no runner; left queued");
+                rec.unscheduled.push(id);
+                continue;
+            }
+            let guard = self.lifecycle.begin_recovered_work()?;
+            self.enqueue(stored, guard);
+            rec.requeued += 1;
+        }
+        if !rec.is_empty() {
+            tracing::info!(
+                interrupted_jobs = rec.interrupted_jobs.len(),
+                interrupted_runs = rec.interrupted_runs.len(),
+                failed_change_plans = rec.failed_change_plans.len(),
+                requeued = rec.requeued,
+                unscheduled = rec.unscheduled.len(),
+                "restart recovery"
+            );
+            if let Some(bus) = &self.bus {
+                bus.publish("engine", "recovered", rec.json());
+            }
+        }
+        self.dispatch();
+        Ok(rec)
     }
 
     /// `job.get`: the job's record, or `None`.
@@ -1432,7 +1770,7 @@ mod tests {
                 });
                 match code {
                     Some(code) => Err(RpcError::veltrix(&code, "flaky", json!({}))),
-                    None => Ok(json!({ "attempt": ctx.attempt })),
+                    None => Ok(json!({ "attempt": ctx.attempt, "checkpoint": ctx.checkpoint })),
                 }
             })
         }
@@ -1520,7 +1858,7 @@ mod tests {
         wait_for(&f.s, 1, "succeeded").await;
         let job = f.s.scheduler.get([1; 16]).await.unwrap().unwrap();
         assert_eq!(job["attempt"], 3);
-        assert_eq!(job["result"], json!({ "attempt": 3 }));
+        assert_eq!(job["result"], json!({ "attempt": 3, "checkpoint": null }));
         assert!(
             job["error"].is_null(),
             "only the last attempt's outcome is kept"
@@ -1672,5 +2010,192 @@ mod tests {
         assert_eq!(report.unfinished, 0);
         assert_eq!(state(&f.s, 2).await, "queued");
         assert_eq!(f.runs.load(Ordering::SeqCst), 2);
+    }
+
+    /// Writes a job row as an earlier engine run left it: `path` from `queued`.
+    async fn stored(db: &Arc<Database>, id: u8, kind: &'static str, path: &[&'static str]) {
+        let sm = StateMachines::new(Arc::clone(db), None);
+        let id = [id; 16];
+        sm.create(Entity::Job, id, "queued", CORR, move |tx| {
+            tx.execute(
+                "INSERT INTO jobs (id, kind, state, input_hash, input, correlation_id, created_at,
+                   max_attempts, timeout_ms)
+                 VALUES (?1, ?2, 'queued', 'h', '{\"n\":1}', ?3, ?4, 3, 600000)",
+                rusqlite::params![id.as_slice(), kind, CORR.as_slice(), now_utc_millis()],
+            )
+            .map(drop)
+        })
+        .await
+        .unwrap();
+        for to in path {
+            sm.transition(Entity::Job, id, to, None, CORR, |_| Ok(()))
+                .await
+                .unwrap();
+        }
+    }
+
+    /// Records which jobs' leftovers it cleared.
+    #[derive(Default)]
+    struct Cleared(Mutex<Vec<[u8; 16]>>);
+
+    impl Leftovers for Cleared {
+        fn clear(&self, id: [u8; 16]) -> crate::cancel::StopFuture<'_> {
+            Box::pin(async move { self.0.lock().unwrap().push(id) })
+        }
+    }
+
+    /// A scheduler over `db` with the `t.disc` test kind (one slot), not yet ready.
+    fn restarted(t: TempDir, db: &Arc<Database>) -> Setup {
+        let lifecycle = Lifecycle::new();
+        let release = Arc::new(Notify::new());
+        let started = Arc::new(Mutex::new(Vec::new()));
+        let runner = Arc::new(Gated {
+            kind: "t.disc",
+            resources: vec![Resource::Discovery],
+            urgent: false,
+            release: Arc::clone(&release),
+            started: Arc::clone(&started),
+            fail: false,
+        });
+        let scheduler = Scheduler::new(
+            Arc::clone(db),
+            Arc::clone(&lifecycle),
+            None,
+            vec![runner],
+            one_slot(),
+        );
+        Setup {
+            _t: t,
+            lifecycle,
+            scheduler,
+            release: HashMap::from([("t.disc", release)]),
+            started,
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn restart_recovery_interrupts_running_work_and_requeues_queued_jobs() {
+        let t = TempDir::new("jobs-recover");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        stored(&db, 1, "t.disc", &["running"]).await;
+        stored(&db, 2, "t.disc", &["running", "succeeded"]).await;
+        stored(&db, 3, "t.disc", &["running", "cancelling"]).await;
+        stored(&db, 4, "t.disc", &[]).await;
+        stored(&db, 5, "t.disc", &[]).await;
+        stored(&db, 6, "t.gone", &[]).await;
+        let s = restarted(t, &db);
+        let cleared = Cleared::default();
+
+        let rec = s.scheduler.recover(Some(&cleared)).await.unwrap();
+        assert_eq!(rec.interrupted_jobs, [[1; 16], [3; 16]]);
+        assert_eq!(rec.requeued, 2);
+        assert_eq!(rec.unscheduled, [[6; 16]]);
+        assert_eq!(*cleared.0.lock().unwrap(), [[1; 16], [3; 16]]);
+        for (id, want) in [
+            (1, "interrupted"),
+            (2, "succeeded"),
+            (3, "interrupted"),
+            (6, "queued"),
+        ] {
+            assert_eq!(state(&s, id).await, want, "job {id}");
+        }
+        let audited: Vec<String> = db
+            .read(|c| crate::audit::list(c, 0, 100))
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.action)
+            .collect();
+        assert_eq!(audited, ["job.interrupted", "job.interrupted"]);
+        let reason: String = db
+            .read(|c| {
+                c.query_row(
+                    "SELECT reason FROM state_transitions WHERE entity_id = ?1 AND to_state = 'interrupted'",
+                    [[1u8; 16].as_slice()],
+                    |r| r.get(0),
+                )
+            })
+            .await
+            .unwrap();
+        assert_eq!(reason, "restart");
+
+        // Nothing starts before the engine is ready; then in submission order.
+        assert_eq!(s.lifecycle.active_work(), 2, "requeued jobs are work");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(s.started.lock().unwrap().is_empty());
+        s.lifecycle.mark_ready();
+        wait_for(&s, 4, "running").await;
+        assert_eq!(state(&s, 5).await, "queued");
+        s.release["t.disc"].notify_one();
+        wait_for(&s, 4, "succeeded").await;
+        wait_for(&s, 5, "running").await;
+        s.release["t.disc"].notify_one();
+        wait_for(&s, 5, "succeeded").await;
+        assert_eq!(*s.started.lock().unwrap(), [[4; 16], [5; 16]]);
+        assert_eq!(s.lifecycle.active_work(), 0);
+
+        // Running it again changes nothing: only the job without a runner is reported.
+        let again = s.scheduler.recover(None).await.unwrap();
+        assert_eq!(
+            again,
+            Recovery {
+                unscheduled: vec![[6; 16]],
+                ..Recovery::default()
+            }
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn interrupted_jobs_are_resumed_from_their_checkpoint_or_cancelled() {
+        let f = flaky("jobs-resume", DEFAULT_TIMEOUT, true, Duration::ZERO);
+        stored(&f.db, 1, "t.flaky", &["running", "interrupted"]).await;
+        stored(&f.db, 2, "t.flaky", &["running", "interrupted"]).await;
+        stored(&f.db, 3, "t.gone", &[]).await;
+        f.db.write(|c| {
+            c.execute(
+                "UPDATE jobs SET attempt = 2, checkpoint = 'step-2' WHERE id = ?1",
+                [[1u8; 16].as_slice()],
+            )
+        })
+        .await
+        .unwrap();
+
+        let st = f.s.scheduler.resume([1; 16], CORR).await.unwrap();
+        assert!(
+            ["queued", "running", "succeeded"].contains(&st.as_str()),
+            "{st}"
+        );
+        let job = finished(&f.s, 1).await;
+        assert_eq!(job["state"], "succeeded");
+        assert_eq!(
+            job["result"],
+            json!({ "attempt": 2, "checkpoint": "step-2" })
+        );
+        assert_eq!(job["max_attempts"], 3, "retries and time limit are kept");
+        let audited: Vec<String> =
+            f.db.read(|c| crate::audit::list(c, 0, 100))
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|r| r.action)
+                .collect();
+        assert_eq!(audited, ["job.resumed"]);
+
+        // Only interrupted jobs resume.
+        let e = f.s.scheduler.resume([1; 16], CORR).await.unwrap_err();
+        assert_eq!(e.data["code"], "STATE_INVALID_TRANSITION");
+        let e = f.s.scheduler.resume([9; 16], CORR).await.unwrap_err();
+        assert_eq!(e.data["code"], "JOB_NOT_FOUND");
+
+        // Cancel ends an interrupted job, and a queued one that has no runner.
+        for id in [2, 3] {
+            assert_eq!(
+                f.s.scheduler.cancel([id; 16], CORR).await.unwrap(),
+                "cancelled"
+            );
+            let job = f.s.scheduler.get([id; 16]).await.unwrap().unwrap();
+            assert!(job["finished_at"].is_string(), "job {id}");
+        }
+        assert_eq!(f.s.lifecycle.active_work(), 0);
     }
 }

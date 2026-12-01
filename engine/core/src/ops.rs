@@ -62,7 +62,7 @@ impl EngineOps {
         }
     }
 
-    /// Adds the job scheduler (`job.get`, `job.list`, `job.cancel`).
+    /// Adds the job scheduler (`job.get`, `job.list`, `job.cancel`, `job.resume`).
     pub fn with_jobs(mut self, jobs: Arc<Scheduler>) -> Self {
         self.jobs = Some(jobs);
         self
@@ -117,6 +117,13 @@ impl EngineOps {
         let id = job_id_of(&call.input)?;
         let corr = crate::ipc::secret::parse_uuid(&call.correlation_id).unwrap_or(id);
         let state = self.jobs()?.cancel(id, corr).await?;
+        Ok(json!({ "state": state }))
+    }
+
+    async fn job_resume(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = job_id_of(&call.input)?;
+        let corr = crate::ipc::secret::parse_uuid(&call.correlation_id).unwrap_or(id);
+        let state = self.jobs()?.resume(id, corr).await?;
         Ok(json!({ "state": state }))
     }
 
@@ -479,6 +486,7 @@ impl EngineOps {
             "job.get" => self.job_get(call).await,
             "job.list" => self.job_list(call).await,
             "job.cancel" => self.job_cancel(call).await,
+            "job.resume" => self.job_resume(call).await,
             "approval.confirm" => confirm::confirm(self.database()?, call).await,
             "approval.reject" => confirm::reject(self.database()?, call).await,
             // Registered (it has a schema) but its story hasn't implemented it yet.

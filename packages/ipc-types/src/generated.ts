@@ -636,6 +636,24 @@ export interface JobListResult {
   next_before_job_id: Uuid | null;
 }
 /**
+ * job.resume: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "JobResumeInput".
+ */
+export interface JobResumeInput {
+  job_id: Uuid;
+}
+/**
+ * job.resume: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "JobResumeResult".
+ */
+export interface JobResumeResult {
+  state: JobState;
+}
+/**
  * data of a `log` event: lines batched every 50 ms or 200 lines.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -653,6 +671,22 @@ export interface LogData {
 export interface LogGapData {
   from_seq: number;
   to_seq: number;
+}
+/**
+ * data of a `recovered` event on the `engine` topic: what restart recovery did (Engine Spec §8.3). Sent once at start-up when there was anything to recover; the jobs stay findable with job.list.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RecoveredData".
+ */
+export interface RecoveredData {
+  interrupted_jobs: Uuid[];
+  interrupted_runs: Uuid[];
+  failed_change_plans: Uuid[];
+  requeued: number;
+  /**
+   * Queued jobs whose kind has no runner: left queued.
+   */
+  unscheduled: Uuid[];
 }
 /**
  * params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones; confirmation_token when repeating a call after approval.confirm (§4.11).

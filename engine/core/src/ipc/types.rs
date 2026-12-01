@@ -942,6 +942,18 @@ pub struct JobListResult {
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub next_before_job_id: ::std::option::Option<Uuid>,
 }
+#[doc = "job.resume: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JobResumeInput {
+    pub job_id: Uuid,
+}
+#[doc = "job.resume: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JobResumeResult {
+    pub state: JobState,
+}
 #[doc = "Job state (Engine Spec §7.2)."]
 #[derive(
     :: serde :: Deserialize,
@@ -1514,6 +1526,17 @@ impl ::std::str::FromStr for ProtocolVersion {
     fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
         Ok(Self(value.to_string()))
     }
+}
+#[doc = "data of a `recovered` event on the `engine` topic: what restart recovery did (Engine Spec §8.3). Sent once at start-up when there was anything to recover; the jobs stay findable with job.list."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RecoveredData {
+    pub failed_change_plans: ::std::vec::Vec<Uuid>,
+    pub interrupted_jobs: ::std::vec::Vec<Uuid>,
+    pub interrupted_runs: ::std::vec::Vec<Uuid>,
+    pub requeued: u64,
+    #[doc = "Queued jobs whose kind has no runner: left queued."]
+    pub unscheduled: ::std::vec::Vec<Uuid>,
 }
 #[doc = "params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones; confirmation_token when repeating a call after approval.confirm (§4.11)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]

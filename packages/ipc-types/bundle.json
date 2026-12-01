@@ -950,6 +950,32 @@
       ],
       "description": "job.list: result."
     },
+    "JobResumeInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "description": "job.resume: input."
+    },
+    "JobResumeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/JobState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "description": "job.resume: result."
+    },
     "JobState": {
       "type": "string",
       "description": "Job state (Engine Spec §7.2).",
@@ -1110,6 +1136,49 @@
     "ProtocolVersion": {
       "type": "string",
       "description": "major.minor, e.g. \"1.0\"."
+    },
+    "RecoveredData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "interrupted_jobs",
+        "interrupted_runs",
+        "failed_change_plans",
+        "requeued",
+        "unscheduled"
+      ],
+      "description": "data of a `recovered` event on the `engine` topic: what restart recovery did (Engine Spec §8.3). Sent once at start-up when there was anything to recover; the jobs stay findable with job.list.",
+      "properties": {
+        "interrupted_jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Uuid"
+          }
+        },
+        "interrupted_runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Uuid"
+          }
+        },
+        "failed_change_plans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Uuid"
+          }
+        },
+        "requeued": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unscheduled": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Uuid"
+          },
+          "description": "Queued jobs whose kind has no runner: left queued."
+        }
+      }
     },
     "RequestMeta": {
       "type": "object",

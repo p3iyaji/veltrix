@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/job.resume.json",
+  "title": "job.resume",
+  "description": "Resumes an interrupted job (Engine Spec §8.3): it goes back in line with its attempt number, retries and time limit, and continues after its last checkpoint. Answers with the job's state; later states arrive as events on job/<id>. Only `interrupted` jobs can be resumed (STATE_INVALID_TRANSITION otherwise).",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": false,
+  "idempotent": true,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "job_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "$ref": "common.json#/$defs/JobState"
+        }
+      },
+      "required": [
+        "state"
+      ]
+    }
+  }
+}

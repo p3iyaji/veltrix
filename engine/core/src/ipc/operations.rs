@@ -146,4 +146,14 @@ pub const OPERATIONS: &[Operation] = &[
         envelope: true,
         input: "JobListInput",
     },
+    Operation {
+        method: "job.resume",
+        since: "1.0",
+        class: OperationClass::LocalExec,
+        job: false,
+        idempotent: true,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "JobResumeInput",
+    },
 ];
