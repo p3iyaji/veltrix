@@ -21,6 +21,7 @@ pub mod jobs;
 pub mod launcher;
 pub mod lifecycle;
 pub mod logging;
+pub mod masking;
 pub mod ops;
 pub mod os_signals;
 pub mod paths;
