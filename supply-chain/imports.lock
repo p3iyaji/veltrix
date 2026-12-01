@@ -225,6 +225,12 @@ user-id = 95389
 user-login = "tauri-bot"
 user-name = "tauri"
 
+[[publisher.jobserver]]
+version = "0.1.35"
+when = "2026-07-06"
+user-id = 55123
+user-login = "rust-lang-owner"
+
 [[publisher.keyring-core]]
 version = "1.1.0"
 when = "2026-11-20"
@@ -926,6 +932,27 @@ when = "2026-07-13"
 user-id = 3618
 user-login = "dtolnay"
 user-name = "David Tolnay"
+
+[[publisher.zstd]]
+version = "0.14.5"
+when = "2026-11-24"
+user-id = 3203
+user-login = "gyscos"
+user-name = "Alexandre Bury"
+
+[[publisher.zstd-safe]]
+version = "8.4.0"
+when = "2026-11-24"
+user-id = 3203
+user-login = "gyscos"
+user-name = "Alexandre Bury"
+
+[[publisher.zstd-sys]]
+version = "2.2.0+zstd.1.6.0"
+when = "2026-11-24"
+user-id = 3203
+user-login = "gyscos"
+user-name = "Alexandre Bury"
 
 [[audits.bytecode-alliance.wildcard-audits.bumpalo]]
 who = "Nick Fitzgerald <fitzgen@gmail.com>"

@@ -1,4 +1,4 @@
-//! `job.get`, `job.list`, `job.cancel` and `job.resume` against the real engine (Engine Spec
+//! `job.get`, `job.list`, `job.cancel`, `job.resume` and `logs.read` against the real engine (Engine Spec
 //! §6.1, §4.8, §8.3; backlog E06-01, E06-04). The scheduler itself is tested in-process with test job kinds: no real job
 //! kind is registered yet.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -40,6 +40,23 @@ async fn job_operations_answer_through_the_registry() {
     let params = json!({ "meta": meta, "input": { "job_id": UNKNOWN } });
     let r = call_raw(&mut c, 7, "job.resume", params).await;
     assert_eq!(r["error"]["data"]["code"], "JOB_NOT_FOUND", "{r}");
+
+    let r = call(
+        &mut c,
+        8,
+        "logs.read",
+        json!({ "job_id": UNKNOWN, "from_seq": 1 }),
+    )
+    .await;
+    assert_eq!(r["error"]["data"]["code"], "JOB_NOT_FOUND", "{r}");
+    let r = call(
+        &mut c,
+        9,
+        "logs.read",
+        json!({ "job_id": UNKNOWN, "limit": 0 }),
+    )
+    .await;
+    assert_eq!(r["error"]["data"]["code"], "PROTOCOL_INVALID_PARAMS", "{r}");
 
     // Validated by the schema before the handler sees it.
     let r = call(&mut c, 4, "job.list", json!({ "states": ["sleeping"] })).await;

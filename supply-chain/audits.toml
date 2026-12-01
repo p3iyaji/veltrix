@@ -231,6 +231,13 @@ user-id = 95389 # tauri (tauri-bot)
 start = "2021-10-04"
 end = "2027-11-30"
 
+[[trusted.jobserver]]
+criteria = "safe-to-deploy"
+user-id = 55123 # rust-lang-owner
+start = "2024-07-23"
+end = "2027-12-01"
+notes = "Build dependency of cc for zstd-sys (E06-06); the Rust project's rust-lang-owner account, already trusted for cfg-if."
+
 [[trusted.keyring-core]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:open-source-cooperative/keyring-core"
@@ -764,3 +771,24 @@ user-id = 3618 # David Tolnay (dtolnay)
 start = "2025-12-18"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.zstd]]
+criteria = "safe-to-deploy"
+user-id = 3203 # Alexandre Bury (gyscos)
+start = "2019-04-16"
+end = "2027-12-01"
+notes = "Job logs (E06-06; owner decision 2026-12-01): gyscos maintains the zstd-rs bindings to the reference libzstd."
+
+[[trusted.zstd-safe]]
+criteria = "safe-to-deploy"
+user-id = 3203 # Alexandre Bury (gyscos)
+start = "2019-04-16"
+end = "2027-12-01"
+notes = "Part of gyscos/zstd-rs (E06-06)."
+
+[[trusted.zstd-sys]]
+criteria = "safe-to-deploy"
+user-id = 3203 # Alexandre Bury (gyscos)
+start = "2019-04-16"
+end = "2027-12-01"
+notes = "Part of gyscos/zstd-rs (E06-06); builds the bundled reference libzstd C sources with cc."

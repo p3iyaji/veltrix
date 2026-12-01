@@ -156,4 +156,14 @@ pub const OPERATIONS: &[Operation] = &[
         envelope: true,
         input: "JobResumeInput",
     },
+    Operation {
+        method: "logs.read",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "LogsReadInput",
+    },
 ];

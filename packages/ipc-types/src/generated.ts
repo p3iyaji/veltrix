@@ -105,6 +105,7 @@ export type KnownErrorCode =
   | "GIT_NOT_INSTALLED"
   | "GIT_TOO_OLD"
   | "JOB_CANCELLED"
+  | "JOB_LOG_UNAVAILABLE"
   | "JOB_NOT_FOUND"
   | "JOB_TIMEOUT"
   | "LOCK_HELD"
@@ -660,7 +661,22 @@ export interface JobResumeResult {
  * via the `definition` "LogData".
  */
 export interface LogData {
-  lines: unknown[];
+  lines: LogLine[];
+}
+/**
+ * One line of job output (Engine Spec §9.3), masked (§12.2) and cut at 16 KiB.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "LogLine".
+ */
+export interface LogLine {
+  ts: Timestamp;
+  stream: "stdout" | "stderr" | "system";
+  /**
+   * The step that wrote it, if any.
+   */
+  step: string | null;
+  line: string;
 }
 /**
  * data of a `log_gap` event: log events dropped because the client fell behind; read them with logs.read.
@@ -671,6 +687,62 @@ export interface LogData {
 export interface LogGapData {
   from_seq: number;
   to_seq: number;
+}
+/**
+ * A stored log line: a LogLine with its event seq.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "LogRecord".
+ */
+export interface LogRecord {
+  /**
+   * The seq of the log event that carried the line on job/<id>.
+   */
+  seq: number;
+  ts: Timestamp;
+  stream: "stdout" | "stderr" | "system";
+  /**
+   * The step that wrote it, if any.
+   */
+  step: string | null;
+  line: string;
+}
+/**
+ * logs.read: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "LogsReadInput".
+ */
+export interface LogsReadInput {
+  job_id: Uuid;
+  from_seq?: number;
+  limit?: number;
+}
+/**
+ * logs.read: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "LogsReadResult".
+ */
+export interface LogsReadResult {
+  lines: LogRecord[];
+  /**
+   * from_seq for the next page; null when this is the end so far.
+   */
+  next_seq: number | null;
+  /**
+   * Output past the 200 MB cap was dropped.
+   */
+  truncated: boolean;
+}
+/**
+ * data of a `log_truncated` event on job/<id>: the job reached its log cap (200 MB); later output is dropped (Engine Spec §9.3).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "LogTruncatedData".
+ */
+export interface LogTruncatedData {
+  limit_bytes: number;
 }
 /**
  * data of a `recovered` event on the `engine` topic: what restart recovery did (Engine Spec §8.3). Sent once at start-up when there was anything to recover; the jobs stay findable with job.list.

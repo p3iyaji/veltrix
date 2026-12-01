@@ -64,6 +64,7 @@ use crate::idempotency::{input_hash, now_millis};
 use crate::instance::{now_utc_millis, rfc3339_utc_millis};
 use crate::ipc::jsonrpc::RpcError;
 use crate::ipc::secret::{parse_uuid, uuid_string};
+use crate::joblogs::{Accepted, JobLogs, Stream};
 use crate::lifecycle::{Lifecycle, State as EngineState, WorkGuard};
 use crate::state::{Entity, StateError, StateMachines};
 
@@ -199,12 +200,33 @@ pub struct JobContext {
     /// runs out of time (`timeout`). Check it at safe points ([`CancelToken::checkpoint`]).
     pub token: CancelToken,
     bus: Option<Arc<EventBus>>,
+    logs: Option<Arc<JobLogs>>,
 }
 
 impl JobContext {
     /// The job's event topic.
     pub fn topic(&self) -> String {
         format!("job/{}", uuid_string(&self.id))
+    }
+
+    /// Logs one line of output (§9.3): masked, cut at 16 KiB, published on `job/<id>` and
+    /// written to the job's log file. Past the job's 200 MB cap, lines are dropped and one
+    /// `log_truncated` event says so.
+    pub fn log(&self, stream: Stream, step: Option<&str>, line: &str) {
+        let (Some(bus), Some(logs)) = (&self.bus, &self.logs) else {
+            return;
+        };
+        match logs.accept(&self.id, stream, step, line) {
+            Accepted::Line(line) => bus.log_line(&self.topic(), line),
+            Accepted::CapReached => {
+                bus.publish(
+                    &self.topic(),
+                    "log_truncated",
+                    json!({ "limit_bytes": crate::joblogs::MAX_JOB_BYTES }),
+                );
+            }
+            Accepted::Dropped => {}
+        }
     }
 
     /// Publishes a `progress` event (`step`, `percent`, `message`, §4.7).
@@ -328,6 +350,7 @@ pub struct Scheduler {
     runners: HashMap<&'static str, Arc<dyn JobRunner>>,
     limits: Limits,
     backoff: [Duration; MAX_RETRIES as usize],
+    logs: std::sync::OnceLock<Arc<JobLogs>>,
     board: Mutex<Board>,
     me: Weak<Scheduler>,
 }
@@ -379,6 +402,7 @@ impl Scheduler {
             runners: runners.into_iter().map(|r| (r.kind(), r)).collect(),
             limits,
             backoff,
+            logs: std::sync::OnceLock::new(),
             board: Mutex::new(Board::default()),
             me: me.clone(),
         });
@@ -412,6 +436,17 @@ impl Scheduler {
             }
         });
         scheduler
+    }
+
+    /// Writes job output to log files from now on (§9.3; once). Without it, `JobContext::log`
+    /// does nothing.
+    pub fn attach_logs(&self, logs: Arc<JobLogs>) {
+        let _ = self.logs.set(logs);
+    }
+
+    /// The job log files, if attached.
+    pub fn logs(&self) -> Option<&Arc<JobLogs>> {
+        self.logs.get()
     }
 
     fn board(&self) -> std::sync::MutexGuard<'_, Board> {
@@ -634,6 +669,12 @@ impl Scheduler {
         };
         let outcome = match (started, runner) {
             (Ok(()), Some(runner)) => {
+                if let Some(logs) = self.logs.get() {
+                    let run = q.submission.parent_id.unwrap_or(id);
+                    if let Err(e) = logs.begin(id, run).await {
+                        tracing::error!(job = %uuid_string(&id), "can't open the job log: {e}");
+                    }
+                }
                 // Out of time: the runner is cancelled like any other cancel (§6.3).
                 let clock = {
                     let (token, limit) = (token.clone(), q.timeout);
@@ -651,6 +692,7 @@ impl Scheduler {
                         checkpoint: q.checkpoint.clone(),
                         token: token.clone(),
                         bus: self.bus.clone(),
+                        logs: self.logs.get().cloned(),
                     })
                     .await;
                 clock.abort();
@@ -661,6 +703,12 @@ impl Scheduler {
         let retry = self
             .finish(id, corr, &token, attempt, q.submission.retries, outcome)
             .await;
+        // After the final state change, which sent the job's last log lines out (§9.3).
+        if let Some(logs) = self.logs.get()
+            && let Err(e) = logs.finish(id).await
+        {
+            tracing::error!(job = %uuid_string(&id), "can't close the job log: {e}");
+        }
 
         let mut board = self.board();
         board.running.remove(&id);
@@ -1324,6 +1372,7 @@ pub fn job_id_of(input: &Map<String, Value>) -> Result<[u8; 16], RpcError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::events::EventBus;
     use crate::test_support::TempDir;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -2197,5 +2246,111 @@ mod tests {
             assert!(job["finished_at"].is_string(), "job {id}");
         }
         assert_eq!(f.s.lifecycle.active_work(), 0);
+    }
+
+    /// Writes `lines` lines of output, then succeeds.
+    struct Chatty;
+
+    impl JobRunner for Chatty {
+        fn kind(&self) -> &'static str {
+            "t.chatty"
+        }
+        fn resources(&self, _: &Submission) -> Vec<Resource> {
+            vec![]
+        }
+        fn run(&self, ctx: JobContext) -> JobFuture {
+            Box::pin(async move {
+                let n = ctx.input.get("lines").and_then(Value::as_u64).unwrap_or(0);
+                for i in 0..n {
+                    ctx.log(Stream::Stdout, Some("say"), &format!("line {i}"));
+                }
+                Ok(json!({}))
+            })
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn job_output_is_logged_to_its_file_and_replays_with_its_state_events() {
+        let t = TempDir::new("jobs-logs");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        let lifecycle = Lifecycle::new();
+        lifecycle.mark_ready();
+        let logs = JobLogs::new(
+            t.path(),
+            Arc::clone(&db),
+            Arc::new(crate::joblogs::NoMasking),
+        )
+        .unwrap();
+        let transitions = Arc::new(crate::state::TransitionReplay::new(&db).unwrap());
+        let bus = EventBus::with_sources("e".into(), vec![transitions, Arc::clone(&logs) as _]);
+        bus.set_log_sink(Arc::clone(&logs) as _);
+        let scheduler = Scheduler::new(
+            Arc::clone(&db),
+            Arc::clone(&lifecycle),
+            Some(Arc::clone(&bus)),
+            vec![Arc::new(Chatty)],
+            Limits::default(),
+        );
+        scheduler.attach_logs(Arc::clone(&logs));
+        let s = Setup {
+            _t: t,
+            lifecycle,
+            scheduler,
+            release: HashMap::new(),
+            started: Arc::default(),
+        };
+        let job = Submission {
+            correlation_id: CORR,
+            ..Submission::new(
+                [1; 16],
+                "t.chatty",
+                json!({ "lines": 450 }).as_object().cloned().unwrap(),
+            )
+        };
+        s.scheduler.submit(job).await.unwrap();
+        wait_for(&s, 1, "succeeded").await;
+        // The log is closed after the final state: everything is in the file and the index.
+        for _ in 0..200 {
+            let n: i64 = db
+                .read(|c| {
+                    c.query_row(
+                        "SELECT line_count FROM log_index WHERE job_id = ?1",
+                        [[1u8; 16].as_slice()],
+                        |r| r.get(0),
+                    )
+                })
+                .await
+                .unwrap_or(0);
+            if n == 450 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let page = logs.read(&[1; 16], 1, 10_000).unwrap();
+        assert_eq!(page.lines.len(), 450);
+        assert_eq!(page.lines[449]["line"], "line 449");
+
+        // One topic, two durable sources: state events and log events in seq order.
+        let topic = format!("job/{}", uuid_string(&[1; 16]));
+        let mut seqs = Vec::new();
+        let mut kinds = Vec::new();
+        let mut stream = bus.connect("c");
+        let replay = bus.subscribe("c", &[(topic.clone(), Some(0))]).unwrap();
+        assert!(replay[0].complete);
+        while let Ok(e) = tokio::time::timeout(Duration::from_millis(100), stream.next()).await {
+            seqs.push(e.seq);
+            kinds.push(e.kind.clone());
+        }
+        assert_eq!(
+            seqs,
+            (1..=seqs.len() as u64).collect::<Vec<_>>(),
+            "{kinds:?}"
+        );
+        assert_eq!(kinds.first().map(String::as_str), Some("state"));
+        assert_eq!(kinds.last().map(String::as_str), Some("state"));
+        assert!(
+            kinds.iter().filter(|k| *k == "log").count() >= 3,
+            "{kinds:?}"
+        );
     }
 }

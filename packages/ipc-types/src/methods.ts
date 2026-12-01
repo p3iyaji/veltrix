@@ -30,6 +30,8 @@ import type {
   JobListResult,
   JobResumeInput,
   JobResumeResult,
+  LogsReadInput,
+  LogsReadResult,
 } from "./generated";
 
 /**
@@ -53,6 +55,7 @@ export const METHODS = {
   "job.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.resume": {"since":"1.0","class":"local-exec","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
+  "logs.read": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
 } as const;
 
 export type Method = keyof typeof METHODS;
@@ -74,4 +77,5 @@ export interface MethodTypes {
   "job.get": { input: JobGetInput; result: JobGetResult };
   "job.list": { input: JobListInput; result: JobListResult };
   "job.resume": { input: JobResumeInput; result: JobResumeResult };
+  "logs.read": { input: LogsReadInput; result: LogsReadResult };
 }

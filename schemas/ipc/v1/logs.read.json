@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/logs.read.json",
+  "title": "logs.read",
+  "description": "Reads a job's log from its file (Engine Spec §9.3): lines whose event seq is from_seq or later, in whole batches, up to limit lines (at least one batch). Page with next_seq. Clients use it when an events.subscribe replay is incomplete or after a log_gap.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "job_id"
+      ],
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "from_seq": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 1000
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lines",
+        "next_seq",
+        "truncated"
+      ],
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/LogRecord"
+          }
+        },
+        "next_seq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "from_seq for the next page; null when this is the end so far."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Output past the 200 MB cap was dropped."
+        }
+      }
+    }
+  }
+}

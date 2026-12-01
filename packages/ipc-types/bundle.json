@@ -1027,6 +1027,7 @@
         "GIT_NOT_INSTALLED",
         "GIT_TOO_OLD",
         "JOB_CANCELLED",
+        "JOB_LOG_UNAVAILABLE",
         "JOB_NOT_FOUND",
         "JOB_TIMEOUT",
         "LOCK_HELD",
@@ -1081,7 +1082,10 @@
       "description": "data of a `log` event: lines batched every 50 ms or 200 lines.",
       "properties": {
         "lines": {
-          "type": "array"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LogLine"
+          }
         }
       }
     },
@@ -1099,6 +1103,148 @@
           "minimum": 1
         },
         "to_seq": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "LogLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ts",
+        "stream",
+        "step",
+        "line"
+      ],
+      "description": "One line of job output (Engine Spec §9.3), masked (§12.2) and cut at 16 KiB.",
+      "properties": {
+        "ts": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "stream": {
+          "enum": [
+            "stdout",
+            "stderr",
+            "system"
+          ]
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The step that wrote it, if any."
+        },
+        "line": {
+          "type": "string",
+          "maxLength": 16500
+        }
+      }
+    },
+    "LogRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "ts",
+        "stream",
+        "step",
+        "line"
+      ],
+      "description": "A stored log line: a LogLine with its event seq.",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The seq of the log event that carried the line on job/<id>."
+        },
+        "ts": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "stream": {
+          "enum": [
+            "stdout",
+            "stderr",
+            "system"
+          ]
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The step that wrote it, if any."
+        },
+        "line": {
+          "type": "string",
+          "maxLength": 16500
+        }
+      }
+    },
+    "LogsReadInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "job_id"
+      ],
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "from_seq": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 1000
+        }
+      },
+      "description": "logs.read: input."
+    },
+    "LogsReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lines",
+        "next_seq",
+        "truncated"
+      ],
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LogRecord"
+          }
+        },
+        "next_seq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "from_seq for the next page; null when this is the end so far."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Output past the 200 MB cap was dropped."
+        }
+      },
+      "description": "logs.read: result."
+    },
+    "LogTruncatedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "limit_bytes"
+      ],
+      "description": "data of a `log_truncated` event on job/<id>: the job reached its log cap (200 MB); later output is dropped (Engine Spec §9.3).",
+      "properties": {
+        "limit_bytes": {
           "type": "integer",
           "minimum": 1
         }

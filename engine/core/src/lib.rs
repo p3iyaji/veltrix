@@ -16,6 +16,7 @@ pub mod hardening;
 pub mod idempotency;
 pub mod instance;
 pub mod ipc;
+pub mod joblogs;
 pub mod jobs;
 pub mod launcher;
 pub mod lifecycle;

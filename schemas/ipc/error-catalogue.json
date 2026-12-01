@@ -249,6 +249,14 @@
       "why": "Someone cancelled it, or VELTRIX was shutting down.",
       "fix": "Run it again when you're ready."
     },
+    "JOB_LOG_UNAVAILABLE": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "job.log_unavailable",
+      "title": "The job's log couldn't be read",
+      "why": "Its log file is missing or damaged, or the disk couldn't be read.",
+      "fix": "Check that your disk is working, then try again. The job itself isn't affected."
+    },
     "JOB_NOT_FOUND": {
       "rpc_code": -32000,
       "retryable": false,

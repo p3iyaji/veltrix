@@ -221,7 +221,20 @@ async fn serve(
     // State events of jobs, runs and deployments replay from the database (§4.7, E06-02).
     let transitions = crate::state::TransitionReplay::new(&database)
         .map_err(|e| failed(format!("can't open the event replay reader: {e}")))?;
-    let bus = EventBus::with_sources(epoch, vec![Arc::new(transitions)]);
+    // Job output goes to log files (§9.3, E06-06), masked first. No masking until E06-07; no job
+    // kind writes logs before then.
+    let job_logs = crate::joblogs::JobLogs::new(
+        &started.paths.data,
+        Arc::clone(&database),
+        Arc::new(crate::joblogs::NoMasking),
+    )
+    .map_err(|e| failed(format!("can't open the job log reader: {e}")))?;
+    // Job topics replay from both: state events from the database, log events from the files.
+    let bus = EventBus::with_sources(
+        epoch,
+        vec![Arc::new(transitions), Arc::clone(&job_logs) as _],
+    );
+    bus.set_log_sink(Arc::clone(&job_logs) as _);
     let batching = tokio::spawn(events::run_batching(Arc::clone(&bus)));
     {
         // Every transition, in order: the lifecycle reports each one as it happens.
@@ -247,6 +260,7 @@ async fn serve(
         Vec::new(),
         crate::jobs::Limits::default(),
     );
+    jobs.attach_logs(job_logs);
     // Restart recovery (§8.3, E06-04), before the engine is ready. Leftover containers are
     // cleared once the runtime adapter exists (E08-03).
     jobs.recover(None)

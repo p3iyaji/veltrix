@@ -1117,6 +1117,8 @@ pub enum KnownErrorCode {
     GitTooOld,
     #[serde(rename = "JOB_CANCELLED")]
     JobCancelled,
+    #[serde(rename = "JOB_LOG_UNAVAILABLE")]
+    JobLogUnavailable,
     #[serde(rename = "JOB_NOT_FOUND")]
     JobNotFound,
     #[serde(rename = "JOB_TIMEOUT")]
@@ -1216,6 +1218,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::GitNotInstalled => f.write_str("GIT_NOT_INSTALLED"),
             Self::GitTooOld => f.write_str("GIT_TOO_OLD"),
             Self::JobCancelled => f.write_str("JOB_CANCELLED"),
+            Self::JobLogUnavailable => f.write_str("JOB_LOG_UNAVAILABLE"),
             Self::JobNotFound => f.write_str("JOB_NOT_FOUND"),
             Self::JobTimeout => f.write_str("JOB_TIMEOUT"),
             Self::LockHeld => f.write_str("LOCK_HELD"),
@@ -1286,6 +1289,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "GIT_NOT_INSTALLED" => Ok(Self::GitNotInstalled),
             "GIT_TOO_OLD" => Ok(Self::GitTooOld),
             "JOB_CANCELLED" => Ok(Self::JobCancelled),
+            "JOB_LOG_UNAVAILABLE" => Ok(Self::JobLogUnavailable),
             "JOB_NOT_FOUND" => Ok(Self::JobNotFound),
             "JOB_TIMEOUT" => Ok(Self::JobTimeout),
             "LOCK_HELD" => Ok(Self::LockHeld),
@@ -1399,7 +1403,7 @@ impl ::std::convert::TryFrom<::std::string::String> for LifecycleState {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct LogData {
-    pub lines: ::std::vec::Vec<::serde_json::Value>,
+    pub lines: ::std::vec::Vec<LogLine>,
 }
 #[doc = "data of a `log_gap` event: log events dropped because the client fell behind; read them with logs.read."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -1407,6 +1411,265 @@ pub struct LogData {
 pub struct LogGapData {
     pub from_seq: ::std::num::NonZeroU64,
     pub to_seq: ::std::num::NonZeroU64,
+}
+#[doc = "One line of job output (Engine Spec §9.3), masked (§12.2) and cut at 16 KiB."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LogLine {
+    pub line: LogLineLine,
+    #[doc = "The step that wrote it, if any."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub step: ::std::option::Option<::std::string::String>,
+    pub stream: LogLineStream,
+    pub ts: Timestamp,
+}
+#[doc = "`LogLineLine`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LogLineLine(::std::string::String);
+impl ::std::ops::Deref for LogLineLine {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<LogLineLine> for ::std::string::String {
+    fn from(value: LogLineLine) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for LogLineLine {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for LogLineLine {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 16500usize {
+            return Err("longer than 16500 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LogLineLine {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LogLineLine {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`LogLineStream`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum LogLineStream {
+    #[serde(rename = "stdout")]
+    Stdout,
+    #[serde(rename = "stderr")]
+    Stderr,
+    #[serde(rename = "system")]
+    System,
+}
+impl ::std::fmt::Display for LogLineStream {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Stdout => f.write_str("stdout"),
+            Self::Stderr => f.write_str("stderr"),
+            Self::System => f.write_str("system"),
+        }
+    }
+}
+impl ::std::str::FromStr for LogLineStream {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "stdout" => Ok(Self::Stdout),
+            "stderr" => Ok(Self::Stderr),
+            "system" => Ok(Self::System),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for LogLineStream {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LogLineStream {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "A stored log line: a LogLine with its event seq."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LogRecord {
+    pub line: LogRecordLine,
+    #[doc = "The seq of the log event that carried the line on job/<id>."]
+    pub seq: ::std::num::NonZeroU64,
+    #[doc = "The step that wrote it, if any."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub step: ::std::option::Option<::std::string::String>,
+    pub stream: LogRecordStream,
+    pub ts: Timestamp,
+}
+#[doc = "`LogRecordLine`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct LogRecordLine(::std::string::String);
+impl ::std::ops::Deref for LogRecordLine {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<LogRecordLine> for ::std::string::String {
+    fn from(value: LogRecordLine) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for LogRecordLine {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for LogRecordLine {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 16500usize {
+            return Err("longer than 16500 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LogRecordLine {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for LogRecordLine {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`LogRecordStream`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum LogRecordStream {
+    #[serde(rename = "stdout")]
+    Stdout,
+    #[serde(rename = "stderr")]
+    Stderr,
+    #[serde(rename = "system")]
+    System,
+}
+impl ::std::fmt::Display for LogRecordStream {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Stdout => f.write_str("stdout"),
+            Self::Stderr => f.write_str("stderr"),
+            Self::System => f.write_str("system"),
+        }
+    }
+}
+impl ::std::str::FromStr for LogRecordStream {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "stdout" => Ok(Self::Stdout),
+            "stderr" => Ok(Self::Stderr),
+            "system" => Ok(Self::System),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for LogRecordStream {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for LogRecordStream {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "data of a `log_truncated` event on job/<id>: the job reached its log cap (200 MB); later output is dropped (Engine Spec §9.3)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LogTruncatedData {
+    pub limit_bytes: ::std::num::NonZeroU64,
+}
+#[doc = "logs.read: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LogsReadInput {
+    #[serde(default = "defaults::default_nzu64::<::std::num::NonZeroU64, 1>")]
+    pub from_seq: ::std::num::NonZeroU64,
+    pub job_id: Uuid,
+    #[serde(default = "defaults::default_nzu64::<::std::num::NonZeroU64, 1000>")]
+    pub limit: ::std::num::NonZeroU64,
+}
+#[doc = "logs.read: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LogsReadResult {
+    pub lines: ::std::vec::Vec<LogRecord>,
+    #[doc = "from_seq for the next page; null when this is the end so far."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_seq: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "Output past the 200 MB cap was dropped."]
+    pub truncated: bool,
 }
 #[doc = "Permission class, fixed per operation (Engine Spec §4.11, §4.12)."]
 #[derive(
