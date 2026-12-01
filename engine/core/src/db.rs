@@ -39,11 +39,18 @@ pub const READERS: usize = 4;
 pub const IDLE_CHECKPOINT: Duration = Duration::from_secs(300);
 
 /// Embedded migrations, in order. Version `n` is at index `n - 1`.
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "initial",
-    sql: include_str!("../../../schemas/sqlite/engine/V1__initial.sql"),
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "initial",
+        sql: include_str!("../../../schemas/sqlite/engine/V1__initial.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "state_seq",
+        sql: include_str!("../../../schemas/sqlite/engine/V2__state_seq.sql"),
+    },
+];
 
 /// One forward-only schema migration.
 #[derive(Debug, Clone, Copy)]
@@ -311,12 +318,36 @@ impl Database {
         &self.path
     }
 
+    /// A separate read-only connection, for code that must read synchronously (event replay
+    /// under the event bus's lock, E06-02).
+    pub fn open_reader(&self) -> Result<Connection, DbError> {
+        let r = Connection::open_with_flags(
+            &self.path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        apply_pragmas(&r)?;
+        r.execute_batch("PRAGMA query_only = ON;")?;
+        Ok(r)
+    }
+
     /// Runs `f` in one `BEGIN IMMEDIATE` transaction on the writer: committed if `f` returns
     /// `Ok`, rolled back otherwise.
     pub async fn write<R, F>(&self, f: F) -> Result<R, DbError>
     where
         R: Send + 'static,
         F: FnOnce(&Transaction<'_>) -> rusqlite::Result<R> + Send + 'static,
+    {
+        self.write_then(f, |_| {}).await
+    }
+
+    /// Like [`Database::write`], then runs `then` on the writer with the outcome: after the
+    /// commit, or after the rollback. Writes are committed one at a time, so `then` sees them
+    /// in commit order (state events are published this way, E06-02).
+    pub async fn write_then<R, F, T>(&self, f: F, then: T) -> Result<R, DbError>
+    where
+        R: Send + 'static,
+        F: FnOnce(&Transaction<'_>) -> rusqlite::Result<R> + Send + 'static,
+        T: FnOnce(&rusqlite::Result<R>) + Send + 'static,
     {
         let (reply, answer) = oneshot::channel();
         let job: Job = Box::new(move |conn: &mut Connection| {
@@ -326,6 +357,7 @@ impl Database {
                 tx.commit()?;
                 Ok(r)
             })();
+            then(&result);
             let _ = reply.send(result);
         });
         self.writer
@@ -446,7 +478,7 @@ mod tests {
     fn a_failing_migration_rolls_back_completely() {
         let mut conn = Connection::open_in_memory().unwrap();
         apply_pragmas(&conn).unwrap();
-        migrate(&mut conn).unwrap();
+        migrate_with(&mut conn, &MIGRATIONS[..1]).unwrap();
         let broken = [
             MIGRATIONS[0],
             Migration {
@@ -526,8 +558,8 @@ mod tests {
             })
             .await
             .unwrap();
-        assert_eq!(version, "1");
-        assert_eq!(meta, "1");
+        assert_eq!(version, latest_version().to_string());
+        assert_eq!(meta, latest_version().to_string());
         assert_eq!(auto_vacuum, "2", "INCREMENTAL");
         assert_eq!(journal, "wal");
         // Every connection: the writer and each reader.

@@ -92,6 +92,11 @@ pub trait ReplaySource: Send + Sync {
     fn owns(&self, topic: &str) -> bool;
     /// Events of `topic` after `after_seq`, oldest first, at most `limit`.
     fn replay(&self, topic: &str, after_seq: u64, limit: usize) -> Vec<Event>;
+    /// The highest seq this source holds for `topic`: the bus continues from it after a
+    /// restart, so durable topics never reuse a seq.
+    fn last_seq(&self, _topic: &str) -> u64 {
+        0
+    }
 }
 
 /// What a subscription to one topic replayed.
@@ -112,6 +117,9 @@ struct Topic {
     last_seq: u64,
     window: VecDeque<Event>,
     pending_lines: Vec<Value>,
+    /// Reserved state events not yet published ([`EventBus::reserve`]). Log batches wait
+    /// meanwhile, so the topic's events still go out in seq order.
+    held: usize,
 }
 
 struct Queue {
@@ -216,17 +224,74 @@ impl EventBus {
         self.inner.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    /// Creates `topic`'s state on first use, continuing from its durable source's last seq.
+    fn ensure_topic(&self, inner: &mut Inner, topic: &str) {
+        if !inner.topics.contains_key(topic) {
+            let last_seq = self
+                .sources
+                .iter()
+                .find(|s| s.owns(topic))
+                .map_or(0, |s| s.last_seq(topic));
+            inner.topics.insert(
+                topic.to_owned(),
+                Topic {
+                    last_seq,
+                    ..Topic::default()
+                },
+            );
+        }
+    }
+
     /// Publishes a state event (never dropped). Log lines waiting for the topic go first, so
-    /// the order on the topic is what happened.
+    /// the order on the topic is what happened. (Topics with durable state events use
+    /// [`EventBus::reserve`] and [`EventBus::publish_reserved`] instead.)
     pub fn publish(&self, topic: &str, kind: &str, data: Value) -> u64 {
         let mut inner = self.lock();
+        self.ensure_topic(&mut inner, topic);
         Self::flush_topic(&mut inner, topic);
-        Self::emit(&mut inner, topic, kind, data, Delivery::State)
+        Self::emit(&mut inner, topic, None, kind, data, Delivery::State)
+    }
+
+    /// Reserves the next seq of `topic` for a state event that will be stored before it is
+    /// published (a state transition, E06-02). Log batches for the topic wait until the event
+    /// is published or the reservation released, so nothing overtakes it.
+    pub fn reserve(&self, topic: &str) -> u64 {
+        let mut inner = self.lock();
+        self.ensure_topic(&mut inner, topic);
+        Self::flush_topic(&mut inner, topic);
+        let t = inner.topics.entry(topic.to_owned()).or_default();
+        t.last_seq += 1;
+        t.held += 1;
+        t.last_seq
+    }
+
+    /// Publishes the state event for a seq from [`EventBus::reserve`].
+    pub fn publish_reserved(&self, topic: &str, seq: u64, kind: &str, data: Value) {
+        let mut inner = self.lock();
+        Self::emit(&mut inner, topic, Some(seq), kind, data, Delivery::State);
+        Self::unhold(&mut inner, topic);
+    }
+
+    /// Gives up a reservation (its transaction rolled back). The seq stays unused: seqs are
+    /// monotonic, not contiguous.
+    pub fn release(&self, topic: &str) {
+        let mut inner = self.lock();
+        Self::unhold(&mut inner, topic);
+    }
+
+    fn unhold(inner: &mut Inner, topic: &str) {
+        if let Some(t) = inner.topics.get_mut(topic) {
+            t.held = t.held.saturating_sub(1);
+            if t.held == 0 && t.pending_lines.len() >= BATCH_LINES {
+                Self::flush_topic(inner, topic);
+            }
+        }
     }
 
     /// Adds one log line to `topic`; lines go out batched (§4.7).
     pub fn log_line(&self, topic: &str, line: Value) {
         let mut inner = self.lock();
+        self.ensure_topic(&mut inner, topic);
         let t = inner.topics.entry(topic.to_owned()).or_default();
         t.pending_lines.push(line);
         if t.pending_lines.len() >= BATCH_LINES {
@@ -251,24 +316,40 @@ impl EventBus {
 
     fn flush_topic(inner: &mut Inner, topic: &str) {
         let lines = match inner.topics.get_mut(topic) {
-            Some(t) if !t.pending_lines.is_empty() => std::mem::take(&mut t.pending_lines),
+            Some(t) if t.held == 0 && !t.pending_lines.is_empty() => {
+                std::mem::take(&mut t.pending_lines)
+            }
             _ => return,
         };
         Self::emit(
             inner,
             topic,
+            None,
             "log",
             json!({ "lines": lines }),
             Delivery::Log,
         );
     }
 
-    fn emit(inner: &mut Inner, topic: &str, kind: &str, data: Value, delivery: Delivery) -> u64 {
+    fn emit(
+        inner: &mut Inner,
+        topic: &str,
+        reserved: Option<u64>,
+        kind: &str,
+        data: Value,
+        delivery: Delivery,
+    ) -> u64 {
         let t = inner.topics.entry(topic.to_owned()).or_default();
-        t.last_seq += 1;
+        let seq = match reserved {
+            Some(seq) => seq,
+            None => {
+                t.last_seq += 1;
+                t.last_seq
+            }
+        };
         let event = Event {
             topic: topic.to_owned(),
-            seq: t.last_seq,
+            seq,
             ts: now_utc_millis(),
             kind: kind.to_owned(),
             data,
@@ -316,7 +397,10 @@ impl EventBus {
         id: &str,
         topics: &[(String, Option<u64>)],
     ) -> Result<Vec<TopicReplay>, &'static str> {
-        let inner = self.lock();
+        let mut inner = self.lock();
+        for (topic, _) in topics {
+            self.ensure_topic(&mut inner, topic);
+        }
         let sub = inner
             .subscribers
             .get(id)
@@ -357,7 +441,19 @@ impl EventBus {
 
     fn replay(&self, inner: &Inner, topic: &str, after: u64, budget: usize) -> (Vec<Event>, bool) {
         if let Some(src) = self.sources.iter().find(|s| s.owns(topic)) {
-            let events = src.replay(topic, after, budget + 1);
+            // Durable state events, merged with this run's log events still in the window
+            // (job log files become a durable source with E06-06).
+            let mut events = src.replay(topic, after, budget + 1);
+            if let Some(t) = inner.topics.get(topic) {
+                let durable: HashSet<u64> = events.iter().map(|e| e.seq).collect();
+                events.extend(
+                    t.window
+                        .iter()
+                        .filter(|e| e.seq > after && !durable.contains(&e.seq))
+                        .cloned(),
+                );
+                events.sort_by_key(|e| e.seq);
+            }
             let complete = events.len() <= budget;
             return (events.into_iter().take(budget).collect(), complete);
         }
