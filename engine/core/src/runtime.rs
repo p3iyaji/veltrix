@@ -24,6 +24,7 @@
 //! `runtime.detect` lists the candidates with their endpoints for the Settings screen.
 
 pub mod check;
+pub mod container;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

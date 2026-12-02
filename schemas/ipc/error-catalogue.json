@@ -441,6 +441,14 @@
       "why": "Builds and tests run in containers.",
       "fix": "Start Docker Desktop (or your container runtime), then try again."
     },
+    "RUNTIME_PROFILE_REFUSED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "runtime.profile_refused",
+      "title": "VELTRIX won't run a container like that",
+      "why": "Job containers only get the run's own worktree and volumes, a limited set of permissions, and never the container runtime's socket, which would let a job take over your computer.",
+      "fix": "Remove the setting the message names from the pipeline, or ask for what you need in another way."
+    },
     "SSH_AUTH_FAILED": {
       "rpc_code": -32000,
       "retryable": false,
