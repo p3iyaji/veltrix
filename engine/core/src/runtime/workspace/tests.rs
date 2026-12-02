@@ -157,6 +157,7 @@ async fn inside(
         extra_caps: vec![],
         memory: None,
         nano_cpus: None,
+        dns: None,
         labels: l.clone(),
     };
     let lines = Mutex::new(Vec::<String>::new());

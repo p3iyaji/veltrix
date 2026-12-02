@@ -425,6 +425,14 @@
       "why": "The details name the missing feature.",
       "fix": "Follow the fix in the details, or choose another runtime in Settings."
     },
+    "RUNTIME_DNS_LEAK": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "runtime.dns_leak",
+      "title": "Test steps can't run on this container runtime",
+      "why": "On this runtime, containers on internal networks can look up outside names, so code under test could send data out. VELTRIX's own DNS server couldn't stop it, or the runtime hasn't been checked yet.",
+      "fix": "Run the runtime check. If it still fails, update the runtime or switch to another one; the setup guide lists options."
+    },
     "RUNTIME_ENDPOINT_UNSUPPORTED": {
       "rpc_code": -32000,
       "retryable": false,

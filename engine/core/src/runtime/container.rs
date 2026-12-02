@@ -141,6 +141,9 @@ pub struct Spec {
     /// Billionths of a CPU; default half the runtime's CPUs.
     pub nano_cpus: Option<i64>,
     pub labels: Labels,
+    /// The run network's refusing resolver (E08-09), on runtimes whose internal networks
+    /// leak DNS.
+    pub dns: Option<String>,
 }
 
 /// What the runtime offers, for limits and the user rule.
@@ -359,6 +362,7 @@ pub fn host_config(spec: &Spec, host: &Host) -> HostConfig {
         mounts: Some(mounts),
         network_mode: Some(network_mode),
         extra_hosts,
+        dns: spec.dns.clone().map(|d| vec![d]),
         init: Some(true),
         ..Default::default()
     }

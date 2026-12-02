@@ -1,5 +1,5 @@
 use super::*;
-use crate::runtime::{Search, detect};
+use crate::runtime::Search;
 use crate::test_support::TempDir;
 
 #[test]
@@ -86,7 +86,7 @@ async fn reports_are_cached_per_runtime_identity() {
 /// Ubuntu runner, a developer's Docker Desktop). Elsewhere it says so and passes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_real_runtime_passes_the_required_checks() {
-    let detected = detect(&Search::system(), None).await;
+    let detected = crate::test_support::test_runtime().await;
     let Some((i, docker)) = detected.selected.clone() else {
         eprintln!("no container runtime: skipped");
         return;
@@ -128,6 +128,18 @@ async fn a_real_runtime_passes_the_required_checks() {
         assert_eq!(status(id), "passed", "{id}");
     }
     assert_ne!(status("dns_isolation"), "not_run");
+    // A leaking runtime (Podman 4.9 in CI) is contained by the refusing resolver (E08-09).
+    match status("dns_isolation") {
+        "failed" => assert_eq!(status("dns_containment"), "passed"),
+        _ => assert_eq!(status("dns_containment"), "info"),
+    }
+    if std::env::var("VELTRIX_TEST_EXPECT_LEAK").as_deref() == Ok("1") {
+        assert_eq!(
+            status("dns_isolation"),
+            "failed",
+            "this runtime was expected to leak"
+        );
+    }
     assert!(usable(&caps));
     assert!(!lines.lock().unwrap().is_empty(), "progress is logged");
     // Nothing is left behind: no probe folders, no probe containers.

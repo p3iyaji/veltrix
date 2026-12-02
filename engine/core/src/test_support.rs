@@ -130,3 +130,13 @@ pub fn stale_socket(socket: &Path) {
     }
     drop(std::os::unix::net::UnixListener::bind(socket).unwrap());
 }
+
+/// The container runtime for real-runtime tests: the one in `VELTRIX_TEST_RUNTIME` (an
+/// endpoint such as `unix:///run/user/1001/podman/podman.sock`; CI's Podman step), else what
+/// detection finds.
+pub async fn test_runtime() -> crate::runtime::Detected {
+    let chosen = std::env::var("VELTRIX_TEST_RUNTIME")
+        .ok()
+        .filter(|v| !v.is_empty());
+    crate::runtime::detect(&crate::runtime::Search::system(), chosen.as_deref()).await
+}

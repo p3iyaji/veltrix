@@ -13,6 +13,7 @@
 //! | `resource_limits` | run a container with `Memory` and `NanoCpus` | yes |
 //! | `bind_mount` | a container reads a file under `<data>/worktrees` | yes |
 //! | `dns_isolation` | `nslookup example.com` on a fresh internal network: any answer leaks | for test steps |
+//! | `dns_containment` | when it leaks: the same lookup through a refusing CoreDNS (E08-09) | for test steps |
 //! | `save_load` | export the probe image and load it back | yes |
 //! | `build` | build a 1-line Dockerfile with the runtime's CLI | yes |
 //! | `buildkit` | `docker buildx version`, or `podman build --help` lists `--secret` | no |
@@ -321,6 +322,86 @@ impl Probe<'_> {
                 }),
             )
             .await;
+        result
+    }
+
+    /// Starts a refusing resolver on a fresh internal network and repeats the lookup through
+    /// it (E08-09): `passed` when it stops the leak.
+    async fn dns_containment(&self, short: &str) -> Capability {
+        let fail = |status: &'static str, detail: String, guidance: &'static str| {
+            cap("dns_containment", "tests", status, detail, Some(guidance))
+        };
+        let platform = super::image::platform(&self.info.os, &self.info.arch);
+        let log = |line: &str| self.step("dns_containment", line);
+        let pulled = tokio::time::timeout(
+            STEP_TIMEOUT,
+            super::image::ensure(
+                self.docker,
+                &super::dns::coredns_image(),
+                &platform,
+                self.token,
+                &log,
+            ),
+        )
+        .await;
+        match pulled {
+            Ok(Ok(_)) => {}
+            Ok(Err(e)) => return fail("not_run", e.message, "check_network"),
+            Err(_) => {
+                return fail(
+                    "not_run",
+                    "the pull didn't finish in time".into(),
+                    "check_network",
+                );
+            }
+        }
+        let net = format!("veltrix-probe-dnsfb-{short}");
+        if let Err(e) = self.internal_network(&net).await {
+            return fail("not_run", e, "update_runtime");
+        }
+        let resolver = super::dns::start_resolver(
+            self.docker,
+            &net,
+            &format!("veltrix-probe-dnsfb-{short}-dns"),
+            self.labels(),
+        )
+        .await;
+        let result = match &resolver {
+            Err(e) => fail("failed", e.clone(), "dns_fallback"),
+            Ok(r) => {
+                let host = HostConfig {
+                    network_mode: Some(net.clone()),
+                    dns: Some(vec![r.ip.clone()]),
+                    ..Default::default()
+                };
+                match self
+                    .run(
+                        &format!("veltrix-probe-dnsfb-{short}-probe"),
+                        &["nslookup", "example.com"],
+                        host,
+                    )
+                    .await
+                {
+                    Ok(ran) if nslookup_answered(ran.code, &ran.output) => fail(
+                        "failed",
+                        "external names still resolve through VELTRIX's DNS server".into(),
+                        "dns_fallback",
+                    ),
+                    Ok(_) => cap(
+                        "dns_containment",
+                        "tests",
+                        "passed",
+                        "VELTRIX's refusing DNS server stops the leak",
+                        None,
+                    ),
+                    Err(e) => fail("not_run", e, "update_runtime"),
+                }
+            }
+        };
+        if let Ok(r) = &resolver {
+            super::dns::stop_resolver(self.docker, r).await;
+        }
+        let _ = self.docker.remove_network(&net).await;
         result
     }
 
@@ -670,9 +751,37 @@ pub async fn run(p: &Probe<'_>) -> Result<Vec<Capability>, Cancelled> {
                 }
             }
         };
+        let leaks = r.status == "failed";
+        let tried = r.status != "not_run";
         caps.push(r);
+        p.cancelled()?;
+        // The fallback, right away when it leaks (E08-09).
+        caps.push(if leaks {
+            p.step(
+                "dns_containment",
+                "trying VELTRIX's refusing DNS server on a fresh internal network",
+            );
+            p.dns_containment(short).await
+        } else if tried {
+            cap(
+                "dns_containment",
+                "tests",
+                "info",
+                "not needed: internal networks don't leak",
+                None,
+            )
+        } else {
+            cap(
+                "dns_containment",
+                "tests",
+                "not_run",
+                "the DNS isolation check didn't run",
+                Some("update_runtime"),
+            )
+        });
     } else {
         caps.push(no_image("dns_isolation", "tests"));
+        caps.push(no_image("dns_containment", "tests"));
     }
     p.cancelled()?;
 

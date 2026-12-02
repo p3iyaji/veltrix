@@ -55,6 +55,14 @@ jobs:
         run: docker info --format 'server {{.ServerVersion}}, driver {{.Driver}}, {{json .DriverStatus}}' || true
       - name: Test
         run: cargo test --workspace --exclude veltrix-desktop --locked
+      - name: Podman 4.9 leaks internal-network DNS and VELTRIX contains it (E08-09)
+        if: runner.os == 'Linux'
+        run: |
+          podman --version
+          systemctl --user start podman.socket
+          export VELTRIX_TEST_RUNTIME="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"
+          export VELTRIX_TEST_EXPECT_LEAK=1
+          cargo test -p veltrix-core --lib --locked -- --nocapture runtime::dns runtime::check::tests::a_real
       - name: Image pull path taken (E08-04)
         if: runner.os == 'Linux'
         run: cargo test -p veltrix-core --lib --locked runtime::image::tests::a_real -- --nocapture 2>&1 | grep -E "pulling|verified|skipped"
