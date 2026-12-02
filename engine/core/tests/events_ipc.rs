@@ -6,7 +6,7 @@ mod common;
 
 use common::{Home, call, connect, hello, read_reply, start_engine, token_of};
 use serde_json::{Value, json};
-use veltrix_core::ipc::types::{EngineStateData, Event, EventsSubscribeResult};
+use veltrix_core::ipc::types::{EngineStateData, Event, EventsSubscribeResult, GitStatus};
 
 fn event(v: &Value) -> Event {
     assert_eq!(v["method"], "event", "{v}");
@@ -45,15 +45,29 @@ async fn engine_state_is_replayed_then_streamed_live() {
     assert!(result.topics[0].complete);
     assert!(replayed >= 1, "the engine's start-up states");
 
-    // The replay follows the result, in seq order, ending in `ready`.
+    // The replay follows the result, in seq order. Its last state is `ready`. Git detection
+    // (E07-01) runs alongside start-up, so its `git` event may come anywhere.
     let mut last = None;
+    let mut git = None;
     for expected_seq in 1..=replayed {
         let e = event(&read_reply(&mut watcher).await);
         assert_eq!((e.topic.as_str(), e.seq.get()), ("engine", expected_seq));
         assert_eq!(e.epoch.to_string(), epoch.to_string());
-        last = Some(state_of(&e));
+        match e.type_.as_str() {
+            "git" => git = Some(e),
+            _ => last = Some(state_of(&e)),
+        }
     }
     assert_eq!(last.as_deref(), Some("ready"));
+    // Nothing else happens on the topic before the drain, so if detection was still running,
+    // its event is the next one.
+    let mut seq = replayed;
+    if git.is_none() {
+        let e = event(&read_reply(&mut watcher).await);
+        assert_eq!((e.type_.as_str(), e.seq.get()), ("git", replayed + 1));
+        seq = e.seq.get();
+        git = Some(e);
+    }
 
     // Another client asks the engine to drain; the watcher sees it live.
     let mut other = connect(&endpoint).await;
@@ -63,10 +77,19 @@ async fn engine_state_is_replayed_then_streamed_live() {
     let e = event(&read_reply(&mut watcher).await);
     assert_eq!(
         (state_of(&e), e.seq.get()),
-        ("draining".to_owned(), replayed + 1)
+        ("draining".to_owned(), seq + 1)
     );
     let e = event(&read_reply(&mut watcher).await);
     assert_eq!(state_of(&e), "stopping");
+
+    // The detection result matches the schema (the test machine has Git).
+    let git = git.expect("a git event on the engine topic");
+    let status: GitStatus = serde_json::from_value(Value::Object(git.data.clone())).unwrap();
+    assert_eq!(
+        serde_json::to_value(&status).unwrap()["state"],
+        "ready",
+        "{status:?}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

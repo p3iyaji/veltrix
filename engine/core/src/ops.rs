@@ -11,6 +11,7 @@ use crate::audit::{self, AuditEvent};
 use crate::confirm::{self, Requirement};
 use crate::db::Database;
 use crate::events::{EventBus, valid_topic};
+use crate::git::GitState;
 use crate::idempotency::Idempotency;
 use crate::ipc::connection::Handler;
 use crate::ipc::handshake::Session;
@@ -30,6 +31,7 @@ pub struct EngineOps {
     logging: Option<Arc<Logging>>,
     database: Option<Arc<Database>>,
     vault: Option<Arc<VaultState>>,
+    git: Option<Arc<GitState>>,
     reconciliation: Option<Reconciliation>,
     events: Option<Arc<EventBus>>,
     idempotency: Option<Arc<Idempotency>>,
@@ -55,6 +57,7 @@ impl EngineOps {
             logging: None,
             database: None,
             vault: None,
+            git: None,
             reconciliation: None,
             events: None,
             idempotency: None,
@@ -239,6 +242,12 @@ impl EngineOps {
         self
     }
 
+    /// Adds Git detection (its result in `engine.status`; E07-01).
+    pub fn with_git(mut self, git: Arc<GitState>) -> Self {
+        self.git = Some(git);
+        self
+    }
+
     fn vault_json(&self) -> Value {
         match self.vault.as_deref() {
             Some(VaultState::Ready(_)) => json!({
@@ -376,6 +385,7 @@ impl EngineOps {
             "protocol": session.protocol.to_string(),
             "log_level": self.logging.as_ref().map_or("info", |l| l.state().level),
             "vault": self.vault_json(),
+            "git": self.git.as_ref().map_or_else(|| GitState::new().json(), |g| g.json()),
         })
     }
 
@@ -575,7 +585,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             st,
-            json!({"state":"ready","active_jobs":0,"engine_version":ENGINE_VERSION,"protocol":"1.0","log_level":"info","vault":{"state":"unavailable","code":"VAULT_NOT_OPENED"}})
+            json!({"state":"ready","active_jobs":0,"engine_version":ENGINE_VERSION,"protocol":"1.0","log_level":"info","vault":{"state":"unavailable","code":"VAULT_NOT_OPENED"},"git":{"state":"checking"}})
         );
 
         for bad in [

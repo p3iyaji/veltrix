@@ -15,6 +15,7 @@ use tokio::task::JoinSet;
 use crate::ExitCode;
 use crate::db::Database;
 use crate::events::{self, EventBus};
+use crate::git::{Detection, GitState};
 use crate::hardening;
 use crate::instance::{EngineInfo, InstanceLock, LockError};
 use crate::ipc::connection;
@@ -266,10 +267,29 @@ async fn serve(
     jobs.recover(None)
         .await
         .map_err(|e| failed(format!("restart recovery failed: {}", e.message)))?;
+    // Git (§10.1, E07-01): detected in the background, so start-up never waits for it.
+    // `engine.status` says "checking" until it's done; a `git` event on the `engine` topic
+    // announces the result.
+    let git = Arc::new(GitState::new());
+    let git_detection = {
+        let (git, bus) = (Arc::clone(&git), Arc::clone(&bus));
+        tokio::spawn(async move {
+            let detection = crate::git::detect(&crate::git::Search::system()).await;
+            match &detection {
+                Detection::Ready(g) => tracing::info!(version = %g.version, "git found"),
+                Detection::Unavailable { code, message, .. } => {
+                    tracing::warn!(code, message = message.as_str(), "git unavailable")
+                }
+            }
+            git.set(detection);
+            bus.publish("engine", "git", git.json());
+        })
+    };
     let mut ops = EngineOps::new(Arc::clone(&lifecycle))
         .with_database(Arc::clone(&database))
         .with_jobs(jobs)
         .with_vault(vault)
+        .with_git(git)
         .with_events(Arc::clone(&bus));
     if let Some(r) = reconciliation {
         ops = ops.with_reconciliation(r);
@@ -353,6 +373,7 @@ async fn serve(
     signals.abort();
     audit_check.abort();
     pruning.abort();
+    git_detection.abort();
     batching.abort();
     let _ = std::fs::remove_file(started.paths.info_file());
     drop(listener); // removes the Unix socket

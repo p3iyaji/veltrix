@@ -12,6 +12,7 @@ pub mod client;
 pub mod confirm;
 pub mod db;
 pub mod events;
+pub mod git;
 pub mod hardening;
 pub mod idempotency;
 pub mod instance;

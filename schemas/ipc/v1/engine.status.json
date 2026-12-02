@@ -68,6 +68,9 @@
             "state"
           ],
           "description": "Vault state (Engine Spec §10.4); missing_values when ready, code and message when unavailable."
+        },
+        "git": {
+          "$ref": "common.json#/$defs/GitStatus"
         }
       },
       "required": [
@@ -76,7 +79,8 @@
         "engine_version",
         "protocol",
         "log_level",
-        "vault"
+        "vault",
+        "git"
       ]
     }
   }
