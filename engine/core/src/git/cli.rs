@@ -414,6 +414,7 @@ pub struct GitCommand {
     git: PathBuf,
     repo: PathBuf,
     no_hooks: Option<PathBuf>,
+    config: Vec<&'static str>,
     subcommand: &'static str,
     reduced: Option<(Vec<String>, bool)>,
     args: Vec<OsString>,
@@ -452,11 +453,18 @@ impl GitCommand {
             no_hooks: (!hooks).then(|| cli.no_hooks.clone()),
             subcommand,
             reduced,
+            config: Vec::new(),
             args,
             end_of_options: false,
             dashdash: false,
             read_only: true,
         }
+    }
+
+    /// An extra `-c <key>=<value>` for this command, written by engine code.
+    pub fn config(mut self, setting: &'static str) -> Self {
+        self.config.push(setting);
+        self
     }
 
     /// An option or fixed word written by engine code. User values never go here.
@@ -482,6 +490,16 @@ impl GitCommand {
         self.mark_end_of_options();
         self.args
             .extend(revs.iter().map(|r| OsString::from(r.text())));
+        self
+    }
+
+    /// A path the engine chose (under its data directory, never from a user), after
+    /// `--end-of-options`.
+    pub fn engine_path(mut self, path: &Path) -> Self {
+        assert!(!self.dashdash, "operands come before paths");
+        assert!(path.is_absolute(), "engine paths are absolute");
+        self.mark_end_of_options();
+        self.args.push(path.as_os_str().to_owned());
         self
     }
 
@@ -522,6 +540,10 @@ impl GitCommand {
         for o in OVERRIDES {
             argv.push("-c".into());
             argv.push(o.into());
+        }
+        for c in &self.config {
+            argv.push("-c".into());
+            argv.push(c.into());
         }
         if let Some(dir) = &self.no_hooks {
             let mut v = OsString::from("core.hooksPath=");

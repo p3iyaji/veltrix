@@ -269,10 +269,12 @@ async fn serve(
         .map_err(|e| failed(format!("restart recovery failed: {}", e.message)))?;
     // Git (§10.1, E07-01): detected in the background, so start-up never waits for it.
     // `engine.status` says "checking" until it's done; a `git` event on the `engine` topic
-    // announces the result.
+    // announces the result. Then run worktrees no run needs are swept now and every hour
+    // (§6.4, E07-07); the task lives until shutdown.
     let git = Arc::new(GitState::new());
     let git_detection = {
-        let (git, bus) = (Arc::clone(&git), Arc::clone(&bus));
+        let (git, bus, db) = (Arc::clone(&git), Arc::clone(&bus), Arc::clone(&database));
+        let worktrees = crate::git::worktree::Worktrees::new(&started.paths.data);
         // Git's `core.hooksPath` when hooks are off (E07-02): emptied at every start.
         let no_hooks = started.paths.data.join("git").join("no-hooks");
         tokio::spawn(async move {
@@ -291,6 +293,17 @@ async fn serve(
             }
             git.set(detection);
             bus.publish("engine", "git", git.json());
+            let Ok(cli) = git.cli() else { return };
+            loop {
+                match worktrees.sweep(&db, &cli).await {
+                    Ok(s) if s.removed > 0 => {
+                        tracing::info!(removed = s.removed, kept = s.kept, "run worktrees swept")
+                    }
+                    Ok(_) => {}
+                    Err(e) => tracing::warn!(error = %e, "run worktree sweep failed"),
+                }
+                tokio::time::sleep(crate::git::worktree::SWEEP_EVERY).await;
+            }
         })
     };
     let mut ops = EngineOps::new(Arc::clone(&lifecycle))
