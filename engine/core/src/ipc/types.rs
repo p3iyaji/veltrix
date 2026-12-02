@@ -1351,6 +1351,8 @@ pub enum KnownErrorCode {
     RuntimeImagePullFailed,
     #[serde(rename = "RUNTIME_NOT_FOUND")]
     RuntimeNotFound,
+    #[serde(rename = "RUNTIME_PROFILE_REFUSED")]
+    RuntimeProfileRefused,
     #[serde(rename = "SSH_AUTH_FAILED")]
     SshAuthFailed,
     #[serde(rename = "SSH_HOSTKEY_CHANGED")]
@@ -1442,6 +1444,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::RuntimeEndpointUnsupported => f.write_str("RUNTIME_ENDPOINT_UNSUPPORTED"),
             Self::RuntimeImagePullFailed => f.write_str("RUNTIME_IMAGE_PULL_FAILED"),
             Self::RuntimeNotFound => f.write_str("RUNTIME_NOT_FOUND"),
+            Self::RuntimeProfileRefused => f.write_str("RUNTIME_PROFILE_REFUSED"),
             Self::SshAuthFailed => f.write_str("SSH_AUTH_FAILED"),
             Self::SshHostkeyChanged => f.write_str("SSH_HOSTKEY_CHANGED"),
             Self::SshHostkeyUnknown => f.write_str("SSH_HOSTKEY_UNKNOWN"),
@@ -1520,6 +1523,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "RUNTIME_ENDPOINT_UNSUPPORTED" => Ok(Self::RuntimeEndpointUnsupported),
             "RUNTIME_IMAGE_PULL_FAILED" => Ok(Self::RuntimeImagePullFailed),
             "RUNTIME_NOT_FOUND" => Ok(Self::RuntimeNotFound),
+            "RUNTIME_PROFILE_REFUSED" => Ok(Self::RuntimeProfileRefused),
             "SSH_AUTH_FAILED" => Ok(Self::SshAuthFailed),
             "SSH_HOSTKEY_CHANGED" => Ok(Self::SshHostkeyChanged),
             "SSH_HOSTKEY_UNKNOWN" => Ok(Self::SshHostkeyUnknown),

@@ -270,9 +270,13 @@ async fn serve(
         crate::jobs::Limits::default(),
     );
     jobs.attach_logs(job_logs);
-    // Restart recovery (§8.3, E06-04), before the engine is ready. Leftover containers are
-    // cleared once the runtime adapter exists (E08-03).
-    jobs.recover(None)
+    // Restart recovery (§8.3, E06-04), before the engine is ready. Containers, networks and
+    // volumes labelled with interrupted jobs are removed (E08-03): the runtime isn't detected
+    // yet, so their IDs wait until it is.
+    let leftovers = Arc::new(crate::runtime::container::RuntimeLeftovers::new(
+        Arc::clone(&runtime),
+    ));
+    jobs.recover(Some(&*leftovers))
         .await
         .map_err(|e| failed(format!("restart recovery failed: {}", e.message)))?;
     // Git (§10.1, E07-01): detected in the background, so start-up never waits for it.
@@ -324,8 +328,13 @@ async fn serve(
             Arc::clone(&database),
         );
         let jobs = Arc::clone(&jobs);
+        let leftovers = Arc::clone(&leftovers);
         tokio::spawn(async move {
             runtime.refresh(Some(&db)).await;
+            let removed = leftovers.drain().await;
+            if removed > 0 {
+                tracing::info!(removed, "interrupted jobs' containers removed");
+            }
             let status = runtime.json();
             match status["state"].as_str() {
                 Some("ready") => tracing::info!(
