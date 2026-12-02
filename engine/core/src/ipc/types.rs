@@ -548,6 +548,7 @@ pub struct EngineStatusInput {}
 pub struct EngineStatusResult {
     pub active_jobs: u64,
     pub engine_version: ::std::string::String,
+    pub git: GitStatus,
     pub log_level: EngineStatusResultLogLevel,
     pub protocol: ProtocolVersion,
     pub state: LifecycleState,
@@ -696,7 +697,7 @@ pub struct Event {
     pub seq: ::std::num::NonZeroU64,
     pub topic: Topic,
     pub ts: Timestamp,
-    #[doc = "state, progress, log, log_gap, …"]
+    #[doc = "state, progress, log, log_gap, … On the engine topic also recovered, and git (data: common.json#/$defs/GitStatus)."]
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
 }
@@ -743,6 +744,190 @@ pub struct EventsUnsubscribeInput {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct EventsUnsubscribeResult {}
+#[doc = "Git detection (Engine Spec §10.1): the `git` field of engine.status and the data of the `git` event on the `engine` topic. \"checking\" until start-up detection finishes. When unavailable, code is GIT_NOT_INSTALLED or GIT_TOO_OLD and guidance lists ways to install or update Git on this OS, most usual first. Never includes a path."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GitStatus {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub code: ::std::option::Option<GitStatusCode>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub guidance: ::std::vec::Vec<GitStatusGuidanceItem>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    pub state: GitStatusState,
+    #[doc = "The Git version found (ready, or GIT_TOO_OLD)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<::std::string::String>,
+}
+#[doc = "`GitStatusCode`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitStatusCode {
+    #[serde(rename = "GIT_NOT_INSTALLED")]
+    GitNotInstalled,
+    #[serde(rename = "GIT_TOO_OLD")]
+    GitTooOld,
+}
+impl ::std::fmt::Display for GitStatusCode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::GitNotInstalled => f.write_str("GIT_NOT_INSTALLED"),
+            Self::GitTooOld => f.write_str("GIT_TOO_OLD"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitStatusCode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "GIT_NOT_INSTALLED" => Ok(Self::GitNotInstalled),
+            "GIT_TOO_OLD" => Ok(Self::GitTooOld),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitStatusCode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitStatusCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`GitStatusGuidanceItem`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitStatusGuidanceItem {
+    #[serde(rename = "xcode_command_line_tools")]
+    XcodeCommandLineTools,
+    #[serde(rename = "homebrew")]
+    Homebrew,
+    #[serde(rename = "git_for_windows")]
+    GitForWindows,
+    #[serde(rename = "winget")]
+    Winget,
+    #[serde(rename = "package_manager")]
+    PackageManager,
+}
+impl ::std::fmt::Display for GitStatusGuidanceItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::XcodeCommandLineTools => f.write_str("xcode_command_line_tools"),
+            Self::Homebrew => f.write_str("homebrew"),
+            Self::GitForWindows => f.write_str("git_for_windows"),
+            Self::Winget => f.write_str("winget"),
+            Self::PackageManager => f.write_str("package_manager"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitStatusGuidanceItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "xcode_command_line_tools" => Ok(Self::XcodeCommandLineTools),
+            "homebrew" => Ok(Self::Homebrew),
+            "git_for_windows" => Ok(Self::GitForWindows),
+            "winget" => Ok(Self::Winget),
+            "package_manager" => Ok(Self::PackageManager),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitStatusGuidanceItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitStatusGuidanceItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`GitStatusState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitStatusState {
+    #[serde(rename = "checking")]
+    Checking,
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+}
+impl ::std::fmt::Display for GitStatusState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Checking => f.write_str("checking"),
+            Self::Ready => f.write_str("ready"),
+            Self::Unavailable => f.write_str("unavailable"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitStatusState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "checking" => Ok(Self::Checking),
+            "ready" => Ok(Self::Ready),
+            "unavailable" => Ok(Self::Unavailable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitStatusState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitStatusState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "32 bytes as 64 lowercase hexadecimal characters."]
 #[derive(
     :: serde :: Deserialize,

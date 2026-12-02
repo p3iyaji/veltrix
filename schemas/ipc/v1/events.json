@@ -39,7 +39,7 @@
         },
         "type": {
           "type": "string",
-          "description": "state, progress, log, log_gap, …"
+          "description": "state, progress, log, log_gap, … On the engine topic also recovered, and git (data: common.json#/$defs/GitStatus)."
         },
         "data": {
           "type": "object"

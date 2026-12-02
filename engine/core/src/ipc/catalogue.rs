@@ -80,6 +80,8 @@ mod tests {
             "ENGINE_",
             "AUDIT_",
         ];
+        // Git's own environment variables share the GIT_ prefix but aren't error codes.
+        let not_codes = ["GIT_TERMINAL_PROMPT"];
         let mut missing = Vec::new();
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(dir).unwrap() {
@@ -99,7 +101,7 @@ mod tests {
                         && piece
                             .bytes()
                             .all(|b| b.is_ascii_uppercase() || b == b'_' || b.is_ascii_digit());
-                    if is_code && entry(piece).is_none() {
+                    if is_code && !not_codes.contains(&piece) && entry(piece).is_none() {
                         missing.push(format!("{}: {piece}", p.display()));
                     }
                 }

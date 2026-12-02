@@ -345,6 +345,51 @@
           "maxLength": 16500
         }
       }
+    },
+    "GitStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "description": "Git detection (Engine Spec §10.1): the `git` field of engine.status and the data of the `git` event on the `engine` topic. \"checking\" until start-up detection finishes. When unavailable, code is GIT_NOT_INSTALLED or GIT_TOO_OLD and guidance lists ways to install or update Git on this OS, most usual first. Never includes a path.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "checking",
+            "ready",
+            "unavailable"
+          ]
+        },
+        "version": {
+          "type": "string",
+          "description": "The Git version found (ready, or GIT_TOO_OLD)."
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "GIT_NOT_INSTALLED",
+            "GIT_TOO_OLD"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "guidance": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "xcode_command_line_tools",
+              "homebrew",
+              "git_for_windows",
+              "winget",
+              "package_manager"
+            ]
+          }
+        }
+      }
     }
   }
 }

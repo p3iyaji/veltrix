@@ -409,6 +409,23 @@ export interface EngineStatusResult {
     code?: string;
     message?: string;
   };
+  git: GitStatus;
+}
+/**
+ * Git detection (Engine Spec §10.1): the `git` field of engine.status and the data of the `git` event on the `engine` topic. "checking" until start-up detection finishes. When unavailable, code is GIT_NOT_INSTALLED or GIT_TOO_OLD and guidance lists ways to install or update Git on this OS, most usual first. Never includes a path.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GitStatus".
+ */
+export interface GitStatus {
+  state: "checking" | "ready" | "unavailable";
+  /**
+   * The Git version found (ready, or GIT_TOO_OLD).
+   */
+  version?: string;
+  code?: "GIT_NOT_INSTALLED" | "GIT_TOO_OLD";
+  message?: string;
+  guidance?: ("xcode_command_line_tools" | "homebrew" | "git_for_windows" | "winget" | "package_manager")[];
 }
 /**
  * The `error.data` of every failure. Clients ignore fields they don't know.
@@ -450,7 +467,7 @@ export interface Event {
    */
   epoch: string;
   /**
-   * state, progress, log, log_gap, …
+   * state, progress, log, log_gap, … On the engine topic also recovered, and git (data: common.json#/$defs/GitStatus).
    */
   type: string;
   data: {};
