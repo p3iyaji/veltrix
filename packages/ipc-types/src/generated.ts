@@ -126,6 +126,7 @@ export type KnownErrorCode =
   | "PROTOCOL_UNKNOWN_METHOD"
   | "RUNTIME_API_TOO_OLD"
   | "RUNTIME_CAPABILITY_MISSING"
+  | "RUNTIME_ENDPOINT_UNSUPPORTED"
   | "RUNTIME_IMAGE_PULL_FAILED"
   | "RUNTIME_NOT_FOUND"
   | "SSH_AUTH_FAILED"
@@ -416,6 +417,7 @@ export interface EngineStatusResult {
     message?: string;
   };
   git: GitStatus;
+  runtime: RuntimeStatus;
 }
 /**
  * Git detection (Engine Spec §10.1): the `git` field of engine.status and the data of the `git` event on the `engine` topic. "checking" until start-up detection finishes. When unavailable, code is GIT_NOT_INSTALLED or GIT_TOO_OLD and guidance lists ways to install or update Git on this OS, most usual first. Never includes a path.
@@ -432,6 +434,23 @@ export interface GitStatus {
   code?: "GIT_NOT_INSTALLED" | "GIT_TOO_OLD";
   message?: string;
   guidance?: ("xcode_command_line_tools" | "homebrew" | "git_for_windows" | "winget" | "package_manager")[];
+}
+/**
+ * Container runtime detection (Engine Spec §10.2): the `runtime` field of engine.status and the data of the `runtime` event on the `engine` topic. "checking" until start-up detection finishes; ready with what the runtime reports and whether it was detected or chosen in Settings; unavailable with RUNTIME_NOT_FOUND. Never includes a path.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeStatus".
+ */
+export interface RuntimeStatus {
+  state: "checking" | "ready" | "unavailable";
+  source?: "detected" | "selected";
+  product?: string;
+  version?: string;
+  api_version?: string;
+  os?: string;
+  arch?: string;
+  code?: "RUNTIME_NOT_FOUND";
+  message?: string;
 }
 /**
  * The `error.data` of every failure. Clients ignore fields they don't know.
@@ -473,7 +492,7 @@ export interface Event {
    */
   epoch: string;
   /**
-   * state, progress, log, log_gap, … On the engine topic also recovered, and git (data: common.json#/$defs/GitStatus).
+   * state, progress, log, log_gap, … On the engine topic also recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus).
    */
   type: string;
   data: {};
@@ -886,4 +905,87 @@ export interface RpcError {
   code: number;
   message: string;
   data: ErrorData;
+}
+/**
+ * runtime.detect: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeDetectInput".
+ */
+export interface RuntimeDetectInput {}
+/**
+ * runtime.detect: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeDetectResult".
+ */
+export interface RuntimeDetectResult {
+  runtime: RuntimeStatus;
+  /**
+   * The endpoint in use.
+   */
+  endpoint: string | null;
+  /**
+   * The endpoint chosen in Settings; null for automatic detection.
+   */
+  selected_endpoint: string | null;
+  candidates: {
+    endpoint: string;
+    /**
+     * DOCKER_HOST, context:<name>, a product name, or selected.
+     */
+    source: string;
+    status: "available" | "unreachable" | "missing" | "unsupported";
+    info?: RuntimeInfo;
+    message?: string;
+  }[];
+}
+/**
+ * What a container runtime reports about itself (/version).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeInfo".
+ */
+export interface RuntimeInfo {
+  product: string;
+  version: string;
+  api_version: string;
+  os: string;
+  arch: string;
+}
+/**
+ * runtime.select: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeSelectInput".
+ */
+export interface RuntimeSelectInput {
+  endpoint: string | null;
+}
+/**
+ * runtime.select: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeSelectResult".
+ */
+export interface RuntimeSelectResult {
+  runtime: RuntimeStatus;
+  /**
+   * The endpoint in use.
+   */
+  endpoint: string | null;
+  /**
+   * The endpoint chosen in Settings; null for automatic detection.
+   */
+  selected_endpoint: string | null;
+  candidates: {
+    endpoint: string;
+    /**
+     * DOCKER_HOST, context:<name>, a product name, or selected.
+     */
+    source: string;
+    status: "available" | "unreachable" | "missing" | "unsupported";
+    info?: RuntimeInfo;
+    message?: string;
+  }[];
 }

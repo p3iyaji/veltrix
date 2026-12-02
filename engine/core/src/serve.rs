@@ -306,11 +306,35 @@ async fn serve(
             }
         })
     };
+    // Container runtime (§10.2, E08-01): detected in the background like Git; the `runtime`
+    // field of `engine.status` says "checking" until a `runtime` event announces the result.
+    let runtime = Arc::new(crate::runtime::RuntimeState::new());
+    let runtime_detection = {
+        let (runtime, bus, db) = (
+            Arc::clone(&runtime),
+            Arc::clone(&bus),
+            Arc::clone(&database),
+        );
+        tokio::spawn(async move {
+            runtime.refresh(Some(&db)).await;
+            let status = runtime.json();
+            match status["state"].as_str() {
+                Some("ready") => tracing::info!(
+                    product = status["product"].as_str().unwrap_or_default(),
+                    api = status["api_version"].as_str().unwrap_or_default(),
+                    "container runtime found"
+                ),
+                _ => tracing::warn!("no container runtime answered"),
+            }
+            bus.publish("engine", "runtime", status);
+        })
+    };
     let mut ops = EngineOps::new(Arc::clone(&lifecycle))
         .with_database(Arc::clone(&database))
         .with_jobs(jobs)
         .with_vault(vault)
         .with_git(git)
+        .with_runtime(runtime)
         .with_events(Arc::clone(&bus));
     if let Some(r) = reconciliation {
         ops = ops.with_reconciliation(r);
@@ -395,6 +419,7 @@ async fn serve(
     audit_check.abort();
     pruning.abort();
     git_detection.abort();
+    runtime_detection.abort();
     batching.abort();
     let _ = std::fs::remove_file(started.paths.info_file());
     drop(listener); // removes the Unix socket

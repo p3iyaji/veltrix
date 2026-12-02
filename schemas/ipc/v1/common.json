@@ -390,6 +390,84 @@
           }
         }
       }
+    },
+    "RuntimeInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "product": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "api_version": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
+        "arch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "product",
+        "version",
+        "api_version",
+        "os",
+        "arch"
+      ],
+      "description": "What a container runtime reports about itself (/version)."
+    },
+    "RuntimeStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "description": "Container runtime detection (Engine Spec §10.2): the `runtime` field of engine.status and the data of the `runtime` event on the `engine` topic. \"checking\" until start-up detection finishes; ready with what the runtime reports and whether it was detected or chosen in Settings; unavailable with RUNTIME_NOT_FOUND. Never includes a path.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "checking",
+            "ready",
+            "unavailable"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "detected",
+            "selected"
+          ]
+        },
+        "product": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "api_version": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
+        "arch": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "RUNTIME_NOT_FOUND"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      }
     }
   }
 }

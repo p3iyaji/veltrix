@@ -417,6 +417,14 @@
       "why": "The details name the missing feature.",
       "fix": "Follow the fix in the details, or choose another runtime in Settings."
     },
+    "RUNTIME_ENDPOINT_UNSUPPORTED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "runtime.endpoint_unsupported",
+      "title": "VELTRIX can't use that container runtime address",
+      "why": "VELTRIX only talks to a container runtime on this computer, through its socket or pipe. A network address without encryption would let anyone who can reach it control your computer.",
+      "fix": "Choose the runtime's local socket or pipe, such as unix:///var/run/docker.sock."
+    },
     "RUNTIME_IMAGE_PULL_FAILED": {
       "rpc_code": -32000,
       "retryable": true,

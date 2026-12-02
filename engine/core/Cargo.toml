@@ -36,6 +36,10 @@ secrecy = "0.10"
 zstd = { version = "0.14.5", default-features = false }
 # Secret masking (§12.2, E06-07): already in the tree through `regex`; BurntSushi is trusted.
 aho-corasick = { version = "1.1", default-features = false, features = ["std", "perf-literal"] }
+# Container runtime (§10.2, decision E7; E08-01): the Docker Engine API over the local socket or
+# named pipe. Default features only (HTTP, Unix socket, named pipe): no TLS, since only local
+# endpoints are allowed (owner decision 2026-12-02).
+bollard = "0.22"
 
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "json", "registry"] }

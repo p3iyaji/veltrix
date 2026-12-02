@@ -543,6 +543,9 @@
         },
         "git": {
           "$ref": "#/$defs/GitStatus"
+        },
+        "runtime": {
+          "$ref": "#/$defs/RuntimeStatus"
         }
       },
       "required": [
@@ -552,7 +555,8 @@
         "protocol",
         "log_level",
         "vault",
-        "git"
+        "git",
+        "runtime"
       ],
       "description": "engine.status: result."
     },
@@ -624,7 +628,7 @@
         },
         "type": {
           "type": "string",
-          "description": "state, progress, log, log_gap, … On the engine topic also recovered, and git (data: common.json#/$defs/GitStatus)."
+          "description": "state, progress, log, log_gap, … On the engine topic also recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus)."
         },
         "data": {
           "type": "object"
@@ -1097,6 +1101,7 @@
         "PROTOCOL_UNKNOWN_METHOD",
         "RUNTIME_API_TOO_OLD",
         "RUNTIME_CAPABILITY_MISSING",
+        "RUNTIME_ENDPOINT_UNSUPPORTED",
         "RUNTIME_IMAGE_PULL_FAILED",
         "RUNTIME_NOT_FOUND",
         "SSH_AUTH_FAILED",
@@ -1580,6 +1585,260 @@
         "message",
         "data"
       ]
+    },
+    "RuntimeDetectInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "runtime.detect: input."
+    },
+    "RuntimeDetectResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime": {
+          "$ref": "#/$defs/RuntimeStatus"
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The endpoint in use."
+        },
+        "selected_endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The endpoint chosen in Settings; null for automatic detection."
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "endpoint": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "description": "DOCKER_HOST, context:<name>, a product name, or selected."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "available",
+                  "unreachable",
+                  "missing",
+                  "unsupported"
+                ]
+              },
+              "info": {
+                "$ref": "#/$defs/RuntimeInfo"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "endpoint",
+              "source",
+              "status"
+            ]
+          }
+        }
+      },
+      "required": [
+        "runtime",
+        "endpoint",
+        "selected_endpoint",
+        "candidates"
+      ],
+      "description": "runtime.detect: result."
+    },
+    "RuntimeInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "product": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "api_version": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
+        "arch": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "product",
+        "version",
+        "api_version",
+        "os",
+        "arch"
+      ],
+      "description": "What a container runtime reports about itself (/version)."
+    },
+    "RuntimeSelectInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "endpoint"
+      ],
+      "description": "runtime.select: input."
+    },
+    "RuntimeSelectResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime": {
+          "$ref": "#/$defs/RuntimeStatus"
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The endpoint in use."
+        },
+        "selected_endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The endpoint chosen in Settings; null for automatic detection."
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "endpoint": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "description": "DOCKER_HOST, context:<name>, a product name, or selected."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "available",
+                  "unreachable",
+                  "missing",
+                  "unsupported"
+                ]
+              },
+              "info": {
+                "$ref": "#/$defs/RuntimeInfo"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "endpoint",
+              "source",
+              "status"
+            ]
+          }
+        }
+      },
+      "required": [
+        "runtime",
+        "endpoint",
+        "selected_endpoint",
+        "candidates"
+      ],
+      "description": "runtime.select: result."
+    },
+    "RuntimeStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state"
+      ],
+      "description": "Container runtime detection (Engine Spec §10.2): the `runtime` field of engine.status and the data of the `runtime` event on the `engine` topic. \"checking\" until start-up detection finishes; ready with what the runtime reports and whether it was detected or chosen in Settings; unavailable with RUNTIME_NOT_FOUND. Never includes a path.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "checking",
+            "ready",
+            "unavailable"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "detected",
+            "selected"
+          ]
+        },
+        "product": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "api_version": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
+        "arch": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "RUNTIME_NOT_FOUND"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      }
     },
     "Timestamp": {
       "type": "string",
