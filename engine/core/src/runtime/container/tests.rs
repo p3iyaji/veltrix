@@ -26,6 +26,7 @@ fn spec(network: Network, mounts: Vec<Mount>) -> Spec {
         extra_caps: vec![],
         memory: None,
         nano_cpus: None,
+        dns: None,
         labels: Labels {
             install: INSTALL.into(),
             job: JOB,

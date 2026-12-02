@@ -1,5 +1,4 @@
 use super::*;
-use crate::runtime::{Search, detect};
 use crate::test_support::TempDir;
 
 #[test]
@@ -10,6 +9,11 @@ fn nslookup_answers_are_recognised() {
     assert!(nslookup_answered(0, answered));
     // A zero exit without an answer (some busybox builds) isn't a leak.
     assert!(!nslookup_answered(0, refused));
+    // A refusal is a reply; a timeout isn't (the resolver may not be listening yet).
+    assert!(nslookup_replied(1, refused));
+    assert!(nslookup_replied(0, answered));
+    let silent = ";; connection timed out; no servers could be reached\n";
+    assert!(!nslookup_replied(1, silent));
 }
 
 #[test]
@@ -86,7 +90,7 @@ async fn reports_are_cached_per_runtime_identity() {
 /// Ubuntu runner, a developer's Docker Desktop). Elsewhere it says so and passes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_real_runtime_passes_the_required_checks() {
-    let detected = detect(&Search::system(), None).await;
+    let detected = crate::test_support::test_runtime().await;
     let Some((i, docker)) = detected.selected.clone() else {
         eprintln!("no container runtime: skipped");
         return;
@@ -128,6 +132,18 @@ async fn a_real_runtime_passes_the_required_checks() {
         assert_eq!(status(id), "passed", "{id}");
     }
     assert_ne!(status("dns_isolation"), "not_run");
+    // A leaking runtime (Podman 4.9 in CI) is contained by the refusing resolver (E08-09).
+    match status("dns_isolation") {
+        "failed" => assert_eq!(status("dns_containment"), "passed"),
+        _ => assert_eq!(status("dns_containment"), "info"),
+    }
+    if std::env::var("VELTRIX_TEST_EXPECT_LEAK").as_deref() == Ok("1") {
+        assert_eq!(
+            status("dns_isolation"),
+            "failed",
+            "this runtime was expected to leak"
+        );
+    }
     assert!(usable(&caps));
     assert!(!lines.lock().unwrap().is_empty(), "progress is logged");
     // Nothing is left behind: no probe folders, no probe containers.
@@ -162,7 +178,7 @@ async fn the_check_runs_as_a_job_and_is_cached() {
     let db = Arc::new(Database::open(dir.path()).unwrap());
     // The fake is the chosen runtime; nothing else is found (Windows' pipes can't be reached).
     crate::runtime::set_chosen(&db, Some(url)).await.unwrap();
-    let runtime = Arc::new(RuntimeState::with_search(|| Search {
+    let runtime = Arc::new(RuntimeState::with_search(|| crate::runtime::Search {
         env: Box::new(|_| None),
         os: "windows",
         podman_sockets: Some(vec![]),

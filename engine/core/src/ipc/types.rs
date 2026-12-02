@@ -1347,6 +1347,8 @@ pub enum KnownErrorCode {
     RuntimeBuildFailed,
     #[serde(rename = "RUNTIME_CAPABILITY_MISSING")]
     RuntimeCapabilityMissing,
+    #[serde(rename = "RUNTIME_DNS_LEAK")]
+    RuntimeDnsLeak,
     #[serde(rename = "RUNTIME_ENDPOINT_UNSUPPORTED")]
     RuntimeEndpointUnsupported,
     #[serde(rename = "RUNTIME_IMAGE_DIGEST_MISMATCH")]
@@ -1448,6 +1450,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::RuntimeApiTooOld => f.write_str("RUNTIME_API_TOO_OLD"),
             Self::RuntimeBuildFailed => f.write_str("RUNTIME_BUILD_FAILED"),
             Self::RuntimeCapabilityMissing => f.write_str("RUNTIME_CAPABILITY_MISSING"),
+            Self::RuntimeDnsLeak => f.write_str("RUNTIME_DNS_LEAK"),
             Self::RuntimeEndpointUnsupported => f.write_str("RUNTIME_ENDPOINT_UNSUPPORTED"),
             Self::RuntimeImageDigestMismatch => f.write_str("RUNTIME_IMAGE_DIGEST_MISMATCH"),
             Self::RuntimeImagePullFailed => f.write_str("RUNTIME_IMAGE_PULL_FAILED"),
@@ -1530,6 +1533,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "RUNTIME_API_TOO_OLD" => Ok(Self::RuntimeApiTooOld),
             "RUNTIME_BUILD_FAILED" => Ok(Self::RuntimeBuildFailed),
             "RUNTIME_CAPABILITY_MISSING" => Ok(Self::RuntimeCapabilityMissing),
+            "RUNTIME_DNS_LEAK" => Ok(Self::RuntimeDnsLeak),
             "RUNTIME_ENDPOINT_UNSUPPORTED" => Ok(Self::RuntimeEndpointUnsupported),
             "RUNTIME_IMAGE_DIGEST_MISMATCH" => Ok(Self::RuntimeImageDigestMismatch),
             "RUNTIME_IMAGE_PULL_FAILED" => Ok(Self::RuntimeImagePullFailed),

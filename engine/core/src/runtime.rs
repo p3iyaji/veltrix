@@ -26,6 +26,7 @@
 pub mod build;
 pub mod check;
 pub mod container;
+pub mod dns;
 pub mod guide;
 pub mod image;
 pub mod sweep;
