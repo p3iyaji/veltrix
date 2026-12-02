@@ -10,14 +10,17 @@ OTHER=vxother$$
 FAIL=0
 
 cleanup() {
-  [[ -n "${EPID:-}" ]] && kill "$EPID" 2>/dev/null || true
+  # Stop the engine and wait for it: it writes its last files while shutting down.
+  [[ -n "${EPID:-}" ]] && { kill "$EPID" 2>/dev/null; wait "$EPID" 2>/dev/null; } || true
   sudo userdel --remove "$OTHER" 2>/dev/null || true
   rm -rf "$H"
 }
 trap cleanup EXIT
 
+# No runtime capability check at start-up (a debug build honours this): it would run
+# containers and write probe folders while this test runs.
 env -u XDG_RUNTIME_DIR HOME="$H" XDG_DATA_HOME="$H/data" XDG_STATE_HOME="$H/state" \
-  "$ENGINE" serve 2>"$H/engine.err" &
+  VELTRIX_TEST_NO_RUNTIME_CHECK=1 "$ENGINE" serve 2>"$H/engine.err" &
 EPID=$!
 INFO="$H/data/veltrix/run/engine.json"
 for _ in $(seq 1 100); do [[ -s "$INFO" ]] && break; sleep 0.1; done
