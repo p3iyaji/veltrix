@@ -225,6 +225,30 @@
       "why": "The same lines changed in both places.",
       "fix": "Resolve the conflicts in your editor, then commit."
     },
+    "GIT_FAILED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "git.failed",
+      "title": "A Git command failed",
+      "why": "Git reported an error; the details show its message.",
+      "fix": "Check the message, fix the repository if needed, then try again."
+    },
+    "GIT_INVALID_PATH": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "git.invalid_path",
+      "title": "That path isn't inside the repository",
+      "why": "Paths must be relative to the repository and can't use '..' to leave it.",
+      "fix": "Choose a file inside the repository."
+    },
+    "GIT_INVALID_REF": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "git.invalid_ref",
+      "title": "That isn't a valid branch or tag name",
+      "why": "Git doesn't allow some characters and patterns in names, such as spaces, '..' or a leading '-'.",
+      "fix": "Choose a different name."
+    },
     "GIT_NOT_INSTALLED": {
       "rpc_code": -32000,
       "retryable": false,

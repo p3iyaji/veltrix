@@ -1296,6 +1296,12 @@ pub enum KnownErrorCode {
     GitAuthFailed,
     #[serde(rename = "GIT_CONFLICT")]
     GitConflict,
+    #[serde(rename = "GIT_FAILED")]
+    GitFailed,
+    #[serde(rename = "GIT_INVALID_PATH")]
+    GitInvalidPath,
+    #[serde(rename = "GIT_INVALID_REF")]
+    GitInvalidRef,
     #[serde(rename = "GIT_NOT_INSTALLED")]
     GitNotInstalled,
     #[serde(rename = "GIT_TOO_OLD")]
@@ -1400,6 +1406,9 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::EngineUnavailable => f.write_str("ENGINE_UNAVAILABLE"),
             Self::GitAuthFailed => f.write_str("GIT_AUTH_FAILED"),
             Self::GitConflict => f.write_str("GIT_CONFLICT"),
+            Self::GitFailed => f.write_str("GIT_FAILED"),
+            Self::GitInvalidPath => f.write_str("GIT_INVALID_PATH"),
+            Self::GitInvalidRef => f.write_str("GIT_INVALID_REF"),
             Self::GitNotInstalled => f.write_str("GIT_NOT_INSTALLED"),
             Self::GitTooOld => f.write_str("GIT_TOO_OLD"),
             Self::JobCancelled => f.write_str("JOB_CANCELLED"),
@@ -1471,6 +1480,9 @@ impl ::std::str::FromStr for KnownErrorCode {
             "ENGINE_UNAVAILABLE" => Ok(Self::EngineUnavailable),
             "GIT_AUTH_FAILED" => Ok(Self::GitAuthFailed),
             "GIT_CONFLICT" => Ok(Self::GitConflict),
+            "GIT_FAILED" => Ok(Self::GitFailed),
+            "GIT_INVALID_PATH" => Ok(Self::GitInvalidPath),
+            "GIT_INVALID_REF" => Ok(Self::GitInvalidRef),
             "GIT_NOT_INSTALLED" => Ok(Self::GitNotInstalled),
             "GIT_TOO_OLD" => Ok(Self::GitTooOld),
             "JOB_CANCELLED" => Ok(Self::JobCancelled),

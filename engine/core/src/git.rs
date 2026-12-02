@@ -19,6 +19,8 @@
 //! `engine.status` and as a `git` event on the `engine` topic. `runtime.check` (E08-02) and
 //! `doctor` (E03-08) will re-run the same detection.
 
+pub mod cli;
+
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
