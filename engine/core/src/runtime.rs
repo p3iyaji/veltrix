@@ -25,6 +25,7 @@
 
 pub mod check;
 pub mod container;
+pub mod sweep;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -45,6 +46,11 @@ use crate::ipc::secret::hex;
 pub const SETTING_KEY: &str = "runtime.endpoint";
 /// How long one candidate may take to answer `/_ping` and `/version`.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+/// bollard's per-request limit on the client the engine keeps. Every request goes through it,
+/// including a log stream that follows a container for a whole job, so it must outlast the
+/// longest job (a pipeline run: 4 h, §6.3). Operations apply their own shorter limits; a
+/// probe-length limit here made container work time out on a busy runner (CI, E06-05).
+pub const CLIENT_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
 /// How long `podman machine inspect` may take.
 const PODMAN_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -389,9 +395,14 @@ pub const BASE_API: ClientVersion = ClientVersion {
     minor_version: 41,
 };
 
-/// Connects to `endpoint` at API `version` (nothing is sent yet).
-fn connect(endpoint: &Endpoint, version: &ClientVersion) -> Result<Docker, String> {
-    let secs = PROBE_TIMEOUT.as_secs().max(1);
+/// Connects to `endpoint` at API `version`, with bollard's per-request limit `timeout`
+/// (nothing is sent yet).
+fn connect(
+    endpoint: &Endpoint,
+    version: &ClientVersion,
+    timeout: Duration,
+) -> Result<Docker, String> {
+    let secs = timeout.as_secs().max(1);
     let r = match endpoint {
         #[cfg(unix)]
         Endpoint::Unix(_) => Docker::connect_with_unix(&endpoint.url(), secs, version),
@@ -446,7 +457,7 @@ pub async fn probe(endpoint: &Endpoint) -> Result<(Docker, Info), (&'static str,
         return Err(("missing", "no socket at this path".into()));
     }
     // Ask at the base version every runtime accepts, then talk at the agreed one.
-    let base = connect(endpoint, &BASE_API).map_err(|m| ("unreachable", m))?;
+    let base = connect(endpoint, &BASE_API, PROBE_TIMEOUT).map_err(|m| ("unreachable", m))?;
     let asked = tokio::time::timeout(PROBE_TIMEOUT, async {
         base.ping().await?;
         base.version().await
@@ -457,9 +468,11 @@ pub async fn probe(endpoint: &Endpoint) -> Result<(Docker, Info), (&'static str,
         Ok(Err(e)) => return Err(("unreachable", e.to_string())),
         Err(_) => return Err(("unreachable", "it didn't answer in time".into())),
     };
+    // The client the engine keeps: requests may take as long as the work they do.
     let docker = connect(
         endpoint,
         &agreed(v.api_version.as_deref().unwrap_or_default()),
+        CLIENT_TIMEOUT,
     )
     .map_err(|m| ("unreachable", m))?;
     let product = v

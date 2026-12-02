@@ -254,13 +254,18 @@ async fn serve(
         });
     }
     // The container runtime (§10.2, E08-01), detected below; its capability check is a job.
+    // Everything the engine creates in it carries this install's label (E06-05).
     let runtime = Arc::new(crate::runtime::RuntimeState::new());
+    let install = crate::runtime::sweep::install_label(&database)
+        .await
+        .map_err(|e| failed(format!("can't read the install ID: {e}")))?;
     // Jobs (§6, E06-01). Job kinds register their runners in their own stories.
     let runners: Vec<Arc<dyn crate::jobs::JobRunner>> =
         vec![Arc::new(crate::runtime::check::CheckRunner {
             runtime: Arc::clone(&runtime),
             database: Arc::clone(&database),
             data: started.paths.data.clone(),
+            install: install.clone(),
         })];
     let jobs = crate::jobs::Scheduler::new(
         Arc::clone(&database),
@@ -275,6 +280,7 @@ async fn serve(
     // yet, so their IDs wait until it is.
     let leftovers = Arc::new(crate::runtime::container::RuntimeLeftovers::new(
         Arc::clone(&runtime),
+        install.clone(),
     ));
     jobs.recover(Some(&*leftovers))
         .await
@@ -320,7 +326,9 @@ async fn serve(
     };
     // Container runtime (§10.2, E08-01): detected in the background like Git; the `runtime`
     // field of `engine.status` says "checking" until a `runtime` event announces the result.
-    // A runtime (or version) without a cached capability report is checked (E08-02).
+    // A runtime (or version) without a cached capability report is checked (E08-02). Then
+    // this install's orphaned containers, networks and volumes are swept now and every hour
+    // (§8.4, E06-05); the task lives until shutdown.
     let runtime_detection = {
         let (runtime, bus, db) = (
             Arc::clone(&runtime),
@@ -345,27 +353,20 @@ async fn serve(
                 _ => tracing::warn!("no container runtime answered"),
             }
             bus.publish("engine", "runtime", status);
-            if !crate::runtime::check::auto_check_enabled() {
-                return;
+            if crate::runtime::check::auto_check_enabled() {
+                check_if_new(&runtime, &db, &jobs).await;
             }
-            let Some((_, info, _)) = runtime.selected() else {
-                return;
-            };
-            let id = crate::runtime::check::identity(&info);
-            if !matches!(crate::runtime::check::cached(&db, &id).await, Ok(None)) {
-                return;
-            }
-            let submitted = match crate::runtime::check::submission() {
-                Ok(s) => jobs.submit(s).await,
-                Err(e) => Err(e),
-            };
-            match submitted {
-                Ok((job, _)) => {
-                    tracing::info!(job = job.as_str(), "checking the container runtime")
+            loop {
+                if let Some(docker) = runtime.docker() {
+                    match crate::runtime::sweep::sweep(&docker, &db, &install).await {
+                        Ok(s) if s.removed > 0 => {
+                            tracing::info!(removed = s.removed, kept = s.kept, "orphans swept")
+                        }
+                        Ok(_) => {}
+                        Err(e) => tracing::warn!(error = %e, "orphan sweep failed"),
+                    }
                 }
-                Err(e) => {
-                    tracing::warn!(error = e.message.as_str(), "can't start the runtime check")
-                }
+                tokio::time::sleep(crate::runtime::sweep::SWEEP_EVERY).await;
             }
         })
     };
@@ -525,3 +526,26 @@ async fn hourly_pruning(database: Arc<Database>) {
 
 /// How long exiting waits for connections to finish the reply they are writing.
 const CLOSE_GRACE: Duration = Duration::from_secs(2);
+
+/// Starts the capability check when the runtime in use has no cached report (E08-02).
+async fn check_if_new(
+    runtime: &crate::runtime::RuntimeState,
+    db: &Database,
+    jobs: &crate::jobs::Scheduler,
+) {
+    let Some((_, info, _)) = runtime.selected() else {
+        return;
+    };
+    let id = crate::runtime::check::identity(&info);
+    if !matches!(crate::runtime::check::cached(db, &id).await, Ok(None)) {
+        return;
+    }
+    let submitted = match crate::runtime::check::submission() {
+        Ok(s) => jobs.submit(s).await,
+        Err(e) => Err(e),
+    };
+    match submitted {
+        Ok((job, _)) => tracing::info!(job = job.as_str(), "checking the container runtime"),
+        Err(e) => tracing::warn!(error = e.message.as_str(), "can't start the runtime check"),
+    }
+}

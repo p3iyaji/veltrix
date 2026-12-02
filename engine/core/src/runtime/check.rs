@@ -191,6 +191,8 @@ pub struct Probe<'a> {
     pub data: &'a Path,
     pub token: &'a CancelToken,
     pub log: &'a (dyn Fn(&str, &str) + Send + Sync),
+    /// This install's label (E06-05), so the orphan sweep can clear what a crash left.
+    pub install: &'a str,
 }
 
 impl std::fmt::Debug for Probe<'_> {
@@ -208,6 +210,18 @@ struct Ran {
 }
 
 impl Probe<'_> {
+    /// The labels of everything the check creates.
+    fn labels(&self) -> std::collections::HashMap<String, String> {
+        [
+            (LABEL.to_owned(), "1".to_owned()),
+            (
+                super::container::LABEL_INSTALL.to_owned(),
+                self.install.to_owned(),
+            ),
+        ]
+        .into()
+    }
+
     fn step(&self, id: &str, line: &str) {
         (self.log)(id, line);
     }
@@ -221,7 +235,7 @@ impl Probe<'_> {
         let body = ContainerCreateBody {
             image: Some(PROBE_IMAGE.into()),
             cmd: Some(cmd.iter().map(|c| (*c).to_owned()).collect()),
-            labels: Some([(LABEL.to_owned(), "1".to_owned())].into()),
+            labels: Some(self.labels()),
             network_disabled: Some(host.network_mode.is_none()),
             host_config: Some(host),
             ..Default::default()
@@ -310,7 +324,7 @@ impl Probe<'_> {
             .create_network(NetworkCreateRequest {
                 name: name.to_owned(),
                 internal: Some(true),
-                labels: Some([(LABEL.to_owned(), "1".to_owned())].into()),
+                labels: Some(self.labels()),
                 ..Default::default()
             })
             .await
@@ -519,7 +533,7 @@ pub async fn run(p: &Probe<'_>) -> Result<Vec<Capability>, Cancelled> {
         .docker
         .create_volume(VolumeCreateRequest {
             name: Some(vol.clone()),
-            labels: Some([(LABEL.to_owned(), "1".to_owned())].into()),
+            labels: Some(p.labels()),
             ..Default::default()
         })
         .await
@@ -883,6 +897,8 @@ pub struct CheckRunner {
     pub runtime: Arc<RuntimeState>,
     pub database: Arc<Database>,
     pub data: PathBuf,
+    /// This install's label (E06-05).
+    pub install: String,
 }
 
 impl JobRunner for CheckRunner {
@@ -899,10 +915,11 @@ impl JobRunner for CheckRunner {
     }
 
     fn run(&self, ctx: JobContext) -> JobFuture {
-        let (runtime, database, data) = (
+        let (runtime, database, data, install) = (
             Arc::clone(&self.runtime),
             Arc::clone(&self.database),
             self.data.clone(),
+            self.install.clone(),
         );
         Box::pin(async move {
             let Some((docker, info, endpoint)) = runtime.selected() else {
@@ -923,6 +940,7 @@ impl JobRunner for CheckRunner {
                 data: &data,
                 token: &ctx.token,
                 log: &log,
+                install: &install,
             };
             let caps = run(&probe).await.map_err(RpcError::from)?;
             for c in &caps {

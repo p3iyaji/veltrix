@@ -3,6 +3,8 @@ use crate::runtime::{Search, detect};
 use crate::test_support::TempDir;
 
 const JOB: [u8; 16] = [0x21; 16];
+/// Tests' install label: never a real install's.
+const INSTALL: &str = "test-install";
 
 fn host(native: bool) -> Host {
     Host {
@@ -25,6 +27,7 @@ fn spec(network: Network, mounts: Vec<Mount>) -> Spec {
         memory: None,
         nano_cpus: None,
         labels: Labels {
+            install: INSTALL.into(),
             job: JOB,
             run: Some([0x22; 16]),
             project: Some([0x23; 16]),
@@ -205,6 +208,7 @@ fn native_linux_runs_as_the_user_with_labels() {
     assert!(!env.contains(&"HOME=/root".to_owned()));
     assert_eq!(b.network_disabled, Some(true));
     let labels = b.labels.unwrap();
+    assert_eq!(labels[LABEL_INSTALL], INSTALL);
     assert_eq!(labels[LABEL_JOB], uuid_string(&JOB));
     assert_eq!(labels[LABEL_RUN], uuid_string(&[0x22; 16]));
     assert_eq!(labels[LABEL_PROJECT], uuid_string(&[0x23; 16]));
@@ -220,7 +224,7 @@ async fn leftovers_wait_for_a_runtime() {
         os: "windows",
         podman_sockets: Some(vec![]),
     }));
-    let l = RuntimeLeftovers::new(Arc::clone(&state));
+    let l = RuntimeLeftovers::new(Arc::clone(&state), INSTALL.into());
     l.clear(JOB).await;
     l.clear([0x24; 16]).await;
     assert_eq!(l.pending(), 2);
@@ -272,11 +276,12 @@ async fn a_real_job_container_runs_hardened() {
     std::fs::write(run_dir.join("hello.txt"), "from the worktree\n").unwrap();
     let job = crate::ipc::secret::uuid_v7_bytes().unwrap();
     let labels = Labels {
+        install: INSTALL.into(),
         job,
         run: Some(job),
         project: None,
     };
-    let nets = create_run_networks(&docker, labels).await.unwrap();
+    let nets = create_run_networks(&docker, &labels).await.unwrap();
 
     let mut s = spec(
         Network::Egress(nets.egress.clone()),
@@ -286,7 +291,7 @@ async fn a_real_job_container_runs_hardened() {
             read_only: true,
         }],
     );
-    s.labels = labels;
+    s.labels = labels.clone();
     s.cmd = [
         "sh",
         "-c",
@@ -356,8 +361,11 @@ async fn a_real_job_container_runs_hardened() {
     assert_eq!(e.data["code"], "RUNTIME_PROFILE_REFUSED");
 
     // Everything labelled with the run goes, and nothing else.
-    assert!(remove_labelled(&docker, job).await >= 2, "both networks");
-    assert_eq!(remove_labelled(&docker, job).await, 0);
+    assert!(
+        remove_labelled(&docker, INSTALL, job).await >= 2,
+        "both networks"
+    );
+    assert_eq!(remove_labelled(&docker, INSTALL, job).await, 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -373,6 +381,7 @@ async fn a_cancel_stops_the_container_and_leftovers_are_cleared() {
     let job = crate::ipc::secret::uuid_v7_bytes().unwrap();
     let mut s = spec(Network::None, vec![]);
     s.labels = Labels {
+        install: INSTALL.into(),
         job,
         run: None,
         project: None,
@@ -409,7 +418,7 @@ async fn a_cancel_stops_the_container_and_leftovers_are_cleared() {
         .unwrap();
     let state = Arc::new(RuntimeState::new());
     state.refresh(None).await;
-    let l = RuntimeLeftovers::new(state);
+    let l = RuntimeLeftovers::new(state, INSTALL.into());
     l.clear(job).await;
     assert_eq!(l.pending(), 0);
     let left = docker

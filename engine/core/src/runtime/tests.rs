@@ -273,6 +273,8 @@ mod detection {
         // A client that works.
         let (_, docker) = d.selected.as_ref().unwrap();
         assert_eq!(docker.ping().await.unwrap(), "OK");
+        // The kept client allows long requests (a log stream follows a whole job).
+        assert_eq!(docker.timeout(), CLIENT_TIMEOUT);
     }
 
     #[tokio::test(flavor = "multi_thread")]
