@@ -40,6 +40,8 @@ import type {
   RuntimeCheckResult,
   RuntimeDetectInput,
   RuntimeDetectResult,
+  RuntimeGuideInput,
+  RuntimeGuideResult,
   RuntimeSelectInput,
   RuntimeSelectResult,
 } from "./generated";
@@ -70,6 +72,7 @@ export const METHODS = {
   "repository.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.check": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.detect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "runtime.guide": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.select": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
 } as const;
 
@@ -97,5 +100,6 @@ export interface MethodTypes {
   "repository.trust": { input: RepositoryTrustInput; result: RepositoryTrustResult };
   "runtime.check": { input: RuntimeCheckInput; result: RuntimeCheckResult };
   "runtime.detect": { input: RuntimeDetectInput; result: RuntimeDetectResult };
+  "runtime.guide": { input: RuntimeGuideInput; result: RuntimeGuideResult };
   "runtime.select": { input: RuntimeSelectInput; result: RuntimeSelectResult };
 }

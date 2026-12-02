@@ -3040,6 +3040,177 @@ impl ::std::convert::TryFrom<::std::string::String> for RuntimeDetectResultCandi
         value.parse()
     }
 }
+#[doc = "runtime.guide: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeGuideInput {}
+#[doc = "runtime.guide: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeGuideResult {
+    pub explanation: ::std::string::String,
+    #[doc = "One per failed capability with guidance, with steps for the product in use."]
+    pub fixes: ::std::vec::Vec<RuntimeGuideResultFixesItem>,
+    #[doc = "Licence terms of the runtime in use, when they can require payment (Docker Desktop, OrbStack)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub licence_note: ::std::option::Option<::std::string::String>,
+    #[doc = "Runtimes to install on this OS, free and open-source first."]
+    pub options: ::std::vec::Vec<RuntimeGuideResultOptionsItem>,
+    #[doc = "The runtime in use, or the one that is too old; null when none answers."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub runtime: ::std::option::Option<RuntimeGuideResultRuntime>,
+    pub state: RuntimeGuideResultState,
+    pub title: ::std::string::String,
+}
+#[doc = "`RuntimeGuideResultFixesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeGuideResultFixesItem {
+    pub capability: ::std::string::String,
+    pub detail: ::std::string::String,
+    pub guidance: ::std::string::String,
+    pub required: ::std::string::String,
+    pub steps: ::std::vec::Vec<::std::string::String>,
+    pub title: ::std::string::String,
+}
+#[doc = "`RuntimeGuideResultOptionsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeGuideResultOptionsItem {
+    pub id: ::std::string::String,
+    pub install: ::std::string::String,
+    pub licence: RuntimeGuideResultOptionsItemLicence,
+    pub licence_note: ::std::string::String,
+    pub name: ::std::string::String,
+    pub url: ::std::string::String,
+}
+#[doc = "`RuntimeGuideResultOptionsItemLicence`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuntimeGuideResultOptionsItemLicence {
+    #[serde(rename = "open_source")]
+    OpenSource,
+    #[serde(rename = "free_personal")]
+    FreePersonal,
+    #[serde(rename = "paid_for_larger_organisations")]
+    PaidForLargerOrganisations,
+}
+impl ::std::fmt::Display for RuntimeGuideResultOptionsItemLicence {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::OpenSource => f.write_str("open_source"),
+            Self::FreePersonal => f.write_str("free_personal"),
+            Self::PaidForLargerOrganisations => f.write_str("paid_for_larger_organisations"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuntimeGuideResultOptionsItemLicence {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "open_source" => Ok(Self::OpenSource),
+            "free_personal" => Ok(Self::FreePersonal),
+            "paid_for_larger_organisations" => Ok(Self::PaidForLargerOrganisations),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeGuideResultOptionsItemLicence {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeGuideResultOptionsItemLicence {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "The runtime in use, or the one that is too old; null when none answers."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeGuideResultRuntime {
+    pub product: ::std::string::String,
+    #[doc = "Where it was found: a product name, DOCKER_HOST, context:<name> or selected."]
+    pub source: ::std::string::String,
+    pub version: ::std::string::String,
+}
+#[doc = "`RuntimeGuideResultState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuntimeGuideResultState {
+    #[serde(rename = "missing")]
+    Missing,
+    #[serde(rename = "too_old")]
+    TooOld,
+    #[serde(rename = "unchecked")]
+    Unchecked,
+    #[serde(rename = "unusable")]
+    Unusable,
+    #[serde(rename = "ready")]
+    Ready,
+}
+impl ::std::fmt::Display for RuntimeGuideResultState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Missing => f.write_str("missing"),
+            Self::TooOld => f.write_str("too_old"),
+            Self::Unchecked => f.write_str("unchecked"),
+            Self::Unusable => f.write_str("unusable"),
+            Self::Ready => f.write_str("ready"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuntimeGuideResultState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "missing" => Ok(Self::Missing),
+            "too_old" => Ok(Self::TooOld),
+            "unchecked" => Ok(Self::Unchecked),
+            "unusable" => Ok(Self::Unusable),
+            "ready" => Ok(Self::Ready),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeGuideResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeGuideResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "What a container runtime reports about itself (/version)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]

@@ -1035,6 +1035,61 @@ export interface RuntimeReport {
   capabilities: RuntimeCapability[];
 }
 /**
+ * runtime.guide: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeGuideInput".
+ */
+export interface RuntimeGuideInput {}
+/**
+ * runtime.guide: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeGuideResult".
+ */
+export interface RuntimeGuideResult {
+  state: "missing" | "too_old" | "unchecked" | "unusable" | "ready";
+  title: string;
+  explanation: string;
+  /**
+   * The runtime in use, or the one that is too old; null when none answers.
+   */
+  runtime: {
+    product: string;
+    version: string;
+    /**
+     * Where it was found: a product name, DOCKER_HOST, context:<name> or selected.
+     */
+    source: string;
+  } | null;
+  /**
+   * Licence terms of the runtime in use, when they can require payment (Docker Desktop, OrbStack).
+   */
+  licence_note?: string;
+  /**
+   * Runtimes to install on this OS, free and open-source first.
+   */
+  options: {
+    id: string;
+    name: string;
+    licence: "open_source" | "free_personal" | "paid_for_larger_organisations";
+    licence_note: string;
+    url: string;
+    install: string;
+  }[];
+  /**
+   * One per failed capability with guidance, with steps for the product in use.
+   */
+  fixes: {
+    capability: string;
+    required: string;
+    guidance: string;
+    title: string;
+    detail: string;
+    steps: string[];
+  }[];
+}
+/**
  * runtime.select: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema

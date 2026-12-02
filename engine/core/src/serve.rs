@@ -376,6 +376,7 @@ async fn serve(
         .with_vault(vault)
         .with_git(git)
         .with_runtime(runtime)
+        .with_data(started.paths.data.clone())
         .with_events(Arc::clone(&bus));
     if let Some(r) = reconciliation {
         ops = ops.with_reconciliation(r);
