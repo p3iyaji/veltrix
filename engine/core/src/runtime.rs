@@ -26,6 +26,7 @@
 pub mod build;
 pub mod check;
 pub mod container;
+pub mod guide;
 pub mod image;
 pub mod sweep;
 
@@ -339,6 +340,9 @@ async fn podman_machine_sockets(search: &Search) -> Vec<PathBuf> {
         _ => Vec::new(),
     }
 }
+
+/// A runtime detection found: where (`Colima`, `DOCKER_HOST`, …) and what it reported.
+pub type FoundRuntime = (String, Info);
 
 /// What a runtime says about itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -724,6 +728,24 @@ impl RuntimeState {
         let (i, docker) = d.selected.as_ref()?;
         let r = &d.reports[*i];
         Some((docker.clone(), r.info.clone()?, r.candidate.url.clone()))
+    }
+
+    /// For the setup guide (E08-07): the runtime in use and where it was found; the first one
+    /// that answered but is too old; whether any was found but isn't answering.
+    pub fn found(&self) -> (Option<FoundRuntime>, Option<FoundRuntime>, bool) {
+        let guard = self.detected.read().unwrap_or_else(|e| e.into_inner());
+        let Some(d) = guard.as_ref() else {
+            return (None, None, false);
+        };
+        let pick = |r: &Report| Some((r.candidate.source.clone(), r.info.clone()?));
+        let selected = d.selected.as_ref().and_then(|(i, _)| pick(&d.reports[*i]));
+        let too_old = d
+            .reports
+            .iter()
+            .find(|r| r.status == "too_old")
+            .and_then(pick);
+        let not_running = d.reports.iter().any(|r| r.status == "unreachable");
+        (selected, too_old, not_running)
     }
 
     /// The client for the runtime in use.

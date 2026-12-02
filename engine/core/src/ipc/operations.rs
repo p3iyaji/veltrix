@@ -207,6 +207,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "RuntimeDetectInput",
     },
     Operation {
+        method: "runtime.guide",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "RuntimeGuideInput",
+    },
+    Operation {
         method: "runtime.select",
         since: "1.0",
         class: OperationClass::RepoWrite,

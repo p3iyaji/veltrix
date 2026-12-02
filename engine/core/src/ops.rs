@@ -41,6 +41,8 @@ pub struct EngineOps {
     events: Option<Arc<EventBus>>,
     idempotency: Option<Arc<Idempotency>>,
     jobs: Option<Arc<Scheduler>>,
+    /// `<data>`, for paths the runtime guide names.
+    data: Option<std::path::PathBuf>,
 }
 
 /// Most records `audit.list` returns at once.
@@ -68,7 +70,14 @@ impl EngineOps {
             events: None,
             idempotency: None,
             jobs: None,
+            data: None,
         }
+    }
+
+    /// Adds the data folder (`runtime.guide` names `<data>/worktrees`).
+    pub fn with_data(mut self, data: std::path::PathBuf) -> Self {
+        self.data = Some(data);
+        self
     }
 
     /// Adds the job scheduler (`job.get`, `job.list`, `job.cancel`, `job.resume`).
@@ -289,6 +298,46 @@ impl EngineOps {
         };
         out["capabilities"] = cached.unwrap_or(Value::Null);
         Ok(out)
+    }
+
+    /// `runtime.guide` (UX S-01, E08-07): detects again and builds setup guidance from what
+    /// was found and the cached capability report.
+    async fn runtime_guide(&self) -> Result<Value, RpcError> {
+        let runtime = self.runtime()?;
+        runtime.refresh(self.database.as_deref()).await;
+        let (selected, too_old, installed_not_running) = runtime.found();
+        let report = match (&selected, &self.database) {
+            (Some((_, info)), Some(db)) => {
+                runtime::check::cached(db, &runtime::check::identity(info))
+                    .await
+                    .map_err(db_error)?
+            }
+            _ => None,
+        };
+        let folder = self
+            .data
+            .as_ref()
+            .map(|d| d.join("worktrees").display().to_string())
+            .unwrap_or_default();
+        let os = match std::env::consts::OS {
+            "macos" => "macos",
+            "windows" => "windows",
+            _ => "linux",
+        };
+        fn found(x: &Option<runtime::FoundRuntime>) -> Option<runtime::guide::Found<'_>> {
+            x.as_ref().map(|(source, info)| runtime::guide::Found {
+                source: source.as_str(),
+                info,
+            })
+        }
+        Ok(runtime::guide::guide(&runtime::guide::Facts {
+            os,
+            selected: found(&selected),
+            too_old: found(&too_old),
+            installed_not_running,
+            report: report.as_ref(),
+            folder: &folder,
+        }))
     }
 
     /// `runtime.check` (§10.2, E08-02): starts the capability check as a job.
@@ -696,6 +745,7 @@ impl EngineOps {
             "runtime.detect" => self.runtime_refresh().await,
             "runtime.select" => self.runtime_select(call).await,
             "runtime.check" => self.runtime_check(call).await,
+            "runtime.guide" => self.runtime_guide().await,
             "repository.trust" => self.repository_trust(call).await,
             "approval.confirm" => confirm::confirm(self.database()?, call).await,
             "approval.reject" => confirm::reject(self.database()?, call).await,
@@ -1108,6 +1158,25 @@ mod tests {
         let r = ops.handle(&session(), &select(Value::Null)).await.unwrap();
         assert_eq!(r["selected_endpoint"], Value::Null);
         assert_eq!(r["runtime"]["state"], "unavailable");
+
+        // The setup guide (E08-07): nothing answers now, so install options are offered.
+        let ops = ops.with_data(t.path().to_path_buf());
+        let g = ops
+            .handle(&session(), &req("runtime.guide", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(g["state"], "missing");
+        assert!(!g["options"].as_array().unwrap().is_empty());
+        // With the fake chosen, it is in use but not checked yet.
+        ops.handle(&session(), &select(json!(url))).await.unwrap();
+        let g = ops
+            .handle(&session(), &req("runtime.guide", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(g["state"], "unchecked", "{g}");
+        assert_eq!(g["runtime"]["product"], "Fake Engine");
+        assert_eq!(g["runtime"]["source"], "selected");
+        let _: crate::ipc::types::RuntimeGuideResult = serde_json::from_value(g).unwrap();
     }
 
     #[tokio::test]

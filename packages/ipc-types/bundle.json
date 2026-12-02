@@ -1776,6 +1776,152 @@
       ],
       "description": "runtime.detect: result."
     },
+    "RuntimeGuideInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "runtime.guide: input."
+    },
+    "RuntimeGuideResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "missing",
+            "too_old",
+            "unchecked",
+            "unusable",
+            "ready"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "explanation": {
+          "type": "string"
+        },
+        "runtime": {
+          "description": "The runtime in use, or the one that is too old; null when none answers.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "product": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "source": {
+              "description": "Where it was found: a product name, DOCKER_HOST, context:<name> or selected.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "product",
+            "version",
+            "source"
+          ]
+        },
+        "licence_note": {
+          "description": "Licence terms of the runtime in use, when they can require payment (Docker Desktop, OrbStack).",
+          "type": "string"
+        },
+        "options": {
+          "description": "Runtimes to install on this OS, free and open-source first.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "licence": {
+                "type": "string",
+                "enum": [
+                  "open_source",
+                  "free_personal",
+                  "paid_for_larger_organisations"
+                ]
+              },
+              "licence_note": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "install": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "licence",
+              "licence_note",
+              "url",
+              "install"
+            ]
+          }
+        },
+        "fixes": {
+          "description": "One per failed capability with guidance, with steps for the product in use.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "capability": {
+                "type": "string"
+              },
+              "required": {
+                "type": "string"
+              },
+              "guidance": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "capability",
+              "required",
+              "guidance",
+              "title",
+              "detail",
+              "steps"
+            ]
+          }
+        }
+      },
+      "required": [
+        "state",
+        "title",
+        "explanation",
+        "runtime",
+        "options",
+        "fixes"
+      ],
+      "description": "runtime.guide: result."
+    },
     "RuntimeInfo": {
       "type": "object",
       "additionalProperties": false,
