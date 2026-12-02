@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/repository.trust.json",
+  "title": "repository.trust",
+  "description": "Records the user's decision on a repository's executable Git configuration, bound to the hash repository.inspect returned. Trusting needs native confirmation; declining doesn't (Engine Spec §10.1, SR-03).",
+  "since": "1.0",
+  "class": "high-risk",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Absolute path of the repository's top folder."
+        },
+        "config_hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "description": "SHA-256, lowercase hex."
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "trust",
+            "decline"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "config_hash",
+        "decision"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "trust": {
+          "type": "string",
+          "enum": [
+            "trusted",
+            "declined"
+          ]
+        }
+      },
+      "required": [
+        "repository",
+        "trust"
+      ]
+    }
+  }
+}

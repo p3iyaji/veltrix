@@ -20,6 +20,7 @@
 //! `doctor` (E03-08) will re-run the same detection.
 
 pub mod cli;
+pub mod trust;
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -310,6 +311,7 @@ pub async fn detect(search: &Search) -> Detection {
 #[derive(Debug, Default)]
 pub struct GitState {
     detection: RwLock<Option<Detection>>,
+    cli: RwLock<Option<cli::GitCli>>,
 }
 
 impl GitState {
@@ -320,6 +322,35 @@ impl GitState {
     /// Records a detection.
     pub fn set(&self, detection: Detection) {
         *self.detection.write().unwrap_or_else(|e| e.into_inner()) = Some(detection);
+    }
+
+    /// Records the wrapper built around the Git detection found (E07-02).
+    pub fn set_cli(&self, cli: cli::GitCli) {
+        *self.cli.write().unwrap_or_else(|e| e.into_inner()) = Some(cli);
+    }
+
+    /// The wrapper, or why there is none: Git is missing or too old (the detection's code), or
+    /// detection hasn't finished (`ENGINE_STARTING`).
+    pub fn cli(&self) -> Result<cli::GitCli, crate::ipc::jsonrpc::RpcError> {
+        if let Some(c) = &*self.cli.read().unwrap_or_else(|e| e.into_inner()) {
+            return Ok(c.clone());
+        }
+        let (code, message) = match &*self.detection.read().unwrap_or_else(|e| e.into_inner()) {
+            Some(Detection::Unavailable { code, message, .. }) => (*code, message.clone()),
+            Some(Detection::Ready(_)) => (
+                "GIT_FAILED",
+                "the engine couldn't prepare to run Git".to_owned(),
+            ),
+            None => (
+                "ENGINE_STARTING",
+                "Git detection hasn't finished yet".to_owned(),
+            ),
+        };
+        Err(crate::ipc::jsonrpc::RpcError::veltrix(
+            code,
+            message,
+            json!({}),
+        ))
     }
 
     /// The Git to run, once detection found a usable one.

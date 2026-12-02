@@ -32,6 +32,10 @@ import type {
   JobResumeResult,
   LogsReadInput,
   LogsReadResult,
+  RepositoryInspectInput,
+  RepositoryInspectResult,
+  RepositoryTrustInput,
+  RepositoryTrustResult,
 } from "./generated";
 
 /**
@@ -56,6 +60,8 @@ export const METHODS = {
   "job.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.resume": {"since":"1.0","class":"local-exec","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
   "logs.read": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "repository.inspect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "repository.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
 } as const;
 
 export type Method = keyof typeof METHODS;
@@ -78,4 +84,6 @@ export interface MethodTypes {
   "job.list": { input: JobListInput; result: JobListResult };
   "job.resume": { input: JobResumeInput; result: JobResumeResult };
   "logs.read": { input: LogsReadInput; result: LogsReadResult };
+  "repository.inspect": { input: RepositoryInspectInput; result: RepositoryInspectResult };
+  "repository.trust": { input: RepositoryTrustInput; result: RepositoryTrustResult };
 }

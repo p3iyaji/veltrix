@@ -1,6 +1,7 @@
 //! Engine operations served so far: `engine.status`, `engine.shutdown` (Engine Spec §3.4,
 //! §4.12), `engine.debug_logging` (§15.1), `audit.list`, `audit.verify`, `audit.export` (§14),
-//! and `events.subscribe`, `events.unsubscribe` (§4.7). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
+//! `events.subscribe`, `events.unsubscribe` (§4.7), and `repository.inspect`, `repository.trust`
+//! (§10.1, E07-04). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
 
 use std::sync::Arc;
 
@@ -12,6 +13,8 @@ use crate::confirm::{self, Requirement};
 use crate::db::Database;
 use crate::events::{EventBus, valid_topic};
 use crate::git::GitState;
+use crate::git::cli::GitCli;
+use crate::git::trust;
 use crate::idempotency::Idempotency;
 use crate::ipc::connection::Handler;
 use crate::ipc::handshake::Session;
@@ -496,21 +499,98 @@ impl EngineOps {
     /// operation does, except the confirmation operations themselves. Operations replace the
     /// generic summary and add their bindings in their own stories (`secret-write` decides per
     /// call: production secrets only).
-    fn requirement(&self, call: &Call) -> Option<Requirement> {
-        match call.operation.class {
+    async fn requirement(&self, call: &Call) -> Result<Option<Requirement>, RpcError> {
+        if call.method() == "repository.trust" {
+            return self.repository_trust_requirement(call).await;
+        }
+        Ok(match call.operation.class {
             OperationClass::HighRisk if !call.method().starts_with("approval.") => {
                 Some(Requirement::new(format!("Run {}", call.method())))
             }
             _ => None,
-        }
+        })
     }
 
     /// Runs `call` once any confirmation it needs is given.
     async fn confirmed(&self, session: &Session, call: &Call) -> Result<Value, RpcError> {
-        if let Some(req) = self.requirement(call) {
+        if let Some(req) = self.requirement(call).await? {
             confirm::check(self.database()?, call, &req).await?;
         }
         self.dispatch(session, call).await
+    }
+
+    fn git_cli(&self) -> Result<GitCli, RpcError> {
+        match &self.git {
+            Some(g) => g.cli(),
+            None => GitState::new().cli(),
+        }
+    }
+
+    /// Scans the repository named by `input.path`.
+    async fn repository_scan(&self, call: &Call) -> Result<trust::Scan, RpcError> {
+        let path = call
+            .input
+            .get("path")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        Ok(trust::scan(&self.git_cli()?, std::path::Path::new(path)).await?)
+    }
+
+    /// A scan whose hash is still the `config_hash` the user decided on.
+    async fn repository_scan_at_hash(&self, call: &Call) -> Result<trust::Scan, RpcError> {
+        let scan = self.repository_scan(call).await?;
+        let expected = call.input.get("config_hash").and_then(Value::as_str);
+        if scan.hash().as_deref() != expected {
+            return Err(RpcError::veltrix(
+                "GIT_CONFIG_CHANGED",
+                "the repository's Git configuration changed since it was inspected",
+                json!({ "config_hash": scan.hash() }),
+            ));
+        }
+        Ok(scan)
+    }
+
+    /// Trusting needs the native dialog, listing what will be allowed to run, bound to the
+    /// hash; declining doesn't.
+    async fn repository_trust_requirement(
+        &self,
+        call: &Call,
+    ) -> Result<Option<Requirement>, RpcError> {
+        if call.input.get("decision").and_then(Value::as_str) != Some("trust") {
+            return Ok(None);
+        }
+        let scan = self.repository_scan_at_hash(call).await?;
+        Ok(Some(
+            Requirement::new(scan.summary())
+                .bind("repository", Value::String(scan.path_text()))
+                .bind("config_hash", json!(scan.hash())),
+        ))
+    }
+
+    /// `repository.inspect {path}` (§10.1, E07-04).
+    async fn repository_inspect(&self, call: &Call) -> Result<Value, RpcError> {
+        let scan = self.repository_scan(call).await?;
+        let stored = trust::stored(self.database()?, &scan.path_text())
+            .await
+            .map_err(db_error)?;
+        Ok(trust::inspect_json(
+            &scan,
+            trust::decide(&scan, stored.as_ref()),
+        ))
+    }
+
+    /// `repository.trust {path, config_hash, decision}` (§10.1, E07-04).
+    async fn repository_trust(&self, call: &Call) -> Result<Value, RpcError> {
+        let scan = self.repository_scan_at_hash(call).await?;
+        let trusted = call.input.get("decision").and_then(Value::as_str) == Some("trust");
+        let corr = crate::ipc::secret::parse_uuid(&call.correlation_id);
+        trust::record(self.database()?, &scan, trusted, corr)
+            .await
+            .map_err(db_error)?;
+        Ok(json!({
+            "repository": scan.path_text(),
+            "trust": if trusted { "trusted" } else { "declined" },
+        }))
     }
 
     async fn dispatch(&self, session: &Session, call: &Call) -> Result<Value, RpcError> {
@@ -528,6 +608,8 @@ impl EngineOps {
             "job.cancel" => self.job_cancel(call).await,
             "job.resume" => self.job_resume(call).await,
             "logs.read" => self.logs_read(call).await,
+            "repository.inspect" => self.repository_inspect(call).await,
+            "repository.trust" => self.repository_trust(call).await,
             "approval.confirm" => confirm::confirm(self.database()?, call).await,
             "approval.reject" => confirm::reject(self.database()?, call).await,
             // Registered (it has a schema) but its story hasn't implemented it yet.
@@ -735,6 +817,161 @@ mod tests {
     async fn approve(ops: &EngineOps, method: &str, id: &str) -> Result<Value, RpcError> {
         ops.handle(&session(), &req(method, json!({ "challenge_id": id })))
             .await
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn repository_trust_is_confirmed_natively_and_bound_to_the_config_hash() {
+        use crate::git::cli::{Repo, Trust};
+        let t = crate::test_support::TempDir::new("ops-repo-trust");
+        let repo = t.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = match crate::git::detect(&crate::git::Search::system()).await {
+            crate::git::Detection::Ready(g) => g,
+            other => panic!("tests need Git 2.34+: {other:?}"),
+        };
+        let cli = GitCli::new(git.path.clone(), t.path().join("no-hooks")).unwrap();
+        let state = Arc::new(GitState::new());
+        state.set(crate::git::Detection::Ready(git));
+        state.set_cli(cli.clone());
+        let full = Repo::new(&repo, Trust::Full);
+        let token = crate::cancel::CancelToken::new();
+        cli.command(&full, "init")
+            .flag("-q")
+            .writes()
+            .run(&token)
+            .await
+            .unwrap();
+        let set_alias = |v: &'static str| {
+            let (cli, full, token) = (cli.clone(), full.clone(), token.clone());
+            async move {
+                cli.command(&full, "config")
+                    .flag("alias.st")
+                    .flag(v)
+                    .writes()
+                    .run(&token)
+                    .await
+                    .unwrap();
+            }
+        };
+        set_alias("status").await;
+
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l)
+            .with_database(Arc::new(Database::open(t.path()).unwrap()))
+            .with_git(state);
+        let path = repo.to_string_lossy().into_owned();
+        let call = |method: &str, input: Value, token: Option<&str>| Call {
+            meta: crate::registry::Meta {
+                confirmation_token: token.map(str::to_owned),
+                ..Default::default()
+            },
+            ..req(method, input)
+        };
+
+        let seen = ops
+            .handle(
+                &session(),
+                &call("repository.inspect", json!({"path": path}), None),
+            )
+            .await
+            .unwrap();
+        assert_eq!(seen["trust"], "undecided");
+        assert_eq!(seen["changed"], false);
+        assert_eq!(seen["keys"][0]["key"], "alias.st");
+        assert_eq!(seen["keys"][0]["value"], "status");
+        let hash = seen["config_hash"].as_str().unwrap().to_owned();
+
+        // Declining needs no confirmation.
+        let decline = json!({"path": path, "config_hash": hash, "decision": "decline"});
+        let r = ops
+            .handle(&session(), &call("repository.trust", decline, None))
+            .await
+            .unwrap();
+        assert_eq!(r["trust"], "declined");
+
+        // Trusting does: the dialog lists what will run.
+        let trust = json!({"path": path, "config_hash": hash, "decision": "trust"});
+        let e = ops
+            .handle(&session(), &call("repository.trust", trust.clone(), None))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "CONFIRM_REQUIRED", "{e:?}");
+        let summary = e.data["details"]["summary"].as_str().unwrap();
+        assert!(summary.contains("• alias.st = status"), "{summary}");
+        assert_eq!(e.data["details"]["binds"]["config_hash"], hash.as_str());
+        let id = e.data["details"]["challenge_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let confirmed = approve(&ops, "approval.confirm", &id).await.unwrap();
+        let tok = confirmed["confirmation_token"].as_str().unwrap().to_owned();
+        let r = ops
+            .handle(
+                &session(),
+                &call("repository.trust", trust.clone(), Some(&tok)),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r["trust"], "trusted");
+        let seen = ops
+            .handle(
+                &session(),
+                &call("repository.inspect", json!({"path": path}), None),
+            )
+            .await
+            .unwrap();
+        assert_eq!(seen["trust"], "trusted");
+
+        // A changed command: asked again, and the old hash no longer works.
+        set_alias("log").await;
+        let seen = ops
+            .handle(
+                &session(),
+                &call("repository.inspect", json!({"path": path}), None),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            (&seen["trust"], &seen["changed"]),
+            (&json!("undecided"), &json!(true))
+        );
+        for decision in ["trust", "decline"] {
+            let stale = json!({"path": path, "config_hash": hash, "decision": decision});
+            let e = ops
+                .handle(&session(), &call("repository.trust", stale, None))
+                .await
+                .unwrap_err();
+            assert_eq!(e.data["code"], "GIT_CONFIG_CHANGED", "{decision}");
+        }
+
+        let e = ops
+            .handle(
+                &session(),
+                &call(
+                    "repository.inspect",
+                    json!({"path": t.path().join("nope")}),
+                    None,
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "GIT_NOT_A_REPOSITORY");
+    }
+
+    #[tokio::test]
+    async fn repository_operations_wait_for_git() {
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l).with_git(Arc::new(GitState::new()));
+        let e = ops
+            .handle(
+                &session(),
+                &req("repository.inspect", json!({"path": "/x"})),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "ENGINE_STARTING");
     }
 
     #[tokio::test(flavor = "multi_thread")]

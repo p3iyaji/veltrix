@@ -116,6 +116,11 @@ fn cli() -> GitCli {
     }
 }
 
+/// A fully trusted repository at `path`.
+fn full(path: impl AsRef<Path>) -> Repo {
+    Repo::new(path.as_ref(), Trust::Full)
+}
+
 fn strings(v: &[OsString]) -> Vec<String> {
     v.iter().map(|s| s.to_string_lossy().into_owned()).collect()
 }
@@ -123,7 +128,7 @@ fn strings(v: &[OsString]) -> Vec<String> {
 #[test]
 fn every_command_carries_the_overrides_and_internal_ones_switch_hooks_off() {
     let cli = cli();
-    let argv = strings(&cli.command(Path::new("/r"), "status").argv());
+    let argv = strings(&cli.command(&full("/r"), "status").argv());
     for o in OVERRIDES {
         let i = argv
             .iter()
@@ -140,7 +145,7 @@ fn every_command_carries_the_overrides_and_internal_ones_switch_hooks_off() {
     let sub = argv.iter().position(|a| a == "status").unwrap();
     assert_eq!(sub, OVERRIDES.len() * 2 + 2);
 
-    let user = strings(&cli.user_command(Path::new("/r"), "commit").argv());
+    let user = strings(&cli.user_command(&full("/r"), "commit").unwrap().argv());
     assert!(
         !user.iter().any(|a| a.starts_with("core.hooksPath")),
         "{user:?}"
@@ -154,7 +159,7 @@ fn user_values_go_after_end_of_options_and_dashdash() {
     let path = RepoPath::new("-rf").unwrap();
     let argv = strings(
         &cli()
-            .command(Path::new("/r"), "log")
+            .command(&full("/r"), "log")
             .flag("-z")
             .count("--max-count", 5)
             .revs(&[rev, Rev::Head])
@@ -186,14 +191,14 @@ fn user_values_go_after_end_of_options_and_dashdash() {
 #[should_panic(expected = "options come before revisions and paths")]
 fn options_after_user_values_are_a_programming_error() {
     let _ = cli()
-        .command(Path::new("/r"), "log")
+        .command(&full("/r"), "log")
         .paths(&[RepoPath::new("a").unwrap()])
         .flag("--all");
 }
 
 #[test]
 fn inherited_git_variables_are_removed_and_prompts_and_proxies_switched_off() {
-    let cmd = cli().command(Path::new("/work/repo"), "status");
+    let cmd = cli().command(&full("/work/repo"), "status");
     let inherited = [
         "GIT_DIR",
         "git_config_global",
@@ -234,7 +239,7 @@ fn inherited_git_variables_are_removed_and_prompts_and_proxies_switched_off() {
         Some(Some(Path::new("/work").display().to_string()))
     );
     // Writing commands may take Git's optional locks.
-    let w = cli().command(Path::new("/work/repo"), "commit").writes();
+    let w = cli().command(&full("/work/repo"), "commit").writes();
     assert!(
         !w.env_changes(std::iter::empty())
             .iter()
@@ -250,7 +255,7 @@ fn only_diff_commands_get_no_ext_diff() {
         ("show", true),
         ("status", false),
     ] {
-        let argv = strings(&cli().command(Path::new("/r"), sub).argv());
+        let argv = strings(&cli().command(&full("/r"), sub).argv());
         assert_eq!(argv.contains(&"--no-ext-diff".to_owned()), want, "{sub}");
     }
 }
@@ -435,7 +440,7 @@ async fn repo(name: &str) -> (Scratch, PathBuf, GitCli) {
     std::fs::create_dir_all(&repo).unwrap();
     let cli = GitCli::new(system_git().await, dir.0.join("no-hooks")).unwrap();
     let t = CancelToken::new();
-    cli.command(&repo, "init")
+    cli.command(&full(&repo), "init")
         .flag("-q")
         .flag("-b")
         .flag("main")
@@ -448,7 +453,7 @@ async fn repo(name: &str) -> (Scratch, PathBuf, GitCli) {
         ("user.email", "test@example.com"),
         ("commit.gpgsign", "false"),
     ] {
-        cli.command(&repo, "config")
+        cli.command(&full(&repo), "config")
             .flag(k)
             .flag(v)
             .writes()
@@ -463,13 +468,13 @@ async fn repo(name: &str) -> (Scratch, PathBuf, GitCli) {
 
 async fn commit(cli: &GitCli, repo: &Path, message: &'static str) {
     let t = CancelToken::new();
-    cli.command(repo, "add")
+    cli.command(&full(repo), "add")
         .flag("-A")
         .writes()
         .run(&t)
         .await
         .unwrap();
-    cli.command(repo, "commit")
+    cli.command(&full(repo), "commit")
         .flag("-q")
         .flag("-m")
         .flag(message)
@@ -489,7 +494,7 @@ async fn status_log_branches_and_resolve_work_on_a_real_repository() {
     std::fs::rename(repo.join("b c.txt"), repo.join("renamed.txt")).unwrap();
     std::fs::write(repo.join("a.txt"), "changed\n").unwrap();
     std::fs::write(repo.join("new file.txt"), "x\n").unwrap();
-    cli.command(&repo, "add")
+    cli.command(&full(&repo), "add")
         .flag("-A")
         .writes()
         .paths(&[
@@ -500,7 +505,7 @@ async fn status_log_branches_and_resolve_work_on_a_real_repository() {
         .await
         .unwrap();
 
-    let s = cli.status(&repo, &t).await.unwrap();
+    let s = cli.status(&full(&repo), &t).await.unwrap();
     assert_eq!(s.branch.head.as_deref(), Some("main"));
     assert!(s.entries.contains(&StatusEntry::Changed {
         index: '.',
@@ -514,7 +519,10 @@ async fn status_log_branches_and_resolve_work_on_a_real_repository() {
         path: "new file.txt".into()
     }));
 
-    let log = cli.log(&repo, &Rev::Head, None, 10, &t).await.unwrap();
+    let log = cli
+        .log(&full(&repo), &Rev::Head, None, 10, &t)
+        .await
+        .unwrap();
     assert_eq!(
         log.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(),
         ["second", "first"]
@@ -522,7 +530,7 @@ async fn status_log_branches_and_resolve_work_on_a_real_repository() {
     assert_eq!(log[0].parents, vec![log[1].oid.clone()]);
     let only_a = cli
         .log(
-            &repo,
+            &full(&repo),
             &Rev::Head,
             Some(&RepoPath::new("a.txt").unwrap()),
             10,
@@ -532,18 +540,18 @@ async fn status_log_branches_and_resolve_work_on_a_real_repository() {
         .unwrap();
     assert_eq!(only_a.len(), 1);
 
-    let branches = cli.branches(&repo, &t).await.unwrap();
+    let branches = cli.branches(&full(&repo), &t).await.unwrap();
     assert_eq!(branches.len(), 1);
     assert!(branches[0].current && branches[0].name == "refs/heads/main");
     assert_eq!(branches[0].oid, log[0].oid);
 
     let main = Rev::Ref(RefName::new("main").unwrap());
     assert_eq!(
-        cli.resolve(&repo, &main, &t).await.unwrap().as_str(),
+        cli.resolve(&full(&repo), &main, &t).await.unwrap().as_str(),
         log[0].oid
     );
     let missing = Rev::Ref(RefName::new("nope").unwrap());
-    let e = cli.resolve(&repo, &missing, &t).await.unwrap_err();
+    let e = cli.resolve(&full(&repo), &missing, &t).await.unwrap_err();
     assert_eq!(e.code(), "GIT_FAILED");
 }
 
@@ -557,18 +565,18 @@ async fn injected_options_are_not_options() {
     let evil = format!("--output={}", target.display());
     // Bypass RefName's checks on purpose.
     let e = cli
-        .log(&repo, &Rev::Ref(RefName(evil.clone())), None, 1, &t)
+        .log(&full(&repo), &Rev::Ref(RefName(evil.clone())), None, 1, &t)
         .await
         .unwrap_err();
     assert_eq!(e.code(), "GIT_FAILED", "{e}");
     let e = cli
-        .resolve(&repo, &Rev::Ref(RefName(evil.clone())), &t)
+        .resolve(&full(&repo), &Rev::Ref(RefName(evil.clone())), &t)
         .await
         .unwrap_err();
     assert_eq!(e.code(), "GIT_FAILED", "{e}");
     // As a path it's just a file name that matches nothing.
     let log = cli
-        .log(&repo, &Rev::Head, Some(&RepoPath(evil)), 1, &t)
+        .log(&full(&repo), &Rev::Head, Some(&RepoPath(evil)), 1, &t)
         .await
         .unwrap();
     assert!(log.is_empty());
@@ -581,7 +589,10 @@ async fn git_never_looks_above_the_repository() {
     let inner = repo.join("not-a-repo");
     std::fs::create_dir_all(&inner).unwrap();
     // `inner` is inside a repository, but it isn't one: Git must not use the parent.
-    let e = cli.status(&inner, &CancelToken::new()).await.unwrap_err();
+    let e = cli
+        .status(&full(&inner), &CancelToken::new())
+        .await
+        .unwrap_err();
     assert!(e.to_string().contains("not a git repository"), "{e}");
 }
 
@@ -590,7 +601,7 @@ async fn a_cancelled_token_stops_before_git_runs() {
     let (_dir, repo, cli) = repo("cancel").await;
     let t = CancelToken::new();
     t.cancel(CancelReason::User);
-    let e = cli.status(&repo, &t).await.unwrap_err();
+    let e = cli.status(&full(&repo), &t).await.unwrap_err();
     assert_eq!(e.code(), "JOB_CANCELLED");
 }
 
@@ -651,12 +662,16 @@ mod hardening {
         set(&repo, "core.gitProxy", &proxy).await;
         std::fs::write(repo.join("a.txt"), "changed\n").unwrap();
 
-        cli.status(&repo, &t).await.unwrap();
-        cli.command(&repo, "diff").run(&t).await.unwrap();
-        cli.command(&repo, "log").flag("-p").run(&t).await.unwrap();
+        cli.status(&full(&repo), &t).await.unwrap();
+        cli.command(&full(&repo), "diff").run(&t).await.unwrap();
+        cli.command(&full(&repo), "log")
+            .flag("-p")
+            .run(&t)
+            .await
+            .unwrap();
         // The git:// transport is the one core.gitProxy serves. Nothing listens on port 9.
         let _ = cli
-            .command(&repo, "ls-remote")
+            .command(&full(&repo), "ls-remote")
             .flag("git://127.0.0.1:9/x")
             .run(&t)
             .await;
@@ -685,13 +700,14 @@ mod hardening {
         assert!(!hook_ran.exists(), "an engine-internal commit ran the hook");
 
         std::fs::write(repo.join("a.txt"), "user\n").unwrap();
-        cli.command(&repo, "add")
+        cli.command(&full(&repo), "add")
             .flag("-A")
             .writes()
             .run(&t)
             .await
             .unwrap();
-        cli.user_command(&repo, "commit")
+        cli.user_command(&full(&repo), "commit")
+            .unwrap()
             .flag("-q")
             .flag("-m")
             .flag("user")
@@ -712,7 +728,7 @@ mod hardening {
         std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::write(repo.join("a.txt"), "x\n").unwrap();
         let t = CancelToken::new();
-        cli.command(&repo, "add")
+        cli.command(&full(&repo), "add")
             .flag("-A")
             .writes()
             .run(&t)
@@ -727,7 +743,8 @@ mod hardening {
         };
         let started = std::time::Instant::now();
         let e = cli
-            .user_command(&repo, "commit")
+            .user_command(&full(&repo), "commit")
+            .unwrap()
             .flag("-q")
             .flag("-m")
             .flag("x")

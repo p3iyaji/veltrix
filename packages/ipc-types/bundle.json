@@ -1072,11 +1072,14 @@
         "ENGINE_STOPPING",
         "ENGINE_UNAVAILABLE",
         "GIT_AUTH_FAILED",
+        "GIT_CONFIG_CHANGED",
         "GIT_CONFLICT",
         "GIT_FAILED",
         "GIT_INVALID_PATH",
         "GIT_INVALID_REF",
+        "GIT_NOT_A_REPOSITORY",
         "GIT_NOT_INSTALLED",
+        "GIT_REPO_UNTRUSTED",
         "GIT_TOO_OLD",
         "JOB_CANCELLED",
         "JOB_LOG_UNAVAILABLE",
@@ -1377,6 +1380,151 @@
           "description": "Queued jobs whose kind has no runner: left queued."
         }
       }
+    },
+    "RepositoryInspectInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Absolute path of the repository's top folder."
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "description": "repository.inspect: input."
+    },
+    "RepositoryInspectResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string",
+          "description": "The top folder, canonical."
+        },
+        "config_hash": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "description": "SHA-256, lowercase hex."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "SHA-256 of the executable keys and values; null when there are none."
+        },
+        "trust": {
+          "type": "string",
+          "enum": [
+            "none_needed",
+            "trusted",
+            "declined",
+            "undecided"
+          ],
+          "description": "none_needed: no executable keys; trusted / declined: decided for this hash; undecided: ask the user."
+        },
+        "changed": {
+          "type": "boolean",
+          "description": "A decision exists, but for an earlier configuration."
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "worktree"
+                ]
+              },
+              "origin": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "value",
+              "scope",
+              "origin"
+            ]
+          }
+        }
+      },
+      "required": [
+        "repository",
+        "config_hash",
+        "trust",
+        "changed",
+        "keys"
+      ],
+      "description": "repository.inspect: result."
+    },
+    "RepositoryTrustInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Absolute path of the repository's top folder."
+        },
+        "config_hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "description": "SHA-256, lowercase hex."
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "trust",
+            "decline"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "config_hash",
+        "decision"
+      ],
+      "description": "repository.trust: input."
+    },
+    "RepositoryTrustResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "trust": {
+          "type": "string",
+          "enum": [
+            "trusted",
+            "declined"
+          ]
+        }
+      },
+      "required": [
+        "repository",
+        "trust"
+      ],
+      "description": "repository.trust: result."
     },
     "RequestMeta": {
       "type": "object",

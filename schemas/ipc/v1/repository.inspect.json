@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/repository.inspect.json",
+  "title": "repository.inspect",
+  "description": "Lists the keys in a repository's own Git configuration that can run commands, their hash, and the stored trust decision (Engine Spec §10.1, SR-03).",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Absolute path of the repository's top folder."
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string",
+          "description": "The top folder, canonical."
+        },
+        "config_hash": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "description": "SHA-256, lowercase hex."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "SHA-256 of the executable keys and values; null when there are none."
+        },
+        "trust": {
+          "type": "string",
+          "enum": [
+            "none_needed",
+            "trusted",
+            "declined",
+            "undecided"
+          ],
+          "description": "none_needed: no executable keys; trusted / declined: decided for this hash; undecided: ask the user."
+        },
+        "changed": {
+          "type": "boolean",
+          "description": "A decision exists, but for an earlier configuration."
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "worktree"
+                ]
+              },
+              "origin": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "value",
+              "scope",
+              "origin"
+            ]
+          }
+        }
+      },
+      "required": [
+        "repository",
+        "config_hash",
+        "trust",
+        "changed",
+        "keys"
+      ]
+    }
+  }
+}

@@ -217,6 +217,14 @@
       "why": "The credentials or SSH key were refused.",
       "fix": "Check the account in Settings → Git, then try again."
     },
+    "GIT_CONFIG_CHANGED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "git.config_changed",
+      "title": "The repository's Git configuration changed",
+      "why": "The commands it can run are different from the ones you were shown, so your decision can't apply to them.",
+      "fix": "Review the repository's Git configuration again and decide on the new version."
+    },
     "GIT_CONFLICT": {
       "rpc_code": -32000,
       "retryable": false,
@@ -249,6 +257,14 @@
       "why": "Git doesn't allow some characters and patterns in names, such as spaces, '..' or a leading '-'.",
       "fix": "Choose a different name."
     },
+    "GIT_NOT_A_REPOSITORY": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "git.not_a_repository",
+      "title": "That folder isn't a Git repository",
+      "why": "VELTRIX works with the top folder of a Git repository, the one that contains '.git'.",
+      "fix": "Choose the repository's top folder, or initialise Git in this folder first."
+    },
     "GIT_NOT_INSTALLED": {
       "rpc_code": -32000,
       "retryable": false,
@@ -256,6 +272,14 @@
       "title": "Git isn't installed",
       "why": "VELTRIX uses Git to read and change your code.",
       "fix": "Install Git, then check again from Settings."
+    },
+    "GIT_REPO_UNTRUSTED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "git.repo_untrusted",
+      "title": "This repository's Git configuration isn't trusted",
+      "why": "Its configuration can make Git run commands, such as filters, hooks or merge drivers, and you haven't trusted them.",
+      "fix": "Review the commands it would run, and trust the repository if you know where it came from."
     },
     "GIT_TOO_OLD": {
       "rpc_code": -32000,

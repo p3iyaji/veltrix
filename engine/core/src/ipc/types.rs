@@ -1294,6 +1294,8 @@ pub enum KnownErrorCode {
     EngineUnavailable,
     #[serde(rename = "GIT_AUTH_FAILED")]
     GitAuthFailed,
+    #[serde(rename = "GIT_CONFIG_CHANGED")]
+    GitConfigChanged,
     #[serde(rename = "GIT_CONFLICT")]
     GitConflict,
     #[serde(rename = "GIT_FAILED")]
@@ -1302,8 +1304,12 @@ pub enum KnownErrorCode {
     GitInvalidPath,
     #[serde(rename = "GIT_INVALID_REF")]
     GitInvalidRef,
+    #[serde(rename = "GIT_NOT_A_REPOSITORY")]
+    GitNotARepository,
     #[serde(rename = "GIT_NOT_INSTALLED")]
     GitNotInstalled,
+    #[serde(rename = "GIT_REPO_UNTRUSTED")]
+    GitRepoUntrusted,
     #[serde(rename = "GIT_TOO_OLD")]
     GitTooOld,
     #[serde(rename = "JOB_CANCELLED")]
@@ -1405,11 +1411,14 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::EngineStopping => f.write_str("ENGINE_STOPPING"),
             Self::EngineUnavailable => f.write_str("ENGINE_UNAVAILABLE"),
             Self::GitAuthFailed => f.write_str("GIT_AUTH_FAILED"),
+            Self::GitConfigChanged => f.write_str("GIT_CONFIG_CHANGED"),
             Self::GitConflict => f.write_str("GIT_CONFLICT"),
             Self::GitFailed => f.write_str("GIT_FAILED"),
             Self::GitInvalidPath => f.write_str("GIT_INVALID_PATH"),
             Self::GitInvalidRef => f.write_str("GIT_INVALID_REF"),
+            Self::GitNotARepository => f.write_str("GIT_NOT_A_REPOSITORY"),
             Self::GitNotInstalled => f.write_str("GIT_NOT_INSTALLED"),
+            Self::GitRepoUntrusted => f.write_str("GIT_REPO_UNTRUSTED"),
             Self::GitTooOld => f.write_str("GIT_TOO_OLD"),
             Self::JobCancelled => f.write_str("JOB_CANCELLED"),
             Self::JobLogUnavailable => f.write_str("JOB_LOG_UNAVAILABLE"),
@@ -1479,11 +1488,14 @@ impl ::std::str::FromStr for KnownErrorCode {
             "ENGINE_STOPPING" => Ok(Self::EngineStopping),
             "ENGINE_UNAVAILABLE" => Ok(Self::EngineUnavailable),
             "GIT_AUTH_FAILED" => Ok(Self::GitAuthFailed),
+            "GIT_CONFIG_CHANGED" => Ok(Self::GitConfigChanged),
             "GIT_CONFLICT" => Ok(Self::GitConflict),
             "GIT_FAILED" => Ok(Self::GitFailed),
             "GIT_INVALID_PATH" => Ok(Self::GitInvalidPath),
             "GIT_INVALID_REF" => Ok(Self::GitInvalidRef),
+            "GIT_NOT_A_REPOSITORY" => Ok(Self::GitNotARepository),
             "GIT_NOT_INSTALLED" => Ok(Self::GitNotInstalled),
+            "GIT_REPO_UNTRUSTED" => Ok(Self::GitRepoUntrusted),
             "GIT_TOO_OLD" => Ok(Self::GitTooOld),
             "JOB_CANCELLED" => Ok(Self::JobCancelled),
             "JOB_LOG_UNAVAILABLE" => Ok(Self::JobLogUnavailable),
@@ -1997,6 +2009,474 @@ pub struct RecoveredData {
     pub requeued: u64,
     #[doc = "Queued jobs whose kind has no runner: left queued."]
     pub unscheduled: ::std::vec::Vec<Uuid>,
+}
+#[doc = "repository.inspect: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryInspectInput {
+    #[doc = "Absolute path of the repository's top folder."]
+    pub path: RepositoryInspectInputPath,
+}
+#[doc = "Absolute path of the repository's top folder."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RepositoryInspectInputPath(::std::string::String);
+impl ::std::ops::Deref for RepositoryInspectInputPath {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RepositoryInspectInputPath> for ::std::string::String {
+    fn from(value: RepositoryInspectInputPath) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RepositoryInspectInputPath {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RepositoryInspectInputPath {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 4096usize {
+            return Err("longer than 4096 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RepositoryInspectInputPath {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RepositoryInspectInputPath {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "repository.inspect: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryInspectResult {
+    #[doc = "A decision exists, but for an earlier configuration."]
+    pub changed: bool,
+    #[doc = "SHA-256 of the executable keys and values; null when there are none."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub config_hash: ::std::option::Option<RepositoryInspectResultConfigHash>,
+    pub keys: ::std::vec::Vec<RepositoryInspectResultKeysItem>,
+    #[doc = "The top folder, canonical."]
+    pub repository: ::std::string::String,
+    #[doc = "none_needed: no executable keys; trusted / declined: decided for this hash; undecided: ask the user."]
+    pub trust: RepositoryInspectResultTrust,
+}
+#[doc = "SHA-256, lowercase hex."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RepositoryInspectResultConfigHash(::std::string::String);
+impl ::std::ops::Deref for RepositoryInspectResultConfigHash {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RepositoryInspectResultConfigHash> for ::std::string::String {
+    fn from(value: RepositoryInspectResultConfigHash) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RepositoryInspectResultConfigHash {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RepositoryInspectResultConfigHash {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 64usize {
+            return Err("shorter than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RepositoryInspectResultConfigHash {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RepositoryInspectResultConfigHash {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`RepositoryInspectResultKeysItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryInspectResultKeysItem {
+    pub key: ::std::string::String,
+    pub origin: ::std::string::String,
+    pub scope: RepositoryInspectResultKeysItemScope,
+    pub value: ::std::string::String,
+}
+#[doc = "`RepositoryInspectResultKeysItemScope`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RepositoryInspectResultKeysItemScope {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "worktree")]
+    Worktree,
+}
+impl ::std::fmt::Display for RepositoryInspectResultKeysItemScope {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Local => f.write_str("local"),
+            Self::Worktree => f.write_str("worktree"),
+        }
+    }
+}
+impl ::std::str::FromStr for RepositoryInspectResultKeysItemScope {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local" => Ok(Self::Local),
+            "worktree" => Ok(Self::Worktree),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RepositoryInspectResultKeysItemScope {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RepositoryInspectResultKeysItemScope {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "none_needed: no executable keys; trusted / declined: decided for this hash; undecided: ask the user."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RepositoryInspectResultTrust {
+    #[serde(rename = "none_needed")]
+    NoneNeeded,
+    #[serde(rename = "trusted")]
+    Trusted,
+    #[serde(rename = "declined")]
+    Declined,
+    #[serde(rename = "undecided")]
+    Undecided,
+}
+impl ::std::fmt::Display for RepositoryInspectResultTrust {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::NoneNeeded => f.write_str("none_needed"),
+            Self::Trusted => f.write_str("trusted"),
+            Self::Declined => f.write_str("declined"),
+            Self::Undecided => f.write_str("undecided"),
+        }
+    }
+}
+impl ::std::str::FromStr for RepositoryInspectResultTrust {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "none_needed" => Ok(Self::NoneNeeded),
+            "trusted" => Ok(Self::Trusted),
+            "declined" => Ok(Self::Declined),
+            "undecided" => Ok(Self::Undecided),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RepositoryInspectResultTrust {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RepositoryInspectResultTrust {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "repository.trust: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryTrustInput {
+    #[doc = "SHA-256, lowercase hex."]
+    pub config_hash: RepositoryTrustInputConfigHash,
+    pub decision: RepositoryTrustInputDecision,
+    #[doc = "Absolute path of the repository's top folder."]
+    pub path: RepositoryTrustInputPath,
+}
+#[doc = "SHA-256, lowercase hex."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RepositoryTrustInputConfigHash(::std::string::String);
+impl ::std::ops::Deref for RepositoryTrustInputConfigHash {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RepositoryTrustInputConfigHash> for ::std::string::String {
+    fn from(value: RepositoryTrustInputConfigHash) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RepositoryTrustInputConfigHash {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RepositoryTrustInputConfigHash {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 64usize {
+            return Err("shorter than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RepositoryTrustInputConfigHash {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RepositoryTrustInputConfigHash {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`RepositoryTrustInputDecision`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RepositoryTrustInputDecision {
+    #[serde(rename = "trust")]
+    Trust,
+    #[serde(rename = "decline")]
+    Decline,
+}
+impl ::std::fmt::Display for RepositoryTrustInputDecision {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Trust => f.write_str("trust"),
+            Self::Decline => f.write_str("decline"),
+        }
+    }
+}
+impl ::std::str::FromStr for RepositoryTrustInputDecision {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "trust" => Ok(Self::Trust),
+            "decline" => Ok(Self::Decline),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RepositoryTrustInputDecision {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RepositoryTrustInputDecision {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Absolute path of the repository's top folder."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RepositoryTrustInputPath(::std::string::String);
+impl ::std::ops::Deref for RepositoryTrustInputPath {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RepositoryTrustInputPath> for ::std::string::String {
+    fn from(value: RepositoryTrustInputPath) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RepositoryTrustInputPath {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RepositoryTrustInputPath {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 4096usize {
+            return Err("longer than 4096 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RepositoryTrustInputPath {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RepositoryTrustInputPath {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "repository.trust: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryTrustResult {
+    pub repository: ::std::string::String,
+    pub trust: RepositoryTrustResultTrust,
+}
+#[doc = "`RepositoryTrustResultTrust`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RepositoryTrustResultTrust {
+    #[serde(rename = "trusted")]
+    Trusted,
+    #[serde(rename = "declined")]
+    Declined,
+}
+impl ::std::fmt::Display for RepositoryTrustResultTrust {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Trusted => f.write_str("trusted"),
+            Self::Declined => f.write_str("declined"),
+        }
+    }
+}
+impl ::std::str::FromStr for RepositoryTrustResultTrust {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "trusted" => Ok(Self::Trusted),
+            "declined" => Ok(Self::Declined),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RepositoryTrustResultTrust {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RepositoryTrustResultTrust {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones; confirmation_token when repeating a call after approval.confirm (§4.11)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]

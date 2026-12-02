@@ -84,6 +84,7 @@ mod tests {
         let not_codes = [
             "GIT_ASKPASS",
             "GIT_CEILING_DIRECTORIES",
+            "GIT_CONFIG_COUNT",
             "GIT_DIR",
             "GIT_LITERAL_PATHSPECS",
             "GIT_OPTIONAL_LOCKS",

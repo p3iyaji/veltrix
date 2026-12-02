@@ -273,10 +273,18 @@ async fn serve(
     let git = Arc::new(GitState::new());
     let git_detection = {
         let (git, bus) = (Arc::clone(&git), Arc::clone(&bus));
+        // Git's `core.hooksPath` when hooks are off (E07-02): emptied at every start.
+        let no_hooks = started.paths.data.join("git").join("no-hooks");
         tokio::spawn(async move {
             let detection = crate::git::detect(&crate::git::Search::system()).await;
             match &detection {
-                Detection::Ready(g) => tracing::info!(version = %g.version, "git found"),
+                Detection::Ready(g) => {
+                    tracing::info!(version = %g.version, "git found");
+                    match crate::git::cli::GitCli::new(g.path.clone(), no_hooks) {
+                        Ok(cli) => git.set_cli(cli),
+                        Err(e) => tracing::error!(error = %e, "can't prepare the Git hooks folder"),
+                    }
+                }
                 Detection::Unavailable { code, message, .. } => {
                     tracing::warn!(code, message = message.as_str(), "git unavailable")
                 }

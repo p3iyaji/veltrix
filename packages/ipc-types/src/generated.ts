@@ -101,11 +101,14 @@ export type KnownErrorCode =
   | "ENGINE_STOPPING"
   | "ENGINE_UNAVAILABLE"
   | "GIT_AUTH_FAILED"
+  | "GIT_CONFIG_CHANGED"
   | "GIT_CONFLICT"
   | "GIT_FAILED"
   | "GIT_INVALID_PATH"
   | "GIT_INVALID_REF"
+  | "GIT_NOT_A_REPOSITORY"
   | "GIT_NOT_INSTALLED"
+  | "GIT_REPO_UNTRUSTED"
   | "GIT_TOO_OLD"
   | "JOB_CANCELLED"
   | "JOB_LOG_UNAVAILABLE"
@@ -779,6 +782,75 @@ export interface RecoveredData {
    * Queued jobs whose kind has no runner: left queued.
    */
   unscheduled: Uuid[];
+}
+/**
+ * repository.inspect: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RepositoryInspectInput".
+ */
+export interface RepositoryInspectInput {
+  /**
+   * Absolute path of the repository's top folder.
+   */
+  path: string;
+}
+/**
+ * repository.inspect: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RepositoryInspectResult".
+ */
+export interface RepositoryInspectResult {
+  /**
+   * The top folder, canonical.
+   */
+  repository: string;
+  /**
+   * SHA-256 of the executable keys and values; null when there are none.
+   */
+  config_hash: string | null;
+  /**
+   * none_needed: no executable keys; trusted / declined: decided for this hash; undecided: ask the user.
+   */
+  trust: "none_needed" | "trusted" | "declined" | "undecided";
+  /**
+   * A decision exists, but for an earlier configuration.
+   */
+  changed: boolean;
+  keys: {
+    key: string;
+    value: string;
+    scope: "local" | "worktree";
+    origin: string;
+  }[];
+}
+/**
+ * repository.trust: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RepositoryTrustInput".
+ */
+export interface RepositoryTrustInput {
+  /**
+   * Absolute path of the repository's top folder.
+   */
+  path: string;
+  /**
+   * SHA-256, lowercase hex.
+   */
+  config_hash: string;
+  decision: "trust" | "decline";
+}
+/**
+ * repository.trust: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RepositoryTrustResult".
+ */
+export interface RepositoryTrustResult {
+  repository: string;
+  trust: "trusted" | "declined";
 }
 /**
  * params.meta (Engine Spec §4.4). operation_id is required for every operation that isn't class read; idempotency_key for idempotent ones; confirmation_token when repeating a call after approval.confirm (§4.11).
