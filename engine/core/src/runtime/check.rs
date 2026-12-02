@@ -7,7 +7,7 @@
 //! |---|---|---|
 //! | `api_version` | `/version` ≥ 1.41 | yes |
 //! | `architecture` | `/info` | informational |
-//! | `image_pull` | pull the probe image by digest | yes |
+//! | `image_pull` | pull the probe image by digest, platform digest verified (E08-04) | yes |
 //! | `networks_internal` | create and remove a network with `Internal: true` | yes |
 //! | `volumes` | create and remove a named volume | yes |
 //! | `resource_limits` | run a container with `Memory` and `NanoCpus` | yes |
@@ -38,8 +38,8 @@ use std::time::Duration;
 use bollard::Docker;
 use bollard::models::{ContainerCreateBody, HostConfig, NetworkCreateRequest, VolumeCreateRequest};
 use bollard::query_parameters::{
-    CreateContainerOptions, CreateImageOptions, ImportImageOptions, LogsOptions,
-    RemoveContainerOptions, RemoveImageOptions, WaitContainerOptions,
+    CreateContainerOptions, ImportImageOptions, LogsOptions, RemoveContainerOptions,
+    RemoveImageOptions, WaitContainerOptions,
 };
 use futures_util::StreamExt;
 use serde_json::{Map, Value, json};
@@ -56,6 +56,31 @@ use crate::jobs::{JobContext, JobFuture, JobRunner, Resource, Submission};
 
 /// The probe image: `busybox:1.37.0` by its multi-architecture index digest.
 pub const PROBE_IMAGE: &str = "docker.io/library/busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec";
+/// The probe image's manifest for each platform in that index.
+pub const PROBE_PLATFORMS: [(&str, &str); 2] = [
+    (
+        "linux/amd64",
+        "sha256:66a6306db78bf2dbf3487f293aa8d6990d8e506fdffab9cc43fe422becf886e4",
+    ),
+    (
+        "linux/arm64",
+        "sha256:d82c2ab94640ded77cf76514ce6a84870761105058a4a9e51b05a8a79be97a6c",
+    ),
+];
+
+/// [`PROBE_IMAGE`] as a pinned image.
+pub fn probe_image() -> super::image::Pinned {
+    let (repo, index) = PROBE_IMAGE.split_once('@').unwrap_or((PROBE_IMAGE, ""));
+    super::image::Pinned {
+        repo: repo.to_owned(),
+        index_digest: index.to_owned(),
+        platforms: PROBE_PLATFORMS
+            .iter()
+            .map(|(p, d)| ((*p).to_owned(), (*d).to_owned()))
+            .collect(),
+    }
+}
+
 /// In a debug build, `VELTRIX_TEST_NO_RUNTIME_CHECK=1` stops the automatic check at start-up,
 /// so integration tests' engines don't pull images and run containers in the background.
 /// Release builds ignore it.
@@ -299,24 +324,17 @@ impl Probe<'_> {
         result
     }
 
+    /// Pulls the probe image by digest and verifies the platform digest (E08-04).
     async fn pull(&self) -> Result<(), String> {
-        let mut stream = self.docker.create_image(
-            Some(CreateImageOptions {
-                from_image: Some(PROBE_IMAGE.into()),
-                ..Default::default()
-            }),
-            None,
-            None,
-        );
-        let pulled = async {
-            while let Some(r) = stream.next().await {
-                r.map_err(|e| e.to_string())?;
-            }
-            Ok(())
-        };
-        tokio::time::timeout(STEP_TIMEOUT, pulled)
-            .await
-            .unwrap_or_else(|_| Err("the pull didn't finish in time".into()))
+        let platform = super::image::platform(&self.info.os, &self.info.arch);
+        let log = |line: &str| self.step("image_pull", line);
+        let image = probe_image();
+        let ensured = super::image::ensure(self.docker, &image, &platform, self.token, &log);
+        match tokio::time::timeout(STEP_TIMEOUT, ensured).await {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(e)) => Err(e.message),
+            Err(_) => Err("the pull didn't finish in time".into()),
+        }
     }
 
     async fn internal_network(&self, name: &str) -> Result<(), String> {
@@ -507,7 +525,7 @@ pub async fn run(p: &Probe<'_>) -> Result<Vec<Capability>, Cancelled> {
     caps.push(outcome(
         "image_pull",
         "yes",
-        pulled.map(|()| "probe image pulled by digest".to_owned()),
+        pulled.map(|()| "probe image pulled, index and platform digests verified".to_owned()),
         "check_network",
     ));
     p.cancelled()?;

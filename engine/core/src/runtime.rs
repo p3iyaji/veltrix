@@ -25,6 +25,7 @@
 
 pub mod check;
 pub mod container;
+pub mod image;
 pub mod sweep;
 
 use std::ffi::OsString;
