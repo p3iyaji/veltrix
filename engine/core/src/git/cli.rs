@@ -22,7 +22,19 @@
 //!
 //! Repository-configured commands this wrapper leaves alone are the subject of trust-on-add
 //! (E07-04): filters, textconv, merge drivers, `gpg.program`, `core.sshCommand`,
-//! `credential.helper`, `remote.*.uploadpack` / `receivepack`, `alias.*`.
+//! `credential.helper`, `remote.*.uploadpack` / `receivepack`, `alias.*`. Every command runs
+//! in a [`Repo`] that carries the trust decision ([`super::trust`]). Under [`Trust::Reduced`]
+//! those are switched off too:
+//! - the scanned filter drivers get empty `clean`, `smudge` and `process` and
+//!   `required=false`; `credential.helper` is reset; `core.sshCommand` becomes `ssh` when the
+//!   repository sets it; `log.showSignature=false` keeps `gpg.program` from running. These go
+//!   through `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>`, not `-c`,
+//!   because a driver name can contain `=`;
+//! - diff-producing commands get `--no-textconv`;
+//! - fetches get `--upload-pack=git-upload-pack` and pushes `--receive-pack=git-receive-pack`:
+//!   Git keeps the *first* `remote.*.uploadpack` it reads, so `-c` can't replace a repository's;
+//! - [`GitCli::user_command`] (commits, merges, pushes, which run hooks, merge drivers and
+//!   `gpg.program`) is refused with `GIT_REPO_UNTRUSTED`.
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -51,6 +63,8 @@ pub const OVERRIDES: &[&str] = &[
 
 /// Subcommands that can produce diffs, and so get `--no-ext-diff`.
 const DIFFS: &[&str] = &["diff", "log", "show"];
+/// Subcommands that run the remote's `git-upload-pack`.
+const FETCHES: &[&str] = &["fetch", "pull", "ls-remote"];
 
 /// Most standard output kept from one command.
 const STDOUT_LIMIT: usize = 64 * 1024 * 1024;
@@ -66,6 +80,10 @@ pub enum GitError {
     InvalidPath(String),
     /// Git couldn't start, failed, or printed something unexpected (`GIT_FAILED`).
     Failed(String),
+    /// The folder isn't the top folder of a Git working tree (`GIT_NOT_A_REPOSITORY`).
+    NotARepository(String),
+    /// The command needs the repository's configuration to be trusted (`GIT_REPO_UNTRUSTED`).
+    Untrusted(String),
     /// The work was cancelled while Git ran.
     Cancelled(Cancelled),
 }
@@ -77,6 +95,8 @@ impl GitError {
             Self::InvalidRef(_) => "GIT_INVALID_REF",
             Self::InvalidPath(_) => "GIT_INVALID_PATH",
             Self::Failed(_) => "GIT_FAILED",
+            Self::NotARepository(_) => "GIT_NOT_A_REPOSITORY",
+            Self::Untrusted(_) => "GIT_REPO_UNTRUSTED",
             Self::Cancelled(_) => "JOB_CANCELLED",
         }
     }
@@ -85,7 +105,11 @@ impl GitError {
 impl fmt::Display for GitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidRef(m) | Self::InvalidPath(m) | Self::Failed(m) => f.write_str(m),
+            Self::InvalidRef(m)
+            | Self::InvalidPath(m)
+            | Self::Failed(m)
+            | Self::NotARepository(m)
+            | Self::Untrusted(m) => f.write_str(m),
             Self::Cancelled(c) => c.fmt(f),
         }
     }
@@ -234,6 +258,46 @@ impl RepoPath {
     }
 }
 
+/// How far a repository's own configuration is trusted (E07-04).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Trust {
+    /// No executable keys, or the user trusted the ones there are.
+    Full,
+    /// Executable keys the user hasn't trusted: reads only, with them switched off.
+    Reduced {
+        /// Filter drivers the configuration defines (`filter.<name>.*`).
+        filters: Vec<String>,
+        /// Whether it sets `core.sshCommand`.
+        ssh_command: bool,
+    },
+}
+
+/// A repository's top folder and how far its configuration is trusted. In the engine, only
+/// [`super::trust::open`] decides the trust; tests build their own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Repo {
+    path: PathBuf,
+    trust: Trust,
+}
+
+impl Repo {
+    pub fn new(path: impl Into<PathBuf>, trust: Trust) -> Self {
+        Self {
+            path: path.into(),
+            trust,
+        }
+    }
+
+    /// The top folder.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn trust(&self) -> &Trust {
+        &self.trust
+    }
+}
+
 /// Runs Git for the engine. Cheap to clone.
 #[derive(Debug, Clone)]
 pub struct GitCli {
@@ -254,18 +318,29 @@ impl GitCli {
         Ok(Self { git, no_hooks })
     }
 
-    /// An engine-internal command in `repo` (the repository root): hooks off.
-    pub fn command(&self, repo: &Path, subcommand: &'static str) -> GitCommand {
+    /// An engine-internal command in `repo`: hooks off.
+    pub fn command(&self, repo: &Repo, subcommand: &'static str) -> GitCommand {
         GitCommand::new(self, repo, subcommand, false)
     }
 
     /// A user-initiated commit or push in `repo`: the repository's hooks run, as users expect.
-    pub fn user_command(&self, repo: &Path, subcommand: &'static str) -> GitCommand {
-        GitCommand::new(self, repo, subcommand, true)
+    /// Refused (`GIT_REPO_UNTRUSTED`) unless the repository is trusted.
+    pub fn user_command(
+        &self,
+        repo: &Repo,
+        subcommand: &'static str,
+    ) -> Result<GitCommand, GitError> {
+        if repo.trust != Trust::Full {
+            return Err(GitError::Untrusted(format!(
+                "git {subcommand} would run commands from this repository's Git configuration, \
+                 which isn't trusted"
+            )));
+        }
+        Ok(GitCommand::new(self, repo, subcommand, true))
     }
 
     /// `git status --porcelain=v2 -z --branch --untracked-files=all`.
-    pub async fn status(&self, repo: &Path, token: &CancelToken) -> Result<Status, GitError> {
+    pub async fn status(&self, repo: &Repo, token: &CancelToken) -> Result<Status, GitError> {
         let out = self
             .command(repo, "status")
             .flag("--porcelain=v2")
@@ -280,7 +355,7 @@ impl GitCli {
     /// Up to `max` commits from `rev`, newest first, optionally only those touching `path`.
     pub async fn log(
         &self,
-        repo: &Path,
+        repo: &Repo,
         rev: &Rev,
         path: Option<&RepoPath>,
         max: u32,
@@ -301,7 +376,7 @@ impl GitCli {
     /// Local and remote-tracking branches.
     pub async fn branches(
         &self,
-        repo: &Path,
+        repo: &Repo,
         token: &CancelToken,
     ) -> Result<Vec<Branch>, GitError> {
         let out = self
@@ -317,7 +392,7 @@ impl GitCli {
     /// The commit `rev` names.
     pub async fn resolve(
         &self,
-        repo: &Path,
+        repo: &Repo,
         rev: &Rev,
         token: &CancelToken,
     ) -> Result<Oid, GitError> {
@@ -340,6 +415,7 @@ pub struct GitCommand {
     repo: PathBuf,
     no_hooks: Option<PathBuf>,
     subcommand: &'static str,
+    reduced: Option<(Vec<String>, bool)>,
     args: Vec<OsString>,
     end_of_options: bool,
     dashdash: bool,
@@ -347,16 +423,35 @@ pub struct GitCommand {
 }
 
 impl GitCommand {
-    fn new(cli: &GitCli, repo: &Path, subcommand: &'static str, hooks: bool) -> Self {
+    fn new(cli: &GitCli, repo: &Repo, subcommand: &'static str, hooks: bool) -> Self {
         let mut args = Vec::new();
         if DIFFS.contains(&subcommand) {
             args.push("--no-ext-diff".into());
         }
+        let reduced = match &repo.trust {
+            Trust::Full => None,
+            Trust::Reduced {
+                filters,
+                ssh_command,
+            } => {
+                if DIFFS.contains(&subcommand) {
+                    args.push("--no-textconv".into());
+                }
+                if FETCHES.contains(&subcommand) {
+                    args.push("--upload-pack=git-upload-pack".into());
+                }
+                if subcommand == "push" {
+                    args.push("--receive-pack=git-receive-pack".into());
+                }
+                Some((filters.clone(), *ssh_command))
+            }
+        };
         Self {
             git: cli.git.clone(),
-            repo: repo.to_path_buf(),
+            repo: repo.path.clone(),
             no_hooks: (!hooks).then(|| cli.no_hooks.clone()),
             subcommand,
+            reduced,
             args,
             end_of_options: false,
             dashdash: false,
@@ -461,7 +556,40 @@ impl GitCommand {
         if let Some(parent) = self.repo.parent().filter(|p| !p.as_os_str().is_empty()) {
             set("GIT_CEILING_DIRECTORIES", parent.as_os_str());
         }
+        let config = self.reduced_config();
+        if !config.is_empty() {
+            set("GIT_CONFIG_COUNT", OsStr::new(&config.len().to_string()));
+            for (i, (k, v)) in config.iter().enumerate() {
+                set(&format!("GIT_CONFIG_KEY_{i}"), OsStr::new(k));
+                set(&format!("GIT_CONFIG_VALUE_{i}"), OsStr::new(v));
+            }
+        }
         changes
+    }
+
+    /// The configuration that switches off an untrusted repository's commands.
+    fn reduced_config(&self) -> Vec<(String, String)> {
+        let Some((filters, ssh_command)) = &self.reduced else {
+            return Vec::new();
+        };
+        let mut config = vec![
+            ("credential.helper".to_owned(), String::new()),
+            ("log.showSignature".to_owned(), "false".to_owned()),
+        ];
+        if *ssh_command {
+            config.push(("core.sshCommand".into(), "ssh".into()));
+        }
+        for name in filters {
+            for (key, value) in [
+                ("clean", ""),
+                ("smudge", ""),
+                ("process", ""),
+                ("required", "false"),
+            ] {
+                config.push((format!("filter.{name}.{key}"), value.to_owned()));
+            }
+        }
+        config
     }
 
     fn build(&self) -> Command {
