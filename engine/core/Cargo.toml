@@ -44,6 +44,9 @@ bollard = "0.22"
 # through it.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 bytes = "1"
+# The engine's own tar for copy-to-volume workspaces (§11.1, S6; owner decision 2026-12-02):
+# no AppleDouble files or extended attributes (the `xattr` feature is off).
+tar = { version = "0.4", default-features = false }
 
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "json", "registry"] }

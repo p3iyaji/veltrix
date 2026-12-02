@@ -89,13 +89,13 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 24879 # Niel Drummond (fussybeaver)
 start = "2019-03-07"
-end = "2027-12-02"
+end = "2027-11-30"
 
 [[trusted.bollard-stubs]]
 criteria = "safe-to-deploy"
 user-id = 24879 # Niel Drummond (fussybeaver)
 start = "2020-06-11"
-end = "2027-12-02"
+end = "2027-11-30"
 
 [[trusted.bytes]]
 criteria = "safe-to-deploy"
@@ -188,6 +188,12 @@ user-id = 133
 start = "2023-05-22"
 end = "2027-11-30"
 
+[[trusted.filetime]]
+criteria = "safe-to-deploy"
+user-id = 1 # Alex Crichton (alexcrichton)
+start = "2019-04-23"
+end = "2027-11-30"
+
 [[trusted.find-msvc-tools]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:rust-lang/cc-rs"
@@ -222,7 +228,7 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 24879 # Niel Drummond (fussybeaver)
 start = "2024-01-20"
-end = "2027-12-02"
+end = "2027-11-30"
 
 [[trusted.inout]]
 criteria = "safe-to-deploy"
@@ -391,7 +397,7 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 3618 # David Tolnay (dtolnay)
 start = "2019-05-02"
-end = "2027-12-02"
+end = "2027-11-30"
 
 [[trusted.secrecy]]
 criteria = "safe-to-deploy"
@@ -487,6 +493,12 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 95389 # tauri (tauri-bot)
 start = "2023-01-11"
+end = "2027-11-30"
+
+[[trusted.tar]]
+criteria = "safe-to-deploy"
+user-id = 1 # Alex Crichton (alexcrichton)
+start = "2019-03-04"
 end = "2027-11-30"
 
 [[trusted.tauri]]

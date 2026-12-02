@@ -29,6 +29,7 @@ pub mod container;
 pub mod guide;
 pub mod image;
 pub mod sweep;
+pub mod workspace;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
