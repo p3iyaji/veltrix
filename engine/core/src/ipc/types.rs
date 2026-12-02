@@ -1353,6 +1353,8 @@ pub enum KnownErrorCode {
     RuntimeImageDigestMismatch,
     #[serde(rename = "RUNTIME_IMAGE_PULL_FAILED")]
     RuntimeImagePullFailed,
+    #[serde(rename = "RUNTIME_IMAGE_SAVE_FAILED")]
+    RuntimeImageSaveFailed,
     #[serde(rename = "RUNTIME_NOT_FOUND")]
     RuntimeNotFound,
     #[serde(rename = "RUNTIME_PROFILE_REFUSED")]
@@ -1449,6 +1451,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::RuntimeEndpointUnsupported => f.write_str("RUNTIME_ENDPOINT_UNSUPPORTED"),
             Self::RuntimeImageDigestMismatch => f.write_str("RUNTIME_IMAGE_DIGEST_MISMATCH"),
             Self::RuntimeImagePullFailed => f.write_str("RUNTIME_IMAGE_PULL_FAILED"),
+            Self::RuntimeImageSaveFailed => f.write_str("RUNTIME_IMAGE_SAVE_FAILED"),
             Self::RuntimeNotFound => f.write_str("RUNTIME_NOT_FOUND"),
             Self::RuntimeProfileRefused => f.write_str("RUNTIME_PROFILE_REFUSED"),
             Self::SshAuthFailed => f.write_str("SSH_AUTH_FAILED"),
@@ -1530,6 +1533,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "RUNTIME_ENDPOINT_UNSUPPORTED" => Ok(Self::RuntimeEndpointUnsupported),
             "RUNTIME_IMAGE_DIGEST_MISMATCH" => Ok(Self::RuntimeImageDigestMismatch),
             "RUNTIME_IMAGE_PULL_FAILED" => Ok(Self::RuntimeImagePullFailed),
+            "RUNTIME_IMAGE_SAVE_FAILED" => Ok(Self::RuntimeImageSaveFailed),
             "RUNTIME_NOT_FOUND" => Ok(Self::RuntimeNotFound),
             "RUNTIME_PROFILE_REFUSED" => Ok(Self::RuntimeProfileRefused),
             "SSH_AUTH_FAILED" => Ok(Self::SshAuthFailed),

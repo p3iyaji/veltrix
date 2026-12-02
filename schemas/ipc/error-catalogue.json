@@ -449,6 +449,14 @@
       "why": "The registry was unreachable or refused access.",
       "fix": "Check your internet connection and registry credentials, then try again."
     },
+    "RUNTIME_IMAGE_SAVE_FAILED": {
+      "rpc_code": -32000,
+      "retryable": true,
+      "explanation_id": "runtime.image_save_failed",
+      "title": "The image couldn't be saved for transfer",
+      "why": "Exporting the image from the container runtime, or writing it to VELTRIX's data folder, failed. The disk may be full.",
+      "fix": "Free some disk space, check the container runtime is running, then try again."
+    },
     "RUNTIME_NOT_FOUND": {
       "rpc_code": -32000,
       "retryable": true,
