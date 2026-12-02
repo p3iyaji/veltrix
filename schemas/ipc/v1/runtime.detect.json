@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/runtime.detect.json",
+  "title": "runtime.detect",
+  "description": "Looks for container runtimes again, in the order of Engine Spec §10.2, and reports every candidate and the one in use.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime": {
+          "$ref": "common.json#/$defs/RuntimeStatus"
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The endpoint in use."
+        },
+        "selected_endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The endpoint chosen in Settings; null for automatic detection."
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "endpoint": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "description": "DOCKER_HOST, context:<name>, a product name, or selected."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "available",
+                  "unreachable",
+                  "missing",
+                  "unsupported"
+                ]
+              },
+              "info": {
+                "$ref": "common.json#/$defs/RuntimeInfo"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "endpoint",
+              "source",
+              "status"
+            ]
+          }
+        }
+      },
+      "required": [
+        "runtime",
+        "endpoint",
+        "selected_endpoint",
+        "candidates"
+      ]
+    }
+  }
+}

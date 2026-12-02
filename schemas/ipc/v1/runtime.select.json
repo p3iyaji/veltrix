@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/runtime.select.json",
+  "title": "runtime.select",
+  "description": "Chooses the container runtime: a local unix:// or npipe:// endpoint that answers, or null to go back to automatic detection (Engine Spec §10.2). Network endpoints are refused with RUNTIME_ENDPOINT_UNSUPPORTED.",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "endpoint"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime": {
+          "$ref": "common.json#/$defs/RuntimeStatus"
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The endpoint in use."
+        },
+        "selected_endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The endpoint chosen in Settings; null for automatic detection."
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "endpoint": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "description": "DOCKER_HOST, context:<name>, a product name, or selected."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "available",
+                  "unreachable",
+                  "missing",
+                  "unsupported"
+                ]
+              },
+              "info": {
+                "$ref": "common.json#/$defs/RuntimeInfo"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "endpoint",
+              "source",
+              "status"
+            ]
+          }
+        }
+      },
+      "required": [
+        "runtime",
+        "endpoint",
+        "selected_endpoint",
+        "candidates"
+      ]
+    }
+  }
+}

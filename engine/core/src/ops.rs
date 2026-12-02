@@ -1,7 +1,7 @@
 //! Engine operations served so far: `engine.status`, `engine.shutdown` (Engine Spec §3.4,
 //! §4.12), `engine.debug_logging` (§15.1), `audit.list`, `audit.verify`, `audit.export` (§14),
-//! `events.subscribe`, `events.unsubscribe` (§4.7), and `repository.inspect`, `repository.trust`
-//! (§10.1, E07-04). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
+//! `events.subscribe`, `events.unsubscribe` (§4.7), `repository.inspect`, `repository.trust`
+//! (§10.1, E07-04), and `runtime.detect`, `runtime.select` (§10.2, E08-01). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
 
 use std::sync::Arc;
 
@@ -25,6 +25,7 @@ use crate::lifecycle::{Lifecycle, ShutdownMode, State, not_accepting};
 use crate::logging::Logging;
 use crate::reconcile::Reconciliation;
 use crate::registry::{Call, OperationClass};
+use crate::runtime::{self, RuntimeState};
 use crate::vault::VaultState;
 
 /// Dispatches the engine's own operations.
@@ -35,6 +36,7 @@ pub struct EngineOps {
     database: Option<Arc<Database>>,
     vault: Option<Arc<VaultState>>,
     git: Option<Arc<GitState>>,
+    runtime: Option<Arc<RuntimeState>>,
     reconciliation: Option<Reconciliation>,
     events: Option<Arc<EventBus>>,
     idempotency: Option<Arc<Idempotency>>,
@@ -61,6 +63,7 @@ impl EngineOps {
             database: None,
             vault: None,
             git: None,
+            runtime: None,
             reconciliation: None,
             events: None,
             idempotency: None,
@@ -251,6 +254,56 @@ impl EngineOps {
         self
     }
 
+    /// Adds container runtime detection (`runtime.detect`, `runtime.select`, E08-01).
+    pub fn with_runtime(mut self, runtime: Arc<RuntimeState>) -> Self {
+        self.runtime = Some(runtime);
+        self
+    }
+
+    fn runtime(&self) -> Result<&Arc<RuntimeState>, RpcError> {
+        self.runtime.as_ref().ok_or_else(|| {
+            RpcError::veltrix(
+                "ENGINE_INTERNAL",
+                "runtime detection isn't set up",
+                json!({}),
+            )
+        })
+    }
+
+    /// Detects again and announces the result (`runtime` event on the `engine` topic).
+    async fn runtime_refresh(&self) -> Result<Value, RpcError> {
+        let runtime = self.runtime()?;
+        let detected = runtime.refresh(self.database.as_deref()).await;
+        if let Some(bus) = &self.events {
+            bus.publish("engine", "runtime", runtime.json());
+        }
+        Ok(detected.detect_json())
+    }
+
+    /// `runtime.select {endpoint}` (§10.2, E08-01): a local endpoint that answers, or `null`
+    /// for automatic detection.
+    async fn runtime_select(&self, call: &Call) -> Result<Value, RpcError> {
+        let url = match call.input.get("endpoint") {
+            Some(Value::String(u)) => {
+                let endpoint =
+                    runtime::Endpoint::parse(u).map_err(|why| runtime::unsupported(u, &why))?;
+                if let Err((_, why)) = runtime::probe(&endpoint).await {
+                    return Err(RpcError::veltrix(
+                        "RUNTIME_NOT_FOUND",
+                        format!("{u} isn't answering: {why}"),
+                        json!({ "endpoint": u }),
+                    ));
+                }
+                Some(endpoint.url())
+            }
+            _ => None,
+        };
+        runtime::set_chosen(self.database()?, url)
+            .await
+            .map_err(db_error)?;
+        self.runtime_refresh().await
+    }
+
     fn vault_json(&self) -> Value {
         match self.vault.as_deref() {
             Some(VaultState::Ready(_)) => json!({
@@ -389,6 +442,10 @@ impl EngineOps {
             "log_level": self.logging.as_ref().map_or("info", |l| l.state().level),
             "vault": self.vault_json(),
             "git": self.git.as_ref().map_or_else(|| GitState::new().json(), |g| g.json()),
+            "runtime": self
+                .runtime
+                .as_ref()
+                .map_or_else(|| json!({ "state": "checking" }), |r| r.json()),
         })
     }
 
@@ -609,6 +666,8 @@ impl EngineOps {
             "job.resume" => self.job_resume(call).await,
             "logs.read" => self.logs_read(call).await,
             "repository.inspect" => self.repository_inspect(call).await,
+            "runtime.detect" => self.runtime_refresh().await,
+            "runtime.select" => self.runtime_select(call).await,
             "repository.trust" => self.repository_trust(call).await,
             "approval.confirm" => confirm::confirm(self.database()?, call).await,
             "approval.reject" => confirm::reject(self.database()?, call).await,
@@ -667,7 +726,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             st,
-            json!({"state":"ready","active_jobs":0,"engine_version":ENGINE_VERSION,"protocol":"1.0","log_level":"info","vault":{"state":"unavailable","code":"VAULT_NOT_OPENED"},"git":{"state":"checking"}})
+            json!({"state":"ready","active_jobs":0,"engine_version":ENGINE_VERSION,"protocol":"1.0","log_level":"info","vault":{"state":"unavailable","code":"VAULT_NOT_OPENED"},"git":{"state":"checking"},"runtime":{"state":"checking"}})
         );
 
         for bad in [
@@ -957,6 +1016,70 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(e.data["code"], "GIT_NOT_A_REPOSITORY");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn runtime_select_accepts_only_local_endpoints_that_answer() {
+        use crate::test_support::{FakeDocker, TempDir, stale_socket};
+        let t = TempDir::short("ops-rt");
+        let good = t.path().join("good.sock");
+        let stale = t.path().join("stale.sock");
+        let _fake = FakeDocker::start(&good, "Fake Engine");
+        stale_socket(&stale);
+        let l = Lifecycle::new();
+        l.mark_ready();
+        // Automatic detection finds nothing here: only what is chosen can answer. (Windows'
+        // candidates are named pipes, which a Unix machine can't reach.)
+        let search = || crate::runtime::Search {
+            env: Box::new(|_| None),
+            os: "windows",
+            podman_sockets: Some(vec![]),
+        };
+        let ops = EngineOps::new(l)
+            .with_database(Arc::new(Database::open(t.path()).unwrap()))
+            .with_runtime(Arc::new(RuntimeState::with_search(search)));
+        let select = |endpoint: Value| req("runtime.select", json!({ "endpoint": endpoint }));
+
+        for (bad, code) in [
+            (
+                json!("tcp://127.0.0.1:2375"),
+                "RUNTIME_ENDPOINT_UNSUPPORTED",
+            ),
+            (json!("ssh://me@host"), "RUNTIME_ENDPOINT_UNSUPPORTED"),
+            (
+                json!(format!("unix://{}", stale.display())),
+                "RUNTIME_NOT_FOUND",
+            ),
+        ] {
+            let e = ops
+                .handle(&session(), &select(bad.clone()))
+                .await
+                .unwrap_err();
+            assert_eq!(e.data["code"], code, "{bad}");
+        }
+        let r = ops
+            .handle(&session(), &req("runtime.detect", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(r["selected_endpoint"], Value::Null, "nothing was stored");
+
+        let url = format!("unix://{}", good.display());
+        let r = ops.handle(&session(), &select(json!(url))).await.unwrap();
+        assert_eq!(r["selected_endpoint"], url.as_str());
+        assert_eq!(r["endpoint"], url.as_str());
+        assert_eq!(r["runtime"]["product"], "Fake Engine");
+        assert_eq!(r["runtime"]["source"], "selected");
+        let st = ops
+            .handle(&session(), &req("engine.status", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(st["runtime"]["state"], "ready");
+        assert!(!st["runtime"].to_string().contains(".sock"), "no paths");
+
+        let r = ops.handle(&session(), &select(Value::Null)).await.unwrap();
+        assert_eq!(r["selected_endpoint"], Value::Null);
+        assert_eq!(r["runtime"]["state"], "unavailable");
     }
 
     #[tokio::test]

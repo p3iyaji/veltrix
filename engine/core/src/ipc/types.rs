@@ -551,6 +551,7 @@ pub struct EngineStatusResult {
     pub git: GitStatus,
     pub log_level: EngineStatusResultLogLevel,
     pub protocol: ProtocolVersion,
+    pub runtime: RuntimeStatus,
     pub state: LifecycleState,
     pub vault: EngineStatusResultVault,
 }
@@ -697,7 +698,7 @@ pub struct Event {
     pub seq: ::std::num::NonZeroU64,
     pub topic: Topic,
     pub ts: Timestamp,
-    #[doc = "state, progress, log, log_gap, … On the engine topic also recovered, and git (data: common.json#/$defs/GitStatus)."]
+    #[doc = "state, progress, log, log_gap, … On the engine topic also recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus)."]
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
 }
@@ -1344,6 +1345,8 @@ pub enum KnownErrorCode {
     RuntimeApiTooOld,
     #[serde(rename = "RUNTIME_CAPABILITY_MISSING")]
     RuntimeCapabilityMissing,
+    #[serde(rename = "RUNTIME_ENDPOINT_UNSUPPORTED")]
+    RuntimeEndpointUnsupported,
     #[serde(rename = "RUNTIME_IMAGE_PULL_FAILED")]
     RuntimeImagePullFailed,
     #[serde(rename = "RUNTIME_NOT_FOUND")]
@@ -1436,6 +1439,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::ProtocolUnknownMethod => f.write_str("PROTOCOL_UNKNOWN_METHOD"),
             Self::RuntimeApiTooOld => f.write_str("RUNTIME_API_TOO_OLD"),
             Self::RuntimeCapabilityMissing => f.write_str("RUNTIME_CAPABILITY_MISSING"),
+            Self::RuntimeEndpointUnsupported => f.write_str("RUNTIME_ENDPOINT_UNSUPPORTED"),
             Self::RuntimeImagePullFailed => f.write_str("RUNTIME_IMAGE_PULL_FAILED"),
             Self::RuntimeNotFound => f.write_str("RUNTIME_NOT_FOUND"),
             Self::SshAuthFailed => f.write_str("SSH_AUTH_FAILED"),
@@ -1513,6 +1517,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "PROTOCOL_UNKNOWN_METHOD" => Ok(Self::ProtocolUnknownMethod),
             "RUNTIME_API_TOO_OLD" => Ok(Self::RuntimeApiTooOld),
             "RUNTIME_CAPABILITY_MISSING" => Ok(Self::RuntimeCapabilityMissing),
+            "RUNTIME_ENDPOINT_UNSUPPORTED" => Ok(Self::RuntimeEndpointUnsupported),
             "RUNTIME_IMAGE_PULL_FAILED" => Ok(Self::RuntimeImagePullFailed),
             "RUNTIME_NOT_FOUND" => Ok(Self::RuntimeNotFound),
             "SSH_AUTH_FAILED" => Ok(Self::SshAuthFailed),
@@ -2610,6 +2615,424 @@ pub struct RpcError {
     pub code: i64,
     pub data: ErrorData,
     pub message: ::std::string::String,
+}
+#[doc = "runtime.detect: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeDetectInput {}
+#[doc = "runtime.detect: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeDetectResult {
+    pub candidates: ::std::vec::Vec<RuntimeDetectResultCandidatesItem>,
+    #[doc = "The endpoint in use."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub endpoint: ::std::option::Option<::std::string::String>,
+    pub runtime: RuntimeStatus,
+    #[doc = "The endpoint chosen in Settings; null for automatic detection."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub selected_endpoint: ::std::option::Option<::std::string::String>,
+}
+#[doc = "`RuntimeDetectResultCandidatesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeDetectResultCandidatesItem {
+    pub endpoint: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub info: ::std::option::Option<RuntimeInfo>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[doc = "DOCKER_HOST, context:<name>, a product name, or selected."]
+    pub source: ::std::string::String,
+    pub status: RuntimeDetectResultCandidatesItemStatus,
+}
+#[doc = "`RuntimeDetectResultCandidatesItemStatus`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuntimeDetectResultCandidatesItemStatus {
+    #[serde(rename = "available")]
+    Available,
+    #[serde(rename = "unreachable")]
+    Unreachable,
+    #[serde(rename = "missing")]
+    Missing,
+    #[serde(rename = "unsupported")]
+    Unsupported,
+}
+impl ::std::fmt::Display for RuntimeDetectResultCandidatesItemStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Available => f.write_str("available"),
+            Self::Unreachable => f.write_str("unreachable"),
+            Self::Missing => f.write_str("missing"),
+            Self::Unsupported => f.write_str("unsupported"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuntimeDetectResultCandidatesItemStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "available" => Ok(Self::Available),
+            "unreachable" => Ok(Self::Unreachable),
+            "missing" => Ok(Self::Missing),
+            "unsupported" => Ok(Self::Unsupported),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeDetectResultCandidatesItemStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeDetectResultCandidatesItemStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "What a container runtime reports about itself (/version)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeInfo {
+    pub api_version: ::std::string::String,
+    pub arch: ::std::string::String,
+    pub os: ::std::string::String,
+    pub product: ::std::string::String,
+    pub version: ::std::string::String,
+}
+#[doc = "runtime.select: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeSelectInput {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub endpoint: ::std::option::Option<RuntimeSelectInputEndpoint>,
+}
+#[doc = "`RuntimeSelectInputEndpoint`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RuntimeSelectInputEndpoint(::std::string::String);
+impl ::std::ops::Deref for RuntimeSelectInputEndpoint {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RuntimeSelectInputEndpoint> for ::std::string::String {
+    fn from(value: RuntimeSelectInputEndpoint) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RuntimeSelectInputEndpoint {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeSelectInputEndpoint {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 4096usize {
+            return Err("longer than 4096 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeSelectInputEndpoint {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RuntimeSelectInputEndpoint {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "runtime.select: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeSelectResult {
+    pub candidates: ::std::vec::Vec<RuntimeSelectResultCandidatesItem>,
+    #[doc = "The endpoint in use."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub endpoint: ::std::option::Option<::std::string::String>,
+    pub runtime: RuntimeStatus,
+    #[doc = "The endpoint chosen in Settings; null for automatic detection."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub selected_endpoint: ::std::option::Option<::std::string::String>,
+}
+#[doc = "`RuntimeSelectResultCandidatesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeSelectResultCandidatesItem {
+    pub endpoint: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub info: ::std::option::Option<RuntimeInfo>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[doc = "DOCKER_HOST, context:<name>, a product name, or selected."]
+    pub source: ::std::string::String,
+    pub status: RuntimeSelectResultCandidatesItemStatus,
+}
+#[doc = "`RuntimeSelectResultCandidatesItemStatus`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuntimeSelectResultCandidatesItemStatus {
+    #[serde(rename = "available")]
+    Available,
+    #[serde(rename = "unreachable")]
+    Unreachable,
+    #[serde(rename = "missing")]
+    Missing,
+    #[serde(rename = "unsupported")]
+    Unsupported,
+}
+impl ::std::fmt::Display for RuntimeSelectResultCandidatesItemStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Available => f.write_str("available"),
+            Self::Unreachable => f.write_str("unreachable"),
+            Self::Missing => f.write_str("missing"),
+            Self::Unsupported => f.write_str("unsupported"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuntimeSelectResultCandidatesItemStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "available" => Ok(Self::Available),
+            "unreachable" => Ok(Self::Unreachable),
+            "missing" => Ok(Self::Missing),
+            "unsupported" => Ok(Self::Unsupported),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeSelectResultCandidatesItemStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeSelectResultCandidatesItemStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Container runtime detection (Engine Spec §10.2): the `runtime` field of engine.status and the data of the `runtime` event on the `engine` topic. \"checking\" until start-up detection finishes; ready with what the runtime reports and whether it was detected or chosen in Settings; unavailable with RUNTIME_NOT_FOUND. Never includes a path."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeStatus {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub api_version: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub arch: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub code: ::std::option::Option<RuntimeStatusCode>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub os: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub product: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<RuntimeStatusSource>,
+    pub state: RuntimeStatusState,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<::std::string::String>,
+}
+#[doc = "`RuntimeStatusCode`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuntimeStatusCode {
+    #[serde(rename = "RUNTIME_NOT_FOUND")]
+    RuntimeNotFound,
+}
+impl ::std::fmt::Display for RuntimeStatusCode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::RuntimeNotFound => f.write_str("RUNTIME_NOT_FOUND"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuntimeStatusCode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "RUNTIME_NOT_FOUND" => Ok(Self::RuntimeNotFound),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeStatusCode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeStatusCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuntimeStatusSource`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuntimeStatusSource {
+    #[serde(rename = "detected")]
+    Detected,
+    #[serde(rename = "selected")]
+    Selected,
+}
+impl ::std::fmt::Display for RuntimeStatusSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Detected => f.write_str("detected"),
+            Self::Selected => f.write_str("selected"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuntimeStatusSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "detected" => Ok(Self::Detected),
+            "selected" => Ok(Self::Selected),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeStatusSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeStatusSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuntimeStatusState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuntimeStatusState {
+    #[serde(rename = "checking")]
+    Checking,
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+}
+impl ::std::fmt::Display for RuntimeStatusState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Checking => f.write_str("checking"),
+            Self::Ready => f.write_str("ready"),
+            Self::Unavailable => f.write_str("unavailable"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuntimeStatusState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "checking" => Ok(Self::Checking),
+            "ready" => Ok(Self::Ready),
+            "unavailable" => Ok(Self::Unavailable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeStatusState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeStatusState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "UTC time, RFC 3339, e.g. 2026-11-30T09:12:03.104Z."]
 #[derive(

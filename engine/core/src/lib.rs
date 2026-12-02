@@ -28,6 +28,7 @@ pub mod os_signals;
 pub mod paths;
 pub mod reconcile;
 pub mod registry;
+pub mod runtime;
 pub mod secure_fs;
 pub mod serve;
 pub mod state;

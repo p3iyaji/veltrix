@@ -71,6 +71,9 @@
         },
         "git": {
           "$ref": "common.json#/$defs/GitStatus"
+        },
+        "runtime": {
+          "$ref": "common.json#/$defs/RuntimeStatus"
         }
       },
       "required": [
@@ -80,7 +83,8 @@
         "protocol",
         "log_level",
         "vault",
-        "git"
+        "git",
+        "runtime"
       ]
     }
   }

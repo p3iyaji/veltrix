@@ -79,6 +79,20 @@ version = "0.12.1"
 when = "2026-06-11"
 trusted-publisher = "github:RustCrypto/utils"
 
+[[publisher.bollard]]
+version = "0.22.0"
+when = "2026-11-30"
+user-id = 24879
+user-login = "fussybeaver"
+user-name = "Niel Drummond"
+
+[[publisher.bollard-stubs]]
+version = "1.57.0-rc.29.10.0"
+when = "2026-11-26"
+user-id = 24879
+user-login = "fussybeaver"
+user-name = "Niel Drummond"
+
 [[publisher.bumpalo]]
 version = "3.20.3"
 when = "2026-05-22"
@@ -198,6 +212,13 @@ user-name = "Dirkjan Ochtman"
 version = "0.4.15"
 when = "2026-09-08"
 trusted-publisher = "github:RustCrypto/hybrid-array"
+
+[[publisher.hyper-named-pipe]]
+version = "0.1.1"
+when = "2026-07-20"
+user-id = 24879
+user-login = "fussybeaver"
+user-name = "Niel Drummond"
 
 [[publisher.inout]]
 version = "0.2.6"
@@ -365,6 +386,13 @@ when = "2026-11-15"
 user-id = 5062
 user-login = "gwenn"
 user-name = "gwenn"
+
+[[publisher.ryu]]
+version = "1.0.23"
+when = "2026-02-08"
+user-id = 3618
+user-login = "dtolnay"
+user-name = "David Tolnay"
 
 [[publisher.secrecy]]
 version = "0.10.3"
@@ -1597,6 +1625,12 @@ and there were no hits.
 https://source.chromium.org/chromium/chromium/src/+/28841c33c77833cc30b286f9ae24c97e7a8f4057
 """
 aggregated-from = "https://chromium.googlesource.com/chromium/src/+/main/third_party/rust/chromium_crates_io/supply-chain/audits.toml?format=TEXT"
+
+[[audits.google.audits.httpdate]]
+who = "George Burgess IV <gbiv@google.com>"
+criteria = "safe-to-deploy"
+version = "1.0.3"
+aggregated-from = "https://chromium.googlesource.com/chromiumos/third_party/rust_crates/+/refs/heads/main/cargo-vet/audits.toml?format=TEXT"
 
 [[audits.google.audits.proc-macro-error-attr]]
 who = "George Burgess IV <gbiv@google.com>"
