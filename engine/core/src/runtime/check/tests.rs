@@ -108,6 +108,7 @@ async fn a_real_runtime_passes_the_required_checks() {
         data: dir.path(),
         token: &token,
         log: &log,
+        install: "test-install",
     };
     let caps = run(&probe).await.unwrap();
     for c in &caps {
@@ -175,6 +176,7 @@ async fn the_check_runs_as_a_job_and_is_cached() {
         runtime: Arc::clone(&runtime),
         database: Arc::clone(&db),
         data: dir.path().to_path_buf(),
+        install: "test-install".into(),
     });
     let jobs = Scheduler::new(
         Arc::clone(&db),

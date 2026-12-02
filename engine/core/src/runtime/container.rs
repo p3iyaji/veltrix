@@ -52,6 +52,9 @@ pub const LABEL_JOB: &str = "dev.veltrix.job";
 pub const LABEL_RUN: &str = "dev.veltrix.run";
 /// The project.
 pub const LABEL_PROJECT: &str = "dev.veltrix.project";
+/// The VELTRIX install that made it (hashed `install_id`, E06-05): on a shared runtime, an
+/// engine only ever cleans up its own resources.
+pub const LABEL_INSTALL: &str = "dev.veltrix.install";
 /// Capabilities a job type may add back (§11.2: dependency installs in root images).
 pub const EXTRA_CAPS: &[&str] = &["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"];
 pub const PIDS_LIMIT: i64 = 2048;
@@ -94,9 +97,11 @@ pub struct Mount {
     pub read_only: bool,
 }
 
-/// The §8.4 labels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The §8.4 labels, plus this install's.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Labels {
+    /// [`install_label`].
+    pub install: String,
     pub job: [u8; 16],
     pub run: Option<[u8; 16]>,
     pub project: Option<[u8; 16]>,
@@ -104,7 +109,10 @@ pub struct Labels {
 
 impl Labels {
     pub fn map(&self) -> HashMap<String, String> {
-        let mut m = HashMap::from([(LABEL_JOB.to_owned(), uuid_string(&self.job))]);
+        let mut m = HashMap::from([
+            (LABEL_INSTALL.to_owned(), self.install.clone()),
+            (LABEL_JOB.to_owned(), uuid_string(&self.job)),
+        ]);
         if let Some(r) = self.run {
             m.insert(LABEL_RUN.to_owned(), uuid_string(&r));
         }
@@ -524,7 +532,10 @@ pub struct RunNetworks {
 }
 
 /// Creates the run's two networks, labelled with the run.
-pub async fn create_run_networks(docker: &Docker, labels: Labels) -> Result<RunNetworks, RpcError> {
+pub async fn create_run_networks(
+    docker: &Docker,
+    labels: &Labels,
+) -> Result<RunNetworks, RpcError> {
     let run = uuid_string(&labels.run.unwrap_or(labels.job));
     let nets = RunNetworks {
         internal: format!("veltrix-{run}-internal"),
@@ -544,13 +555,21 @@ pub async fn create_run_networks(docker: &Docker, labels: Labels) -> Result<RunN
     Ok(nets)
 }
 
-/// Stops and removes every container, network and volume labelled with `id` as their job or
-/// run. Returns how many resources went. Unlabelled resources are never touched.
-pub async fn remove_labelled(docker: &Docker, id: [u8; 16]) -> usize {
+/// Stops and removes every container, network and volume of this install labelled with `id`
+/// as their job or run. Returns how many resources went. Other installs' and unlabelled
+/// resources are never touched.
+pub async fn remove_labelled(docker: &Docker, install: &str, id: [u8; 16]) -> usize {
     let id = uuid_string(&id);
     let mut removed = 0;
     for label in [LABEL_JOB, LABEL_RUN] {
-        let filter = HashMap::from([("label".to_owned(), vec![format!("{label}={id}")])]);
+        // Docker ANDs label filters.
+        let filter = HashMap::from([(
+            "label".to_owned(),
+            vec![
+                format!("{LABEL_INSTALL}={install}"),
+                format!("{label}={id}"),
+            ],
+        )]);
         let containers = docker
             .list_containers(Some(ListContainersOptions {
                 all: true,
@@ -611,13 +630,15 @@ pub async fn remove_labelled(docker: &Docker, id: [u8; 16]) -> usize {
 #[derive(Debug)]
 pub struct RuntimeLeftovers {
     runtime: Arc<RuntimeState>,
+    install: String,
     pending: Mutex<Vec<[u8; 16]>>,
 }
 
 impl RuntimeLeftovers {
-    pub fn new(runtime: Arc<RuntimeState>) -> Self {
+    pub fn new(runtime: Arc<RuntimeState>, install: String) -> Self {
         Self {
             runtime,
+            install,
             pending: Mutex::new(Vec::new()),
         }
     }
@@ -631,7 +652,7 @@ impl RuntimeLeftovers {
             std::mem::take(&mut *self.pending.lock().unwrap_or_else(|e| e.into_inner()));
         let mut removed = 0;
         for id in ids {
-            removed += remove_labelled(&docker, id).await;
+            removed += remove_labelled(&docker, &self.install, id).await;
         }
         removed
     }
@@ -647,7 +668,7 @@ impl Leftovers for RuntimeLeftovers {
         Box::pin(async move {
             match self.runtime.docker() {
                 Some(docker) => {
-                    let n = remove_labelled(&docker, id).await;
+                    let n = remove_labelled(&docker, &self.install, id).await;
                     tracing::info!(job = %uuid_string(&id), removed = n, "leftovers removed");
                 }
                 None => self
