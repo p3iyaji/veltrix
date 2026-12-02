@@ -36,6 +36,8 @@ import type {
   RepositoryInspectResult,
   RepositoryTrustInput,
   RepositoryTrustResult,
+  RuntimeCheckInput,
+  RuntimeCheckResult,
   RuntimeDetectInput,
   RuntimeDetectResult,
   RuntimeSelectInput,
@@ -66,6 +68,7 @@ export const METHODS = {
   "logs.read": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.inspect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "runtime.check": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.detect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.select": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
 } as const;
@@ -92,6 +95,7 @@ export interface MethodTypes {
   "logs.read": { input: LogsReadInput; result: LogsReadResult };
   "repository.inspect": { input: RepositoryInspectInput; result: RepositoryInspectResult };
   "repository.trust": { input: RepositoryTrustInput; result: RepositoryTrustResult };
+  "runtime.check": { input: RuntimeCheckInput; result: RuntimeCheckResult };
   "runtime.detect": { input: RuntimeDetectInput; result: RuntimeDetectResult };
   "runtime.select": { input: RuntimeSelectInput; result: RuntimeSelectResult };
 }

@@ -1,7 +1,7 @@
 //! Engine operations served so far: `engine.status`, `engine.shutdown` (Engine Spec §3.4,
 //! §4.12), `engine.debug_logging` (§15.1), `audit.list`, `audit.verify`, `audit.export` (§14),
 //! `events.subscribe`, `events.unsubscribe` (§4.7), `repository.inspect`, `repository.trust`
-//! (§10.1, E07-04), and `runtime.detect`, `runtime.select` (§10.2, E08-01). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
+//! (§10.1, E07-04), and `runtime.detect`, `runtime.select`, `runtime.check` (§10.2, E08-01/02). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
 
 use std::sync::Arc;
 
@@ -270,14 +270,41 @@ impl EngineOps {
         })
     }
 
-    /// Detects again and announces the result (`runtime` event on the `engine` topic).
+    /// Detects again and announces the result (`runtime` event on the `engine` topic), with
+    /// the runtime's cached capability report (E08-02).
     async fn runtime_refresh(&self) -> Result<Value, RpcError> {
         let runtime = self.runtime()?;
         let detected = runtime.refresh(self.database.as_deref()).await;
         if let Some(bus) = &self.events {
             bus.publish("engine", "runtime", runtime.json());
         }
-        Ok(detected.detect_json())
+        let mut out = detected.detect_json();
+        let cached = match (runtime.selected(), &self.database) {
+            (Some((_, info, _)), Some(db)) => {
+                runtime::check::cached(db, &runtime::check::identity(&info))
+                    .await
+                    .map_err(db_error)?
+            }
+            _ => None,
+        };
+        out["capabilities"] = cached.unwrap_or(Value::Null);
+        Ok(out)
+    }
+
+    /// `runtime.check` (§10.2, E08-02): starts the capability check as a job.
+    async fn runtime_check(&self, call: &Call) -> Result<Value, RpcError> {
+        let mut submission = runtime::check::submission()?;
+        if let Some(id) = call
+            .meta
+            .operation_id
+            .as_deref()
+            .and_then(crate::ipc::secret::parse_uuid)
+        {
+            submission.id = id;
+            submission.correlation_id = id;
+        }
+        let (job_id, state) = self.jobs()?.submit(submission).await?;
+        Ok(json!({ "job_id": job_id, "state": state, "stream": format!("job/{job_id}") }))
     }
 
     /// `runtime.select {endpoint}` (§10.2, E08-01): a local endpoint that answers, or `null`
@@ -668,6 +695,7 @@ impl EngineOps {
             "repository.inspect" => self.repository_inspect(call).await,
             "runtime.detect" => self.runtime_refresh().await,
             "runtime.select" => self.runtime_select(call).await,
+            "runtime.check" => self.runtime_check(call).await,
             "repository.trust" => self.repository_trust(call).await,
             "approval.confirm" => confirm::confirm(self.database()?, call).await,
             "approval.reject" => confirm::reject(self.database()?, call).await,

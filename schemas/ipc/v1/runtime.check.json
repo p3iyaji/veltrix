@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/runtime.check.json",
+  "title": "runtime.check",
+  "description": "Checks what the container runtime in use can do (Engine Spec §10.2) as a job. Its result is a RuntimeReport, also cached for runtime.detect. Starts by itself when the runtime or its version has no cached report.",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": true,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The result of an operation that starts a job (Engine Spec §4.5): its ID (the request's operation_id), state, and the event topic to follow.",
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "common.json#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "state",
+        "stream"
+      ]
+    }
+  }
+}

@@ -55,6 +55,9 @@ impl Home {
         let mut env: Vec<(std::ffi::OsString, std::ffi::OsString)> = Vec::new();
         // Keep the vault key in a file in the test home, not the user's keychain (E05-04).
         env.push(("VELTRIX_TEST_KEYSTORE".into(), "file".into()));
+        // No automatic runtime check (E08-02): it would pull images and run containers in the
+        // background of every test that starts an engine.
+        env.push(("VELTRIX_TEST_NO_RUNTIME_CHECK".into(), "1".into()));
         // Windows CI runs elevated; debug engines accept this there (E03-06).
         if let Some(v) = std::env::var_os("VELTRIX_ALLOW_ELEVATED") {
             env.push(("VELTRIX_ALLOW_ELEVATED".into(), v));

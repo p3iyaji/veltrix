@@ -187,6 +187,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "RepositoryTrustInput",
     },
     Operation {
+        method: "runtime.check",
+        since: "1.0",
+        class: OperationClass::LocalExec,
+        job: true,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "RuntimeCheckInput",
+    },
+    Operation {
         method: "runtime.detect",
         since: "1.0",
         class: OperationClass::Read,

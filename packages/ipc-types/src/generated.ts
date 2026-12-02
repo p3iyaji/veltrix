@@ -436,7 +436,7 @@ export interface GitStatus {
   guidance?: ("xcode_command_line_tools" | "homebrew" | "git_for_windows" | "winget" | "package_manager")[];
 }
 /**
- * Container runtime detection (Engine Spec §10.2): the `runtime` field of engine.status and the data of the `runtime` event on the `engine` topic. "checking" until start-up detection finishes; ready with what the runtime reports and whether it was detected or chosen in Settings; unavailable with RUNTIME_NOT_FOUND. Never includes a path.
+ * Container runtime detection (Engine Spec §10.2): the `runtime` field of engine.status and the data of the `runtime` event on the `engine` topic. "checking" until start-up detection finishes; ready with what the runtime reports and whether it was detected or chosen in Settings; unavailable with RUNTIME_NOT_FOUND, or RUNTIME_API_TOO_OLD when the runtime found speaks an API older than 1.41. Never includes a path.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
  * via the `definition` "RuntimeStatus".
@@ -449,7 +449,7 @@ export interface RuntimeStatus {
   api_version?: string;
   os?: string;
   arch?: string;
-  code?: "RUNTIME_NOT_FOUND";
+  code?: "RUNTIME_NOT_FOUND" | "RUNTIME_API_TOO_OLD";
   message?: string;
 }
 /**
@@ -907,6 +907,60 @@ export interface RpcError {
   data: ErrorData;
 }
 /**
+ * One item of the runtime capability check (Engine Spec §10.2). "not_run" is never "passed".
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeCapability".
+ */
+export interface RuntimeCapability {
+  id:
+    | "api_version"
+    | "architecture"
+    | "image_pull"
+    | "networks_internal"
+    | "volumes"
+    | "resource_limits"
+    | "bind_mount"
+    | "dns_isolation"
+    | "save_load"
+    | "build"
+    | "buildkit"
+    | "cross_platform";
+  /**
+   * yes; no; tests: test steps need it; cross_target: needed when a target server's architecture differs; info: informational.
+   */
+  required: "yes" | "no" | "tests" | "cross_target" | "info";
+  status: "passed" | "failed" | "not_run" | "info";
+  detail: string;
+  guidance?:
+    | "update_runtime"
+    | "check_network"
+    | "enable_cgroups"
+    | "share_data_folder"
+    | "dns_fallback"
+    | "install_cli"
+    | "install_buildx"
+    | "enable_emulation";
+}
+/**
+ * runtime.check: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeCheckInput".
+ */
+export interface RuntimeCheckInput {}
+/**
+ * runtime.check: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeCheckResult".
+ */
+export interface RuntimeCheckResult {
+  job_id: Uuid;
+  state: JobState;
+  stream: string;
+}
+/**
  * runtime.detect: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -935,10 +989,14 @@ export interface RuntimeDetectResult {
      * DOCKER_HOST, context:<name>, a product name, or selected.
      */
     source: string;
-    status: "available" | "unreachable" | "missing" | "unsupported";
+    status: "available" | "too_old" | "unreachable" | "missing" | "unsupported";
     info?: RuntimeInfo;
     message?: string;
   }[];
+  /**
+   * The cached capability check of the runtime in use; null until one has run.
+   */
+  capabilities: RuntimeReport | null;
 }
 /**
  * What a container runtime reports about itself (/version).
@@ -952,6 +1010,25 @@ export interface RuntimeInfo {
   api_version: string;
   os: string;
   arch: string;
+}
+/**
+ * A runtime capability check (Engine Spec §10.2): the job result of runtime.check, cached per runtime product, version and API version.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "RuntimeReport".
+ */
+export interface RuntimeReport {
+  runtime: {
+    product: string;
+    version: string;
+    api_version: string;
+  };
+  checked_at: Timestamp;
+  /**
+   * Every required ("yes") capability passed.
+   */
+  usable: boolean;
+  capabilities: RuntimeCapability[];
 }
 /**
  * runtime.select: input.
@@ -984,8 +1061,12 @@ export interface RuntimeSelectResult {
      * DOCKER_HOST, context:<name>, a product name, or selected.
      */
     source: string;
-    status: "available" | "unreachable" | "missing" | "unsupported";
+    status: "available" | "too_old" | "unreachable" | "missing" | "unsupported";
     info?: RuntimeInfo;
     message?: string;
   }[];
+  /**
+   * The cached capability check of the runtime in use; null until one has run.
+   */
+  capabilities: RuntimeReport | null;
 }

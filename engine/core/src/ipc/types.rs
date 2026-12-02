@@ -2616,6 +2616,318 @@ pub struct RpcError {
     pub data: ErrorData,
     pub message: ::std::string::String,
 }
+#[doc = "One item of the runtime capability check (Engine Spec §10.2). \"not_run\" is never \"passed\"."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeCapability {
+    pub detail: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub guidance: ::std::option::Option<RuntimeCapabilityGuidance>,
+    pub id: RuntimeCapabilityId,
+    #[doc = "yes; no; tests: test steps need it; cross_target: needed when a target server's architecture differs; info: informational."]
+    pub required: RuntimeCapabilityRequired,
+    pub status: RuntimeCapabilityStatus,
+}
+#[doc = "`RuntimeCapabilityGuidance`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuntimeCapabilityGuidance {
+    #[serde(rename = "update_runtime")]
+    UpdateRuntime,
+    #[serde(rename = "check_network")]
+    CheckNetwork,
+    #[serde(rename = "enable_cgroups")]
+    EnableCgroups,
+    #[serde(rename = "share_data_folder")]
+    ShareDataFolder,
+    #[serde(rename = "dns_fallback")]
+    DnsFallback,
+    #[serde(rename = "install_cli")]
+    InstallCli,
+    #[serde(rename = "install_buildx")]
+    InstallBuildx,
+    #[serde(rename = "enable_emulation")]
+    EnableEmulation,
+}
+impl ::std::fmt::Display for RuntimeCapabilityGuidance {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::UpdateRuntime => f.write_str("update_runtime"),
+            Self::CheckNetwork => f.write_str("check_network"),
+            Self::EnableCgroups => f.write_str("enable_cgroups"),
+            Self::ShareDataFolder => f.write_str("share_data_folder"),
+            Self::DnsFallback => f.write_str("dns_fallback"),
+            Self::InstallCli => f.write_str("install_cli"),
+            Self::InstallBuildx => f.write_str("install_buildx"),
+            Self::EnableEmulation => f.write_str("enable_emulation"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuntimeCapabilityGuidance {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "update_runtime" => Ok(Self::UpdateRuntime),
+            "check_network" => Ok(Self::CheckNetwork),
+            "enable_cgroups" => Ok(Self::EnableCgroups),
+            "share_data_folder" => Ok(Self::ShareDataFolder),
+            "dns_fallback" => Ok(Self::DnsFallback),
+            "install_cli" => Ok(Self::InstallCli),
+            "install_buildx" => Ok(Self::InstallBuildx),
+            "enable_emulation" => Ok(Self::EnableEmulation),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeCapabilityGuidance {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeCapabilityGuidance {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuntimeCapabilityId`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuntimeCapabilityId {
+    #[serde(rename = "api_version")]
+    ApiVersion,
+    #[serde(rename = "architecture")]
+    Architecture,
+    #[serde(rename = "image_pull")]
+    ImagePull,
+    #[serde(rename = "networks_internal")]
+    NetworksInternal,
+    #[serde(rename = "volumes")]
+    Volumes,
+    #[serde(rename = "resource_limits")]
+    ResourceLimits,
+    #[serde(rename = "bind_mount")]
+    BindMount,
+    #[serde(rename = "dns_isolation")]
+    DnsIsolation,
+    #[serde(rename = "save_load")]
+    SaveLoad,
+    #[serde(rename = "build")]
+    Build,
+    #[serde(rename = "buildkit")]
+    Buildkit,
+    #[serde(rename = "cross_platform")]
+    CrossPlatform,
+}
+impl ::std::fmt::Display for RuntimeCapabilityId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ApiVersion => f.write_str("api_version"),
+            Self::Architecture => f.write_str("architecture"),
+            Self::ImagePull => f.write_str("image_pull"),
+            Self::NetworksInternal => f.write_str("networks_internal"),
+            Self::Volumes => f.write_str("volumes"),
+            Self::ResourceLimits => f.write_str("resource_limits"),
+            Self::BindMount => f.write_str("bind_mount"),
+            Self::DnsIsolation => f.write_str("dns_isolation"),
+            Self::SaveLoad => f.write_str("save_load"),
+            Self::Build => f.write_str("build"),
+            Self::Buildkit => f.write_str("buildkit"),
+            Self::CrossPlatform => f.write_str("cross_platform"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuntimeCapabilityId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "api_version" => Ok(Self::ApiVersion),
+            "architecture" => Ok(Self::Architecture),
+            "image_pull" => Ok(Self::ImagePull),
+            "networks_internal" => Ok(Self::NetworksInternal),
+            "volumes" => Ok(Self::Volumes),
+            "resource_limits" => Ok(Self::ResourceLimits),
+            "bind_mount" => Ok(Self::BindMount),
+            "dns_isolation" => Ok(Self::DnsIsolation),
+            "save_load" => Ok(Self::SaveLoad),
+            "build" => Ok(Self::Build),
+            "buildkit" => Ok(Self::Buildkit),
+            "cross_platform" => Ok(Self::CrossPlatform),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeCapabilityId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeCapabilityId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "yes; no; tests: test steps need it; cross_target: needed when a target server's architecture differs; info: informational."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuntimeCapabilityRequired {
+    #[serde(rename = "yes")]
+    Yes,
+    #[serde(rename = "no")]
+    No,
+    #[serde(rename = "tests")]
+    Tests,
+    #[serde(rename = "cross_target")]
+    CrossTarget,
+    #[serde(rename = "info")]
+    Info,
+}
+impl ::std::fmt::Display for RuntimeCapabilityRequired {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Yes => f.write_str("yes"),
+            Self::No => f.write_str("no"),
+            Self::Tests => f.write_str("tests"),
+            Self::CrossTarget => f.write_str("cross_target"),
+            Self::Info => f.write_str("info"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuntimeCapabilityRequired {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "yes" => Ok(Self::Yes),
+            "no" => Ok(Self::No),
+            "tests" => Ok(Self::Tests),
+            "cross_target" => Ok(Self::CrossTarget),
+            "info" => Ok(Self::Info),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeCapabilityRequired {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeCapabilityRequired {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuntimeCapabilityStatus`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuntimeCapabilityStatus {
+    #[serde(rename = "passed")]
+    Passed,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "not_run")]
+    NotRun,
+    #[serde(rename = "info")]
+    Info,
+}
+impl ::std::fmt::Display for RuntimeCapabilityStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Passed => f.write_str("passed"),
+            Self::Failed => f.write_str("failed"),
+            Self::NotRun => f.write_str("not_run"),
+            Self::Info => f.write_str("info"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuntimeCapabilityStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "passed" => Ok(Self::Passed),
+            "failed" => Ok(Self::Failed),
+            "not_run" => Ok(Self::NotRun),
+            "info" => Ok(Self::Info),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuntimeCapabilityStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuntimeCapabilityStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "runtime.check: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeCheckInput {}
+#[doc = "runtime.check: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeCheckResult {
+    pub job_id: Uuid,
+    pub state: JobState,
+    pub stream: ::std::string::String,
+}
 #[doc = "runtime.detect: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
@@ -2625,6 +2937,9 @@ pub struct RuntimeDetectInput {}
 #[serde(deny_unknown_fields)]
 pub struct RuntimeDetectResult {
     pub candidates: ::std::vec::Vec<RuntimeDetectResultCandidatesItem>,
+    #[doc = "The cached capability check of the runtime in use; null until one has run."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub capabilities: ::std::option::Option<RuntimeReport>,
     #[doc = "The endpoint in use."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub endpoint: ::std::option::Option<::std::string::String>,
@@ -2662,6 +2977,8 @@ pub struct RuntimeDetectResultCandidatesItem {
 pub enum RuntimeDetectResultCandidatesItemStatus {
     #[serde(rename = "available")]
     Available,
+    #[serde(rename = "too_old")]
+    TooOld,
     #[serde(rename = "unreachable")]
     Unreachable,
     #[serde(rename = "missing")]
@@ -2673,6 +2990,7 @@ impl ::std::fmt::Display for RuntimeDetectResultCandidatesItemStatus {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Available => f.write_str("available"),
+            Self::TooOld => f.write_str("too_old"),
             Self::Unreachable => f.write_str("unreachable"),
             Self::Missing => f.write_str("missing"),
             Self::Unsupported => f.write_str("unsupported"),
@@ -2684,6 +3002,7 @@ impl ::std::str::FromStr for RuntimeDetectResultCandidatesItemStatus {
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
             "available" => Ok(Self::Available),
+            "too_old" => Ok(Self::TooOld),
             "unreachable" => Ok(Self::Unreachable),
             "missing" => Ok(Self::Missing),
             "unsupported" => Ok(Self::Unsupported),
@@ -2712,6 +3031,24 @@ pub struct RuntimeInfo {
     pub api_version: ::std::string::String,
     pub arch: ::std::string::String,
     pub os: ::std::string::String,
+    pub product: ::std::string::String,
+    pub version: ::std::string::String,
+}
+#[doc = "A runtime capability check (Engine Spec §10.2): the job result of runtime.check, cached per runtime product, version and API version."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeReport {
+    pub capabilities: ::std::vec::Vec<RuntimeCapability>,
+    pub checked_at: Timestamp,
+    pub runtime: RuntimeReportRuntime,
+    #[doc = "Every required (\"yes\") capability passed."]
+    pub usable: bool,
+}
+#[doc = "`RuntimeReportRuntime`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeReportRuntime {
+    pub api_version: ::std::string::String,
     pub product: ::std::string::String,
     pub version: ::std::string::String,
 }
@@ -2779,6 +3116,9 @@ impl<'de> ::serde::Deserialize<'de> for RuntimeSelectInputEndpoint {
 #[serde(deny_unknown_fields)]
 pub struct RuntimeSelectResult {
     pub candidates: ::std::vec::Vec<RuntimeSelectResultCandidatesItem>,
+    #[doc = "The cached capability check of the runtime in use; null until one has run."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub capabilities: ::std::option::Option<RuntimeReport>,
     #[doc = "The endpoint in use."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub endpoint: ::std::option::Option<::std::string::String>,
@@ -2816,6 +3156,8 @@ pub struct RuntimeSelectResultCandidatesItem {
 pub enum RuntimeSelectResultCandidatesItemStatus {
     #[serde(rename = "available")]
     Available,
+    #[serde(rename = "too_old")]
+    TooOld,
     #[serde(rename = "unreachable")]
     Unreachable,
     #[serde(rename = "missing")]
@@ -2827,6 +3169,7 @@ impl ::std::fmt::Display for RuntimeSelectResultCandidatesItemStatus {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Available => f.write_str("available"),
+            Self::TooOld => f.write_str("too_old"),
             Self::Unreachable => f.write_str("unreachable"),
             Self::Missing => f.write_str("missing"),
             Self::Unsupported => f.write_str("unsupported"),
@@ -2838,6 +3181,7 @@ impl ::std::str::FromStr for RuntimeSelectResultCandidatesItemStatus {
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
             "available" => Ok(Self::Available),
+            "too_old" => Ok(Self::TooOld),
             "unreachable" => Ok(Self::Unreachable),
             "missing" => Ok(Self::Missing),
             "unsupported" => Ok(Self::Unsupported),
@@ -2859,7 +3203,7 @@ impl ::std::convert::TryFrom<::std::string::String> for RuntimeSelectResultCandi
         value.parse()
     }
 }
-#[doc = "Container runtime detection (Engine Spec §10.2): the `runtime` field of engine.status and the data of the `runtime` event on the `engine` topic. \"checking\" until start-up detection finishes; ready with what the runtime reports and whether it was detected or chosen in Settings; unavailable with RUNTIME_NOT_FOUND. Never includes a path."]
+#[doc = "Container runtime detection (Engine Spec §10.2): the `runtime` field of engine.status and the data of the `runtime` event on the `engine` topic. \"checking\" until start-up detection finishes; ready with what the runtime reports and whether it was detected or chosen in Settings; unavailable with RUNTIME_NOT_FOUND, or RUNTIME_API_TOO_OLD when the runtime found speaks an API older than 1.41. Never includes a path."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeStatus {
@@ -2897,11 +3241,14 @@ pub struct RuntimeStatus {
 pub enum RuntimeStatusCode {
     #[serde(rename = "RUNTIME_NOT_FOUND")]
     RuntimeNotFound,
+    #[serde(rename = "RUNTIME_API_TOO_OLD")]
+    RuntimeApiTooOld,
 }
 impl ::std::fmt::Display for RuntimeStatusCode {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::RuntimeNotFound => f.write_str("RUNTIME_NOT_FOUND"),
+            Self::RuntimeApiTooOld => f.write_str("RUNTIME_API_TOO_OLD"),
         }
     }
 }
@@ -2910,6 +3257,7 @@ impl ::std::str::FromStr for RuntimeStatusCode {
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
             "RUNTIME_NOT_FOUND" => Ok(Self::RuntimeNotFound),
+            "RUNTIME_API_TOO_OLD" => Ok(Self::RuntimeApiTooOld),
             _ => Err("invalid value".into()),
         }
     }

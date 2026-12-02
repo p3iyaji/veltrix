@@ -23,6 +23,8 @@
 //! `engine.status` and a `runtime` event on the `engine` topic. Neither includes a path;
 //! `runtime.detect` lists the candidates with their endpoints for the Settings screen.
 
+pub mod check;
+
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
@@ -356,8 +358,8 @@ impl Info {
 #[derive(Debug, Clone)]
 pub struct Report {
     pub candidate: Candidate,
-    /// `available`, `unreachable` (nothing answered), `missing` (no socket file) or
-    /// `unsupported` (not a local endpoint).
+    /// `available`, `too_old` (API older than 1.41), `unreachable` (nothing answered),
+    /// `missing` (no socket file) or `unsupported` (not a local endpoint).
     pub status: &'static str,
     pub info: Option<Info>,
     pub message: Option<String>,
@@ -397,6 +399,17 @@ fn connect(endpoint: &Endpoint, version: &ClientVersion) -> Result<Docker, Strin
         _ => return Err("this endpoint type isn't available on this system".into()),
     };
     r.map_err(|e| e.to_string())
+}
+
+/// Whether a runtime's API version is at least [`BASE_API`] (§10.2: older ones are refused).
+pub fn api_supported(api: &str) -> bool {
+    let mut parts = api.trim().splitn(2, '.').map(|p| p.parse::<usize>().ok());
+    match (parts.next().flatten(), parts.next().flatten()) {
+        (Some(major), Some(minor)) => {
+            (major, minor) >= (BASE_API.major_version, BASE_API.minor_version)
+        }
+        _ => false,
+    }
 }
 
 /// The API version to talk at: the runtime's, capped at the newest bollard knows. Runtimes
@@ -499,14 +512,30 @@ impl Detected {
                 });
                 v
             }
-            None => json!({
-                "state": "unavailable",
-                "code": "RUNTIME_NOT_FOUND",
-                "message": match &self.chosen {
-                    Some(_) => "the container runtime chosen in Settings isn't answering",
-                    None => "no container runtime is running",
-                },
-            }),
+            // A runtime that answers but is too old is the more useful thing to report: the
+            // chosen one, or else the first found.
+            None => match self.reports.iter().find(|r| {
+                r.status == "too_old" && (self.chosen.is_none() || r.candidate.source == "selected")
+            }) {
+                Some(r) => json!({
+                    "state": "unavailable",
+                    "code": "RUNTIME_API_TOO_OLD",
+                    "message": format!(
+                        "{} {}: {}",
+                        r.info.as_ref().map_or("", |i| i.product.as_str()),
+                        r.info.as_ref().map_or("", |i| i.version.as_str()),
+                        r.message.as_deref().unwrap_or_default()
+                    ),
+                }),
+                None => json!({
+                    "state": "unavailable",
+                    "code": "RUNTIME_NOT_FOUND",
+                    "message": match &self.chosen {
+                        Some(_) => "the container runtime chosen in Settings isn't answering",
+                        None => "no container runtime is running",
+                    },
+                }),
+            },
         }
     }
 
@@ -541,6 +570,15 @@ pub async fn detect(search: &Search, chosen: Option<&str>) -> Detected {
                 message: Some(m),
             },
             Ok(endpoint) => match probe(&endpoint).await {
+                Ok((_, info)) if !api_supported(&info.api_version) => Report {
+                    candidate,
+                    status: "too_old",
+                    message: Some(format!(
+                        "its API version {} is older than {}.{}, the oldest VELTRIX supports",
+                        info.api_version, BASE_API.major_version, BASE_API.minor_version
+                    )),
+                    info: Some(info),
+                },
                 Ok((docker, info)) => {
                     if may_select {
                         selected = Some((i, docker));
@@ -661,6 +699,15 @@ impl RuntimeState {
 
     pub fn set(&self, detected: Detected) {
         *self.detected.write().unwrap_or_else(|e| e.into_inner()) = Some(detected);
+    }
+
+    /// The runtime in use: its client, what it reported, and its endpoint.
+    pub fn selected(&self) -> Option<(Docker, Info, String)> {
+        let guard = self.detected.read().unwrap_or_else(|e| e.into_inner());
+        let d = guard.as_ref()?;
+        let (i, docker) = d.selected.as_ref()?;
+        let r = &d.reports[*i];
+        Some((docker.clone(), r.info.clone()?, r.candidate.url.clone()))
     }
 
     /// The client for the runtime in use.
