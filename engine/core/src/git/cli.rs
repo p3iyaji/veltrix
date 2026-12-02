@@ -485,6 +485,16 @@ impl GitCommand {
         self
     }
 
+    /// A path the engine chose (under its data directory, never from a user), after
+    /// `--end-of-options`.
+    pub fn engine_path(mut self, path: &Path) -> Self {
+        assert!(!self.dashdash, "operands come before paths");
+        assert!(path.is_absolute(), "engine paths are absolute");
+        self.mark_end_of_options();
+        self.args.push(path.as_os_str().to_owned());
+        self
+    }
+
     /// `<rev>^{commit}`, after `--end-of-options`.
     fn commit_of(mut self, rev: &Rev) -> Self {
         self.mark_end_of_options();

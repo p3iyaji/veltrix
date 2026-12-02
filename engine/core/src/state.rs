@@ -406,7 +406,8 @@ impl std::error::Error for StateError {}
 impl From<StateError> for RpcError {
     fn from(e: StateError) -> Self {
         match &e {
-            StateError::NotFound(Entity::Job, _) => {
+            // A pipeline run is a job: same ID (`pipeline_runs.id` references `jobs.id`).
+            StateError::NotFound(Entity::Job | Entity::PipelineRun, _) => {
                 RpcError::veltrix("JOB_NOT_FOUND", e.to_string(), json!({}))
             }
             StateError::Invalid { from, to, .. } => RpcError::veltrix(

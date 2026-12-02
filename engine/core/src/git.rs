@@ -21,6 +21,7 @@
 
 pub mod cli;
 pub mod trust;
+pub mod worktree;
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
