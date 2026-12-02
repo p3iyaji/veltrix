@@ -1343,6 +1343,8 @@ pub enum KnownErrorCode {
     ProtocolUnknownMethod,
     #[serde(rename = "RUNTIME_API_TOO_OLD")]
     RuntimeApiTooOld,
+    #[serde(rename = "RUNTIME_BUILD_FAILED")]
+    RuntimeBuildFailed,
     #[serde(rename = "RUNTIME_CAPABILITY_MISSING")]
     RuntimeCapabilityMissing,
     #[serde(rename = "RUNTIME_ENDPOINT_UNSUPPORTED")]
@@ -1442,6 +1444,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::ProtocolParseError => f.write_str("PROTOCOL_PARSE_ERROR"),
             Self::ProtocolUnknownMethod => f.write_str("PROTOCOL_UNKNOWN_METHOD"),
             Self::RuntimeApiTooOld => f.write_str("RUNTIME_API_TOO_OLD"),
+            Self::RuntimeBuildFailed => f.write_str("RUNTIME_BUILD_FAILED"),
             Self::RuntimeCapabilityMissing => f.write_str("RUNTIME_CAPABILITY_MISSING"),
             Self::RuntimeEndpointUnsupported => f.write_str("RUNTIME_ENDPOINT_UNSUPPORTED"),
             Self::RuntimeImageDigestMismatch => f.write_str("RUNTIME_IMAGE_DIGEST_MISMATCH"),
@@ -1522,6 +1525,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "PROTOCOL_PARSE_ERROR" => Ok(Self::ProtocolParseError),
             "PROTOCOL_UNKNOWN_METHOD" => Ok(Self::ProtocolUnknownMethod),
             "RUNTIME_API_TOO_OLD" => Ok(Self::RuntimeApiTooOld),
+            "RUNTIME_BUILD_FAILED" => Ok(Self::RuntimeBuildFailed),
             "RUNTIME_CAPABILITY_MISSING" => Ok(Self::RuntimeCapabilityMissing),
             "RUNTIME_ENDPOINT_UNSUPPORTED" => Ok(Self::RuntimeEndpointUnsupported),
             "RUNTIME_IMAGE_DIGEST_MISMATCH" => Ok(Self::RuntimeImageDigestMismatch),
