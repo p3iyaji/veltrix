@@ -81,7 +81,16 @@ mod tests {
             "AUDIT_",
         ];
         // Git's own environment variables share the GIT_ prefix but aren't error codes.
-        let not_codes = ["GIT_TERMINAL_PROMPT"];
+        let not_codes = [
+            "GIT_ASKPASS",
+            "GIT_CEILING_DIRECTORIES",
+            "GIT_DIR",
+            "GIT_LITERAL_PATHSPECS",
+            "GIT_OPTIONAL_LOCKS",
+            "GIT_PROXY_COMMAND",
+            "GIT_SSH_COMMAND",
+            "GIT_TERMINAL_PROMPT",
+        ];
         let mut missing = Vec::new();
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(dir).unwrap() {
