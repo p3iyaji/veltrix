@@ -50,8 +50,14 @@ jobs:
       # The Tauri app (veltrix-desktop) has its own job: it needs the built UI and WebKitGTK.
       - name: Clippy
         run: cargo clippy --workspace --exclude veltrix-desktop --all-targets --locked -- -D warnings
+      - name: Container runtime in use (the image store decides how E08-04 verifies digests)
+        if: runner.os == 'Linux'
+        run: docker info --format 'server {{.ServerVersion}}, driver {{.Driver}}, {{json .DriverStatus}}' || true
       - name: Test
         run: cargo test --workspace --exclude veltrix-desktop --locked
+      - name: Image pull path taken (E08-04)
+        if: runner.os == 'Linux'
+        run: cargo test -p veltrix-core --lib --locked runtime::image::tests::a_real -- --nocapture 2>&1 | grep -E "pulling|verified|skipped"
       - name: The vault key round-trips through the real OS keychain (E05-04)
         if: runner.os != 'Linux'
         run: cargo test -p veltrix-core --lib --locked vault::tests::os_keychain_round_trip -- --ignored

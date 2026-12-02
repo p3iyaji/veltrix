@@ -1347,6 +1347,8 @@ pub enum KnownErrorCode {
     RuntimeCapabilityMissing,
     #[serde(rename = "RUNTIME_ENDPOINT_UNSUPPORTED")]
     RuntimeEndpointUnsupported,
+    #[serde(rename = "RUNTIME_IMAGE_DIGEST_MISMATCH")]
+    RuntimeImageDigestMismatch,
     #[serde(rename = "RUNTIME_IMAGE_PULL_FAILED")]
     RuntimeImagePullFailed,
     #[serde(rename = "RUNTIME_NOT_FOUND")]
@@ -1442,6 +1444,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::RuntimeApiTooOld => f.write_str("RUNTIME_API_TOO_OLD"),
             Self::RuntimeCapabilityMissing => f.write_str("RUNTIME_CAPABILITY_MISSING"),
             Self::RuntimeEndpointUnsupported => f.write_str("RUNTIME_ENDPOINT_UNSUPPORTED"),
+            Self::RuntimeImageDigestMismatch => f.write_str("RUNTIME_IMAGE_DIGEST_MISMATCH"),
             Self::RuntimeImagePullFailed => f.write_str("RUNTIME_IMAGE_PULL_FAILED"),
             Self::RuntimeNotFound => f.write_str("RUNTIME_NOT_FOUND"),
             Self::RuntimeProfileRefused => f.write_str("RUNTIME_PROFILE_REFUSED"),
@@ -1521,6 +1524,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "RUNTIME_API_TOO_OLD" => Ok(Self::RuntimeApiTooOld),
             "RUNTIME_CAPABILITY_MISSING" => Ok(Self::RuntimeCapabilityMissing),
             "RUNTIME_ENDPOINT_UNSUPPORTED" => Ok(Self::RuntimeEndpointUnsupported),
+            "RUNTIME_IMAGE_DIGEST_MISMATCH" => Ok(Self::RuntimeImageDigestMismatch),
             "RUNTIME_IMAGE_PULL_FAILED" => Ok(Self::RuntimeImagePullFailed),
             "RUNTIME_NOT_FOUND" => Ok(Self::RuntimeNotFound),
             "RUNTIME_PROFILE_REFUSED" => Ok(Self::RuntimeProfileRefused),

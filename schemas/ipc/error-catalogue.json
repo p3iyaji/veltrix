@@ -425,6 +425,14 @@
       "why": "VELTRIX only talks to a container runtime on this computer, through its socket or pipe. A network address without encryption would let anyone who can reach it control your computer.",
       "fix": "Choose the runtime's local socket or pipe, such as unix:///var/run/docker.sock."
     },
+    "RUNTIME_IMAGE_DIGEST_MISMATCH": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "runtime.image_digest_mismatch",
+      "title": "An image isn't the one VELTRIX expected",
+      "why": "The image for this computer's platform doesn't match the digest VELTRIX pins it to, so it may have been replaced. VELTRIX won't run it.",
+      "fix": "Update the catalogue and try again. If it still happens, report it: the registry or a mirror may be serving a different image."
+    },
     "RUNTIME_IMAGE_PULL_FAILED": {
       "rpc_code": -32000,
       "retryable": true,
