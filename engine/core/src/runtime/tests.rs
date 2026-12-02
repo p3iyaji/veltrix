@@ -95,11 +95,9 @@ async fn macos_candidates_follow_the_spec_order() {
     std::fs::create_dir_all(&meta).unwrap();
     std::fs::write(docker.join("config.json"), r#"{"currentContext":"colima"}"#).unwrap();
     let colima = format!("unix://{h}/.colima/default/docker.sock");
-    std::fs::write(
-        meta.join("meta.json"),
-        format!(r#"{{"Name":"colima","Endpoints":{{"docker":{{"Host":"{colima}"}}}}}}"#),
-    )
-    .unwrap();
+    // Built as JSON, not pasted: Windows paths carry backslashes.
+    let meta_json = json!({"Name": "colima", "Endpoints": {"docker": {"Host": colima}}});
+    std::fs::write(meta.join("meta.json"), meta_json.to_string()).unwrap();
 
     let s = search(
         "macos",
