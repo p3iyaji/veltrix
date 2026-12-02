@@ -221,7 +221,16 @@ async fn a_real_refusing_resolver_contains_dns() {
         &l,
         &net,
         Some(resolver.ip.clone()),
-        &["nslookup", &resolver.container],
+        // Through the C resolver (as services connect), not busybox `nslookup`, which tries a
+        // search domain first and stops at the SERVFAIL Docker makes of REFUSED (Ubuntu CI).
+        &[
+            "sh",
+            "-c",
+            &format!(
+                "wget -T 2 -q -O /dev/null http://{}:8080/ 2>&1; true",
+                resolver.container
+            ),
+        ],
     )
     .await;
     eprintln!("service name through the resolver: exit {code}\n{out}");

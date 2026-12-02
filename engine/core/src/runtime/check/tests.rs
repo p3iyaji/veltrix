@@ -1,5 +1,4 @@
 use super::*;
-use crate::runtime::Search;
 use crate::test_support::TempDir;
 
 #[test]
@@ -174,7 +173,7 @@ async fn the_check_runs_as_a_job_and_is_cached() {
     let db = Arc::new(Database::open(dir.path()).unwrap());
     // The fake is the chosen runtime; nothing else is found (Windows' pipes can't be reached).
     crate::runtime::set_chosen(&db, Some(url)).await.unwrap();
-    let runtime = Arc::new(RuntimeState::with_search(|| Search {
+    let runtime = Arc::new(RuntimeState::with_search(|| crate::runtime::Search {
         env: Box::new(|_| None),
         os: "windows",
         podman_sockets: Some(vec![]),
