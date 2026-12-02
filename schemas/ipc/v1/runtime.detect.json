@@ -63,6 +63,7 @@
                 "type": "string",
                 "enum": [
                   "available",
+                  "too_old",
                   "unreachable",
                   "missing",
                   "unsupported"
@@ -81,13 +82,25 @@
               "status"
             ]
           }
+        },
+        "capabilities": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/RuntimeReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The cached capability check of the runtime in use; null until one has run."
         }
       },
       "required": [
         "runtime",
         "endpoint",
         "selected_endpoint",
-        "candidates"
+        "candidates",
+        "capabilities"
       ]
     }
   }

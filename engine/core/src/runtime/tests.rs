@@ -276,6 +276,24 @@ mod detection {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn apis_older_than_1_41_are_refused() {
+        let dir = TempDir::short("rt-old");
+        let (s, _desktop, podman) = machine(&dir);
+        let _old = FakeDocker::start_with_api(&podman, "Old Engine", "1.40");
+        let d = detect(&s, None).await;
+        let old = report(&d, &Endpoint::Unix(podman.clone()).url());
+        assert_eq!(old.status, "too_old");
+        assert!(old.message.as_ref().unwrap().contains("1.40"), "{old:?}");
+        if d.selected.is_none() {
+            let st = d.status_json();
+            assert_eq!(st["code"], "RUNTIME_API_TOO_OLD", "{st}");
+            assert!(st["message"].as_str().unwrap().contains("Old Engine"));
+        }
+        assert!(api_supported("1.41") && api_supported("1.56") && api_supported("2.0"));
+        assert!(!api_supported("1.40") && !api_supported("") && !api_supported("x"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn a_chosen_runtime_is_used_alone() {
         let dir = TempDir::short("rt-ch");
         let (s, desktop, podman) = machine(&dir);

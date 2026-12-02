@@ -53,6 +53,11 @@ pub struct FakeDocker {
 #[cfg(unix)]
 impl FakeDocker {
     pub fn start(socket: &Path, product: &'static str) -> Self {
+        Self::start_with_api(socket, product, "1.47")
+    }
+
+    /// Like [`FakeDocker::start`], reporting API version `api`.
+    pub fn start_with_api(socket: &Path, product: &'static str, api: &'static str) -> Self {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         if let Some(dir) = socket.parent() {
             std::fs::create_dir_all(dir).unwrap();
@@ -84,7 +89,7 @@ impl FakeDocker {
                             (
                                 "application/json",
                                 format!(
-                                    r#"{{"Platform":{{"Name":"{product}"}},"Version":"27.0.0","ApiVersion":"1.47","MinAPIVersion":"1.24","Os":"linux","Arch":"arm64","Components":[{{"Name":"Engine","Version":"27.0.0"}}]}}"#
+                                    r#"{{"Platform":{{"Name":"{product}"}},"Version":"27.0.0","ApiVersion":"{api}","MinAPIVersion":"1.24","Os":"linux","Arch":"arm64","Components":[{{"Name":"Engine","Version":"27.0.0"}}]}}"#
                                 ),
                             )
                         } else {
@@ -96,7 +101,7 @@ impl FakeDocker {
                             "200 OK"
                         };
                         let reply = format!(
-                            "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nApi-Version: 1.47\r\n\r\n{body}",
+                            "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nApi-Version: {api}\r\n\r\n{body}",
                             body.len()
                         );
                         if conn.write_all(reply.as_bytes()).await.is_err() {

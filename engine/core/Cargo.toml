@@ -40,6 +40,10 @@ aho-corasick = { version = "1.1", default-features = false, features = ["std", "
 # named pipe. Default features only (HTTP, Unix socket, named pipe): no TLS, since only local
 # endpoints are allowed (owner decision 2026-12-02).
 bollard = "0.22"
+# bollard's streams (pulls, logs, image export) and request bodies; both already in the tree
+# through it.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+bytes = "1"
 
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "json", "registry"] }

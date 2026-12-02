@@ -253,12 +253,20 @@ async fn serve(
             );
         });
     }
+    // The container runtime (§10.2, E08-01), detected below; its capability check is a job.
+    let runtime = Arc::new(crate::runtime::RuntimeState::new());
     // Jobs (§6, E06-01). Job kinds register their runners in their own stories.
+    let runners: Vec<Arc<dyn crate::jobs::JobRunner>> =
+        vec![Arc::new(crate::runtime::check::CheckRunner {
+            runtime: Arc::clone(&runtime),
+            database: Arc::clone(&database),
+            data: started.paths.data.clone(),
+        })];
     let jobs = crate::jobs::Scheduler::new(
         Arc::clone(&database),
         Arc::clone(&lifecycle),
         Some(Arc::clone(&bus)),
-        Vec::new(),
+        runners,
         crate::jobs::Limits::default(),
     );
     jobs.attach_logs(job_logs);
@@ -308,13 +316,14 @@ async fn serve(
     };
     // Container runtime (§10.2, E08-01): detected in the background like Git; the `runtime`
     // field of `engine.status` says "checking" until a `runtime` event announces the result.
-    let runtime = Arc::new(crate::runtime::RuntimeState::new());
+    // A runtime (or version) without a cached capability report is checked (E08-02).
     let runtime_detection = {
         let (runtime, bus, db) = (
             Arc::clone(&runtime),
             Arc::clone(&bus),
             Arc::clone(&database),
         );
+        let jobs = Arc::clone(&jobs);
         tokio::spawn(async move {
             runtime.refresh(Some(&db)).await;
             let status = runtime.json();
@@ -327,6 +336,28 @@ async fn serve(
                 _ => tracing::warn!("no container runtime answered"),
             }
             bus.publish("engine", "runtime", status);
+            if !crate::runtime::check::auto_check_enabled() {
+                return;
+            }
+            let Some((_, info, _)) = runtime.selected() else {
+                return;
+            };
+            let id = crate::runtime::check::identity(&info);
+            if !matches!(crate::runtime::check::cached(&db, &id).await, Ok(None)) {
+                return;
+            }
+            let submitted = match crate::runtime::check::submission() {
+                Ok(s) => jobs.submit(s).await,
+                Err(e) => Err(e),
+            };
+            match submitted {
+                Ok((job, _)) => {
+                    tracing::info!(job = job.as_str(), "checking the container runtime")
+                }
+                Err(e) => {
+                    tracing::warn!(error = e.message.as_str(), "can't start the runtime check")
+                }
+            }
         })
     };
     let mut ops = EngineOps::new(Arc::clone(&lifecycle))
