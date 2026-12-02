@@ -59,9 +59,9 @@ impl Endpoint {
     /// Anything else is unsupported, with the reason.
     pub fn parse(url: &str) -> Result<Self, String> {
         if let Some(path) = url.strip_prefix("unix://") {
-            let path = Path::new(path);
-            return if path.is_absolute() && !path.as_os_str().is_empty() {
-                Ok(Self::Unix(path.to_path_buf()))
+            // `/…` on any system (Windows' own idea of absolute differs), or the host's form.
+            return if path.starts_with('/') || Path::new(path).is_absolute() {
+                Ok(Self::Unix(PathBuf::from(path)))
             } else {
                 Err("a unix:// endpoint needs an absolute socket path".into())
             };
@@ -157,13 +157,19 @@ impl Search {
             .filter(|v| !v.is_empty())
     }
 
-    fn abs_var(&self, name: &str) -> Option<PathBuf> {
-        self.var(name)
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
+    /// A variable holding an absolute path by the rules of the OS searched, not the one
+    /// running (so tests can describe any machine).
+    fn abs_var(&self, name: &str) -> Option<String> {
+        self.var(name).filter(|v| {
+            if self.os == "windows" {
+                Path::new(v).is_absolute()
+            } else {
+                v.starts_with('/') || Path::new(v).is_absolute()
+            }
+        })
     }
 
-    fn home(&self) -> Option<PathBuf> {
+    fn home(&self) -> Option<String> {
         if self.os == "windows" {
             self.abs_var("USERPROFILE")
         } else {
@@ -174,7 +180,8 @@ impl Search {
     /// The Docker CLI's configuration folder.
     fn docker_config(&self) -> Option<PathBuf> {
         self.abs_var("DOCKER_CONFIG")
-            .or_else(|| self.home().map(|h| h.join(".docker")))
+            .map(PathBuf::from)
+            .or_else(|| self.home().map(|h| PathBuf::from(h).join(".docker")))
     }
 
     /// The active Docker CLI context's endpoint, unless it is `default`.
@@ -207,7 +214,11 @@ impl Search {
         }
         list.extend(self.context());
         let home = self.home();
-        let in_home = |rel: &str| home.as_ref().map(|h| h.join(rel));
+        // Unix socket paths are `/`-joined: the searched OS's form.
+        let in_home = |rel: &str| {
+            home.as_ref()
+                .map(|h| PathBuf::from(format!("{}/{rel}", h.trim_end_matches('/'))))
+        };
         match self.os {
             "macos" => {
                 for (rel, product) in [
@@ -241,11 +252,15 @@ impl Search {
                         .map(|p| Candidate::unix(p, "Docker Desktop")),
                 );
                 if let Some(run) = self.abs_var("XDG_RUNTIME_DIR") {
+                    let run = run.trim_end_matches('/');
                     list.push(Candidate::unix(
-                        run.join("docker.sock"),
+                        format!("{run}/docker.sock").into(),
                         "Docker (rootless)",
                     ));
-                    list.push(Candidate::unix(run.join("podman/podman.sock"), "Podman"));
+                    list.push(Candidate::unix(
+                        format!("{run}/podman/podman.sock").into(),
+                        "Podman",
+                    ));
                 }
                 list.push(Candidate::unix("/var/run/docker.sock".into(), "Docker"));
                 list.push(Candidate::unix("/run/podman/podman.sock".into(), "Podman"));
