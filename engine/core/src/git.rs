@@ -422,6 +422,8 @@ mod tests {
         }
     }
 
+    // Unix paths aren't absolute on Windows (no drive), so these run where they are.
+    #[cfg(unix)]
     #[test]
     fn unix_candidates_are_absolute_path_entries_once_each() {
         let s = search(
@@ -438,6 +440,8 @@ mod tests {
         );
     }
 
+    // Unix paths aren't absolute on Windows (no drive), so these run where they are.
+    #[cfg(unix)]
     #[test]
     fn without_path_unix_searches_usr_bin_and_bin() {
         let mut s = search("linux", "", &[]);
@@ -447,6 +451,8 @@ mod tests {
         assert_eq!(s.candidates(), want);
     }
 
+    // Unix paths aren't absolute on Windows (no drive), so these run where they are.
+    #[cfg(unix)]
     #[test]
     fn macos_candidates_add_homebrew_after_path() {
         let s = search("macos", "/usr/bin:/bin:/usr/sbin:/sbin", &[]);
