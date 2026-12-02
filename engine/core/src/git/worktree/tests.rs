@@ -48,6 +48,8 @@ async fn setup(name: &str) -> (Setup, Oid, Oid) {
     git(&cli, &repo, &["init", "-q"]).await;
     git(&cli, &repo, &["config", "user.name", "t"]).await;
     git(&cli, &repo, &["config", "user.email", "t@example.com"]).await;
+    // As on a Windows machine set to convert line endings: worktrees must not.
+    git(&cli, &repo, &["config", "core.autocrlf", "true"]).await;
     let mut shas = Vec::new();
     for text in ["one\n", "two\n"] {
         std::fs::write(repo.join("a.txt"), text).unwrap();

@@ -4,7 +4,9 @@
 //! `<data>/worktrees/<project-id>/<run-id>/`, never from the user's working copy. So
 //! uncommitted changes are never built, and the user can keep working while a run goes on.
 //!
-//! - [`Worktrees::create`] runs `git worktree add --detach --quiet <path> <sha>` with hooks off.
+//! - [`Worktrees::create`] runs `git worktree add --detach --quiet <path> <sha>` with hooks off
+//!   and `core.autocrlf=false`, so files are as committed whatever the user's line-ending
+//!   setting (`.gitattributes` still applies).
 //!   A failed or cancelled checkout is discarded, as is a leftover from an earlier attempt.
 //!   In a repository whose configuration isn't trusted (E07-04), it runs with reduced trust,
 //!   unless that configuration defines filter drivers: the checkout would then hold, say, Git
@@ -118,8 +120,11 @@ impl Worktrees {
         blocking(move || std::fs::create_dir_all(parent))
             .await
             .map_err(|e| GitError::Failed(format!("can't create the worktrees folder: {e}")))?;
+        // Files as committed: a Windows `core.autocrlf=true` would give Linux build
+        // containers CRLF scripts. The repository's own `.gitattributes` still apply.
         let added = cli
             .command(repo, "worktree")
+            .config("core.autocrlf=false")
             .flag("add")
             .flag("--detach")
             .flag("--quiet")
