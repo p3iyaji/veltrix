@@ -325,6 +325,33 @@ impl Probe<'_> {
         result
     }
 
+    /// `nslookup example.com` in a container with `host`'s network settings, again (after a
+    /// pause) while no DNS server replies, up to [`DNS_ATTEMPTS`] times.
+    async fn lookup(&self, name: &str, host: &HostConfig) -> Result<Ran, String> {
+        let mut attempt = 1;
+        loop {
+            let ran = self
+                .run(
+                    &format!("{name}-{attempt}"),
+                    &["nslookup", "example.com"],
+                    host.clone(),
+                )
+                .await?;
+            if nslookup_replied(ran.code, &ran.output) || attempt >= DNS_ATTEMPTS {
+                return Ok(ran);
+            }
+            self.step(
+                "dns_isolation",
+                &format!(
+                    "no DNS server replied yet ({}); trying again",
+                    last_line(&ran.output)
+                ),
+            );
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            attempt += 1;
+        }
+    }
+
     /// Starts a refusing resolver on a fresh internal network and repeats the lookup through
     /// it (E08-09): `passed` when it stops the leak.
     async fn dns_containment(&self, short: &str) -> Capability {
@@ -375,11 +402,7 @@ impl Probe<'_> {
                     ..Default::default()
                 };
                 match self
-                    .run(
-                        &format!("veltrix-probe-dnsfb-{short}-probe"),
-                        &["nslookup", "example.com"],
-                        host,
-                    )
+                    .lookup(&format!("veltrix-probe-dnsfb-{short}-probe"), &host)
                     .await
                 {
                     Ok(ran) if nslookup_answered(ran.code, &ran.output) => fail(
@@ -387,12 +410,20 @@ impl Probe<'_> {
                         "external names still resolve through VELTRIX's DNS server".into(),
                         "dns_fallback",
                     ),
-                    Ok(_) => cap(
+                    Ok(ran) if nslookup_replied(ran.code, &ran.output) => cap(
                         "dns_containment",
                         "tests",
                         "passed",
-                        "VELTRIX's refusing DNS server stops the leak",
+                        format!(
+                            "VELTRIX's refusing DNS server stops the leak ({})",
+                            last_line(&ran.output)
+                        ),
                         None,
+                    ),
+                    Ok(ran) => fail(
+                        "not_run",
+                        format!("no DNS server replied ({})", last_line(&ran.output)),
+                        "update_runtime",
                     ),
                     Err(e) => fail("not_run", e, "update_runtime"),
                 }
@@ -535,6 +566,16 @@ fn last_line(text: &str) -> String {
 pub fn nslookup_answered(code: i64, output: &str) -> bool {
     code == 0 && output.lines().any(|l| l.trim_start().starts_with("Name:"))
 }
+
+/// Whether a DNS server replied at all (an answer, or a refusal such as `SERVFAIL`), as
+/// opposed to a timeout. A timeout proves nothing: the runtime's resolver may not have been
+/// listening yet (Podman's aardvark-dns), so the lookup is tried again.
+pub fn nslookup_replied(code: i64, output: &str) -> bool {
+    nslookup_answered(code, output) || output.contains("server can't find")
+}
+
+/// Lookups the DNS self-tests try before giving up on a silent resolver.
+const DNS_ATTEMPTS: u32 = 4;
 
 fn cap(
     id: &'static str,
@@ -718,28 +759,38 @@ pub async fn run(p: &Probe<'_>) -> Result<Vec<Capability>, Cancelled> {
                     network_mode: Some(net.clone()),
                     ..Default::default()
                 };
-                let ran = p
-                    .run(
-                        &format!("veltrix-probe-dns-{short}"),
-                        &["nslookup", "example.com"],
-                        host,
-                    )
-                    .await;
+                let ran = p.lookup(&format!("veltrix-probe-dns-{short}"), &host).await;
                 let _ = p.docker.remove_network(&net).await;
                 match ran {
                     Ok(r) if nslookup_answered(r.code, &r.output) => cap(
                         "dns_isolation",
                         "tests",
                         "failed",
-                        "an internal network resolved an external name",
+                        format!(
+                            "an internal network resolved an external name ({})",
+                            last_line(&r.output)
+                        ),
                         Some("dns_fallback"),
                     ),
-                    Ok(_) => cap(
+                    Ok(r) if nslookup_replied(r.code, &r.output) => cap(
                         "dns_isolation",
                         "tests",
                         "passed",
-                        "external names don't resolve on internal networks",
+                        format!(
+                            "external names don't resolve on internal networks ({})",
+                            last_line(&r.output)
+                        ),
                         None,
+                    ),
+                    Ok(r) => cap(
+                        "dns_isolation",
+                        "tests",
+                        "not_run",
+                        format!(
+                            "no DNS server replied on the internal network ({})",
+                            last_line(&r.output)
+                        ),
+                        Some("update_runtime"),
                     ),
                     Err(e) => cap(
                         "dns_isolation",

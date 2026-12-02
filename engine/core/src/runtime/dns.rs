@@ -23,9 +23,10 @@ use std::collections::HashMap;
 use bollard::Docker;
 use bollard::models::{ContainerCreateBody, HostConfig};
 use bollard::query_parameters::{
-    CreateContainerOptions, InspectContainerOptions, RemoveContainerOptions,
+    CreateContainerOptions, InspectContainerOptions, LogsOptions, RemoveContainerOptions,
     UploadToContainerOptions,
 };
+use futures_util::StreamExt;
 use serde_json::{Value, json};
 
 use super::image::Pinned;
@@ -49,6 +50,8 @@ pub const COREFILE: &str =
     ".:53 {\n    errors\n    template ANY ANY {\n        rcode REFUSED\n    }\n}\n";
 const MEMORY: i64 = 64 * 1024 * 1024;
 const PIDS: i64 = 64;
+/// Longest wait for the resolver to listen.
+const READY_WITHIN: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// [`COREDNS_IMAGE`] as a pinned image.
 pub fn coredns_image() -> Pinned {
@@ -133,6 +136,7 @@ pub async fn start_resolver(
             .start_container(name, None)
             .await
             .map_err(|e| format!("it couldn't start: {e}"))?;
+        ready(docker, name).await?;
         let info = docker
             .inspect_container(name, None::<InspectContainerOptions>)
             .await
@@ -156,6 +160,34 @@ pub async fn start_resolver(
             remove(docker, name).await;
             Err(e)
         }
+    }
+}
+
+/// Waits until CoreDNS has printed its start-up banner (`CoreDNS-1.15.0`), which it does once
+/// it is listening: a lookup before then times out, which proves nothing.
+async fn ready(docker: &Docker, name: &str) -> Result<(), String> {
+    let deadline = tokio::time::Instant::now() + READY_WITHIN;
+    loop {
+        let mut logs = docker.logs(
+            name,
+            Some(LogsOptions {
+                stdout: true,
+                stderr: true,
+                ..Default::default()
+            }),
+        );
+        let mut text = String::new();
+        while let Some(Ok(chunk)) = logs.next().await {
+            text.push_str(&chunk.to_string());
+        }
+        if text.contains("CoreDNS-") {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() >= deadline {
+            let last = text.lines().last().unwrap_or("no output").to_owned();
+            return Err(format!("it didn't start listening ({last})"));
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
 }
 

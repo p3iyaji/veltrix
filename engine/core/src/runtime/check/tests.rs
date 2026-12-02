@@ -9,6 +9,11 @@ fn nslookup_answers_are_recognised() {
     assert!(nslookup_answered(0, answered));
     // A zero exit without an answer (some busybox builds) isn't a leak.
     assert!(!nslookup_answered(0, refused));
+    // A refusal is a reply; a timeout isn't (the resolver may not be listening yet).
+    assert!(nslookup_replied(1, refused));
+    assert!(nslookup_replied(0, answered));
+    let silent = ";; connection timed out; no servers could be reached\n";
+    assert!(!nslookup_replied(1, silent));
 }
 
 #[test]
