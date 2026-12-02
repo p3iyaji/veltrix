@@ -23,6 +23,7 @@
 //! `engine.status` and a `runtime` event on the `engine` topic. Neither includes a path;
 //! `runtime.detect` lists the candidates with their endpoints for the Settings screen.
 
+pub mod build;
 pub mod check;
 pub mod container;
 pub mod image;

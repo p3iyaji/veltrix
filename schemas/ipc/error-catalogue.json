@@ -409,6 +409,14 @@
       "why": "VELTRIX needs a newer Docker or Podman API.",
       "fix": "Update your container runtime."
     },
+    "RUNTIME_BUILD_FAILED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "runtime.build_failed",
+      "title": "The image build failed",
+      "why": "A step in the Dockerfile failed, or the runtime's build tool stopped. The build log shows the step and its output.",
+      "fix": "Open the build log, fix the failing step, then run the pipeline again."
+    },
     "RUNTIME_CAPABILITY_MISSING": {
       "rpc_code": -32000,
       "retryable": false,
