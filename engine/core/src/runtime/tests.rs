@@ -327,6 +327,31 @@ mod detection {
     }
 }
 
+/// Podman 6 on a Podman machine (macOS, 2026-12-03) names its OS, not itself, as the platform.
+#[test]
+fn the_product_is_named_by_platform_or_podman_component() {
+    let podman6 = ["Podman Engine", "Conmon", "OCI Runtime (crun)"];
+    assert_eq!(
+        product_name(Some("linux/arm64/fedora-45"), &podman6),
+        "Podman Engine"
+    );
+    assert_eq!(product_name(Some(""), &podman6), "Podman Engine");
+    assert_eq!(
+        product_name(
+            Some("Docker Desktop 4.93.0 (240920)"),
+            &["Engine", "containerd"]
+        ),
+        "Docker Desktop 4.93.0 (240920)"
+    );
+    assert_eq!(product_name(None, &["Engine"]), "Engine");
+    assert_eq!(product_name(None, &[]), "Docker-compatible runtime");
+    // What the build CLI and setup guide go by.
+    assert_eq!(
+        check::CliKind::for_product(&product_name(Some("linux/arm64/fedora-45"), &podman6)),
+        check::CliKind::Podman
+    );
+}
+
 #[test]
 fn nothing_answering_is_runtime_not_found() {
     let none = Detected {

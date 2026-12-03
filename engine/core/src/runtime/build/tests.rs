@@ -4,7 +4,6 @@ use std::time::Duration;
 use super::*;
 use crate::runtime::check::PROBE_IMAGE;
 use crate::runtime::image::platform;
-use crate::runtime::{Search, detect};
 use crate::test_support::TempDir;
 
 const VALUE: &str = "canary-9f2c41d7e8";
@@ -271,7 +270,7 @@ fn arguments_name_secrets_but_never_carry_values() {
 
 /// A runtime running Linux containers with its build CLI installed, when there is one.
 async fn real() -> Option<(Tool, String, String)> {
-    let detected = detect(&Search::system(), None).await;
+    let detected = crate::test_support::test_runtime().await;
     let Some((i, _)) = detected.selected.clone() else {
         eprintln!("no container runtime: skipped");
         return None;
@@ -378,7 +377,11 @@ async fn secret_build(tool: &Tool, endpoint: &str, platform: &str) {
         );
     }
 
-    let docker = detect(&Search::system(), None).await.selected.unwrap().1;
+    let docker = crate::test_support::test_runtime()
+        .await
+        .selected
+        .unwrap()
+        .1;
     let history = docker.image_history(&built.image_id).await.unwrap();
     let created: String = history.iter().map(|h| h.created_by.as_str()).collect();
     assert!(!created.contains(VALUE), "not in the image's history");

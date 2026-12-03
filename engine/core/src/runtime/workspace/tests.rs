@@ -4,7 +4,6 @@ use super::*;
 use crate::runtime::check::{PROBE_IMAGE, probe_image};
 use crate::runtime::container::{Exit, Network, Spec, run};
 use crate::runtime::image::{ensure, platform};
-use crate::runtime::{Search, detect};
 use crate::test_support::TempDir;
 
 fn labels(run: [u8; 16]) -> Labels {
@@ -117,7 +116,7 @@ fn the_tar_leaves_out_git_and_metadata_files() {
 }
 
 async fn real() -> Option<(Docker, Host, String)> {
-    let d = detect(&Search::system(), None).await;
+    let d = crate::test_support::test_runtime().await;
     let (i, docker) = d.selected.clone()?;
     let info = d.reports[i].info.clone()?;
     if info.os != "linux" {
@@ -225,6 +224,7 @@ async fn a_real_bind_layout_puts_dependencies_on_volumes() {
     assert!(p.volumes.is_empty());
 
     host.native_linux = false;
+    host.podman_machine = false;
     let p = prepare(&docker, &host, &request, &CancelToken::new(), &log)
         .await
         .unwrap();
@@ -261,6 +261,27 @@ async fn a_real_bind_layout_puts_dependencies_on_volumes() {
     );
     release(&docker, &p).await;
     assert!(!exists(&docker, &p.volumes[0]).await);
+
+    // Podman machine: the default layout is the copy to a volume, with a log line saying why.
+    host.podman_machine = true;
+    let p = prepare(&docker, &host, &request, &CancelToken::new(), &log)
+        .await
+        .unwrap();
+    assert_eq!(p.volumes.len(), 1, "{:?}", lines.lock().unwrap());
+    assert!(p.volumes[0].ends_with("-workspace"), "{:?}", p.volumes);
+    assert_eq!(p.mounts.len(), 1);
+    assert_eq!(p.mounts[0].target, "/workspace");
+    assert!(matches!(p.mounts[0].source, Source::Volume(_)));
+    assert!(
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|l| l.starts_with("Podman machine: the worktree is copied"))
+    );
+    release(&docker, &p).await;
+    assert!(!exists(&docker, &p.volumes[0]).await);
+    host.podman_machine = false;
 
     let bad = ["../etc"];
     let e = prepare(

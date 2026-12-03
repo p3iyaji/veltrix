@@ -1,5 +1,5 @@
 use super::*;
-use crate::runtime::{Search, detect};
+use crate::runtime::Search;
 use crate::test_support::TempDir;
 
 const JOB: [u8; 16] = [0x21; 16];
@@ -12,6 +12,7 @@ fn host(native: bool) -> Host {
         ncpu: 8,
         native_linux: native,
         uid_gid: Some((1000, 1000)),
+        podman_machine: false,
     }
 }
 
@@ -198,6 +199,15 @@ fn the_baseline_profile_is_applied() {
     );
 }
 
+/// Podman is Podman machine off Linux; rootless Podman on Linux has no VM.
+#[test]
+fn podman_machine_is_podman_off_linux() {
+    let off_linux = !cfg!(target_os = "linux");
+    assert_eq!(is_podman_machine("Podman Engine"), off_linux);
+    assert!(!is_podman_machine("Docker Desktop 4.93.0 (240920)"));
+    assert!(!is_podman_machine("Docker Engine - Community"));
+}
+
 #[test]
 fn native_linux_runs_as_the_user_with_labels() {
     let mut s = spec(Network::None, vec![]);
@@ -238,7 +248,7 @@ async fn leftovers_wait_for_a_runtime() {
 
 /// A runtime running Linux containers, or `None` (the test then passes, saying so).
 async fn real() -> Option<(Docker, Host)> {
-    let d = detect(&Search::system(), None).await;
+    let d = crate::test_support::test_runtime().await;
     let (i, docker) = d.selected.clone()?;
     let info = d.reports[i].info.clone()?;
     if info.os != "linux" {
@@ -418,7 +428,7 @@ async fn a_cancel_stops_the_container_and_leftovers_are_cleared() {
         .await
         .unwrap();
     let state = Arc::new(RuntimeState::new());
-    state.refresh(None).await;
+    state.set(crate::test_support::test_runtime().await);
     let l = RuntimeLeftovers::new(state, INSTALL.into());
     l.clear(job).await;
     assert_eq!(l.pending(), 0);

@@ -140,6 +140,19 @@ pub fn identity(info: &Info) -> String {
 }
 
 /// The other architecture, for the cross-platform build.
+/// The probe image for one platform, by that platform's manifest digest. The cross-platform
+/// build starts from it, not from the index: Podman points a name at the platform it last
+/// pulled, so building another platform from [`PROBE_IMAGE`] left the index reference on a
+/// foreign-architecture image, and the next container run from it failed (`Exec format
+/// error`; Podman 4.9, Ubuntu CI).
+fn probe_for(platform: &str) -> String {
+    let repo = PROBE_IMAGE.split_once('@').map_or(PROBE_IMAGE, |(r, _)| r);
+    match PROBE_PLATFORMS.iter().find(|(p, _)| *p == platform) {
+        Some((_, digest)) => format!("{repo}@{digest}"),
+        None => PROBE_IMAGE.to_owned(),
+    }
+}
+
 fn other_arch(arch: &str) -> &'static str {
     match arch {
         "aarch64" | "arm64" => "amd64",
@@ -928,15 +941,22 @@ pub async fn run(p: &Probe<'_>) -> Result<Vec<Capability>, Cancelled> {
                     let other = other_arch(if arch.is_empty() { &p.info.arch } else { &arch });
                     let platform = format!("linux/{other}");
                     p.step("cross_platform", &format!("building for {platform}"));
-                    let x = p
-                        .build(
-                            c,
-                            kind,
-                            &dir,
-                            &format!("veltrix-probe:{short}-x"),
-                            Some(&platform),
-                        )
-                        .await;
+                    let x = match std::fs::write(
+                        dir.join("Dockerfile"),
+                        format!("FROM {}\nRUN true\n", probe_for(&platform)),
+                    ) {
+                        Err(e) => Err(format!("can't write the test build: {}", e.kind())),
+                        Ok(()) => {
+                            p.build(
+                                c,
+                                kind,
+                                &dir,
+                                &format!("veltrix-probe:{short}-x"),
+                                Some(&platform),
+                            )
+                            .await
+                        }
+                    };
                     (
                         outcome(
                             "build",
