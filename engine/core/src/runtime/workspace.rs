@@ -10,6 +10,11 @@
 //!   sharing (S6). A dependency directory that already has files in the worktree (committed)
 //!   stays on the bind mount, because an empty volume would hide them; a log line says so
 //!   (owner decision 2026-12-02).
+//! - **Podman machine** (Podman in a VM on macOS or Windows): always the copy to a volume
+//!   below. On Podman machine a volume mounted inside the bind-mounted worktree was dropped on
+//!   its first write when its folder had been deleted on the host, and installs then failed or
+//!   wrote through to the host (E08-10, macOS; owner decision 2026-12-03). The copy was also the
+//!   fastest layout there.
 //! - **Copy to a volume** (a per-project option, VM runtimes): the worktree is copied into
 //!   `veltrix-run-<run>-workspace` as the engine's **own tar** (the `tar` crate without its
 //!   `xattr` feature: no AppleDouble `._*` files, no extended attributes; owner decision
@@ -151,7 +156,12 @@ pub async fn prepare(
             .push(bind(request.worktree, WORKSPACE.to_owned()));
         return Ok(prepared);
     }
-    if request.layout == Layout::CopyToVolume {
+    if request.layout == Layout::Bind && host.podman_machine {
+        log(
+            "Podman machine: the worktree is copied into a volume (it can drop a dependency volume mounted inside the bind-mounted worktree)",
+        );
+    }
+    if request.layout == Layout::CopyToVolume || host.podman_machine {
         let name = volume_name(&request.run, "workspace");
         create_volume(docker, &name, request.labels).await?;
         prepared.volumes.push(name.clone());

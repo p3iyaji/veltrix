@@ -156,6 +156,9 @@ pub struct Host {
     pub native_linux: bool,
     /// The engine's UID and GID (Unix).
     pub uid_gid: Option<(u32, u32)>,
+    /// Podman machine (Podman in a VM on macOS or Windows): run workspaces default to the copy
+    /// into a volume (E08-10; owner decision 2026-12-03).
+    pub podman_machine: bool,
 }
 
 impl Host {
@@ -176,6 +179,7 @@ impl Host {
             ncpu: info.ncpu.unwrap_or(1).max(1),
             native_linux,
             uid_gid: user_ids(),
+            podman_machine: is_podman_machine(product),
         })
     }
 
@@ -183,6 +187,11 @@ impl Host {
     pub fn memory_cap(&self) -> i64 {
         self.memory_total / 4 * 3
     }
+}
+
+/// Podman off Linux always runs in a VM (Podman machine). Rootless Podman on Linux has no VM.
+fn is_podman_machine(product: &str) -> bool {
+    !cfg!(target_os = "linux") && product.to_ascii_lowercase().contains("podman")
 }
 
 #[cfg(unix)]

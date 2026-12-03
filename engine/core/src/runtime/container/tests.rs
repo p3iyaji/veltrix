@@ -12,6 +12,7 @@ fn host(native: bool) -> Host {
         ncpu: 8,
         native_linux: native,
         uid_gid: Some((1000, 1000)),
+        podman_machine: false,
     }
 }
 
@@ -196,6 +197,15 @@ fn the_baseline_profile_is_applied() {
             "gateway.docker.internal:127.0.0.1".to_owned()
         ])
     );
+}
+
+/// Podman is Podman machine off Linux; rootless Podman on Linux has no VM.
+#[test]
+fn podman_machine_is_podman_off_linux() {
+    let off_linux = !cfg!(target_os = "linux");
+    assert_eq!(is_podman_machine("Podman Engine"), off_linux);
+    assert!(!is_podman_machine("Docker Desktop 4.93.0 (240920)"));
+    assert!(!is_podman_machine("Docker Engine - Community"));
 }
 
 #[test]
