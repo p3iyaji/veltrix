@@ -1,0 +1,216 @@
+/*
+ * The Tailwind theme for VELTRIX (E09-02). Token values live in tokens.css; this file names
+ * them for Tailwind (`bg-raised`, `text-fg-secondary`, `bg-success-bg`, ...) and for the
+ * shadcn-vue components (`--background`, `--primary`, ...). Fonts are bundled, never fetched.
+ */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "vue-sonner/style.css";
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/space-grotesk/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+@import "./tokens.css";
+
+/* shadcn-vue's semantic names, mapped onto the VELTRIX tokens. */
+:root {
+  --background: var(--vx-bg-base);
+  --foreground: var(--vx-text-primary);
+  --card: var(--vx-bg-raised);
+  --card-foreground: var(--vx-text-primary);
+  --popover: var(--vx-bg-raised);
+  --popover-foreground: var(--vx-text-primary);
+  --primary: var(--vx-brand-primary);
+  --primary-foreground: var(--vx-brand-on-primary);
+  --secondary: var(--vx-bg-control);
+  --secondary-foreground: var(--vx-text-primary);
+  --muted: var(--vx-bg-sunken);
+  --muted-foreground: var(--vx-text-secondary);
+  --accent: var(--vx-bg-selected);
+  --accent-foreground: var(--vx-text-primary);
+  --destructive: var(--vx-status-danger-fg);
+  --border: var(--vx-border-subtle);
+  --input: var(--vx-border-strong);
+  --ring: var(--vx-focus-ring);
+  --radius: 8px;
+}
+
+@theme {
+  /* Only the UX §12.1 scales: Tailwind's defaults are cleared so nothing off-scale slips in. */
+  --font-*: initial;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-md: 14px;
+  --text-md--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 20px;
+  --text-lg--line-height: 28px;
+  --text-xl: 24px;
+  --text-xl--line-height: 32px;
+  --text-2xl: 32px;
+  --text-2xl--line-height: 40px;
+  --text-display: 44px;
+  --text-display--line-height: 52px;
+
+  /* Spacing stays Tailwind's 4-px unit; use the steps 1, 2, 3, 4, 6, 8, 12 (4–48 px). */
+  --spacing: 4px;
+
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px; /* chips, badges */
+  --radius-md: 8px; /* controls */
+  --radius-lg: 12px; /* cards */
+  --radius-xl: 16px; /* panels, dialogs, sheets */
+
+  /* Flat surfaces with borders; the only shadow is for overlays. */
+  --shadow-*: initial;
+  --shadow-overlay: var(--vx-shadow-overlay);
+
+  --default-transition-duration: 150ms;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  /* shadcn-vue */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Surfaces and borders. bg.base is `bg-background`: a `base` colour would clash with the
+     `text-base` font size. */
+  --color-sunken: var(--vx-bg-sunken);
+  --color-raised: var(--vx-bg-raised);
+  --color-control: var(--vx-bg-control);
+  --color-selected: var(--vx-bg-selected);
+  --color-border-subtle: var(--vx-border-subtle);
+  --color-border-strong: var(--vx-border-strong);
+
+  /* Text */
+  --color-fg: var(--vx-text-primary);
+  --color-fg-secondary: var(--vx-text-secondary);
+  --color-fg-code: var(--vx-text-code);
+  --color-fg-disabled: var(--vx-text-disabled);
+  --color-fg-inverse: var(--vx-text-inverse);
+
+  /* Brand */
+  --color-brand: var(--vx-brand-primary);
+  --color-brand-hover: var(--vx-brand-primary-hover);
+  --color-brand-accent: var(--vx-brand-accent);
+  --color-link: var(--vx-brand-link);
+  --color-navy: var(--vx-brand-navy);
+
+  /* Status: `text-success` on `bg-success-bg`; `bg-success-solid` for dots and bars. */
+  --color-success: var(--vx-status-success-fg);
+  --color-success-bg: var(--vx-status-success-bg);
+  --color-success-solid: var(--vx-status-success-solid);
+  --color-danger: var(--vx-status-danger-fg);
+  --color-danger-bg: var(--vx-status-danger-bg);
+  --color-danger-solid: var(--vx-status-danger-solid);
+  --color-warning: var(--vx-status-warning-fg);
+  --color-warning-bg: var(--vx-status-warning-bg);
+  --color-warning-solid: var(--vx-status-warning-solid);
+  --color-neutral: var(--vx-status-neutral-fg);
+  --color-neutral-bg: var(--vx-status-neutral-bg);
+  --color-neutral-solid: var(--vx-status-neutral-solid);
+  --color-info: var(--vx-status-info-fg);
+  --color-info-bg: var(--vx-status-info-bg);
+  --color-info-solid: var(--vx-status-info-solid);
+  --color-progress: var(--vx-status-progress-fg);
+  --color-progress-bg: var(--vx-status-progress-bg);
+  --color-progress-solid: var(--vx-status-progress-solid);
+
+  /* Environments */
+  --color-env-local: var(--vx-env-local-fg);
+  --color-env-local-border: var(--vx-env-local-border);
+  --color-env-local-swatch: var(--vx-env-local-swatch);
+  --color-env-staging: var(--vx-env-staging-fg);
+  --color-env-staging-border: var(--vx-env-staging-border);
+  --color-env-staging-swatch: var(--vx-env-staging-swatch);
+  --color-env-production: var(--vx-env-production-fg);
+  --color-env-production-bg: var(--vx-env-production-bg);
+  --color-env-production-border: var(--vx-env-production-border);
+  --color-env-production-swatch: var(--vx-env-production-swatch);
+  --color-env-production-action: var(--vx-env-production-action-bg);
+  --color-env-production-action-fg: var(--vx-env-production-action-fg);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  html {
+    font-family: var(--font-sans);
+    font-size: var(--text-md);
+    line-height: var(--text-md--line-height);
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-heading);
+    font-weight: 600;
+  }
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+    color: var(--color-fg-code);
+  }
+  /* The one focus style: a brand.accent ring outside a bg.raised gap (see tokens.css).
+     Components don't draw their own focus rings. */
+  :focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 2px var(--vx-focus-gap),
+      0 0 0 4px var(--vx-focus-ring);
+  }
+  /* Windows high contrast drops box shadows: fall back to a system-colour outline. */
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline: 2px solid Highlight !important;
+      outline-offset: 2px;
+    }
+  }
+  /* Motion stays under 200 ms, and none at all when the OS asks for less. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

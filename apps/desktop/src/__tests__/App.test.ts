@@ -26,6 +26,13 @@ describe("App", () => {
     expect(w.html()).toContain("<h1>VELTRIX</h1>");
   });
 
+  it("shows the component gallery in dev builds", async () => {
+    const { w, router } = await mountApp("/design");
+    expect(router.currentRoute.value.name).toBe("design");
+    expect(w.text()).toContain("Design system");
+    expect(w.findAll("button").length).toBeGreaterThan(10);
+  });
+
   it("sends unknown routes home", async () => {
     const { router } = await mountApp("/no/such/screen");
     expect(router.currentRoute.value.name).toBe("home");
