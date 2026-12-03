@@ -336,8 +336,8 @@ user-login = "matklad"
 user-name = "Alex Kladov"
 
 [[publisher.pin-project-lite]]
-version = "0.2.18"
-when = "2026-11-19"
+version = "0.2.19"
+when = "2026-12-02"
 trusted-publisher = "github:taiki-e/pin-project-lite"
 
 [[publisher.polling]]
