@@ -30,6 +30,19 @@ fn architecture_and_cli_choices() {
     assert!(PROBE_IMAGE.contains("@sha256:"), "pinned by digest");
 }
 
+/// The cross-platform build starts from the other platform's own manifest, never the index
+/// (on Podman that would move the index reference to a foreign-architecture image).
+#[test]
+fn the_cross_build_starts_from_a_platform_manifest() {
+    let index = PROBE_IMAGE.split_once('@').unwrap().1;
+    for (platform, digest) in PROBE_PLATFORMS {
+        let from = probe_for(platform);
+        assert_eq!(from, format!("docker.io/library/busybox@{digest}"));
+        assert!(!from.contains(index));
+    }
+    assert_eq!(probe_for("linux/riscv64"), PROBE_IMAGE);
+}
+
 fn c(id: &'static str, required: &'static str, status: &'static str) -> Capability {
     cap(id, required, status, "", None)
 }
