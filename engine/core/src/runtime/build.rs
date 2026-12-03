@@ -337,11 +337,10 @@ pub async fn build(
             pump(stdout, Stream::Stdout, false, out, &mut unused),
             pump(stderr, Stream::Stderr, rawjson, out, &mut progress),
         );
-        let last = b.or(a);
         let status = child.wait().await;
-        (status, last, progress.error)
+        (status, (b, a), progress.error)
     };
-    let (status, last, error) = tokio::select! {
+    let (status, (stderr, stdout), error) = tokio::select! {
         r = run => r,
         reason = token.cancelled() => {
             let _ = std::fs::remove_file(&iidfile);
@@ -354,9 +353,13 @@ pub async fn build(
         Ok(s) if s.success() && id.trim().starts_with("sha256:") => Ok(Built {
             image_id: id.trim().to_owned(),
         }),
+        Ok(s) if s.success() => Err(failed("the build finished without reporting an image ID")),
         Ok(_) => {
             let why = error
-                .or(last)
+                .or(stderr.error)
+                .or(stdout.error)
+                .or(stderr.last)
+                .or(stdout.last)
                 .unwrap_or_else(|| "the build failed without output".into());
             // Docker CLI 23 and later refuse BuildKit builds without the buildx plugin.
             if matches!(tool, Tool::DockerBuild(_)) && why.contains("buildx") {
@@ -381,17 +384,20 @@ fn failed(why: &str) -> RpcError {
     )
 }
 
-/// Reads `pipe` line by line into `out`; rawjson lines are decoded. Returns the last line
-/// written, for an error message.
+/// Reads `pipe` line by line into `out`; rawjson lines are decoded. Returns the lines an
+/// error message can quote.
 async fn pump(
     pipe: Option<impl AsyncRead + Unpin>,
     stream: Stream,
     rawjson: bool,
     out: &dyn Output,
     progress: &mut Progress,
-) -> Option<String> {
-    let mut lines = BufReader::new(pipe?).lines();
-    let mut last = None;
+) -> Tail {
+    let mut tail = Tail::default();
+    let Some(pipe) = pipe else {
+        return tail;
+    };
+    let mut lines = BufReader::new(pipe).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         let emitted = if rawjson {
             progress.decode(&line)
@@ -403,7 +409,7 @@ async fn pump(
         for l in emitted {
             if !l.trim().is_empty() {
                 out.line(stream, &l);
-                last = Some(l);
+                tail.push(&l);
             }
         }
         if rawjson && progress.changed {
@@ -411,7 +417,70 @@ async fn pump(
             out.steps(progress.done.len(), progress.seen.len());
         }
     }
-    last
+    tail
+}
+
+/// The lines of a build's output that a failure message can quote. The last line alone can
+/// be the CLI's warning summary (`1 warning found (use docker --debug to expand):`), which
+/// says nothing about why the build failed.
+#[derive(Debug, Default)]
+pub struct Tail {
+    /// The last error line: `ERROR: …` (Docker), `#5 ERROR: …` (a step), `Error: …` (Podman).
+    pub error: Option<String>,
+    /// The last line that isn't about warnings.
+    pub last: Option<String>,
+}
+
+impl Tail {
+    /// Notes one output line, without its colour codes.
+    pub fn push(&mut self, line: &str) {
+        let line = strip_ansi(line);
+        let t = line.trim();
+        if t.is_empty() {
+            return;
+        }
+        let step = t.strip_prefix('#').map(|r| {
+            r.trim_start_matches(|c: char| c.is_ascii_digit())
+                .trim_start()
+        });
+        if t.starts_with("ERROR")
+            || t.starts_with("Error:")
+            || step.is_some_and(|r| r.starts_with("ERROR"))
+        {
+            self.error = Some(t.to_owned());
+        } else if !is_warning(t) {
+            self.last = Some(t.to_owned());
+        }
+    }
+}
+
+/// A warning, or the CLI's summary of them.
+fn is_warning(t: &str) -> bool {
+    let lower = t.to_ascii_lowercase();
+    lower.starts_with("warning")
+        || lower.starts_with("warn[")
+        || lower.contains("warning found")
+        || lower.contains("warnings found")
+}
+
+/// `s` without ANSI escape sequences (CSI `ESC [ … letter`, and lone `ESC x`).
+pub fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+            continue;
+        }
+        if chars.next() == Some('[') {
+            for c in chars.by_ref() {
+                if ('@'..='~').contains(&c) {
+                    break;
+                }
+            }
+        }
+    }
+    out
 }
 
 /// What rawjson progress has shown so far.

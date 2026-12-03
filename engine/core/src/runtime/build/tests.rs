@@ -103,6 +103,58 @@ fn rawjson_becomes_log_lines_and_step_counts() {
 }
 
 #[test]
+fn a_failure_quotes_the_error_not_the_warning_summary() {
+    let tail = |lines: &[&str]| {
+        let mut t = Tail::default();
+        for l in lines {
+            t.push(l);
+        }
+        t
+    };
+    // `docker build` (plain progress): the warning summary comes after the step's error.
+    let t = tail(&[
+        "#5 [2/2] RUN false",
+        "#5 ERROR: process \"/bin/sh -c false\" did not complete successfully: exit code: 1",
+        "------",
+        " \u{1b}[33m1 warning found (use docker --debug to expand):\u{1b}[0m",
+        " - SecretsUsedInArgOrEnv: Do not use ARG or ENV instructions for sensitive data (line 2)",
+        "ERROR: failed to build: failed to solve: process \"/bin/sh -c false\" did not complete successfully: exit code: 1",
+    ]);
+    assert_eq!(
+        t.error.as_deref(),
+        Some(
+            "ERROR: failed to build: failed to solve: process \"/bin/sh -c false\" did not complete successfully: exit code: 1"
+        )
+    );
+    // A step's error, when the CLI's own line is missing.
+    let t = tail(&[
+        "#5 ERROR: exit code: 3",
+        " 1 warning found (use docker --debug to expand):",
+    ]);
+    assert_eq!(t.error.as_deref(), Some("#5 ERROR: exit code: 3"));
+    // Podman.
+    let t = tail(&[
+        "STEP 2/2: RUN false",
+        "Error: building at STEP \"RUN false\": exit status 1",
+    ]);
+    assert_eq!(
+        t.error.as_deref(),
+        Some("Error: building at STEP \"RUN false\": exit status 1")
+    );
+    // No error line: the last line that isn't a warning, without colour codes.
+    let t = tail(&[
+        "\u{1b}[31mno space left on device\u{1b}[0m",
+        " 2 warnings found:",
+        "warning: x",
+    ]);
+    assert_eq!(
+        (t.error, t.last.as_deref()),
+        (None, Some("no space left on device"))
+    );
+    assert_eq!(strip_ansi("\u{1b}[1;33mhi\u{1b}[0m \u{1b}7ok"), "hi ok");
+}
+
+#[test]
 fn secret_versions_arg_is_checked_per_stage() {
     assert_eq!(
         secret_versions_arg("FROM a\nRUN true\n"),
@@ -442,6 +494,11 @@ async fn a_real_build_fails_and_cancels_cleanly() {
     .await
     .unwrap_err();
     assert_eq!(e.data["code"], "RUNTIME_BUILD_FAILED", "{e:?}");
+    let message = e.data["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains('3') && !message.contains("warning") && !message.contains('\u{1b}'),
+        "the message quotes the failing step's exit: {message}"
+    );
     assert!(out.text().contains("boom-output"), "{}", out.text());
 
     std::fs::write(
