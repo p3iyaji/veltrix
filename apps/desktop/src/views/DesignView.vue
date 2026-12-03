@@ -62,6 +62,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { stories } from "./stories";
 
 // Class names are written out in full so Tailwind finds them.
 const surfaces = [
@@ -93,6 +94,23 @@ const deviceAuth = ref(true);
         Tokens and base components (UX §12). Switch the OS appearance to see the other mode.
       </p>
     </header>
+
+    <section class="flex flex-col gap-6">
+      <h2 class="text-lg">
+        VELTRIX components
+      </h2>
+      <section
+        v-for="story in stories"
+        :key="story.name"
+        :aria-label="story.name"
+        class="flex flex-col gap-3"
+      >
+        <h3 class="font-mono text-md text-fg-secondary">
+          {{ story.name }}
+        </h3>
+        <component :is="story.component" />
+      </section>
+    </section>
 
     <section class="flex flex-col gap-4">
       <h2 class="text-lg">
@@ -382,7 +400,10 @@ const deviceAuth = ref(true);
         </Button>
       </div>
       <Command class="max-w-md border">
-        <CommandInput placeholder="Type a command…" />
+        <CommandInput
+          placeholder="Type a command…"
+          :auto-focus="false"
+        />
         <CommandList>
           <CommandEmpty>No results.</CommandEmpty>
           <CommandGroup heading="Actions">

@@ -125,6 +125,11 @@
   --color-brand-accent: var(--vx-brand-accent);
   --color-link: var(--vx-brand-link);
   --color-navy: var(--vx-brand-navy);
+  --color-next: var(--vx-next-bg);
+  --color-next-border: var(--vx-next-border);
+  --color-next-fg: var(--vx-next-text);
+  --color-next-fg-secondary: var(--vx-next-text-secondary);
+  --color-next-accent: var(--vx-next-accent);
 
   /* Status: `text-success` on `bg-success-bg`; `bg-success-solid` for dots and bars. */
   --color-success: var(--vx-status-success-fg);

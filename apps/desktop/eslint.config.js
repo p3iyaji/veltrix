@@ -16,6 +16,11 @@ export default tseslint.config(
     rules: { "vue/multi-word-component-names": "off", "vue/require-default-prop": "off" },
   },
   {
+    // Tests build small throwaway components to mount.
+    files: ["src/__tests__/**"],
+    rules: { "vue/one-component-per-file": "off" },
+  },
+  {
     languageOptions: { globals: { ...globals.browser } },
     rules: {
       // The UI never renders untrusted HTML; log output goes through the safe ANSI renderer (SR-01).

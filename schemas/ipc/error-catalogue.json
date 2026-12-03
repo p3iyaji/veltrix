@@ -321,6 +321,22 @@
       "why": "It ran past its time limit and was stopped.",
       "fix": "Raise the step's timeout or find out why it was slow from its log."
     },
+    "LINK_NOT_ALLOWED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "link.not_allowed",
+      "title": "This link can't be opened",
+      "why": "VELTRIX opens only secure web links (https:), without a user name or password in them.",
+      "fix": "Copy the address and open it yourself if you trust it."
+    },
+    "LINK_OPEN_FAILED": {
+      "rpc_code": -32000,
+      "retryable": true,
+      "explanation_id": "link.open_failed",
+      "title": "The browser couldn't be opened",
+      "why": "Your system didn't open the link in a web browser.",
+      "fix": "Check that a default web browser is set, then try again."
+    },
     "LOCK_HELD": {
       "rpc_code": -32000,
       "retryable": true,

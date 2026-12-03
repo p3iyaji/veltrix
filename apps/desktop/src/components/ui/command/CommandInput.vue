@@ -11,9 +11,10 @@ defineOptions({
   inheritAttrs: false,
 })
 
-const props = defineProps<ListboxFilterProps & {
+// Focused on open by default (the palette); an inline Command can pass :auto-focus="false".
+const props = withDefaults(defineProps<ListboxFilterProps & {
   class?: HTMLAttributes["class"]
-}>()
+}>(), { autoFocus: true })
 
 const delegatedProps = reactiveOmit(props, "class")
 
@@ -32,7 +33,6 @@ const { filterState } = useCommand()
       v-bind="{ ...forwardedProps, ...$attrs }"
       v-model="filterState.search"
       data-slot="command-input"
-      auto-focus
       :class="cn('placeholder:text-muted-foreground flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-hidden focus-visible:shadow-none disabled:cursor-not-allowed disabled:opacity-50', props.class)"
     />
   </div>

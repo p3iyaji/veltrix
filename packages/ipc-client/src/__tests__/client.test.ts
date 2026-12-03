@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { COMMANDS, EngineError, createClient, type Transport } from "../index";
+
+function core(answer: (command: string, args: Record<string, unknown>) => unknown) {
+  const commands: [string, Record<string, unknown>][] = [];
+  const transport: Transport = {
+    invoke: async <T>(command: string, args: Record<string, unknown>) => {
+      commands.push([command, args]);
+      return answer(command, args) as T;
+    },
+    listen: async () => () => {},
+  };
+  return { commands, client: createClient(transport) };
+}
+
+describe("openExternal", () => {
+  it("asks the core and says whether the user opened the link", async () => {
+    const { commands, client } = core((_, args) => ({ opened: args.url === "https://example.com/" }));
+    expect(await client.openExternal("https://example.com/")).toBe(true);
+    expect(await client.openExternal("https://example.org/")).toBe(false);
+    expect(commands[0]).toEqual([COMMANDS.openExternal, { url: "https://example.com/" }]);
+  });
+
+  it("rejects with the core's error code", async () => {
+    const { client } = core(() => {
+      throw {
+        code: -32000,
+        message: "LINK_NOT_ALLOWED",
+        data: { code: "LINK_NOT_ALLOWED", message: "only secure web links (https:) can be opened" },
+      };
+    });
+    const e = await client.openExternal("file:///etc/passwd").catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(EngineError);
+    expect((e as EngineError).code).toBe("LINK_NOT_ALLOWED");
+  });
+});

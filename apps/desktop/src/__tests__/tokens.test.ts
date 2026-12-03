@@ -46,6 +46,10 @@ const pairs: [string, string, number][] = [
   ),
   ["env-production-fg", "env-production-bg", 4.5],
   ["env-production-action-fg", "env-production-action-bg", 4.5],
+  // The next-action card: brand.navy on light, bg.selected on dark.
+  ...["next-text", "next-text-secondary", "next-accent"].map(
+    (fg): [string, string, number] => [fg, "next-bg", 4.5],
+  ),
   // Tooltips invert the page: bg.base text on a text.primary fill.
   ["bg-base", "text-primary", 4.5],
   // The focus ring sits on its bg.raised gap whatever is behind it (owner decision 2026-12-03).
@@ -73,6 +77,7 @@ describe("tokens.css", () => {
   it("gives dark mode a value for every colour light mode has", () => {
     const dark = block(css.slice(darkStart));
     const shared = ["brand-navy", "env-local-swatch", "env-staging-swatch", "focus-ring", "focus-gap"];
+    shared.push("next-text", "next-text-secondary", "next-accent");
     const missing = Object.keys(light).filter(
       (k) => !(k in dark) && !shared.includes(k) && /^#/.test(light[k]!),
     );

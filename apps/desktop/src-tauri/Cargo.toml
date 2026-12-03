@@ -19,6 +19,9 @@ tauri-plugin-dialog = "=2.8.4"
 # Device authentication (SR-07): Touch ID or password, Windows Hello, polkit. Behind the
 # `DeviceAuth` trait so it can be replaced by direct OS bindings.
 robius-authentication = "=0.3.1"
+# Opens checked https: links in the default browser (E09-03, links.rs): /usr/bin/open on
+# macOS, ShellExecuteW on Windows, xdg-open and its fallbacks on Linux.
+open = "=5.4.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }

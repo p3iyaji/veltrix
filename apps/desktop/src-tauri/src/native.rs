@@ -130,6 +130,36 @@ impl Confirmer for NativeConfirmer {
             Ok(device_auth::Outcome::Failed(_)) | Err(_) => Decision::Declined("device_auth"),
         }
     }
+
+    async fn confirm_link(&self, url: &str) -> Decision {
+        use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+        let Some(window) = self.app.get_webview_window("main") else {
+            return Decision::Declined("no_window");
+        };
+        let _ = window.set_focus();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        // The whole URL, as checked: the user sees exactly where the browser will go.
+        self.app
+            .dialog()
+            .message(format!(
+                "VELTRIX will open this address in your browser:\n\n{url}"
+            ))
+            .title("Open in your browser?")
+            .kind(MessageDialogKind::Info)
+            .parent(&window)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Open".into(),
+                "Cancel".into(),
+            ))
+            .show(move |ok| {
+                let _ = tx.send(ok);
+            });
+        if rx.await.unwrap_or(false) {
+            Decision::Approved
+        } else {
+            Decision::Declined("dialog")
+        }
+    }
 }
 
 /// Device authentication through `robius-authentication` (SR-07, spike S8), behind this
@@ -232,6 +262,14 @@ impl Confirmer for TestResponder {
             "veltrix e2e-confirm: {} (device auth: {})",
             prompt.summary, prompt.device_auth
         );
+        match std::env::var("VELTRIX_E2E_CONFIRM").as_deref() {
+            Ok("approve") => Decision::Approved,
+            _ => Decision::Declined("dialog"),
+        }
+    }
+
+    async fn confirm_link(&self, url: &str) -> Decision {
+        eprintln!("veltrix e2e-confirm: open {url}");
         match std::env::var("VELTRIX_E2E_CONFIRM").as_deref() {
             Ok("approve") => Decision::Approved,
             _ => Decision::Declined("dialog"),

@@ -69,6 +69,9 @@ pub enum Decision {
 pub trait Confirmer: Send + Sync {
     /// Shows `prompt` and waits for the answer.
     fn confirm(&self, prompt: Prompt) -> impl Future<Output = Decision> + Send;
+
+    /// Asks whether to open `url` in the browser, showing it in full ([`crate::links`]).
+    fn confirm_link(&self, url: &str) -> impl Future<Output = Decision> + Send;
 }
 
 #[derive(Debug, Default)]
@@ -280,6 +283,33 @@ impl<E: Engine, C: Confirmer> Bridge<E, C> {
         self.engine.request(method, meta, input).await
     }
 
+    /// Opens a link from the page in the browser, after the user has seen it in full and
+    /// chosen to (see [`crate::links`]). The dialog takes its turn at the gate, so a page can't
+    /// flood the user with links either; a cancelled one counts towards the cooldown.
+    /// `{"opened": false}` when the user cancels.
+    pub async fn open_link(
+        &self,
+        raw: &str,
+        open: impl FnOnce(&str) -> std::io::Result<()>,
+    ) -> Result<Value, RpcError> {
+        let url = crate::links::checked(raw)?;
+        let pending = self.gate.begin()?;
+        let decision = self.confirmer.confirm_link(url.as_str()).await;
+        if let Decision::Declined(_) = decision {
+            self.gate.cancelled();
+            return Ok(json!({ "opened": false }));
+        }
+        drop(pending);
+        open(url.as_str()).map_err(|e| {
+            RpcError::veltrix(
+                "LINK_OPEN_FAILED",
+                format!("the browser couldn't be opened: {e}"),
+                json!({}),
+            )
+        })?;
+        Ok(json!({ "opened": true }))
+    }
+
     /// Closes a challenge that won't be confirmed. Best effort: it expires anyway.
     async fn reject(&self, ids: &Value) {
         let _ = self
@@ -362,6 +392,7 @@ mod tests {
     struct Responder {
         answer: Decision,
         prompts: StdMutex<Vec<Prompt>>,
+        links: StdMutex<Vec<String>>,
         /// Holds the dialog open until notified.
         hold: Option<Arc<tokio::sync::Notify>>,
     }
@@ -371,6 +402,7 @@ mod tests {
             Self {
                 answer,
                 prompts: StdMutex::new(Vec::new()),
+                links: StdMutex::new(Vec::new()),
                 hold: None,
             }
         }
@@ -379,6 +411,14 @@ mod tests {
     impl Confirmer for Arc<Responder> {
         async fn confirm(&self, prompt: Prompt) -> Decision {
             self.prompts.lock().unwrap().push(prompt);
+            if let Some(hold) = &self.hold {
+                hold.notified().await;
+            }
+            self.answer.clone()
+        }
+
+        async fn confirm_link(&self, url: &str) -> Decision {
+            self.links.lock().unwrap().push(url.to_owned());
             if let Some(hold) = &self.hold {
                 hold.notified().await;
             }
@@ -546,5 +586,114 @@ mod tests {
             assert_eq!(error_code(&e), "CONFIRM_DECLINED");
             tokio::time::advance(Duration::from_secs(61)).await;
         }
+    }
+
+    /// A browser that records what it was asked to open.
+    fn browser(opened: &StdMutex<Vec<String>>) -> impl FnOnce(&str) -> std::io::Result<()> + '_ {
+        move |url| {
+            opened.lock().unwrap().push(url.to_owned());
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_link_opens_after_the_user_has_seen_it() {
+        let (b, engine, responder) = bridge(Decision::Approved);
+        let opened = StdMutex::new(Vec::new());
+        let r = b
+            .open_link("https://docs.example.org/deploy", browser(&opened))
+            .await
+            .unwrap();
+        assert_eq!(r, json!({ "opened": true }));
+        assert_eq!(
+            *responder.links.lock().unwrap(),
+            ["https://docs.example.org/deploy"]
+        );
+        assert_eq!(*opened.lock().unwrap(), ["https://docs.example.org/deploy"]);
+        assert!(engine.methods().is_empty(), "the engine isn't involved");
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_link_isnt_opened() {
+        let (b, _, responder) = bridge(Decision::Declined("dialog"));
+        let opened = StdMutex::new(Vec::new());
+        let r = b
+            .open_link("https://example.com/", browser(&opened))
+            .await
+            .unwrap();
+        assert_eq!(r, json!({ "opened": false }));
+        assert_eq!(responder.links.lock().unwrap().len(), 1);
+        assert!(opened.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_refused_link_shows_no_dialog() {
+        let (b, _, responder) = bridge(Decision::Approved);
+        let opened = StdMutex::new(Vec::new());
+        let e = b
+            .open_link("file:///etc/passwd", browser(&opened))
+            .await
+            .unwrap_err();
+        assert_eq!(error_code(&e), "LINK_NOT_ALLOWED");
+        assert!(responder.links.lock().unwrap().is_empty());
+        assert!(opened.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_browser_that_fails_is_reported() {
+        let (b, _, _) = bridge(Decision::Approved);
+        let e = b
+            .open_link("https://example.com/", |_| {
+                Err(std::io::Error::other("no browser"))
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(error_code(&e), "LINK_OPEN_FAILED");
+    }
+
+    #[tokio::test]
+    async fn a_link_waits_its_turn_behind_a_confirmation() {
+        let engine = Arc::new(FakeEngine::default());
+        let hold = Arc::new(tokio::sync::Notify::new());
+        let responder = Arc::new(Responder {
+            hold: Some(Arc::clone(&hold)),
+            ..Responder::new(Decision::Approved)
+        });
+        let b = Arc::new(Bridge::new(Arc::clone(&engine), Arc::clone(&responder)));
+        let first = {
+            let b = Arc::clone(&b);
+            tokio::spawn(async move { b.call("risky.deploy", None, json!({})).await })
+        };
+        while responder.prompts.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        let opened = StdMutex::new(Vec::new());
+        let e = b
+            .open_link("https://example.com/", browser(&opened))
+            .await
+            .unwrap_err();
+        assert_eq!(error_code(&e), "CONFIRM_PENDING");
+        assert!(
+            responder.links.lock().unwrap().is_empty(),
+            "no second dialog"
+        );
+        hold.notify_one();
+        assert!(first.await.unwrap().is_ok());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cancelled_links_count_towards_the_cooldown() {
+        let (b, _, responder) = bridge(Decision::Declined("dialog"));
+        let opened = StdMutex::new(Vec::new());
+        for _ in 0..3 {
+            let r = b.open_link("https://example.com/", browser(&opened)).await;
+            assert_eq!(r.unwrap(), json!({ "opened": false }));
+        }
+        let e = b
+            .open_link("https://example.com/", browser(&opened))
+            .await
+            .unwrap_err();
+        assert_eq!(error_code(&e), "CONFIRM_COOLDOWN");
+        assert_eq!(responder.links.lock().unwrap().len(), 3);
     }
 }
