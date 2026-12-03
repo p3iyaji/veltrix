@@ -483,18 +483,13 @@ pub async fn probe(endpoint: &Endpoint) -> Result<(Docker, Info), (&'static str,
         CLIENT_TIMEOUT,
     )
     .map_err(|m| ("unreachable", m))?;
-    let product = v
-        .platform
-        .as_ref()
-        .map(|p| p.name.clone())
-        .filter(|n| !n.is_empty())
-        .or_else(|| {
-            v.components
-                .as_ref()
-                .and_then(|c| c.first())
-                .map(|c| c.name.clone())
-        })
-        .unwrap_or_else(|| "Docker-compatible runtime".into());
+    let components: Vec<&str> = v
+        .components
+        .iter()
+        .flatten()
+        .map(|c| c.name.as_str())
+        .collect();
+    let product = product_name(v.platform.as_ref().map(|p| p.name.as_str()), &components);
     let info = Info {
         product,
         version: v.version.unwrap_or_default(),
@@ -503,6 +498,21 @@ pub async fn probe(endpoint: &Endpoint) -> Result<(Docker, Info), (&'static str,
         arch: v.arch.unwrap_or_default(),
     };
     Ok((docker, info))
+}
+
+/// The product a runtime's `/version` names: a Podman component when there is one (Podman 6
+/// puts `<os>/<arch>/<distro>` in the platform name, e.g. `linux/arm64/fedora-45`), else the
+/// platform name, else the first component.
+fn product_name(platform: Option<&str>, components: &[&str]) -> String {
+    let podman = components
+        .iter()
+        .find(|c| c.to_ascii_lowercase().contains("podman"));
+    podman
+        .copied()
+        .or(platform.filter(|n| !n.is_empty()))
+        .or(components.first().copied())
+        .unwrap_or("Docker-compatible runtime")
+        .to_owned()
 }
 
 /// The outcome of a detection.
