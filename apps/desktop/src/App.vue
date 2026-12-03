@@ -1,24 +1,14 @@
 <script setup lang="ts">
-// Placeholder shell. The real app skeleton (Pinia, router, typed IPC client) is backlog story
-// E09-01; screens follow the UX information architecture.
-import { onMounted, onUnmounted, ref } from "vue";
-import EngineStatusLine from "./components/EngineStatus.vue";
-import { watchEngine, type EngineStatus } from "./engine";
+// The app skeleton (E09-01): Pinia stores, the router, and the engine IPC client (./ipc.ts).
+import { onMounted, onUnmounted } from "vue";
+import { RouterView } from "vue-router";
+import { useEngineStore } from "./stores/engine";
 
-const tagline = "Build. Test. Ship.";
-const engine = ref<EngineStatus>({ state: "connecting" });
-let stop: (() => void) | undefined;
-
-onMounted(async () => {
-  stop = await watchEngine((s) => (engine.value = s));
-});
-onUnmounted(() => stop?.());
+const engineStore = useEngineStore();
+onMounted(() => void engineStore.start());
+onUnmounted(() => engineStore.stopWatching());
 </script>
 
 <template>
-  <main>
-    <h1>VELTRIX</h1>
-    <p>{{ tagline }}</p>
-    <EngineStatusLine :status="engine" />
-  </main>
+  <RouterView />
 </template>

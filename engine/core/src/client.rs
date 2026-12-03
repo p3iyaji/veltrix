@@ -259,9 +259,121 @@ impl EngineClient {
         }
     }
 
+    /// Splits the connection so the engine's events can be read while requests are sent: the
+    /// desktop core's event connection (E09-01). A task reads everything the engine sends
+    /// into the returned channel, which ends with an error once the connection is gone. The
+    /// channel is bounded, so a slow reader slows the engine's sending, and the engine drops
+    /// log events (reporting a `log_gap`) rather than state events (§4.7).
+    pub fn split(
+        self,
+    ) -> (
+        Requests,
+        tokio::sync::mpsc::Receiver<Result<Incoming, ClientError>>,
+    ) {
+        let (mut reader, writer) = tokio::io::split(self.stream);
+        let (tx, rx) = tokio::sync::mpsc::channel(INCOMING_CAPACITY);
+        tokio::spawn(async move {
+            loop {
+                let got = match read_frame(&mut reader).await {
+                    Ok(Some(p)) => Incoming::parse(&p),
+                    Ok(None) => Err(ClientError::Closed),
+                    Err(e) => Err(ClientError::BadReply(e.to_string())),
+                };
+                let end = got.is_err();
+                if tx.send(got).await.is_err() || end {
+                    return;
+                }
+            }
+        });
+        (
+            Requests {
+                writer,
+                next_id: self.next_id,
+            },
+            rx,
+        )
+    }
+
     /// Waits until the engine closes the connection, skipping anything it sends meanwhile.
     pub async fn closed(&mut self) {
         while let Ok(Some(_)) = read_frame(&mut self.stream).await {}
+    }
+}
+
+/// Messages a split connection holds before its reader waits.
+const INCOMING_CAPACITY: usize = 1_024;
+
+/// Something the engine sent on a split connection.
+#[derive(Debug)]
+pub enum Incoming {
+    /// The response to request `id`.
+    Response {
+        /// The request's ID, from [`Requests::send`].
+        id: u64,
+        /// Its result or error.
+        result: Result<Value, RpcError>,
+    },
+    /// An `event` notification's `params`: `topic`, `seq`, `ts`, `epoch`, `type`, `data`
+    /// (§4.7).
+    Event(Value),
+}
+
+impl Incoming {
+    fn parse(payload: &[u8]) -> Result<Self, ClientError> {
+        let msg: Value = serde_json::from_slice(payload)
+            .map_err(|e| ClientError::BadReply(format!("not JSON: {e}")))?;
+        if let Some(id) = msg.get("id") {
+            let id = id
+                .as_u64()
+                .ok_or_else(|| ClientError::BadReply(format!("response id {id}")))?;
+            let result = match (msg.get("result"), msg.get("error")) {
+                (_, Some(err)) => Err(RpcError {
+                    code: err["code"].as_i64().unwrap_or(0),
+                    message: err["message"].as_str().unwrap_or_default().to_owned(),
+                    data: err.get("data").cloned().unwrap_or(Value::Null),
+                }),
+                (Some(r), None) => Ok(r.clone()),
+                (None, None) => {
+                    return Err(ClientError::BadReply("response without result".into()));
+                }
+            };
+            return Ok(Self::Response { id, result });
+        }
+        match (msg["method"].as_str(), msg.get("params")) {
+            (Some("event"), Some(params)) => Ok(Self::Event(params.clone())),
+            (method, _) => Err(ClientError::BadReply(format!(
+                "unexpected notification {}",
+                method.unwrap_or("without a method")
+            ))),
+        }
+    }
+}
+
+/// The sending half of a split connection ([`EngineClient::split`]).
+#[derive(Debug)]
+pub struct Requests {
+    writer: tokio::io::WriteHalf<ClientStream>,
+    next_id: u64,
+}
+
+impl Requests {
+    /// Sends `method` with `input` in the `{meta, input}` envelope with a fresh
+    /// `operation_id`, and returns the request's ID: its response arrives as
+    /// [`Incoming::Response`] with that ID.
+    pub async fn send(&mut self, method: &str, input: Value) -> Result<u64, ClientError> {
+        let operation_id = crate::ipc::secret::uuid_v7().map_err(ClientError::Io)?;
+        self.next_id += 1;
+        let id = self.next_id;
+        let msg = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": { "meta": { "operation_id": operation_id }, "input": input },
+        });
+        write_frame(&mut self.writer, msg.to_string().as_bytes())
+            .await
+            .map_err(ClientError::Io)?;
+        Ok(id)
     }
 }
 

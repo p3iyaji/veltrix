@@ -145,3 +145,75 @@ async fn only_real_topics_and_desktop_clients_can_subscribe() {
     .await;
     assert_eq!(r["error"]["data"]["code"], "PROTOCOL_UNKNOWN_METHOD");
 }
+
+/// The desktop core's event connection (E09-01): on a split connection, responses and events
+/// arrive interleaved while requests are sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_split_client_reads_events_between_responses() {
+    use veltrix_core::client::{EngineClient, Incoming, read_published};
+    use veltrix_core::launcher::Launcher;
+
+    let home = Home::new("events-split");
+    let (_engine, _endpoint) = start_engine(&home);
+    let mut l = Launcher::new(std::path::PathBuf::new(), "test");
+    l.env = Some(home.env());
+    let info = read_published(&l.paths().unwrap()).unwrap().unwrap();
+    let client = EngineClient::connect(&info, "desktop", "test")
+        .await
+        .unwrap();
+    let (mut requests, mut incoming) = client.split();
+
+    let id = requests
+        .send(
+            "events.subscribe",
+            json!({"topics": [{"topic": "engine", "after_seq": 0}]}),
+        )
+        .await
+        .unwrap();
+    let Some(Ok(Incoming::Response { id: got, result })) = incoming.recv().await else {
+        panic!("the response comes first");
+    };
+    assert_eq!(got, id);
+    let result: EventsSubscribeResult = serde_json::from_value(result.unwrap()).unwrap();
+    let replayed = result.topics[0].replayed;
+    assert!(replayed >= 1);
+    for seq in 1..=replayed {
+        let Some(Ok(Incoming::Event(e))) = incoming.recv().await else {
+            panic!("replayed event {seq}");
+        };
+        assert_eq!(
+            (e["topic"].as_str(), e["seq"].as_u64()),
+            (Some("engine"), Some(seq))
+        );
+    }
+
+    // An earlier epoch's place on an in-memory topic replays this run from its start.
+    let id = requests
+        .send(
+            "events.subscribe",
+            json!({"topics": [{"topic": "engine", "after_seq": 999,
+                               "epoch": "0193a4b2-0000-7000-8000-000000000000"}]}),
+        )
+        .await
+        .unwrap();
+    let Some(Ok(Incoming::Response { id: got, result })) = incoming.recv().await else {
+        panic!("the second response");
+    };
+    assert_eq!(got, id);
+    let result: EventsSubscribeResult = serde_json::from_value(result.unwrap()).unwrap();
+    assert!(result.topics[0].replayed >= replayed, "{result:?}");
+
+    // An error comes back as the response's result.
+    let id = requests.send("no.such_method", json!({})).await.unwrap();
+    loop {
+        match incoming.recv().await {
+            Some(Ok(Incoming::Response { id: got, result })) => {
+                assert_eq!(got, id);
+                assert!(result.is_err());
+                break;
+            }
+            Some(Ok(Incoming::Event(_))) => {}
+            other => panic!("{other:?}"),
+        }
+    }
+}

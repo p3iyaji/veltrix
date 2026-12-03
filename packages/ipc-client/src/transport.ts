@@ -1,0 +1,19 @@
+/** How the client reaches the Tauri core: its commands and events. */
+export interface Transport {
+  /** Runs a core command; rejects with what the command returned as its error. */
+  invoke<T>(command: string, args: Record<string, unknown>): Promise<T>;
+  /** Listens for a core event; resolves to a function that stops listening. */
+  listen<T>(event: string, handler: (payload: T) => void): Promise<() => void>;
+}
+
+/** The core's commands and events (apps/desktop/src-tauri). */
+export const COMMANDS = {
+  call: "engine_call",
+  subscribe: "events_subscribe",
+  unsubscribe: "events_unsubscribe",
+} as const;
+
+export const EVENTS = {
+  event: "engine-event",
+  resumed: "engine-events-resumed",
+} as const;

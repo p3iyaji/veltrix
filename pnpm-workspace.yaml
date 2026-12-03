@@ -5,9 +5,10 @@ packages:
 # Supply-chain settings (SR-19)
 # Don't install versions published less than 3 days ago (minutes).
 minimumReleaseAge: 4320
-# Dependency install scripts are blocked unless listed here.
-onlyBuiltDependencies:
-  - esbuild
+# Dependency install scripts are blocked unless allowed here (`name: true`); `name: false`
+# refuses one without a warning. None is allowed: no dependency has an install script since
+# Vite 8 replaced esbuild with rolldown.
+allowBuilds: {}
 saveExact: true
 
 # Security overrides for transitive dependencies Dependabot can't update.

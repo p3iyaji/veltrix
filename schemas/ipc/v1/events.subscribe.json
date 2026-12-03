@@ -37,6 +37,10 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "Replay events after this seq first."
+              },
+              "epoch": {
+                "$ref": "common.json#/$defs/Uuid",
+                "description": "The epoch after_seq was seen in. If it isn't the engine's current epoch and the topic's seq numbers started again (topics held only in memory), replay starts from this run's first event instead."
               }
             }
           }

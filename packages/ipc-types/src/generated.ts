@@ -520,6 +520,10 @@ export interface EventsSubscribeInput {
        * Replay events after this seq first.
        */
       after_seq?: number;
+      /**
+       * A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs).
+       */
+      epoch?: string;
     },
     ...{
       topic: Topic;
@@ -527,6 +531,10 @@ export interface EventsSubscribeInput {
        * Replay events after this seq first.
        */
       after_seq?: number;
+      /**
+       * A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs).
+       */
+      epoch?: string;
     }[]
   ];
 }
