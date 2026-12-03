@@ -4,7 +4,6 @@ use super::*;
 use crate::runtime::check::{PROBE_IMAGE, probe_image};
 use crate::runtime::container::{Exit, Network, Spec, run};
 use crate::runtime::image::{ensure, platform};
-use crate::runtime::{Search, detect};
 use crate::test_support::TempDir;
 
 fn labels(run: [u8; 16]) -> Labels {
@@ -117,7 +116,7 @@ fn the_tar_leaves_out_git_and_metadata_files() {
 }
 
 async fn real() -> Option<(Docker, Host, String)> {
-    let d = detect(&Search::system(), None).await;
+    let d = crate::test_support::test_runtime().await;
     let (i, docker) = d.selected.clone()?;
     let info = d.reports[i].info.clone()?;
     if info.os != "linux" {

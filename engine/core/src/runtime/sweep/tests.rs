@@ -1,6 +1,5 @@
 use super::*;
 use crate::ipc::secret::uuid_string;
-use crate::runtime::{Search, detect};
 use crate::test_support::TempDir;
 
 fn labels(pairs: &[(&str, &str)]) -> HashMap<String, String> {
@@ -148,7 +147,7 @@ async fn insert_job(db: &Database, id: [u8; 16], finished: bool) {
 /// Against a real runtime: only this install's resources of finished or unknown jobs go.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_real_sweep_removes_only_this_installs_orphans() {
-    let d = detect(&Search::system(), None).await;
+    let d = crate::test_support::test_runtime().await;
     let Some((i, docker)) = d.selected.clone() else {
         eprintln!("no container runtime: skipped");
         return;

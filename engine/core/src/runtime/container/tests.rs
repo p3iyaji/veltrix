@@ -1,5 +1,5 @@
 use super::*;
-use crate::runtime::{Search, detect};
+use crate::runtime::Search;
 use crate::test_support::TempDir;
 
 const JOB: [u8; 16] = [0x21; 16];
@@ -238,7 +238,7 @@ async fn leftovers_wait_for_a_runtime() {
 
 /// A runtime running Linux containers, or `None` (the test then passes, saying so).
 async fn real() -> Option<(Docker, Host)> {
-    let d = detect(&Search::system(), None).await;
+    let d = crate::test_support::test_runtime().await;
     let (i, docker) = d.selected.clone()?;
     let info = d.reports[i].info.clone()?;
     if info.os != "linux" {
@@ -418,7 +418,7 @@ async fn a_cancel_stops_the_container_and_leftovers_are_cleared() {
         .await
         .unwrap();
     let state = Arc::new(RuntimeState::new());
-    state.refresh(None).await;
+    state.set(crate::test_support::test_runtime().await);
     let l = RuntimeLeftovers::new(state, INSTALL.into());
     l.clear(job).await;
     assert_eq!(l.pending(), 0);

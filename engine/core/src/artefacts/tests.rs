@@ -1,7 +1,6 @@
 use super::*;
 use crate::runtime::check::probe_image;
 use crate::runtime::image::{ensure, platform};
-use crate::runtime::{Search, detect};
 use crate::test_support::TempDir;
 
 #[test]
@@ -106,7 +105,7 @@ async fn the_same_digest_keeps_one_row() {
 /// cancel leaves nothing behind.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_real_image_is_saved_compressed() {
-    let detected = detect(&Search::system(), None).await;
+    let detected = crate::test_support::test_runtime().await;
     let Some((i, docker)) = detected.selected.clone() else {
         eprintln!("no container runtime: skipped");
         return;

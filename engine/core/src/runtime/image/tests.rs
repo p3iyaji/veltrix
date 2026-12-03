@@ -1,6 +1,5 @@
 use super::*;
 use crate::runtime::check::{PROBE_IMAGE, probe_image};
-use crate::runtime::{Search, detect};
 use bollard::models::{ImageManifestSummaryImageData, OciPlatform};
 
 const A: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -105,7 +104,7 @@ fn manifest_lists_decide_the_platform_digest() {
 /// and verified, found again without a pull, and a wrong platform digest is refused.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_real_runtime_pulls_and_verifies() {
-    let detected = detect(&Search::system(), None).await;
+    let detected = crate::test_support::test_runtime().await;
     let Some((i, docker)) = detected.selected.clone() else {
         eprintln!("no container runtime: skipped");
         return;
