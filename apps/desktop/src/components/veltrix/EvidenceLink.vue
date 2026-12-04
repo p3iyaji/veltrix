@@ -3,6 +3,7 @@
 // file: VELTRIX's viewer, or the user's editor later (UX O4).
 import { FileCode } from "@lucide/vue";
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 
 const props = defineProps<{
   /** The path as it appears in the project, e.g. "config/database.php". */
@@ -13,8 +14,11 @@ const props = defineProps<{
 
 const emit = defineEmits<{ open: [{ path: string; line?: number; column?: number }] }>();
 
-const text = computed(() => (props.line ? `${props.path}:${props.line}` : props.path));
-const name = computed(() => (props.line ? `Open ${props.path}, line ${props.line}` : `Open ${props.path}`));
+const { t } = useI18n();
+const text = computed(() => (props.line ? t("evidence.location", { path: props.path, line: props.line }) : props.path));
+const name = computed(() =>
+  props.line ? t("evidence.openLine", { path: props.path, line: props.line }) : t("evidence.open", { path: props.path }),
+);
 </script>
 
 <template>

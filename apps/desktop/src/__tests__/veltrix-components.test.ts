@@ -13,6 +13,7 @@ import {
   type TimelineStep,
 } from "@/components/veltrix";
 import { engine } from "@/ipc";
+import { regions, resetAnnouncer } from "@/lib/announcer";
 
 vi.mock("@/ipc", () => ({ engine: { openExternal: vi.fn() } }));
 const toastError = vi.hoisted(() => vi.fn());
@@ -69,8 +70,9 @@ describe("StepTimeline", () => {
   });
 
   it("announces state changes, not other updates", async () => {
+    resetAnnouncer();
     const w = mount(StepTimeline, { props: { steps } });
-    const live = () => w.find("[aria-live]").text();
+    const live = () => regions.polite.text;
     expect(live()).toBe("");
 
     await w.setProps({ steps: steps.map((s) => (s.id === "b" ? { ...s, progress: 80, detail: "half way" } : s)) });

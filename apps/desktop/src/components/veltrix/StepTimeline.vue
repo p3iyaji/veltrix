@@ -1,14 +1,17 @@
 <script setup lang="ts">
 // Deployment and run steps (UX §12.2): an ordered list, the current step marked for assistive
-// technology (aria-current="step"), and a polite live region that announces state changes,
-// not every update (UX §10.3, §13.1).
+// technology (aria-current="step"), and state changes announced through the app's throttled
+// live region, not every update (UX §10.3, §13.1; lib/announcer.ts).
 import { Ban, Check, CircleDashed, LoaderCircle, Minus, X } from "@lucide/vue";
-import { ref, watch } from "vue";
+import { useId, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { useAnnouncer } from "@/lib/announcer";
 import { STEP_STATE_LABELS, type TimelineStep } from "./status";
 
 const props = withDefaults(defineProps<{ steps: TimelineStep[]; label?: string }>(), {
-  label: "Steps",
+  label: undefined,
 });
+const { t } = useI18n();
 
 const icons = {
   done: { icon: Check, class: "text-success-solid" },
@@ -19,14 +22,18 @@ const icons = {
   cancelled: { icon: Ban, class: "text-fg-secondary" },
 } as const;
 
-const announcement = ref("");
+const { announce } = useAnnouncer(`timeline:${useId()}`);
 watch(
   () => props.steps.map((s) => [s.id, s.state, s.label] as const),
   (now, before) => {
     const was = new Map(before.map(([id, state]) => [id, state]));
     const changed = now.filter(([id, state]) => was.has(id) && was.get(id) !== state);
     if (changed.length) {
-      announcement.value = changed.map(([, state, label]) => `${label}: ${STEP_STATE_LABELS[state]}`).join(". ");
+      announce(
+        changed
+          .map(([, state, label]) => t("steps.announce", { label, state: STEP_STATE_LABELS[state] }))
+          .join(t("steps.announceSeparator")),
+      );
     }
   },
 );
@@ -35,7 +42,7 @@ watch(
 <template>
   <div>
     <ol
-      :aria-label="label"
+      :aria-label="label ?? t('steps.label')"
       class="flex flex-col"
     >
       <li
@@ -63,7 +70,7 @@ watch(
             'text-danger': step.state === 'failed',
           }"
         >
-          {{ step.label }}<span class="sr-only"> ({{ STEP_STATE_LABELS[step.state] }})</span>
+          {{ step.label }}<span class="sr-only">{{ t("steps.stateSuffix", { state: STEP_STATE_LABELS[step.state] }) }}</span>
         </span>
         <span
           :class="step.state === 'running' ? 'text-progress' : 'text-fg-secondary'"
@@ -80,7 +87,7 @@ watch(
           <span
             v-if="step.state === 'running' && step.progress !== undefined"
             role="progressbar"
-            :aria-label="`${step.label} progress`"
+            :aria-label="t('steps.progress', { label: step.label })"
             :aria-valuenow="Math.round(step.progress)"
             aria-valuemin="0"
             aria-valuemax="100"
@@ -94,11 +101,5 @@ watch(
         </span>
       </li>
     </ol>
-    <p
-      class="sr-only"
-      aria-live="polite"
-    >
-      {{ announcement }}
-    </p>
   </div>
 </template>

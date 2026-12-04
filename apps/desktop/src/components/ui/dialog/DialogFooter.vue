@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from "vue"
 import { cn } from "@/lib/utils"
 import { DialogClose } from "reka-ui"
+import { useI18n } from "vue-i18n"
 import { Button } from '@/components/ui/button'
 
 const props = withDefaults(defineProps<{
@@ -10,6 +11,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   showCloseButton: false,
 })
+const { t } = useI18n()
 </script>
 
 <template>
@@ -23,7 +25,7 @@ const props = withDefaults(defineProps<{
       as-child
     >
       <Button variant="outline">
-        Close
+        {{ t("ui.close") }}
       </Button>
     </DialogClose>
   </div>

@@ -3,6 +3,7 @@
 // so jobs carry on whatever screen is open (P6).
 import { LoaderCircle } from "@lucide/vue";
 import { storeToRefs } from "pinia";
+import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useJobsStore } from "@/stores/jobs";
@@ -12,6 +13,7 @@ import JobRow from "./JobRow.vue";
 const jobs = useJobsStore();
 const { active, count } = storeToRefs(jobs);
 const { jobsOpen: open } = storeToRefs(useShellStore());
+const { t } = useI18n();
 </script>
 
 <template>
@@ -20,7 +22,7 @@ const { jobsOpen: open } = storeToRefs(useShellStore());
       <button
         type="button"
         data-shell="jobs"
-        :aria-label="count ? `Jobs: ${count} running` : 'Jobs: none running'"
+        :aria-label="t('shell.jobs.buttonLabel', { count })"
         :class="count ? 'border-progress/40 bg-progress-bg text-progress' : 'bg-raised text-fg-secondary'"
         class="inline-flex h-8 items-center gap-2 rounded-md border px-3 text-sm font-medium"
       >
@@ -29,17 +31,17 @@ const { jobsOpen: open } = storeToRefs(useShellStore());
           class="size-4"
           aria-hidden="true"
         />
-        <span aria-hidden="true">{{ count ? `${count} running` : "No jobs" }}</span>
+        <span aria-hidden="true">{{ t("shell.jobs.button", { count }) }}</span>
       </button>
     </SheetTrigger>
     <SheetContent class="w-96 sm:max-w-md">
       <SheetHeader>
-        <SheetTitle>Jobs</SheetTitle>
-        <SheetDescription>{{ count ? `${count} running or waiting` : "Nothing is running." }}</SheetDescription>
+        <SheetTitle>{{ t("shell.jobs.title") }}</SheetTitle>
+        <SheetDescription>{{ t("shell.jobs.description", { count }) }}</SheetDescription>
       </SheetHeader>
       <ul
         v-if="count"
-        aria-label="Running jobs"
+        :aria-label="t('shell.jobs.listLabel')"
         class="flex flex-col overflow-y-auto px-4"
       >
         <JobRow
@@ -53,14 +55,14 @@ const { jobsOpen: open } = storeToRefs(useShellStore());
         v-else
         class="px-4 text-fg-secondary"
       >
-        Jobs you start appear here with their progress.
+        {{ t("shell.jobs.empty") }}
       </p>
       <RouterLink
         to="/activity"
         class="mt-auto px-4 pb-4 text-link underline-offset-4 hover:underline"
         @click="open = false"
       >
-        All activity
+        {{ t("shell.jobs.allActivity") }}
       </RouterLink>
     </SheetContent>
   </Sheet>

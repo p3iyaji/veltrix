@@ -3,25 +3,32 @@
 // keychain, with what to do when one fails. The runtime's install options and fixes come
 // from runtime.guide (E08-07): free and open-source first, with licence notes.
 import { LoaderCircle, RefreshCw } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import ExternalLink from "@/components/veltrix/ExternalLink.vue";
 import StatusBadge from "@/components/veltrix/StatusBadge.vue";
 import { useSetupStore } from "@/stores/setup";
 
 const setup = useSetupStore();
+const { t } = useI18n();
 
-const LICENCES = {
-  open_source: "Open source",
-  free_personal: "Free for personal use",
-  paid_for_larger_organisations: "Paid for larger organisations",
-} as const;
+function licence(l: "open_source" | "free_personal" | "paid_for_larger_organisations") {
+  switch (l) {
+    case "open_source":
+      return t("checks.licence.open_source");
+    case "free_personal":
+      return t("checks.licence.free_personal");
+    case "paid_for_larger_organisations":
+      return t("checks.licence.paid_for_larger_organisations");
+  }
+}
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
     <ul
       class="flex flex-col divide-y divide-border rounded-lg border border-border bg-raised"
-      aria-label="Checks"
+      :aria-label="t('checks.listLabel')"
     >
       <li
         v-for="row in setup.rows"
@@ -46,7 +53,7 @@ const LICENCES = {
               class="size-4 animate-spin"
               aria-hidden="true"
             />
-            Checking
+            {{ t("checks.checking") }}
           </span>
           <StatusBadge
             v-else
@@ -84,7 +91,7 @@ const LICENCES = {
           <ul
             v-if="setup.guide.options.length && (setup.guide.state === 'missing' || setup.guide.state === 'too_old')"
             class="flex flex-col gap-3"
-            aria-label="Runtimes you can install"
+            :aria-label="t('checks.runtimesLabel')"
           >
             <li
               v-for="option in setup.guide.options"
@@ -93,14 +100,14 @@ const LICENCES = {
             >
               <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span class="font-semibold">{{ option.name }}</span>
-                <span class="text-sm text-fg-secondary">{{ LICENCES[option.licence] }}</span>
+                <span class="text-sm text-fg-secondary">{{ licence(option.licence) }}</span>
               </div>
               <p class="text-fg-secondary">
                 {{ option.licence_note }}
               </p>
               <p>{{ option.install }}</p>
               <ExternalLink :href="option.url">
-                Get {{ option.name }}
+                {{ t("checks.get", { name: option.name }) }}
               </ExternalLink>
             </li>
           </ul>
@@ -131,7 +138,7 @@ const LICENCES = {
       role="alert"
       class="rounded-lg bg-danger-bg px-4 py-3 text-danger"
     >
-      The checks couldn't run: {{ setup.error }}
+      {{ t("checks.failed", { error: setup.error }) }}
     </div>
 
     <div>
@@ -144,7 +151,7 @@ const LICENCES = {
           class="size-4"
           aria-hidden="true"
         />
-        Check again
+        {{ t("common.checkAgain") }}
       </Button>
     </div>
   </div>

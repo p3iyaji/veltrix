@@ -5,6 +5,7 @@
 import { Bell, CircleCheck, CircleX, Info, TriangleAlert, X } from "@lucide/vue";
 import { storeToRefs } from "pinia";
 import { ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -13,6 +14,7 @@ import { useNotificationsStore, type Notice } from "@/stores/notifications";
 import { useShellStore } from "@/stores/shell";
 
 const store = useNotificationsStore();
+const { t } = useI18n();
 const { notices, unread } = storeToRefs(store);
 const { notificationsOpen: open } = storeToRefs(useShellStore());
 
@@ -49,7 +51,7 @@ async function act(n: Notice, what: "resume" | "cancel") {
       <button
         type="button"
         data-shell="notifications"
-        :aria-label="unread ? `Notifications: ${unread} unread` : 'Notifications'"
+        :aria-label="t('notifications.buttonLabel', { count: unread })"
         class="relative inline-flex size-8 items-center justify-center rounded-md border bg-raised text-fg-secondary hover:text-fg"
       >
         <Bell
@@ -69,7 +71,7 @@ async function act(n: Notice, what: "resume" | "cancel") {
     >
       <div class="flex items-center justify-between border-b px-4 py-3">
         <h2 class="text-md">
-          Notifications
+          {{ t("notifications.title") }}
         </h2>
         <Button
           v-if="unread"
@@ -78,12 +80,12 @@ async function act(n: Notice, what: "resume" | "cancel") {
           class="h-auto p-0"
           @click="store.markAllRead()"
         >
-          Mark all as read
+          {{ t("notifications.markAllRead") }}
         </Button>
       </div>
       <ul
         v-if="notices.length"
-        aria-label="Notifications"
+        :aria-label="t('notifications.title')"
         class="flex max-h-[28rem] flex-col overflow-y-auto"
       >
         <li
@@ -104,7 +106,7 @@ async function act(n: Notice, what: "resume" | "cancel") {
               <span
                 v-if="!n.read"
                 class="sr-only"
-              >Unread: </span>{{ n.title }}
+              >{{ t("notifications.unread") }}</span>{{ n.title }}
             </p>
             <p
               v-if="n.body"
@@ -112,12 +114,11 @@ async function act(n: Notice, what: "resume" | "cancel") {
             >
               {{ n.body }}
             </p>
-            <p
+            <time
               class="text-xs text-fg-secondary"
+              :datetime="n.at.toISOString()"
               :title="fullTime(n.at)"
-            >
-              {{ timeAgo(n.at) }}
-            </p>
+            >{{ timeAgo(n.at) }}</time>
             <div
               v-if="n.jobId"
               class="flex flex-wrap gap-2 pt-1"
@@ -128,7 +129,7 @@ async function act(n: Notice, what: "resume" | "cancel") {
                   :disabled="busy === n.id"
                   @click="act(n, 'resume')"
                 >
-                  Resume
+                  {{ t("common.resume") }}
                 </Button>
                 <Button
                   size="xs"
@@ -136,7 +137,7 @@ async function act(n: Notice, what: "resume" | "cancel") {
                   :disabled="busy === n.id"
                   @click="act(n, 'cancel')"
                 >
-                  Cancel job
+                  {{ t("common.cancelJob") }}
                 </Button>
               </template>
               <Button
@@ -148,7 +149,7 @@ async function act(n: Notice, what: "resume" | "cancel") {
                   :to="`/activity/jobs/${n.jobId}`"
                   @click="open = false"
                 >
-                  Open
+                  {{ t("common.open") }}
                 </RouterLink>
               </Button>
             </div>
@@ -163,7 +164,7 @@ async function act(n: Notice, what: "resume" | "cancel") {
           <button
             v-if="!n.interrupted"
             type="button"
-            :aria-label="`Dismiss: ${n.title}`"
+            :aria-label="t('common.dismiss', { title: n.title })"
             class="size-6 shrink-0 rounded-sm text-fg-secondary hover:bg-selected hover:text-fg"
             @click="store.dismiss(n.id)"
           >
@@ -178,7 +179,7 @@ async function act(n: Notice, what: "resume" | "cancel") {
         v-else
         class="px-4 py-6 text-center text-fg-secondary"
       >
-        Nothing new.
+        {{ t("notifications.empty") }}
       </p>
     </PopoverContent>
   </Popover>

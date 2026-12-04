@@ -1,0 +1,511 @@
+{
+  "app": {
+    "name": "VELTRIX",
+    "tagline": "Build. Test. Ship.",
+    "documentTitle": "{title} · VELTRIX"
+  },
+  "nav": {
+    "home": {
+      "title": "Home"
+    },
+    "projects": {
+      "title": "Projects",
+      "purpose": "Your projects: open a folder, clone a repository or start from a template."
+    },
+    "servers": {
+      "title": "Servers",
+      "purpose": "The servers you deploy to, their inspections and change plans."
+    },
+    "approvals": {
+      "title": "Approvals",
+      "purpose": "Production changes waiting for your confirmation."
+    },
+    "activity": {
+      "title": "Activity",
+      "purpose": "Every job, and the audit log of what changed and who approved it."
+    },
+    "settings": {
+      "title": "Settings",
+      "purpose": "Mode, container runtime, Git, security, updates, privacy, notifications and diagnostics."
+    },
+    "welcome": "Welcome",
+    "job": "Job",
+    "design": "Design system"
+  },
+  "shell": {
+    "skip": "Skip to content",
+    "homeLink": "VELTRIX home",
+    "search": "Search or run a command…",
+    "shortcutMac": "⌘K",
+    "shortcutOther": "Ctrl K",
+    "sidebar": {
+      "label": "Main",
+      "expand": "Expand the sidebar",
+      "collapse": "Collapse the sidebar",
+      "collapseShort": "Collapse"
+    },
+    "palette": {
+      "title": "Command palette",
+      "description": "Go somewhere or run an action",
+      "empty": "Nothing matches.",
+      "goTo": "Go to",
+      "actions": "Actions",
+      "showJobs": "Show running jobs",
+      "showNotifications": "Show notifications",
+      "restartEngine": "Restart the engine"
+    },
+    "jobs": {
+      "buttonLabel": "{count, plural, =0 {Jobs: none running} other {Jobs: # running}}",
+      "button": "{count, plural, =0 {No jobs} other {# running}}",
+      "title": "Jobs",
+      "description": "{count, plural, =0 {Nothing is running.} other {# running or waiting}}",
+      "listLabel": "Running jobs",
+      "empty": "Jobs you start appear here with their progress.",
+      "allActivity": "All activity"
+    }
+  },
+  "common": {
+    "open": "Open",
+    "resume": "Resume",
+    "cancelJob": "Cancel job",
+    "cancelEllipsis": "Cancel…",
+    "keepRunning": "Keep running",
+    "restart": "Restart",
+    "diagnostics": "Diagnostics",
+    "copy": "Copy",
+    "copied": "Copied",
+    "checkAgain": "Check again",
+    "checking": "Checking…",
+    "dismiss": "Dismiss: {title}",
+    "listSeparator": " · "
+  },
+  "jobs": {
+    "progressLabel": "{kind} progress",
+    "cancelConfirm": "Cancel this job? It stops at its next safe point.",
+    "state": {
+      "queued": "Waiting",
+      "preparing": "Preparing",
+      "running": "Running",
+      "waiting_approval": "Waiting for approval",
+      "cancelling": "Cancelling",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "timed_out": "Timed out",
+      "cancelled": "Cancelled",
+      "skipped": "Skipped",
+      "interrupted": "Interrupted"
+    }
+  },
+  "notifications": {
+    "buttonLabel": "{count, plural, =0 {Notifications} other {Notifications: # unread}}",
+    "title": "Notifications",
+    "markAllRead": "Mark all as read",
+    "unread": "Unread: ",
+    "empty": "Nothing new.",
+    "interrupted": {
+      "title": "{kind} was interrupted",
+      "body": "VELTRIX stopped while it was running. Resume it from where it stopped, or cancel it."
+    },
+    "ended": {
+      "succeeded": "{kind} finished",
+      "failed": "{kind} failed",
+      "timed_out": "{kind} ran out of time",
+      "cancelled": "{kind} was cancelled"
+    },
+    "recovered": {
+      "title": "VELTRIX recovered after a restart",
+      "body": "{parts}.",
+      "separator": "; ",
+      "interrupted": "{count, plural, one {# interrupted job is waiting for you} other {# interrupted jobs are waiting for you}}",
+      "changePlans": "{count, plural, one {# server change plan stopped part-way} other {# server change plans stopped part-way}}",
+      "requeued": "{count, plural, one {# waiting job will start again} other {# waiting jobs will start again}}",
+      "unscheduled": "{count, plural, one {# job can't run in this version and stays waiting} other {# jobs can't run in this version and stay waiting}}"
+    }
+  },
+  "engine": {
+    "status": {
+      "connecting": "Starting the engine…",
+      "connected": "Engine {version} running.",
+      "connectedReused": "Engine {version} running (already started).",
+      "restarting": "The engine stopped unexpectedly; restarting it…",
+      "stopped": "The engine has stopped.",
+      "unavailable": "Open VELTRIX as the desktop app to use the engine.",
+      "failed": "The engine couldn't be started: {reason}",
+      "doctor": "To check your system, run {command}.",
+      "log": "Engine log: {path}",
+      "logTail": "{count, plural, one {Last line of the engine log} other {Last # lines of the engine log}}"
+    },
+    "indicator": {
+      "engine": "Engine",
+      "containers": "Containers",
+      "git": "Git",
+      "checking": "Checking…",
+      "notFound": "Not found",
+      "ready": "Ready",
+      "gitVersion": "Git {version}",
+      "explain": {
+        "connecting": "Looking for the engine, or starting it.",
+        "restarting": "The engine stopped unexpectedly ({reason}). Starting it again.",
+        "stopped": "The engine has stopped. Restart it to carry on.",
+        "failed": "The engine couldn't be started: {reason}",
+        "unavailable": "Open VELTRIX as the desktop app to use the engine."
+      },
+      "diagnosticsTitle": "Engine diagnostics",
+      "diagnosticsDescription": "Why the engine couldn't be started, and where its logs are."
+    },
+    "label": {
+      "starting": "Engine starting",
+      "ready": "Engine ready",
+      "draining": "Finishing jobs",
+      "stopping": "Engine stopping",
+      "connecting": "Starting the engine",
+      "restarting": "Restarting the engine",
+      "stopped": "Engine stopped",
+      "failed": "Engine not running",
+      "unavailable": "Desktop app only"
+    }
+  },
+  "settings": {
+    "sections": {
+      "general": "General",
+      "mode": "Mode",
+      "runtime": "Container runtime",
+      "git": "Git",
+      "security": "Security",
+      "updates": "Updates & catalogue",
+      "privacy": "Privacy",
+      "notifications": "Notifications",
+      "diagnostics": "Diagnostics",
+      "about": "About"
+    },
+    "limits": {
+      "limit_container_steps": {
+        "label": "Container steps at once",
+        "help": "Across all projects. Automatic is half your computer's processors, so it stays usable."
+      },
+      "limit_pipeline_runs": {
+        "label": "Pipeline runs at once, per project",
+        "help": "Others wait their turn."
+      },
+      "limit_ssh_per_server": {
+        "label": "SSH connections at once, per server",
+        "help": "More can trip a server's connection limits."
+      },
+      "limit_git_network": {
+        "label": "Git network operations at once",
+        "help": "Fetch, pull, push and clone."
+      },
+      "limit_discovery": {
+        "label": "Project discoveries at once",
+        "help": "Reading a project to work out how it's built."
+      }
+    },
+    "runtime": {
+      "chosen": "Runtime chosen",
+      "automaticAgain": "Back to automatic detection",
+      "chooseFailed": "The runtime couldn't be chosen",
+      "readFailed": "The runtime couldn't be read: {error}",
+      "inUse": "In use",
+      "details": "API {api} · {os}/{arch} · {how, select, chosen {chosen by you} other {found automatically}}",
+      "noneAnswering": "No container runtime is answering.",
+      "findAutomatically": "Find it automatically",
+      "automaticHelp": "VELTRIX then uses the first runtime it finds.",
+      "alsoFound": "Also found",
+      "candidate": "{state} · found through {source}",
+      "use": "Use",
+      "useLabel": "Use {name}",
+      "capabilitiesTitle": "What it can do",
+      "notChecked": "Not checked yet.",
+      "source": {
+        "DOCKER_HOST": "the DOCKER_HOST variable",
+        "selected": "your choice",
+        "context": "Docker context {name}"
+      },
+      "state": {
+        "available": "Answering",
+        "too_old": "Too old",
+        "unreachable": "Not answering",
+        "missing": "Not running",
+        "unsupported": "Not supported"
+      },
+      "capability": {
+        "api_version": "API version",
+        "architecture": "Processor architecture",
+        "image_pull": "Pulling images",
+        "networks_internal": "Private networks",
+        "volumes": "Volumes",
+        "resource_limits": "Memory and CPU limits",
+        "bind_mount": "Sharing your project folder",
+        "dns_isolation": "Network isolation for tests",
+        "save_load": "Saving and loading images",
+        "build": "Building images",
+        "buildkit": "BuildKit",
+        "cross_platform": "Building for other processors"
+      }
+    },
+    "security": {
+      "on": "Device authentication is on",
+      "off": "Device authentication is off",
+      "unchanged": "Device authentication wasn't changed",
+      "failed": "Device authentication couldn't be changed",
+      "method": {
+        "local_authentication": "Touch ID or your Mac's password",
+        "windows_hello": "Windows Hello",
+        "polkit": "your computer password"
+      },
+      "title": "Device authentication",
+      "help": "Before risky actions, such as deploying to production or exporting secrets, VELTRIX asks you to prove it's you, so nobody can do them from your unlocked computer. Turning this on or off asks you to authenticate first.",
+      "helpWith": "Before risky actions, such as deploying to production or exporting secrets, VELTRIX asks you to prove it's you with {method}, so nobody can do them from your unlocked computer. Turning this on or off asks you to authenticate first.",
+      "unavailable": "This computer can't do device authentication, so risky actions only ask you to confirm.",
+      "fix": {
+        "polkit": "Install VELTRIX from its .deb or .rpm package to use your computer password.",
+        "windows_hello": "Set up Windows Hello in Settings › Accounts › Sign-in options.",
+        "local_authentication": "Set a password for your Mac user in System Settings › Users & Groups."
+      },
+      "secrets": "Secrets",
+      "export": "Exporting your secrets to an encrypted file, to move them to another computer, isn't available yet."
+    },
+    "diagnostics": {
+      "loggingFailed": "Logging couldn't be changed",
+      "copyFailed": "Couldn't copy; select the text instead",
+      "summary": "Summary",
+      "notConnected": "The engine isn't connected.",
+      "summaryNote": "It has no file paths, server names or secrets. A full diagnostic report isn't available yet.",
+      "debugTitle": "Detailed logging",
+      "debugHelp": "Writes more detail to the engine's log while you reproduce a problem, then turns itself off.",
+      "debugUntil": "On until {time}."
+    },
+    "general": {
+      "saveFailed": "The setting couldn't be saved",
+      "appearance": "Appearance",
+      "theme": {
+        "system": "System",
+        "systemText": "Light or dark, as your computer is set.",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "onboarding": "Onboarding",
+      "onboardingHelp": "Go through the first-run checks and choices again. Nothing changes until you finish.",
+      "runOnboarding": "Run onboarding again",
+      "limitsTitle": "How much runs at once",
+      "limitsHelp": "More at once finishes sooner but makes your computer and servers busier. Jobs already running keep going; new limits apply to jobs that start after you save. Deployments to an environment always run one at a time.",
+      "limitHelp": "{help} {min}–{max}.",
+      "automatic": "Automatic",
+      "saveLimits": "Save limits",
+      "limitsSaved": "Limits saved",
+      "discard": "Discard changes"
+    },
+    "page": {
+      "title": "Settings",
+      "sectionsLabel": "Settings sections",
+      "outside": "Settings are kept by the engine, in the VELTRIX desktop app.",
+      "waiting": "Waiting for the engine…"
+    },
+    "mode": {
+      "intro": "Both modes can do everything, and switching never changes your projects. A project can have its own mode; until it does, it follows this one.",
+      "guided": {
+        "title": "Guided",
+        "text": "Plain language, explanations as you go, and step-by-step wizards for deployments."
+      },
+      "advanced": {
+        "title": "Advanced",
+        "text": "Technical terms, full detail first, raw logs and commands shown, deployments on one page."
+      }
+    },
+    "git": {
+      "about": "VELTRIX uses the Git installed on your computer, with your own configuration and credentials. It needs version 2.34 or later."
+    },
+    "updates": {
+      "version": "You're using VELTRIX {version}.",
+      "automatic": "Automatic updates, with a choice of stable or beta versions, aren't available yet. Until then, install new versions yourself.",
+      "catalogue": "The catalogue of runtimes and frameworks VELTRIX knows is built in. Updating it separately, and proposing updates to your projects' versions, isn't available yet."
+    },
+    "privacy": {
+      "telemetry": "Share anonymous usage data",
+      "telemetryHelp": "Which screens and features are used, how long jobs take, and crash reports. Never your source code, secrets, host names or IP addresses. Everything works with it off.",
+      "local": "Your code, secrets and servers stay on your computer. VELTRIX has no account."
+    },
+    "notifications": {
+      "bell": "While VELTRIX is open, the bell in the top bar collects finished and failed jobs, jobs that were interrupted and can be resumed, and what happened when VELTRIX restarted.",
+      "later": "Choosing which notifications you get, and system notifications while VELTRIX is in the background, aren't available yet."
+    },
+    "about": {
+      "version": "Version",
+      "protocol": "Engine protocol",
+      "licence": "Licence",
+      "licenceName": "Apache License 2.0",
+      "none": "—",
+      "what": "VELTRIX builds, tests and deploys your apps from your computer to your own servers. The list of open-source components it includes, with their licences, isn't available here yet."
+    }
+  },
+  "checks": {
+    "thenCheckAgain": "Then choose Check again.",
+    "git": {
+      "title": "Git",
+      "looking": "Looking for Git…",
+      "found": "{version, select, none {Git found} other {Git {version} found}}",
+      "tooOld": "{version, select, none {Git is too old} other {Git {version} is too old}}",
+      "missing": "Git isn't installed",
+      "whyTooOld": "VELTRIX needs Git 2.34 or later to read and change your code.",
+      "whyMissing": "VELTRIX uses Git to read and change your code.",
+      "install": {
+        "xcode_command_line_tools": "Install Apple's Command Line Tools: run xcode-select --install in Terminal.",
+        "homebrew": "Or, with Homebrew: brew install git.",
+        "git_for_windows": "Install Git for Windows.",
+        "winget": "Or, in a terminal: winget install --id Git.Git -e.",
+        "package_manager": "Install Git with your distribution's package manager, for example sudo apt install git."
+      },
+      "update": {
+        "xcode_command_line_tools": "Update Apple's Command Line Tools: run xcode-select --install in Terminal.",
+        "homebrew": "Or, with Homebrew: brew install git.",
+        "git_for_windows": "Update Git for Windows.",
+        "winget": "Or, in a terminal: winget install --id Git.Git -e.",
+        "package_manager": "Update Git with your distribution's package manager, for example sudo apt install git."
+      }
+    },
+    "runtime": {
+      "title": "Container runtime",
+      "checking": "Checking what the runtime can do…",
+      "looking": "Looking for a container runtime…",
+      "ready": "{runtime} can run builds and tests",
+      "unchecked": "{runtime} found; not checked yet",
+      "installOne": "Install one of the runtimes below, start it, then choose Check again."
+    },
+    "keychain": {
+      "title": "System keychain",
+      "opening": "Opening the keychain…",
+      "ready": "Your secrets will be kept encrypted, with the key in your keychain",
+      "missing": "The keychain isn't available",
+      "why": "VELTRIX keeps the key to your secrets in the system keychain. Until it's available, secrets can't be saved or used.",
+      "fix": "Unlock your keychain (on Linux, start your desktop's keyring), then restart VELTRIX."
+    },
+    "listLabel": "Checks",
+    "checking": "Checking",
+    "runtimesLabel": "Runtimes you can install",
+    "get": "Get {name}",
+    "failed": "The checks couldn't run: {error}",
+    "licence": {
+      "open_source": "Open source",
+      "free_personal": "Free for personal use",
+      "paid_for_larger_organisations": "Paid for larger organisations"
+    }
+  },
+  "ui": {
+    "close": "Close",
+    "more": "More",
+    "breadcrumb": "Breadcrumb"
+  },
+  "explain": {
+    "showLess": "Show less",
+    "learnMore": "Learn more",
+    "readGuide": "Read the guide"
+  },
+  "link": {
+    "opensInBrowser": "(opens in your browser)",
+    "openFailed": "The link couldn't be opened"
+  },
+  "nextAction": {
+    "eyebrow": "Next"
+  },
+  "status": {
+    "passed": "Passed",
+    "failed": "Failed",
+    "warning": "Warning",
+    "not_run": "Not run",
+    "unknown": "Unknown"
+  },
+  "steps": {
+    "label": "Steps",
+    "state": {
+      "done": "done",
+      "running": "in progress",
+      "pending": "not started",
+      "failed": "failed",
+      "skipped": "skipped",
+      "cancelled": "cancelled"
+    },
+    "stateSuffix": " ({state})",
+    "announce": "{label}: {state}",
+    "announceSeparator": ". ",
+    "progress": "{label} progress"
+  },
+  "evidence": {
+    "open": "Open {path}",
+    "openLine": "Open {path}, line {line}",
+    "location": "{path}:{line}"
+  },
+  "confirm": {
+    "cancel": "Cancel"
+  },
+  "job": {
+    "created": "Created",
+    "finished": "Finished",
+    "attempt": "Attempt",
+    "attemptOf": "{attempt} of {max}",
+    "stateChanged": "Job: {state}"
+  },
+  "onboarding": {
+    "steps": {
+      "welcome": "Welcome",
+      "checks": "Check your computer",
+      "privacy": "Privacy",
+      "device": "Device authentication",
+      "mode": "How VELTRIX talks to you"
+    },
+    "stepsLabel": "Onboarding steps",
+    "done": " (done)",
+    "progress": "Step {step} of {total}",
+    "welcome": {
+      "title": "Welcome to VELTRIX",
+      "lead": "Build, test and deploy your apps from this computer to your own servers. Nothing goes live without your say-so.",
+      "intro": "First, a few checks and choices. It takes about a minute, and you can change every choice later in Settings."
+    },
+    "checks": {
+      "intro": "VELTRIX needs Git to work with your code, a container runtime to build and test it, and your system keychain to keep secrets safe.",
+      "outside": "The checks run in the VELTRIX desktop app.",
+      "waiting": "Waiting for the engine to start…",
+      "later": "You can continue and fix these later: you'll be able to add projects, but not build or test them until every check passes."
+    },
+    "privacy": {
+      "intro": "Your code, secrets and servers stay on your computer. Everything in VELTRIX works with usage data off.",
+      "help": "Which screens and features are used, how long jobs take, and crash reports. Never your source code, secrets, host names or IP addresses. Off unless you turn it on."
+    },
+    "device": {
+      "intro": "Before VELTRIX does something risky, such as deploying to production or exporting your secrets, it shows what will happen in a system dialog. With device authentication it also asks you to prove it's you, so nobody can do it from your unlocked computer.",
+      "checking": "Checking this computer…",
+      "on": "On",
+      "asks": "VELTRIX will ask for {method} before risky actions.",
+      "unavailable": "Not available on this computer",
+      "unavailableHelp": "Risky actions will still need your confirmation in a system dialog, but VELTRIX can't ask you to prove it's you.",
+      "method": {
+        "local_authentication": "Touch ID or your Mac's password",
+        "windows_hello": "Windows Hello (your face, fingerprint or PIN)",
+        "polkit": "your computer password"
+      },
+      "missing": {
+        "local_authentication": "Set a password for your Mac user (System Settings › Users & Groups), then restart VELTRIX.",
+        "windows_hello": "Set up Windows Hello (Settings › Accounts › Sign-in options), then restart VELTRIX.",
+        "polkit": "Install VELTRIX from its .deb or .rpm package: the AppImage can't ask for your password."
+      },
+      "later": "You can turn device authentication off in Settings › Security. Turning it off asks you to authenticate first."
+    },
+    "mode": {
+      "intro": "Both modes can do everything, and switching never changes your projects. Change it any time in Settings.",
+      "label": "Mode",
+      "guided": {
+        "title": "Guided (recommended)",
+        "text": "Plain language, explanations as you go, and step-by-step wizards for deployments. Technical detail is one click away."
+      },
+      "advanced": {
+        "title": "Advanced",
+        "text": "Technical terms, full detail first, raw logs and commands shown by default, and deployments on a single page."
+      },
+      "saveFailed": "Your choices couldn't be saved: {error}"
+    },
+    "back": "Back",
+    "getStarted": "Get started",
+    "continueAnyway": "Continue anyway",
+    "continue": "Continue",
+    "finish": "Finish"
+  }
+}

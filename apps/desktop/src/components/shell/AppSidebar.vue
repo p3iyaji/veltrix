@@ -3,6 +3,7 @@
 // pinned projects, and the Approvals badge, arrive with projects (E07) and approvals (E29).
 import { Activity, FolderKanban, House, PanelLeftClose, PanelLeftOpen, Server, Settings, ShieldCheck } from "@lucide/vue";
 import { storeToRefs } from "pinia";
+import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DESTINATIONS } from "@/router";
@@ -10,13 +11,14 @@ import { useShellStore } from "@/stores/shell";
 
 const icons = { home: House, projects: FolderKanban, servers: Server, approvals: ShieldCheck, activity: Activity, settings: Settings };
 const { sidebarCollapsed: collapsed } = storeToRefs(useShellStore());
+const { t } = useI18n();
 const top = DESTINATIONS.filter((d) => d.name !== "settings");
 const bottom = DESTINATIONS.filter((d) => d.name === "settings");
 </script>
 
 <template>
   <nav
-    aria-label="Main"
+    :aria-label="t('shell.sidebar.label')"
     :class="collapsed ? 'w-14 px-2' : 'w-56 px-3'"
     class="flex shrink-0 flex-col gap-1 border-r bg-sunken py-4 transition-[width]"
   >
@@ -64,7 +66,7 @@ const bottom = DESTINATIONS.filter((d) => d.name === "settings");
     </template>
     <button
       type="button"
-      :aria-label="collapsed ? 'Expand the sidebar' : 'Collapse the sidebar'"
+      :aria-label="collapsed ? t('shell.sidebar.expand') : t('shell.sidebar.collapse')"
       :aria-expanded="!collapsed"
       class="mt-2 flex h-9 compact:h-8 items-center gap-3 rounded-md px-2.5 text-fg-secondary hover:bg-selected hover:text-fg"
       @click="collapsed = !collapsed"
@@ -77,7 +79,7 @@ const bottom = DESTINATIONS.filter((d) => d.name === "settings");
       <span
         v-if="!collapsed"
         class="text-sm"
-      >Collapse</span>
+      >{{ t("shell.sidebar.collapseShort") }}</span>
     </button>
   </nav>
 </template>

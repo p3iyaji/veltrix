@@ -2,6 +2,7 @@
 // General (E09-06): appearance, onboarding again, and the job limits (Engine Spec §6.2).
 import type { SettingsChange } from "@veltrix/ipc-types";
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
@@ -13,11 +14,12 @@ import { useSettingsStore } from "@/stores/settings";
 
 const settings = useSettingsStore();
 const router = useRouter();
+const { t } = useI18n();
 
 const THEMES = [
-  { value: "system", title: "System", text: "Light or dark, as your computer is set." },
-  { value: "light", title: "Light", text: "" },
-  { value: "dark", title: "Dark", text: "" },
+  { value: "system", get title() { return t("settings.general.theme.system"); }, get text() { return t("settings.general.theme.systemText"); } },
+  { value: "light", get title() { return t("settings.general.theme.light"); }, text: "" },
+  { value: "dark", get title() { return t("settings.general.theme.dark"); }, text: "" },
 ] as const;
 
 const theme = computed({
@@ -30,7 +32,7 @@ async function save(values: SettingsChange, done?: string) {
     await settings.update(values);
     if (done) toast.success(done);
   } catch (e) {
-    toast.error("The setting couldn't be saved", { description: e instanceof Error ? e.message : String(e) });
+    toast.error(t("settings.general.saveFailed"), { description: e instanceof Error ? e.message : String(e) });
   }
 }
 
@@ -68,7 +70,7 @@ function automatic(on: boolean | "indeterminate") {
         id="appearance"
         class="text-lg"
       >
-        Appearance
+        {{ t("settings.general.appearance") }}
       </h3>
       <RadioGroup
         v-model="theme"
@@ -76,19 +78,19 @@ function automatic(on: boolean | "indeterminate") {
         aria-labelledby="appearance"
       >
         <label
-          v-for="t in THEMES"
-          :key="t.value"
-          :for="`theme-${t.value}`"
+          v-for="option in THEMES"
+          :key="option.value"
+          :for="`theme-${option.value}`"
           class="flex cursor-pointer items-center gap-3"
         >
           <RadioGroupItem
-            :id="`theme-${t.value}`"
-            :value="t.value"
+            :id="`theme-${option.value}`"
+            :value="option.value"
           />
-          <span>{{ t.title }}<span
-            v-if="t.text"
+          <span>{{ option.title }}<span
+            v-if="option.text"
             class="text-fg-secondary"
-          > · {{ t.text }}</span></span>
+          >{{ t("common.listSeparator") }}{{ option.text }}</span></span>
         </label>
       </RadioGroup>
     </section>
@@ -101,17 +103,17 @@ function automatic(on: boolean | "indeterminate") {
         id="onboarding"
         class="text-lg"
       >
-        Onboarding
+        {{ t("settings.general.onboarding") }}
       </h3>
       <p class="text-fg-secondary">
-        Go through the first-run checks and choices again. Nothing changes until you finish.
+        {{ t("settings.general.onboardingHelp") }}
       </p>
       <div>
         <Button
           variant="outline"
           @click="router.push({ name: 'onboarding' })"
         >
-          Run onboarding again
+          {{ t("settings.general.runOnboarding") }}
         </Button>
       </div>
     </section>
@@ -125,17 +127,15 @@ function automatic(on: boolean | "indeterminate") {
           id="limits"
           class="text-lg"
         >
-          How much runs at once
+          {{ t("settings.general.limitsTitle") }}
         </h3>
         <p class="text-fg-secondary">
-          More at once finishes sooner but makes your computer and servers busier. Jobs already running
-          keep going; new limits apply to jobs that start after you save. Deployments to an environment
-          always run one at a time.
+          {{ t("settings.general.limitsHelp") }}
         </p>
       </div>
       <form
         class="flex flex-col gap-4"
-        @submit.prevent="save(Object.fromEntries(LIMITS.map((l) => [l.key, draft[l.key]])), 'Limits saved')"
+        @submit.prevent="save(Object.fromEntries(LIMITS.map((l) => [l.key, draft[l.key]])), t('settings.general.limitsSaved'))"
       >
         <div
           v-for="l in LIMITS"
@@ -152,7 +152,7 @@ function automatic(on: boolean | "indeterminate") {
               :id="`${l.key}-help`"
               class="text-sm text-fg-secondary"
             >
-              {{ l.help }} {{ l.min }}–{{ l.max }}.
+              {{ t("settings.general.limitHelp", { help: l.help, min: l.min, max: l.max }) }}
             </p>
           </div>
           <div class="flex items-center gap-4">
@@ -164,7 +164,7 @@ function automatic(on: boolean | "indeterminate") {
                 :model-value="draft[l.key] === null"
                 @update:model-value="automatic"
               />
-              Automatic
+              {{ t("settings.general.automatic") }}
             </label>
             <Input
               :id="l.key"
@@ -185,7 +185,7 @@ function automatic(on: boolean | "indeterminate") {
             type="submit"
             :disabled="!changed || invalid.length > 0"
           >
-            Save limits
+            {{ t("settings.general.saveLimits") }}
           </Button>
           <Button
             v-if="changed"
@@ -193,7 +193,7 @@ function automatic(on: boolean | "indeterminate") {
             variant="ghost"
             @click="reset"
           >
-            Discard changes
+            {{ t("settings.general.discard") }}
           </Button>
         </div>
       </form>

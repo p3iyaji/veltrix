@@ -3,12 +3,14 @@
 // allows. Run and deployment screens replace it for those kinds (E12, E29).
 import type { Event, Job } from "@veltrix/ipc-types";
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { useTopic } from "@/composables/useTopic";
 import { engine } from "@/ipc";
 import { STATE_LABELS, isActive, kindLabel } from "@/lib/jobs";
 import { fullTime, timeAgo } from "@/lib/time";
+import { useAnnouncer } from "@/lib/announcer";
 import { useNotificationsStore } from "@/stores/notifications";
 
 const route = useRoute();
@@ -17,6 +19,7 @@ const job = ref<Job>();
 const progress = ref<string>();
 const error = ref<string>();
 const notifications = useNotificationsStore();
+const { t } = useI18n();
 
 async function load() {
   error.value = undefined;
@@ -27,6 +30,15 @@ async function load() {
   }
 }
 watch(id, load, { immediate: true });
+
+// The job's state is announced when it changes (throttled per job), not its progress.
+const { announce } = useAnnouncer(() => `job:${id.value}`);
+watch(
+  () => job.value?.state,
+  (now, before) => {
+    if (now && before && now !== before) announce(t("job.stateChanged", { state: STATE_LABELS[now] }));
+  },
+);
 
 useTopic(
   () => `job/${id.value}`,
@@ -73,32 +85,35 @@ async function act(what: "cancel" | "resume") {
         <h1 class="text-xl">
           {{ kindLabel(job.kind) }}
         </h1>
-        <p
-          role="status"
-          class="text-fg-secondary"
-        >
-          {{ STATE_LABELS[job.state] }}<span v-if="progress"> · {{ progress }}</span>
+        <p class="text-fg-secondary">
+          {{ STATE_LABELS[job.state] }}<span v-if="progress">{{ t("common.listSeparator") }}{{ progress }}</span>
         </p>
       </div>
       <dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-2">
         <dt class="text-fg-secondary">
-          Created
+          {{ t("job.created") }}
         </dt>
-        <dd :title="fullTime(new Date(job.created_at))">
-          {{ timeAgo(new Date(job.created_at)) }}
+        <dd>
+          <time
+            :datetime="job.created_at"
+            :title="fullTime(new Date(job.created_at))"
+          >{{ timeAgo(new Date(job.created_at)) }}</time>
         </dd>
         <template v-if="job.finished_at">
           <dt class="text-fg-secondary">
-            Finished
+            {{ t("job.finished") }}
           </dt>
-          <dd :title="fullTime(new Date(job.finished_at))">
-            {{ timeAgo(new Date(job.finished_at)) }}
+          <dd>
+            <time
+              :datetime="job.finished_at"
+              :title="fullTime(new Date(job.finished_at))"
+            >{{ timeAgo(new Date(job.finished_at)) }}</time>
           </dd>
         </template>
         <dt class="text-fg-secondary">
-          Attempt
+          {{ t("job.attempt") }}
         </dt>
-        <dd>{{ job.attempt }} of {{ job.max_attempts }}</dd>
+        <dd>{{ t("job.attemptOf", { attempt: job.attempt, max: job.max_attempts }) }}</dd>
       </dl>
       <div class="flex gap-3">
         <Button
@@ -106,7 +121,7 @@ async function act(what: "cancel" | "resume") {
           :disabled="busy"
           @click="act('resume')"
         >
-          Resume
+          {{ t("common.resume") }}
         </Button>
         <Button
           v-if="job.state === 'interrupted' || (isActive(job.state) && job.state !== 'cancelling')"
@@ -114,7 +129,7 @@ async function act(what: "cancel" | "resume") {
           :disabled="busy"
           @click="act('cancel')"
         >
-          Cancel job
+          {{ t("common.cancelJob") }}
         </Button>
       </div>
     </template>

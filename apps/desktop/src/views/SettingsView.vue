@@ -3,6 +3,7 @@
 // features aren't built yet say so plainly (owner decision 2026-12-04).
 import { RefreshCw } from "@lucide/vue";
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { RouterLink, useRoute } from "vue-router";
 import { toast } from "vue-sonner";
 import DiagnosticsSettings from "@/components/settings/DiagnosticsSettings.vue";
@@ -20,6 +21,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useSetupStore } from "@/stores/setup";
 
 const route = useRoute();
+const { t } = useI18n();
 const section = computed(() => sectionOf(route.params.section));
 const title = computed(() => SETTINGS_SECTIONS.find((s) => s.id === section.value)!.title);
 
@@ -32,7 +34,7 @@ async function save(values: Parameters<typeof settings.update>[0]) {
   try {
     await settings.update(values);
   } catch (e) {
-    toast.error("The setting couldn't be saved", { description: e instanceof Error ? e.message : String(e) });
+    toast.error(t("settings.general.saveFailed"), { description: e instanceof Error ? e.message : String(e) });
   }
 }
 
@@ -49,13 +51,21 @@ const git = computed(() => gitRow(engineStore.details?.git));
 const MODES = [
   {
     value: "guided",
-    title: "Guided",
-    text: "Plain language, explanations as you go, and step-by-step wizards for deployments.",
+    get title() {
+      return t("settings.mode.guided.title");
+    },
+    get text() {
+      return t("settings.mode.guided.text");
+    },
   },
   {
     value: "advanced",
-    title: "Advanced",
-    text: "Technical terms, full detail first, raw logs and commands shown, deployments on one page.",
+    get title() {
+      return t("settings.mode.advanced.title");
+    },
+    get text() {
+      return t("settings.mode.advanced.text");
+    },
   },
 ] as const;
 </script>
@@ -63,11 +73,11 @@ const MODES = [
 <template>
   <div class="flex flex-col gap-6 p-10">
     <h1 class="text-2xl">
-      Settings
+      {{ t("settings.page.title") }}
     </h1>
     <div class="flex flex-col gap-8 md:flex-row">
       <nav
-        aria-label="Settings sections"
+        :aria-label="t('settings.page.sectionsLabel')"
         class="md:w-56 md:shrink-0"
       >
         <ul class="flex flex-row flex-wrap gap-1 md:flex-col">
@@ -94,6 +104,8 @@ const MODES = [
       >
         <h2
           id="section-title"
+          data-focus-target
+          tabindex="-1"
           class="text-xl"
         >
           {{ title }}
@@ -104,7 +116,7 @@ const MODES = [
           role="status"
           class="rounded-lg bg-info-bg px-4 py-3"
         >
-          {{ engineStore.level === "outside" ? "Settings are kept by the engine, in the VELTRIX desktop app." : "Waiting for the engine…" }}
+          {{ engineStore.level === "outside" ? t("settings.page.outside") : t("settings.page.waiting") }}
         </p>
 
         <template v-else-if="section === 'general'">
@@ -113,8 +125,7 @@ const MODES = [
 
         <template v-else-if="section === 'mode'">
           <p class="text-fg-secondary">
-            Both modes can do everything, and switching never changes your projects. A project can
-            have its own mode; until it does, it follows this one.
+            {{ t("settings.mode.intro") }}
           </p>
           <RadioGroup
             v-model="mode"
@@ -179,8 +190,7 @@ const MODES = [
             </ol>
           </div>
           <p class="text-fg-secondary">
-            VELTRIX uses the Git installed on your computer, with your own configuration and credentials. It
-            needs version 2.34 or later.
+            {{ t("settings.git.about") }}
           </p>
           <div>
             <Button
@@ -192,7 +202,7 @@ const MODES = [
                 class="size-4"
                 aria-hidden="true"
               />
-              {{ setup.checking ? "Checking…" : "Check again" }}
+              {{ setup.checking ? t("common.checking") : t("common.checkAgain") }}
             </Button>
           </div>
         </template>
@@ -203,15 +213,13 @@ const MODES = [
 
         <template v-else-if="section === 'updates'">
           <p>
-            You're using VELTRIX {{ engineStore.details?.engine_version }}.
+            {{ t("settings.updates.version", { version: engineStore.details?.engine_version ?? "" }) }}
           </p>
           <p class="text-fg-secondary">
-            Automatic updates, with a choice of stable or beta versions, aren't available yet. Until then,
-            install new versions yourself.
+            {{ t("settings.updates.automatic") }}
           </p>
           <p class="text-fg-secondary">
-            The catalogue of runtimes and frameworks VELTRIX knows is built in. Updating it separately, and
-            proposing updates to your projects' versions, isn't available yet.
+            {{ t("settings.updates.catalogue") }}
           </p>
         </template>
 
@@ -222,13 +230,12 @@ const MODES = [
                 id="telemetry-label"
                 for="telemetry"
                 class="font-semibold"
-              >Share anonymous usage data</label>
+              >{{ t("settings.privacy.telemetry") }}</label>
               <p
                 id="telemetry-help"
                 class="text-fg-secondary"
               >
-                Which screens and features are used, how long jobs take, and crash reports. Never your source
-                code, secrets, host names or IP addresses. Everything works with it off.
+                {{ t("settings.privacy.telemetryHelp") }}
               </p>
             </div>
             <Switch
@@ -239,18 +246,16 @@ const MODES = [
             />
           </div>
           <p class="text-fg-secondary">
-            Your code, secrets and servers stay on your computer. VELTRIX has no account.
+            {{ t("settings.privacy.local") }}
           </p>
         </template>
 
         <template v-else-if="section === 'notifications'">
           <p>
-            While VELTRIX is open, the bell in the top bar collects finished and failed jobs, jobs that were
-            interrupted and can be resumed, and what happened when VELTRIX restarted.
+            {{ t("settings.notifications.bell") }}
           </p>
           <p class="text-fg-secondary">
-            Choosing which notifications you get, and system notifications while VELTRIX is in the
-            background, aren't available yet.
+            {{ t("settings.notifications.later") }}
           </p>
         </template>
 
@@ -261,21 +266,20 @@ const MODES = [
         <template v-else>
           <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
             <dt class="text-fg-secondary">
-              Version
+              {{ t("settings.about.version") }}
             </dt>
-            <dd>{{ engineStore.details?.engine_version ?? "—" }}</dd>
+            <dd>{{ engineStore.details?.engine_version ?? t("settings.about.none") }}</dd>
             <dt class="text-fg-secondary">
-              Engine protocol
+              {{ t("settings.about.protocol") }}
             </dt>
-            <dd>{{ engineStore.details?.protocol ?? "—" }}</dd>
+            <dd>{{ engineStore.details?.protocol ?? t("settings.about.none") }}</dd>
             <dt class="text-fg-secondary">
-              Licence
+              {{ t("settings.about.licence") }}
             </dt>
-            <dd>Apache License 2.0</dd>
+            <dd>{{ t("settings.about.licenceName") }}</dd>
           </dl>
           <p class="text-fg-secondary">
-            VELTRIX builds, tests and deploys your apps from your computer to your own servers. The list of
-            open-source components it includes, with their licences, isn't available here yet.
+            {{ t("settings.about.what") }}
           </p>
         </template>
       </section>
