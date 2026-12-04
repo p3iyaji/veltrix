@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { engine } from "../ipc";
 import { ACTIVE_STATES, isActive } from "../lib/jobs";
 import { useEngineStore } from "./engine";
+import { useAttentionStore } from "./attention";
 import { useNotificationsStore } from "./notifications";
 
 /** A job that hasn't finished, as the jobs drawer shows it. */
@@ -45,7 +46,10 @@ export const useJobsStore = defineStore("jobs", () => {
       return;
     }
     if (i >= 0) jobs.value.splice(i, 1);
-    if (d.parent_id === null && d.from !== null) useNotificationsStore().jobEnded(d);
+    if (d.parent_id === null && d.from !== null) {
+      useNotificationsStore().jobEnded(d);
+      useAttentionStore().jobEnded(d);
+    }
   }
 
   async function reload(): Promise<void> {

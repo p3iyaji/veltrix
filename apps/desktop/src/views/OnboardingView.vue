@@ -63,7 +63,9 @@ async function go(to: number) {
 watch(
   [step, connected],
   ([now, isConnected]) => {
-    if (now === "checks" && isConnected && !setup.guide && !setup.checking) void setup.check();
+    // Home may have read the guide already; an unchecked runtime still gets its check.
+    const unchecked = !setup.guide || setup.guide.state === "unchecked";
+    if (now === "checks" && isConnected && unchecked && !setup.checking) void setup.check();
   },
   { immediate: true },
 );

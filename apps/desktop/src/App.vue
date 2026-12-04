@@ -12,6 +12,7 @@ import { currentTheme } from "./lib/theme";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { useMode } from "./composables/useMode";
 import { useEngineStore } from "./stores/engine";
+import { useAttentionStore } from "./stores/attention";
 import { useJobsStore } from "./stores/jobs";
 import { useNotificationsStore } from "./stores/notifications";
 import { useSettingsStore } from "./stores/settings";
@@ -20,12 +21,14 @@ const engineStore = useEngineStore();
 const jobs = useJobsStore();
 const notifications = useNotificationsStore();
 const settings = useSettingsStore();
+const attention = useAttentionStore();
 const route = useRoute();
 const router = useRouter();
 onMounted(() => {
   jobs.start();
   notifications.start();
   settings.start();
+  attention.start();
   void engineStore.start();
 });
 watch(

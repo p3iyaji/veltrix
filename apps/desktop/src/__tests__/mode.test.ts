@@ -68,7 +68,7 @@ function modeOf(projectId?: string) {
 }
 
 const stateChanges = () =>
-  fake.calls.filter((c) => c.method !== "settings.get" && c.method !== "engine.status" && c.method !== "job.list");
+  fake.calls.filter((c) => !["settings.get", "engine.status", "job.list", "runtime.guide"].includes(c.method));
 
 describe("the mode in effect", () => {
   it("is the global mode, guided for new installs", async () => {

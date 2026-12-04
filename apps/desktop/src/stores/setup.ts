@@ -78,5 +78,5 @@ export const useSetupStore = defineStore("setup", () => {
     }
   }
 
-  return { guide, checking, error, rows, ready, check };
+  return { guide, checking, error, rows, ready, check, loadGuide };
 });
