@@ -1155,7 +1155,7 @@ export interface RuntimeSelectResult {
   capabilities: RuntimeReport | null;
 }
 /**
- * App settings in the global scope (Engine Spec §4.12, E09-05). settings.get returns every key, with its default when it was never set.
+ * App settings in the global scope (Engine Spec §4.12; E09-05, E09-06). settings.get returns every key, with its default when it was never set.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
  * via the `definition` "Settings".
@@ -1173,9 +1173,37 @@ export interface Settings {
    * The user finished onboarding (UX S-01). False until then, so the app opens onboarding.
    */
   onboarding_completed: boolean;
+  /**
+   * Light or dark appearance, or the system's (default).
+   */
+  theme: "system" | "light" | "dark";
+  /**
+   * Container steps running at once across all projects (Engine Spec §6.2). null: half the logical CPUs, at least 1 (default).
+   */
+  limit_container_steps: number | null;
+  /**
+   * Pipeline runs at once per project (default 1).
+   */
+  limit_pipeline_runs: number;
+  /**
+   * SSH connections at once per server (default 2).
+   */
+  limit_ssh_per_server: number;
+  /**
+   * Git network operations at once (default 4).
+   */
+  limit_git_network: number;
+  /**
+   * Discovery runs at once (default 2).
+   */
+  limit_discovery: number;
+  /**
+   * Device authentication for high-risk confirmations where supported (SR-07; default true). Read-only here: settings.security.set changes it, with device authentication.
+   */
+  device_auth: boolean;
 }
 /**
- * The settings to change, at least one; keys left out keep their value.
+ * The settings to change, at least one; keys left out keep their value. Security settings aren't here (settings.security.set).
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
  * via the `definition` "SettingsChange".
@@ -1193,6 +1221,30 @@ export interface SettingsChange {
    * The user finished onboarding (UX S-01). False until then, so the app opens onboarding.
    */
   onboarding_completed?: boolean;
+  /**
+   * Light or dark appearance, or the system's (default).
+   */
+  theme?: "system" | "light" | "dark";
+  /**
+   * Container steps running at once across all projects (Engine Spec §6.2). null: half the logical CPUs, at least 1 (default).
+   */
+  limit_container_steps?: number | null;
+  /**
+   * Pipeline runs at once per project (default 1).
+   */
+  limit_pipeline_runs?: number;
+  /**
+   * SSH connections at once per server (default 2).
+   */
+  limit_ssh_per_server?: number;
+  /**
+   * Git network operations at once (default 4).
+   */
+  limit_git_network?: number;
+  /**
+   * Discovery runs at once (default 2).
+   */
+  limit_discovery?: number;
 }
 /**
  * settings.get: input.
@@ -1208,6 +1260,24 @@ export interface SettingsGetInput {}
  * via the `definition` "SettingsGetResult".
  */
 export interface SettingsGetResult {
+  settings: Settings;
+}
+/**
+ * settings.security.set: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SettingsSecuritySetInput".
+ */
+export interface SettingsSecuritySetInput {
+  device_auth: boolean;
+}
+/**
+ * settings.security.set: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SettingsSecuritySetResult".
+ */
+export interface SettingsSecuritySetResult {
   settings: Settings;
 }
 /**

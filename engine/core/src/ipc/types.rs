@@ -3598,21 +3598,51 @@ impl ::std::convert::TryFrom<::std::string::String> for RuntimeStatusState {
         value.parse()
     }
 }
-#[doc = "App settings in the global scope (Engine Spec §4.12, E09-05). settings.get returns every key, with its default when it was never set."]
+#[doc = "App settings in the global scope (Engine Spec §4.12; E09-05, E09-06). settings.get returns every key, with its default when it was never set."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    #[doc = "Device authentication for high-risk confirmations where supported (SR-07; default true). Read-only here: settings.security.set changes it, with device authentication."]
+    pub device_auth: bool,
+    #[doc = "Container steps running at once across all projects (Engine Spec §6.2). null: half the logical CPUs, at least 1 (default)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub limit_container_steps: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "Discovery runs at once (default 2)."]
+    pub limit_discovery: ::std::num::NonZeroU64,
+    #[doc = "Git network operations at once (default 4)."]
+    pub limit_git_network: ::std::num::NonZeroU64,
+    #[doc = "Pipeline runs at once per project (default 1)."]
+    pub limit_pipeline_runs: ::std::num::NonZeroU64,
+    #[doc = "SSH connections at once per server (default 2)."]
+    pub limit_ssh_per_server: ::std::num::NonZeroU64,
     #[doc = "Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration."]
     pub mode: SettingsMode,
     #[doc = "The user finished onboarding (UX S-01). False until then, so the app opens onboarding."]
     pub onboarding_completed: bool,
     #[doc = "Anonymous usage telemetry (NFR-16). Opt-in: false until the user turns it on."]
     pub telemetry: bool,
+    #[doc = "Light or dark appearance, or the system's (default)."]
+    pub theme: SettingsTheme,
 }
-#[doc = "The settings to change, at least one; keys left out keep their value."]
+#[doc = "The settings to change, at least one; keys left out keep their value. Security settings aren't here (settings.security.set)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsChange {
+    #[doc = "Container steps running at once across all projects (Engine Spec §6.2). null: half the logical CPUs, at least 1 (default)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub limit_container_steps: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "Discovery runs at once (default 2)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub limit_discovery: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "Git network operations at once (default 4)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub limit_git_network: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "Pipeline runs at once per project (default 1)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub limit_pipeline_runs: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "SSH connections at once per server (default 2)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub limit_ssh_per_server: ::std::option::Option<::std::num::NonZeroU64>,
     #[doc = "Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub mode: ::std::option::Option<SettingsChangeMode>,
@@ -3622,6 +3652,9 @@ pub struct SettingsChange {
     #[doc = "Anonymous usage telemetry (NFR-16). Opt-in: false until the user turns it on."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub telemetry: ::std::option::Option<bool>,
+    #[doc = "Light or dark appearance, or the system's (default)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub theme: ::std::option::Option<SettingsChangeTheme>,
 }
 #[doc = "Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration."]
 #[derive(
@@ -3667,6 +3700,61 @@ impl ::std::convert::TryFrom<&str> for SettingsChangeMode {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for SettingsChangeMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Light or dark appearance, or the system's (default)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SettingsChangeTheme {
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "light")]
+    Light,
+    #[serde(rename = "dark")]
+    Dark,
+}
+impl ::std::fmt::Display for SettingsChangeTheme {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::System => f.write_str("system"),
+            Self::Light => f.write_str("light"),
+            Self::Dark => f.write_str("dark"),
+        }
+    }
+}
+impl ::std::str::FromStr for SettingsChangeTheme {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "system" => Ok(Self::System),
+            "light" => Ok(Self::Light),
+            "dark" => Ok(Self::Dark),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SettingsChangeTheme {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SettingsChangeTheme {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -3735,6 +3823,18 @@ impl ::std::convert::TryFrom<::std::string::String> for SettingsMode {
         value.parse()
     }
 }
+#[doc = "settings.security.set: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsSecuritySetInput {
+    pub device_auth: bool,
+}
+#[doc = "settings.security.set: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsSecuritySetResult {
+    pub settings: Settings,
+}
 #[doc = "settings.set: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -3746,6 +3846,61 @@ pub struct SettingsSetInput {
 #[serde(deny_unknown_fields)]
 pub struct SettingsSetResult {
     pub settings: Settings,
+}
+#[doc = "Light or dark appearance, or the system's (default)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SettingsTheme {
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "light")]
+    Light,
+    #[serde(rename = "dark")]
+    Dark,
+}
+impl ::std::fmt::Display for SettingsTheme {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::System => f.write_str("system"),
+            Self::Light => f.write_str("light"),
+            Self::Dark => f.write_str("dark"),
+        }
+    }
+}
+impl ::std::str::FromStr for SettingsTheme {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "system" => Ok(Self::System),
+            "light" => Ok(Self::Light),
+            "dark" => Ok(Self::Dark),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SettingsTheme {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SettingsTheme {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "UTC time, RFC 3339, e.g. 2026-11-30T09:12:03.104Z."]
 #[derive(

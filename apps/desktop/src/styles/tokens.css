@@ -75,60 +75,60 @@
   --vx-shadow-overlay: 0 24px 60px rgba(11, 18, 32, 0.18);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
+/* Dark mode: set by the app (lib/theme.ts) from the Theme setting, or from the system when
+   it is "System" (E09-06). */
+:root[data-theme="dark"] {
+  color-scheme: dark;
 
-    --vx-bg-sunken: #050811;
-    --vx-bg-base: #070b18;
-    --vx-bg-raised: #0e1426;
-    --vx-bg-control: #121a30;
-    --vx-bg-selected: #10264a;
-    --vx-border-subtle: #1c2540;
-    --vx-border-strong: #2c3a60;
-    --vx-text-primary: #e8eefb;
-    --vx-text-secondary: #9aa8c7;
-    --vx-text-code: #b9c6e4;
-    --vx-text-disabled: #5d6a88;
-    --vx-text-inverse: #0b1220;
-    --vx-brand-primary: #2563eb;
-    --vx-brand-primary-hover: #1d4ed8;
-    --vx-brand-on-primary: #ffffff;
-    --vx-brand-accent: #22d3ee;
-    --vx-brand-link: #7fb2ff;
-    --vx-next-bg: var(--vx-bg-selected);
-    --vx-next-border: var(--vx-border-strong);
+  --vx-bg-sunken: #050811;
+  --vx-bg-base: #070b18;
+  --vx-bg-raised: #0e1426;
+  --vx-bg-control: #121a30;
+  --vx-bg-selected: #10264a;
+  --vx-border-subtle: #1c2540;
+  --vx-border-strong: #2c3a60;
+  --vx-text-primary: #e8eefb;
+  --vx-text-secondary: #9aa8c7;
+  --vx-text-code: #b9c6e4;
+  --vx-text-disabled: #5d6a88;
+  --vx-text-inverse: #0b1220;
+  --vx-brand-primary: #2563eb;
+  --vx-brand-primary-hover: #1d4ed8;
+  --vx-brand-on-primary: #ffffff;
+  --vx-brand-accent: #22d3ee;
+  --vx-brand-link: #7fb2ff;
+  --vx-next-bg: var(--vx-bg-selected);
+  --vx-next-border: var(--vx-border-strong);
 
-    --vx-status-success-fg: #5eead4;
-    --vx-status-success-bg: #0f2e2a;
-    --vx-status-success-solid: #34d399;
-    --vx-status-danger-fg: #fca5a5;
-    --vx-status-danger-bg: #3a1420;
-    --vx-status-danger-solid: #f87171;
-    --vx-status-warning-fg: #fcd34d;
-    --vx-status-warning-bg: #3a2a0e;
-    --vx-status-warning-solid: #fbbf24;
-    --vx-status-neutral-fg: #b6c2dc;
-    --vx-status-neutral-bg: #1a2238;
-    --vx-status-neutral-solid: #94a3b8;
-    --vx-status-info-fg: #93c5fd;
-    --vx-status-info-bg: #10264a;
-    --vx-status-info-solid: #60a5fa;
-    --vx-status-progress-fg: #67e8f9;
-    --vx-status-progress-bg: #0c2b3a;
-    --vx-status-progress-solid: #22d3ee;
+  --vx-status-success-fg: #5eead4;
+  --vx-status-success-bg: #0f2e2a;
+  --vx-status-success-solid: #34d399;
+  --vx-status-danger-fg: #fca5a5;
+  --vx-status-danger-bg: #3a1420;
+  --vx-status-danger-solid: #f87171;
+  --vx-status-warning-fg: #fcd34d;
+  --vx-status-warning-bg: #3a2a0e;
+  --vx-status-warning-solid: #fbbf24;
+  --vx-status-neutral-fg: #b6c2dc;
+  --vx-status-neutral-bg: #1a2238;
+  --vx-status-neutral-solid: #94a3b8;
+  --vx-status-info-fg: #93c5fd;
+  --vx-status-info-bg: #10264a;
+  --vx-status-info-solid: #60a5fa;
+  --vx-status-progress-fg: #67e8f9;
+  --vx-status-progress-bg: #0c2b3a;
+  --vx-status-progress-solid: #22d3ee;
 
-    --vx-env-local-fg: #c9d4ee;
-    --vx-env-local-border: #2c3a60;
-    --vx-env-staging-fg: #ddd6fe;
-    --vx-env-staging-border: #4c3f7a;
-    --vx-env-production-fg: #fdba74;
-    --vx-env-production-bg: #2a160a;
-    --vx-env-production-border: #7c3e14;
-    --vx-env-production-swatch: #fb923c;
-    --vx-env-production-action-bg: #ea7a2b;
-    --vx-env-production-action-fg: #1a0d04;
+  --vx-env-local-fg: #c9d4ee;
+  --vx-env-local-border: #2c3a60;
+  --vx-env-staging-fg: #ddd6fe;
+  --vx-env-staging-border: #4c3f7a;
+  --vx-env-production-fg: #fdba74;
+  --vx-env-production-bg: #2a160a;
+  --vx-env-production-border: #7c3e14;
+  --vx-env-production-swatch: #fb923c;
+  --vx-env-production-action-bg: #ea7a2b;
+  --vx-env-production-action-fg: #1a0d04;
 
-    --vx-shadow-overlay: 0 24px 60px rgba(0, 0, 0, 0.55);
-  }
+  --vx-shadow-overlay: 0 24px 60px rgba(0, 0, 0, 0.55);
 }

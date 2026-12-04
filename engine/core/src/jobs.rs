@@ -9,7 +9,8 @@
 //!   scheduler starts a queued job only when every one of them has a free slot. Within each
 //!   resource it is first come, first served: a job waiting for a resource isn't overtaken by
 //!   later jobs that need it. Deployments and recovery are *urgent* and go ahead of the rest.
-//!   The limits are the §6.2 defaults until Settings can change them (E09-06).
+//!   The limits are the §6.2 defaults, changed in Settings (E09-06): [`Scheduler::set_limits`]
+//!   applies to jobs that start from then on.
 //! - **Lifecycle:** a job holds a unit of lifecycle work from submission, so *Finish jobs then
 //!   quit* waits for queued jobs too. Submissions are refused unless the engine is `ready`.
 //!   At `stopping`, queued jobs stay `queued` in the database (restart recovery, E06-04, picks
@@ -361,7 +362,7 @@ pub struct Scheduler {
     lifecycle: Arc<Lifecycle>,
     bus: Option<Arc<EventBus>>,
     runners: HashMap<&'static str, Arc<dyn JobRunner>>,
-    limits: Limits,
+    limits: std::sync::Mutex<Limits>,
     backoff: [Duration; MAX_RETRIES as usize],
     logs: std::sync::OnceLock<Arc<JobLogs>>,
     board: Mutex<Board>,
@@ -372,7 +373,7 @@ impl std::fmt::Debug for Scheduler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Scheduler")
             .field("kinds", &self.runners.keys().collect::<Vec<_>>())
-            .field("limits", &self.limits)
+            .field("limits", &self.limits())
             .finish()
     }
 }
@@ -413,7 +414,7 @@ impl Scheduler {
             lifecycle: Arc::clone(&lifecycle),
             bus,
             runners: runners.into_iter().map(|r| (r.kind(), r)).collect(),
-            limits,
+            limits: std::sync::Mutex::new(limits),
             backoff,
             logs: std::sync::OnceLock::new(),
             board: Mutex::new(Board::default()),
@@ -599,6 +600,23 @@ impl Scheduler {
         }
     }
 
+    /// The limits in force.
+    pub fn limits(&self) -> Limits {
+        self.limits
+            .lock()
+            .map_or_else(|p| p.into_inner().clone(), |l| l.clone())
+    }
+
+    /// Changes the limits (Settings, E09-06). Jobs already running keep their slots; queued
+    /// jobs that now fit start at once, and lower limits apply as running jobs end.
+    pub fn set_limits(&self, limits: Limits) {
+        match self.limits.lock() {
+            Ok(mut l) => *l = limits,
+            Err(p) => *p.into_inner() = limits,
+        }
+        self.dispatch();
+    }
+
     /// Starts every queued job that can run now.
     fn dispatch(&self) {
         // Jobs start once the engine is ready (recovered ones wait for that), and still while
@@ -610,6 +628,7 @@ impl Scheduler {
             return;
         }
         let mut starts = Vec::new();
+        let limits = self.limits();
         {
             let mut board = self.board();
             // Urgent first, then in submission order (a stable sort keeps the order).
@@ -628,7 +647,7 @@ impl Scheduler {
                 let free = q
                     .resources
                     .iter()
-                    .all(|r| board.used.get(r).copied().unwrap_or(0) < self.limits.of(r));
+                    .all(|r| board.used.get(r).copied().unwrap_or(0) < limits.of(r));
                 if !blocked && free {
                     let q = board.queue.remove(i);
                     for r in &q.resources {
@@ -1571,6 +1590,31 @@ mod tests {
         s.release["t.disc"].notify_one();
         wait_for(&s, 1, "succeeded").await;
         assert_eq!(s.started.lock().unwrap().len(), 1, "ran once");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_raised_limit_starts_waiting_jobs_at_once() {
+        let s = setup(
+            "jobs-set-limits",
+            &[("t.disc", vec![Resource::Discovery], false, false)],
+            one_slot(),
+        );
+        s.scheduler.submit(sub(1, "t.disc", 1)).await.unwrap();
+        s.scheduler.submit(sub(2, "t.disc", 2)).await.unwrap();
+        wait_for(&s, 1, "running").await;
+        assert_eq!(state(&s, 2).await, "queued");
+        // Settings raises the limit (E09-06): the waiting job starts without waiting for 1.
+        s.scheduler.set_limits(Limits {
+            discovery: 2,
+            ..Limits::default()
+        });
+        assert_eq!(s.scheduler.limits().discovery, 2);
+        wait_for(&s, 2, "running").await;
+        // Either may take a release first: release both, then wait for both.
+        s.release["t.disc"].notify_one();
+        s.release["t.disc"].notify_one();
+        wait_for(&s, 1, "succeeded").await;
+        wait_for(&s, 2, "succeeded").await;
     }
 
     #[tokio::test(flavor = "multi_thread")]

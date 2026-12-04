@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/settings.security.set.json",
+  "title": "settings.security.set",
+  "description": "Changes a security setting (E09-06): device authentication on or off. High-risk: the native dialog with device authentication confirms it whatever the current setting, and it's audited as settings.security_changed. Returns every setting.",
+  "since": "1.0",
+  "class": "high-risk",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "device_auth": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "device_auth"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "settings": {
+          "$ref": "common.json#/$defs/Settings"
+        }
+      },
+      "required": [
+        "settings"
+      ]
+    }
+  }
+}

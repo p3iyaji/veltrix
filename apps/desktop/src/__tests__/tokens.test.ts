@@ -11,7 +11,7 @@ function block(source: string): Record<string, string> {
   return vars;
 }
 
-const darkStart = css.indexOf("@media (prefers-color-scheme: dark)");
+const darkStart = css.indexOf(':root[data-theme="dark"]');
 const light = block(css.slice(0, darkStart));
 const modes = { light, dark: { ...light, ...block(css.slice(darkStart)) } };
 

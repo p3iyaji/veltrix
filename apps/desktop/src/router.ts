@@ -32,12 +32,19 @@ export type DestinationName = (typeof DESTINATIONS)[number]["name"];
  */
 export function createAppRouter(history: RouterHistory = createWebHashHistory()) {
   const routes: RouteRecordRaw[] = [
-    ...DESTINATIONS.map((d): RouteRecordRaw => ({
+    ...DESTINATIONS.filter((d) => d.name !== "settings").map((d): RouteRecordRaw => ({
       path: d.path,
       name: d.name,
       component: d.name === "home" ? HomeView : PlaceholderView,
       meta: { title: d.title, purpose: d.purpose },
     })),
+    // Settings (UX S-24; E09-06): one route, a section each (lib/settings.ts).
+    {
+      path: "/settings/:section?",
+      name: "settings",
+      component: () => import("./views/SettingsView.vue"),
+      meta: { title: "Settings" },
+    },
     // First run (UX S-01): the app opens it until onboarding is finished (App.vue).
     {
       path: "/welcome",

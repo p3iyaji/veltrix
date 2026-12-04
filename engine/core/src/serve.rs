@@ -267,12 +267,20 @@ async fn serve(
             data: started.paths.data.clone(),
             install: install.clone(),
         })];
+    // The limits chosen in Settings (E09-06); the §6.2 defaults if they can't be read.
+    let limits = match crate::settings::get(&database).await {
+        Ok(settings) => crate::settings::limits(&settings),
+        Err(e) => {
+            tracing::warn!(code = e.code(), "job limits: {e}; using the defaults");
+            crate::jobs::Limits::default()
+        }
+    };
     let jobs = crate::jobs::Scheduler::new(
         Arc::clone(&database),
         Arc::clone(&lifecycle),
         Some(Arc::clone(&bus)),
         runners,
-        crate::jobs::Limits::default(),
+        limits,
     );
     jobs.attach_logs(job_logs);
     // Restart recovery (§8.3, E06-04), before the engine is ready. Containers, networks and

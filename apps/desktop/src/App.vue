@@ -6,6 +6,7 @@ import { onMounted, onUnmounted, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import AppShell from "./components/shell/AppShell.vue";
 import { Toaster } from "./components/ui/sonner";
+import { currentTheme } from "./lib/theme";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { useEngineStore } from "./stores/engine";
 import { useJobsStore } from "./stores/jobs";
@@ -41,5 +42,5 @@ onUnmounted(() => engineStore.stopWatching());
       <RouterView />
     </AppShell>
   </TooltipProvider>
-  <Toaster theme="system" />
+  <Toaster :theme="currentTheme" />
 </template>

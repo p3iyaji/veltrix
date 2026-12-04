@@ -9,7 +9,9 @@
 //!   subscribes through [`crate::events`], whose connection reads events.
 //! - **`CONFIRM_REQUIRED` is handled here.** The core shows the engine's summary in a native
 //!   dialog (a sheet on the focused main window), asks for device authentication for
-//!   `high-risk` operations, then confirms the challenge and repeats the call with the token.
+//!   `high-risk` operations unless the engine's challenge says the user turned it off
+//!   (`details.device_auth: false`, E09-06; absent means ask), then confirms the challenge and
+//!   repeats the call with the token.
 //!   The page sees only the final result, or `CONFIRM_DECLINED`; never a challenge ID or token.
 //!   `secret-write` confirmations get the same dialog without device authentication (owner
 //!   decision, 2026-11-30).
@@ -254,7 +256,8 @@ impl<E: Engine, C: Confirmer> Bridge<E, C> {
             .confirmer
             .confirm(Prompt {
                 summary: summary.to_owned(),
-                device_auth: needs_device_auth(class),
+                device_auth: needs_device_auth(class)
+                    && details.get("device_auth").and_then(Value::as_bool) != Some(false),
             })
             .await;
         if let Decision::Declined(reason) = decision {
@@ -339,6 +342,8 @@ mod tests {
     struct FakeEngine {
         log: StdMutex<Vec<Request>>,
         issued: StdMutex<u32>,
+        /// `details.device_auth` in challenges; left out when `None`.
+        device_auth: StdMutex<Option<bool>>,
     }
 
     impl FakeEngine {
@@ -368,18 +373,22 @@ mod tests {
                 "approval.reject" => Ok(json!({})),
                 // A high-risk operation by class in the registry would do; none is registered
                 // yet, so the fake decides by method.
-                m if m.starts_with("risky.") => {
+                m if m.starts_with("risky.") || m == "settings.security.set" => {
                     if meta.get("confirmation_token").and_then(Value::as_str) == Some("tok") {
                         Ok(json!({ "ran": m }))
                     } else {
                         let mut n = self.issued.lock().unwrap();
                         *n += 1;
+                        let mut details = json!({ "challenge_id": format!("c-{n}"),
+                                    "summary": "Deploy sha256:3f2a to production",
+                                    "binds": {}, "expires_at": "t" });
+                        if let Some(on) = *self.device_auth.lock().unwrap() {
+                            details["device_auth"] = json!(on);
+                        }
                         Err(RpcError::veltrix(
                             "CONFIRM_REQUIRED",
                             "needs confirmation",
-                            json!({ "challenge_id": format!("c-{n}"),
-                                    "summary": "Deploy sha256:3f2a to production",
-                                    "binds": {}, "expires_at": "t" }),
+                            details,
                         ))
                     }
                 }
@@ -511,6 +520,24 @@ mod tests {
         assert!(needs_device_auth(Some(OperationClass::HighRisk)));
         assert!(!needs_device_auth(Some(OperationClass::SecretWrite)));
         assert!(!needs_device_auth(None));
+    }
+
+    #[tokio::test]
+    async fn device_authentication_follows_the_engine_and_is_asked_when_unsaid() {
+        // settings.security.set is registered high-risk.
+        for (said, asked) in [(None, true), (Some(true), true), (Some(false), false)] {
+            let (b, engine, responder) = bridge(Decision::Approved);
+            *engine.device_auth.lock().unwrap() = said;
+            b.call(
+                "settings.security.set",
+                None,
+                json!({ "device_auth": false }),
+            )
+            .await
+            .unwrap();
+            let prompts = responder.prompts.lock().unwrap();
+            assert_eq!(prompts[0].device_auth, asked, "{said:?}");
+        }
     }
 
     #[tokio::test]
