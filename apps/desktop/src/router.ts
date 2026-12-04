@@ -11,6 +11,10 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
     history,
     routes: [
       { path: "/", name: "home", component: HomeView },
+      // The component gallery for design review (E09-02); not in release builds.
+      ...(import.meta.env.DEV
+        ? [{ path: "/design", name: "design", component: () => import("./views/DesignView.vue") }]
+        : []),
       { path: "/:pathMatch(.*)*", redirect: "/" },
     ],
   });

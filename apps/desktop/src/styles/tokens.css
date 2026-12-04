@@ -1,0 +1,125 @@
+/*
+ * VELTRIX design tokens: UX Information Architecture §12.1 (locked 2026-11-30, owner).
+ * This file is the only place token values live. main.css maps them onto Tailwind and
+ * shadcn-vue, and src/__tests__/tokens.test.ts checks every text pair for contrast.
+ * Light is the default block; the app follows the OS, so dark comes from the media query.
+ */
+
+:root {
+  color-scheme: light;
+
+  --vx-bg-sunken: #edf1f8;
+  --vx-bg-base: #f6f8fc;
+  --vx-bg-raised: #ffffff;
+  --vx-bg-control: #ffffff;
+  --vx-bg-selected: #dce8fd;
+  --vx-border-subtle: #d5dcea;
+  --vx-border-strong: #c3ccdd;
+  --vx-text-primary: #0b1220;
+  --vx-text-secondary: #4a5878;
+  --vx-text-code: #243049;
+  --vx-text-disabled: #8a96b0;
+  --vx-text-inverse: #ffffff;
+  --vx-brand-primary: #1d4ed8;
+  --vx-brand-primary-hover: #1e3a8a;
+  --vx-brand-on-primary: #ffffff;
+  --vx-brand-accent: #0891b2;
+  --vx-brand-link: #1d4ed8;
+  --vx-brand-navy: #04070f;
+
+  --vx-status-success-fg: #0f766e;
+  --vx-status-success-bg: #d9f5ef;
+  --vx-status-success-solid: #0f9f7f;
+  --vx-status-danger-fg: #b91c1c;
+  --vx-status-danger-bg: #fde2e2;
+  --vx-status-danger-solid: #dc2626;
+  --vx-status-warning-fg: #92400e;
+  --vx-status-warning-bg: #fdf0d2;
+  --vx-status-warning-solid: #d97706;
+  --vx-status-neutral-fg: #475569;
+  --vx-status-neutral-bg: #eef1f6;
+  --vx-status-neutral-solid: #94a3b8;
+  --vx-status-info-fg: #1d4ed8;
+  --vx-status-info-bg: #dce8fd;
+  --vx-status-info-solid: #2563eb;
+  --vx-status-progress-fg: #0e6175;
+  --vx-status-progress-bg: #e3f7fb;
+  --vx-status-progress-solid: #0891b2;
+
+  /* Environments: local and staging have no fill (they sit on the surface behind them). */
+  --vx-env-local-fg: #334155;
+  --vx-env-local-border: #c3ccdd;
+  --vx-env-local-swatch: #94a3b8;
+  --vx-env-staging-fg: #6d28d9;
+  --vx-env-staging-border: #c4b5fd;
+  --vx-env-staging-swatch: #a78bfa;
+  --vx-env-production-fg: #9a3412;
+  --vx-env-production-bg: #ffedd5;
+  --vx-env-production-border: #fdba74;
+  --vx-env-production-swatch: #ea580c;
+  --vx-env-production-action-bg: #c2410c;
+  --vx-env-production-action-fg: #ffffff;
+
+  /* Focus: a 2-px ring of brand.accent outside a 2-px gap of bg.raised, so the ring always
+     sits on bg.raised (light 3.68:1; owner decision 2026-12-03). */
+  --vx-focus-ring: var(--vx-brand-accent);
+  --vx-focus-gap: var(--vx-bg-raised);
+
+  --vx-shadow-overlay: 0 24px 60px rgba(11, 18, 32, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --vx-bg-sunken: #050811;
+    --vx-bg-base: #070b18;
+    --vx-bg-raised: #0e1426;
+    --vx-bg-control: #121a30;
+    --vx-bg-selected: #10264a;
+    --vx-border-subtle: #1c2540;
+    --vx-border-strong: #2c3a60;
+    --vx-text-primary: #e8eefb;
+    --vx-text-secondary: #9aa8c7;
+    --vx-text-code: #b9c6e4;
+    --vx-text-disabled: #5d6a88;
+    --vx-text-inverse: #0b1220;
+    --vx-brand-primary: #2563eb;
+    --vx-brand-primary-hover: #1d4ed8;
+    --vx-brand-on-primary: #ffffff;
+    --vx-brand-accent: #22d3ee;
+    --vx-brand-link: #7fb2ff;
+
+    --vx-status-success-fg: #5eead4;
+    --vx-status-success-bg: #0f2e2a;
+    --vx-status-success-solid: #34d399;
+    --vx-status-danger-fg: #fca5a5;
+    --vx-status-danger-bg: #3a1420;
+    --vx-status-danger-solid: #f87171;
+    --vx-status-warning-fg: #fcd34d;
+    --vx-status-warning-bg: #3a2a0e;
+    --vx-status-warning-solid: #fbbf24;
+    --vx-status-neutral-fg: #b6c2dc;
+    --vx-status-neutral-bg: #1a2238;
+    --vx-status-neutral-solid: #94a3b8;
+    --vx-status-info-fg: #93c5fd;
+    --vx-status-info-bg: #10264a;
+    --vx-status-info-solid: #60a5fa;
+    --vx-status-progress-fg: #67e8f9;
+    --vx-status-progress-bg: #0c2b3a;
+    --vx-status-progress-solid: #22d3ee;
+
+    --vx-env-local-fg: #c9d4ee;
+    --vx-env-local-border: #2c3a60;
+    --vx-env-staging-fg: #ddd6fe;
+    --vx-env-staging-border: #4c3f7a;
+    --vx-env-production-fg: #fdba74;
+    --vx-env-production-bg: #2a160a;
+    --vx-env-production-border: #7c3e14;
+    --vx-env-production-swatch: #fb923c;
+    --vx-env-production-action-bg: #ea7a2b;
+    --vx-env-production-action-fg: #1a0d04;
+
+    --vx-shadow-overlay: 0 24px 60px rgba(0, 0, 0, 0.55);
+  }
+}
