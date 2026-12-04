@@ -65,3 +65,16 @@ export async function openExternal(transport: Transport, url: string): Promise<b
     throw engineError(e);
   }
 }
+
+/**
+ * Asks the core to start the engine again after it stopped or couldn't be started. Resolves
+ * `true` if it did, `false` if the engine was already running or starting.
+ */
+export async function restartEngine(transport: Transport): Promise<boolean> {
+  try {
+    const r = await transport.invoke<{ restarted: boolean }>(COMMANDS.restart, {});
+    return r.restarted;
+  } catch (e) {
+    throw engineError(e);
+  }
+}

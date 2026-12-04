@@ -628,7 +628,7 @@
         },
         "type": {
           "type": "string",
-          "description": "state, progress, log, log_gap, … On the engine topic also recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus)."
+          "description": "state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus)."
         },
         "data": {
           "type": "object"
@@ -920,6 +920,60 @@
         "state"
       ],
       "description": "job.cancel: result."
+    },
+    "JobData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "kind",
+        "state",
+        "from",
+        "project_id",
+        "parent_id"
+      ],
+      "description": "data of a `job` event on the `engine` topic: a job was created (from null) or changed state. Sent for every job transition so clients see new and finished jobs without subscribing to job/<id>; not replayed after a restart (use job.list).",
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JobState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     },
     "JobGetInput": {
       "type": "object",

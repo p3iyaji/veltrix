@@ -499,7 +499,7 @@ export interface Event {
    */
   epoch: string;
   /**
-   * state, progress, log, log_gap, … On the engine topic also recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus).
+   * state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus).
    */
   type: string;
   data: {};
@@ -636,6 +636,20 @@ export interface JobCancelInput {
  */
 export interface JobCancelResult {
   state: JobState;
+}
+/**
+ * data of a `job` event on the `engine` topic: a job was created (from null) or changed state. Sent for every job transition so clients see new and finished jobs without subscribing to job/<id>; not replayed after a restart (use job.list).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "JobData".
+ */
+export interface JobData {
+  job_id: Uuid;
+  kind: string;
+  state: JobState;
+  from: JobState | null;
+  project_id: Uuid | null;
+  parent_id: Uuid | null;
 }
 /**
  * job.get: input.
