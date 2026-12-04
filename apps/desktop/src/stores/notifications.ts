@@ -1,6 +1,7 @@
 import type { Event, JobData, Job, RecoveredData } from "@veltrix/ipc-types";
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
+import { t } from "../i18n";
 import { engine } from "../ipc";
 import { kindLabel } from "../lib/jobs";
 import { useEngineStore } from "./engine";
@@ -44,8 +45,8 @@ export const useNotificationsStore = defineStore("notifications", () => {
     add({
       id: `interrupted:${jobId}`,
       tone: "warning",
-      title: `${kindLabel(kind)} was interrupted`,
-      body: "VELTRIX stopped while it was running. Resume it from where it stopped, or cancel it.",
+      title: t("notifications.interrupted.title", { kind: kindLabel(kind) }),
+      body: t("notifications.interrupted.body"),
       jobId,
       interrupted: true,
       at,
@@ -54,18 +55,18 @@ export const useNotificationsStore = defineStore("notifications", () => {
 
   /** A top-level job ended (from the jobs store). */
   function jobEnded(d: JobData): void {
-    const name = kindLabel(d.kind);
+    const kind = kindLabel(d.kind);
     const id = `job:${d.job_id}`;
     switch (d.state) {
       case "succeeded":
-        return add({ id, tone: "success", title: `${name} finished`, jobId: d.job_id });
+        return add({ id, tone: "success", title: t("notifications.ended.succeeded", { kind }), jobId: d.job_id });
       case "failed":
-        return add({ id, tone: "danger", title: `${name} failed`, jobId: d.job_id });
+        return add({ id, tone: "danger", title: t("notifications.ended.failed", { kind }), jobId: d.job_id });
       case "timed_out":
-        return add({ id, tone: "danger", title: `${name} ran out of time`, jobId: d.job_id });
+        return add({ id, tone: "danger", title: t("notifications.ended.timed_out", { kind }), jobId: d.job_id });
       case "cancelled":
         dismiss(`interrupted:${d.job_id}`);
-        return add({ id, tone: "info", title: `${name} was cancelled`, jobId: d.job_id });
+        return add({ id, tone: "info", title: t("notifications.ended.cancelled", { kind }), jobId: d.job_id });
       case "interrupted":
         return interrupted(d.job_id, d.kind);
     }
@@ -74,21 +75,19 @@ export const useNotificationsStore = defineStore("notifications", () => {
   function recovered(r: RecoveredData): void {
     const parts: string[] = [];
     const jobs = r.interrupted_jobs.length + r.interrupted_runs.length;
-    if (jobs) parts.push(`${jobs} interrupted ${jobs === 1 ? "job is" : "jobs are"} waiting for you`);
+    if (jobs) parts.push(t("notifications.recovered.interrupted", { count: jobs }));
     if (r.failed_change_plans.length) {
-      const n = r.failed_change_plans.length;
-      parts.push(`${n} server change ${n === 1 ? "plan" : "plans"} stopped part-way`);
+      parts.push(t("notifications.recovered.changePlans", { count: r.failed_change_plans.length }));
     }
-    if (r.requeued) parts.push(`${r.requeued} waiting ${r.requeued === 1 ? "job" : "jobs"} will start again`);
-    if (r.unscheduled.length) {
-      const n = r.unscheduled.length;
-      parts.push(`${n} ${n === 1 ? "job" : "jobs"} can't run in this version and stay waiting`);
-    }
+    if (r.requeued) parts.push(t("notifications.recovered.requeued", { count: r.requeued }));
+    if (r.unscheduled.length) parts.push(t("notifications.recovered.unscheduled", { count: r.unscheduled.length }));
     add({
       id: `recovered:${Date.now()}`,
       tone: "warning",
-      title: "VELTRIX recovered after a restart",
-      body: parts.length ? `${parts.join("; ")}.` : undefined,
+      title: t("notifications.recovered.title"),
+      body: parts.length
+        ? t("notifications.recovered.body", { parts: parts.join(t("notifications.recovered.separator")) })
+        : undefined,
     });
   }
 

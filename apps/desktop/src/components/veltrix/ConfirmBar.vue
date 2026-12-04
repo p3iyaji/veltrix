@@ -5,6 +5,7 @@
 // Cancel when the action is destructive; Escape cancels.
 import { LoaderCircle } from "@lucide/vue";
 import { onMounted, ref, useId } from "vue";
+import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 
 const props = withDefaults(
@@ -19,8 +20,9 @@ const props = withDefaults(
     /** Move focus into the bar when it appears. */
     autofocus?: boolean;
   }>(),
-  { cancelLabel: "Cancel", tone: "default", busy: false, autofocus: true },
+  { cancelLabel: undefined, tone: "default", busy: false, autofocus: true },
 );
+const { t } = useI18n();
 
 const emit = defineEmits<{ confirm: []; cancel: [] }>();
 const id = useId();
@@ -61,7 +63,7 @@ function onEscape() {
         :disabled="busy"
         @click="emit('cancel')"
       >
-        {{ cancelLabel }}
+        {{ cancelLabel ?? t("confirm.cancel") }}
       </Button>
       <Button
         data-action="confirm"

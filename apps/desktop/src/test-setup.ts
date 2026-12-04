@@ -1,3 +1,9 @@
+import { config } from "@vue/test-utils";
+import { i18n } from "@/i18n";
+
+// Every mounted component gets the app's messages (E09-08), as in main.ts.
+config.global.plugins.push(i18n);
+
 // jsdom has no matchMedia; the Toaster follows the OS theme through it. Tests see light mode.
 if (!window.matchMedia) {
   window.matchMedia = (query: string) =>

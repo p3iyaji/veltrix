@@ -5,6 +5,7 @@
 import type { RuntimeDetectResult } from "@veltrix/ipc-types";
 import { RefreshCw } from "@lucide/vue";
 import { computed, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import StatusBadge from "@/components/veltrix/StatusBadge.vue";
@@ -13,6 +14,7 @@ import { engine } from "@/ipc";
 import { useSetupStore } from "@/stores/setup";
 
 const setup = useSetupStore();
+const { t } = useI18n();
 const detected = ref<RuntimeDetectResult>();
 const error = ref<string>();
 const busy = ref(false);
@@ -34,11 +36,11 @@ async function choose(endpoint: string | null) {
   busy.value = true;
   try {
     detected.value = await engine.call("runtime.select", { endpoint });
-    toast.success(endpoint ? "Runtime chosen" : "Back to automatic detection");
+    toast.success(endpoint ? t("settings.runtime.chosen") : t("settings.runtime.automaticAgain"));
     await setup.check(true);
     await load();
   } catch (e) {
-    toast.error("The runtime couldn't be chosen", { description: e instanceof Error ? e.message : String(e) });
+    toast.error(t("settings.runtime.chooseFailed"), { description: e instanceof Error ? e.message : String(e) });
   } finally {
     busy.value = false;
   }
@@ -49,30 +51,34 @@ async function checkAgain() {
   await load();
 }
 
-const CAPABILITIES: Record<string, string> = {
-  api_version: "API version",
-  architecture: "Processor architecture",
-  image_pull: "Pulling images",
-  networks_internal: "Private networks",
-  volumes: "Volumes",
-  resource_limits: "Memory and CPU limits",
-  bind_mount: "Sharing your project folder",
-  dns_isolation: "Network isolation for tests",
-  save_load: "Saving and loading images",
-  build: "Building images",
-  buildkit: "BuildKit",
-  cross_platform: "Building for other processors",
+// Names for what the engine reports; anything new shows its ID until it gets one.
+const CAPABILITIES: Readonly<Record<string, string>> = {
+  get api_version() { return t("settings.runtime.capability.api_version"); },
+  get architecture() { return t("settings.runtime.capability.architecture"); },
+  get image_pull() { return t("settings.runtime.capability.image_pull"); },
+  get networks_internal() { return t("settings.runtime.capability.networks_internal"); },
+  get volumes() { return t("settings.runtime.capability.volumes"); },
+  get resource_limits() { return t("settings.runtime.capability.resource_limits"); },
+  get bind_mount() { return t("settings.runtime.capability.bind_mount"); },
+  get dns_isolation() { return t("settings.runtime.capability.dns_isolation"); },
+  get save_load() { return t("settings.runtime.capability.save_load"); },
+  get build() { return t("settings.runtime.capability.build"); },
+  get buildkit() { return t("settings.runtime.capability.buildkit"); },
+  get cross_platform() { return t("settings.runtime.capability.cross_platform"); },
 };
 const STATUS: Record<string, CheckStatus> = { passed: "passed", failed: "failed", not_run: "not_run", info: "unknown" };
-const SOURCES: Record<string, string> = { DOCKER_HOST: "the DOCKER_HOST variable", selected: "your choice" };
-const source = (s: string) => SOURCES[s] ?? (s.startsWith("context:") ? `Docker context ${s.slice(8)}` : s);
+function source(s: string): string {
+  if (s === "DOCKER_HOST") return t("settings.runtime.source.DOCKER_HOST");
+  if (s === "selected") return t("settings.runtime.source.selected");
+  return s.startsWith("context:") ? t("settings.runtime.source.context", { name: s.slice(8) }) : s;
+}
 const others = computed(() => detected.value?.candidates.filter((c) => c.endpoint !== detected.value?.endpoint) ?? []);
-const STATES: Record<string, string> = {
-  available: "Answering",
-  too_old: "Too old",
-  unreachable: "Not answering",
-  missing: "Not running",
-  unsupported: "Not supported",
+const STATES: Readonly<Record<string, string>> = {
+  get available() { return t("settings.runtime.state.available"); },
+  get too_old() { return t("settings.runtime.state.too_old"); },
+  get unreachable() { return t("settings.runtime.state.unreachable"); },
+  get missing() { return t("settings.runtime.state.missing"); },
+  get unsupported() { return t("settings.runtime.state.unsupported"); },
 };
 </script>
 
@@ -83,7 +89,7 @@ const STATES: Record<string, string> = {
       role="alert"
       class="rounded-lg bg-danger-bg px-4 py-3 text-danger"
     >
-      The runtime couldn't be read: {{ error }}
+      {{ t("settings.runtime.readFailed", { error }) }}
     </div>
 
     <section
@@ -95,7 +101,7 @@ const STATES: Record<string, string> = {
         id="in-use"
         class="text-lg"
       >
-        In use
+        {{ t("settings.runtime.inUse") }}
       </h3>
       <div
         v-if="detected.runtime.state === 'ready'"
@@ -106,8 +112,14 @@ const STATES: Record<string, string> = {
           {{ detected.runtime.product }} {{ detected.runtime.version }}
         </p>
         <p class="text-fg-secondary">
-          API {{ detected.runtime.api_version }} · {{ detected.runtime.os }}/{{ detected.runtime.arch }} ·
-          {{ detected.selected_endpoint ? "chosen by you" : "found automatically" }}
+          {{
+            t("settings.runtime.details", {
+              api: detected.runtime.api_version,
+              os: detected.runtime.os,
+              arch: detected.runtime.arch,
+              how: detected.selected_endpoint ? "chosen" : "automatic",
+            })
+          }}
         </p>
         <p class="font-mono text-sm text-fg-secondary">
           {{ detected.endpoint }}
@@ -117,7 +129,7 @@ const STATES: Record<string, string> = {
         v-else
         class="text-fg-secondary"
       >
-        {{ setup.guide?.title ?? "No container runtime is answering." }}
+        {{ setup.guide?.title ?? t("settings.runtime.noneAnswering") }}
       </p>
       <div
         v-if="detected.selected_endpoint"
@@ -128,9 +140,9 @@ const STATES: Record<string, string> = {
           :disabled="busy"
           @click="choose(null)"
         >
-          Find it automatically
+          {{ t("settings.runtime.findAutomatically") }}
         </Button>
-        <span class="text-sm text-fg-secondary">VELTRIX then uses the first runtime it finds.</span>
+        <span class="text-sm text-fg-secondary">{{ t("settings.runtime.automaticHelp") }}</span>
       </div>
     </section>
 
@@ -143,7 +155,7 @@ const STATES: Record<string, string> = {
         id="others"
         class="text-lg"
       >
-        Also found
+        {{ t("settings.runtime.alsoFound") }}
       </h3>
       <ul class="flex flex-col divide-y divide-border rounded-lg border border-border bg-raised">
         <li
@@ -153,17 +165,17 @@ const STATES: Record<string, string> = {
         >
           <div class="flex min-w-0 flex-col">
             <span class="font-medium">{{ c.info ? `${c.info.product} ${c.info.version}` : source(c.source) }}</span>
-            <span class="text-sm text-fg-secondary">{{ STATES[c.status] ?? c.status }} · found through {{ source(c.source) }}</span>
+            <span class="text-sm text-fg-secondary">{{ t("settings.runtime.candidate", { state: STATES[c.status] ?? c.status, source: source(c.source) }) }}</span>
           </div>
           <Button
             v-if="c.status === 'available'"
             variant="outline"
             size="sm"
             :disabled="busy"
-            :aria-label="`Use ${c.info?.product ?? c.endpoint}`"
+            :aria-label="t('settings.runtime.useLabel', { name: c.info?.product ?? c.endpoint })"
             @click="choose(c.endpoint)"
           >
-            Use
+            {{ t("settings.runtime.use") }}
           </Button>
         </li>
       </ul>
@@ -178,7 +190,7 @@ const STATES: Record<string, string> = {
           id="capabilities"
           class="text-lg"
         >
-          What it can do
+          {{ t("settings.runtime.capabilitiesTitle") }}
         </h3>
         <Button
           variant="outline"
@@ -189,14 +201,14 @@ const STATES: Record<string, string> = {
             class="size-4"
             aria-hidden="true"
           />
-          {{ setup.checking ? "Checking…" : "Check again" }}
+          {{ setup.checking ? t("common.checking") : t("common.checkAgain") }}
         </Button>
       </div>
       <p
         v-if="!detected?.capabilities"
         class="text-fg-secondary"
       >
-        Not checked yet.
+        {{ t("settings.runtime.notChecked") }}
       </p>
       <ul
         v-else
@@ -210,7 +222,7 @@ const STATES: Record<string, string> = {
           <span>{{ CAPABILITIES[cap.id] ?? cap.id }}<span
             v-if="cap.detail"
             class="text-fg-secondary"
-          > · {{ cap.detail }}</span></span>
+          >{{ t("common.listSeparator") }}{{ cap.detail }}</span></span>
           <StatusBadge :status="STATUS[cap.status] ?? 'unknown'" />
         </li>
       </ul>

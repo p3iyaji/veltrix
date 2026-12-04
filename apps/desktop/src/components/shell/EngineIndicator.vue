@@ -2,14 +2,17 @@
 // The engine status (UX §4): green ready, amber starting or finishing jobs, red not running
 // (with Restart and Diagnostics). The details show the engine, container runtime and Git.
 import { storeToRefs } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import EngineStatusLine from "@/components/EngineStatus.vue";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useAnnouncer } from "@/lib/announcer";
 import { useEngineStore } from "@/stores/engine";
 
 const engineStore = useEngineStore();
+const { t } = useI18n();
 const { status, details, level, label } = storeToRefs(engineStore);
 
 const dot = computed(
@@ -24,35 +27,39 @@ const dot = computed(
 
 const runtime = computed(() => {
   const r = details.value?.runtime;
-  if (!r || r.state === "checking") return "Checking…";
-  if (r.state === "unavailable") return r.message ?? "Not found";
-  return [r.product, r.version].filter(Boolean).join(" ") || "Ready";
+  if (!r || r.state === "checking") return t("engine.indicator.checking");
+  if (r.state === "unavailable") return r.message ?? t("engine.indicator.notFound");
+  return [r.product, r.version].filter(Boolean).join(" ") || t("engine.indicator.ready");
 });
 
 const git = computed(() => {
   const g = details.value?.git;
-  if (!g || g.state === "checking") return "Checking…";
-  if (g.state === "unavailable") return g.message ?? "Not found";
-  return g.version ? `Git ${g.version}` : "Ready";
+  if (!g || g.state === "checking") return t("engine.indicator.checking");
+  if (g.state === "unavailable") return g.message ?? t("engine.indicator.notFound");
+  return g.version ? t("engine.indicator.gitVersion", { version: g.version }) : t("engine.indicator.ready");
 });
 
 const explanation = computed(() => {
   const s = status.value;
   switch (s.state) {
     case "connecting":
-      return "Looking for the engine, or starting it.";
+      return t("engine.indicator.explain.connecting");
     case "restarting":
-      return `The engine stopped unexpectedly (${s.reason}). Starting it again.`;
+      return t("engine.indicator.explain.restarting", { reason: s.reason });
     case "stopped":
-      return "The engine has stopped. Restart it to carry on.";
+      return t("engine.indicator.explain.stopped");
     case "failed":
-      return `The engine couldn't be started: ${s.diagnostics.reason}`;
+      return t("engine.indicator.explain.failed", { reason: s.diagnostics.reason });
     case "unavailable":
-      return "Open VELTRIX as the desktop app to use the engine.";
+      return t("engine.indicator.explain.unavailable");
     default:
       return "";
   }
 });
+
+// The engine's state is announced when it changes, at most every 2 s (UX §13.1).
+const { announce } = useAnnouncer("engine");
+watch(label, (now) => announce(now));
 
 const diagnosticsOpen = ref(false);
 const restartError = ref<string>();
@@ -95,15 +102,15 @@ async function restart() {
         class="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1.5 text-sm"
       >
         <dt class="text-fg-secondary">
-          Engine
+          {{ t("engine.indicator.engine") }}
         </dt>
         <dd>{{ status.engine_version }}</dd>
         <dt class="text-fg-secondary">
-          Containers
+          {{ t("engine.indicator.containers") }}
         </dt>
         <dd>{{ runtime }}</dd>
         <dt class="text-fg-secondary">
-          Git
+          {{ t("engine.indicator.git") }}
         </dt>
         <dd>{{ git }}</dd>
       </dl>
@@ -121,7 +128,7 @@ async function restart() {
           size="sm"
           @click="restart"
         >
-          Restart
+          {{ t("common.restart") }}
         </Button>
         <Button
           v-if="status.state === 'failed'"
@@ -129,7 +136,7 @@ async function restart() {
           variant="secondary"
           @click="diagnosticsOpen = true"
         >
-          Diagnostics
+          {{ t("common.diagnostics") }}
         </Button>
       </div>
       <p
@@ -141,17 +148,11 @@ async function restart() {
       </p>
     </PopoverContent>
   </Popover>
-  <p
-    class="sr-only"
-    aria-live="polite"
-  >
-    {{ label }}
-  </p>
   <Dialog v-model:open="diagnosticsOpen">
     <DialogContent class="max-w-2xl">
       <DialogHeader>
-        <DialogTitle>Engine diagnostics</DialogTitle>
-        <DialogDescription>Why the engine couldn't be started, and where its logs are.</DialogDescription>
+        <DialogTitle>{{ t("engine.indicator.diagnosticsTitle") }}</DialogTitle>
+        <DialogDescription>{{ t("engine.indicator.diagnosticsDescription") }}</DialogDescription>
       </DialogHeader>
       <EngineStatusLine
         :status="status"

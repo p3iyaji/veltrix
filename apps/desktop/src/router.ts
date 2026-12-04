@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw, type RouterHistory } from "vue-router";
+import { t } from "./i18n";
 import HomeView from "./views/HomeView.vue";
 import PlaceholderView from "./views/PlaceholderView.vue";
 
@@ -13,14 +14,17 @@ declare module "vue-router" {
   }
 }
 
-/** The main destinations (UX §4 sidebar, §5 sitemap), in sidebar order. */
+/**
+ * The main destinations (UX §4 sidebar, §5 sitemap), in sidebar order. Titles and purposes
+ * are getters, so they're read from the messages (E09-08) when shown.
+ */
 export const DESTINATIONS = [
-  { name: "home", path: "/", title: "Home", purpose: "" },
-  { name: "projects", path: "/projects", title: "Projects", purpose: "Your projects: open a folder, clone a repository or start from a template." },
-  { name: "servers", path: "/servers", title: "Servers", purpose: "The servers you deploy to, their inspections and change plans." },
-  { name: "approvals", path: "/approvals", title: "Approvals", purpose: "Production changes waiting for your confirmation." },
-  { name: "activity", path: "/activity", title: "Activity", purpose: "Every job, and the audit log of what changed and who approved it." },
-  { name: "settings", path: "/settings", title: "Settings", purpose: "Mode, container runtime, Git, security, updates, privacy, notifications and diagnostics." },
+  { name: "home", path: "/", get title() { return t("nav.home.title"); }, purpose: "" },
+  { name: "projects", path: "/projects", get title() { return t("nav.projects.title"); }, get purpose() { return t("nav.projects.purpose"); } },
+  { name: "servers", path: "/servers", get title() { return t("nav.servers.title"); }, get purpose() { return t("nav.servers.purpose"); } },
+  { name: "approvals", path: "/approvals", get title() { return t("nav.approvals.title"); }, get purpose() { return t("nav.approvals.purpose"); } },
+  { name: "activity", path: "/activity", get title() { return t("nav.activity.title"); }, get purpose() { return t("nav.activity.purpose"); } },
+  { name: "settings", path: "/settings", get title() { return t("nav.settings.title"); }, get purpose() { return t("nav.settings.purpose"); } },
 ] as const;
 
 export type DestinationName = (typeof DESTINATIONS)[number]["name"];
@@ -36,37 +40,45 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       path: d.path,
       name: d.name,
       component: d.name === "home" ? HomeView : PlaceholderView,
-      meta: { title: d.title, purpose: d.purpose },
+      meta: {
+        get title() {
+          return d.title;
+        },
+        get purpose() {
+          return d.purpose;
+        },
+      },
     })),
     // Settings (UX S-24; E09-06): one route, a section each (lib/settings.ts).
     {
       path: "/settings/:section?",
       name: "settings",
       component: () => import("./views/SettingsView.vue"),
-      meta: { title: "Settings" },
+      meta: { get title() { return t("nav.settings.title"); } },
     },
     // First run (UX S-01): the app opens it until onboarding is finished (App.vue).
     {
       path: "/welcome",
       name: "onboarding",
       component: () => import("./views/OnboardingView.vue"),
-      meta: { title: "Welcome", bare: true },
+      meta: { get title() { return t("nav.welcome"); }, bare: true },
     },
     {
       path: "/activity/jobs/:id",
       name: "job",
       component: () => import("./views/JobView.vue"),
-      meta: { title: "Job" },
+      meta: { get title() { return t("nav.job"); } },
     },
     // The component gallery for design review (E09-02); not in release builds.
     ...(import.meta.env.DEV
-      ? [{ path: "/design", name: "design", component: () => import("./views/DesignView.vue"), meta: { title: "Design system" } }]
+      ? [{ path: "/design", name: "design", component: () => import("./views/DesignView.vue"), meta: { get title() { return t("nav.design"); } } }]
       : []),
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ];
   const router = createRouter({ history, routes });
   router.afterEach((to) => {
-    document.title = to.meta.title && to.name !== "home" ? `${to.meta.title} · VELTRIX` : "VELTRIX";
+    document.title =
+      to.meta.title && to.name !== "home" ? t("app.documentTitle", { title: to.meta.title }) : t("app.name");
   });
   return router;
 }

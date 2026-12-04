@@ -2,6 +2,7 @@
 // The one suggested next action of a project or environment (UX P1). brand.navy on light,
 // bg.selected on dark (the `next` tokens). Readiness chips and the like go in the slot.
 import { useId } from "vue";
+import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 
 withDefaults(
@@ -13,8 +14,9 @@ withDefaults(
     /** The action changes production: the orange production button (UX §12.1). */
     production?: boolean;
   }>(),
-  { eyebrow: "Next", description: undefined },
+  { eyebrow: undefined, description: undefined },
 );
+const { t } = useI18n();
 
 const emit = defineEmits<{ action: [] }>();
 const id = useId();
@@ -27,7 +29,7 @@ const id = useId();
   >
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div class="flex min-w-0 flex-col gap-1">
-        <span class="text-xs font-semibold tracking-widest text-next-accent uppercase">{{ eyebrow }}</span>
+        <span class="text-xs font-semibold tracking-widest text-next-accent uppercase">{{ eyebrow ?? t("nextAction.eyebrow") }}</span>
         <h2
           :id="id"
           class="text-lg"

@@ -5,6 +5,7 @@
 // density (E09-07), for styles and for the `compact:` variant.
 import { onMounted, onUnmounted, watch, watchEffect } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
+import LiveRegions from "./components/LiveRegions.vue";
 import AppShell from "./components/shell/AppShell.vue";
 import { Toaster } from "./components/ui/sonner";
 import { currentTheme } from "./lib/theme";
@@ -51,5 +52,6 @@ watchEffect(() => {
       <RouterView />
     </AppShell>
   </TooltipProvider>
+  <LiveRegions />
   <Toaster :theme="currentTheme" />
 </template>

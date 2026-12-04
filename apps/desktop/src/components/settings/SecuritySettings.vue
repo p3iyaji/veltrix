@@ -5,6 +5,7 @@
 import type { DeviceAuthSupport } from "@veltrix/ipc-client";
 import { EngineError } from "@veltrix/ipc-client";
 import { computed, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { toast } from "vue-sonner";
 import { Switch } from "@/components/ui/switch";
 import StatusBadge from "@/components/veltrix/StatusBadge.vue";
@@ -14,6 +15,7 @@ import { useEngineStore } from "@/stores/engine";
 import { useSettingsStore } from "@/stores/settings";
 
 const settings = useSettingsStore();
+const { t } = useI18n();
 const engineStore = useEngineStore();
 const support = ref<DeviceAuthSupport>();
 const busy = ref(false);
@@ -29,23 +31,29 @@ onMounted(async () => {
 const on = computed(() => settings.settings?.device_auth ?? true);
 const keychain = computed(() => keychainRow(engineStore.details?.vault));
 
-const METHOD = {
-  local_authentication: "Touch ID or your Mac's password",
-  windows_hello: "Windows Hello",
-  polkit: "your computer password",
-  none: "",
-} as const;
+function method(m: DeviceAuthSupport["method"]): string {
+  switch (m) {
+    case "local_authentication":
+      return t("settings.security.method.local_authentication");
+    case "windows_hello":
+      return t("settings.security.method.windows_hello");
+    case "polkit":
+      return t("settings.security.method.polkit");
+    default:
+      return "";
+  }
+}
 
 async function change(next: boolean) {
   busy.value = true;
   try {
     settings.settings = (await engine.call("settings.security.set", { device_auth: next })).settings;
-    toast.success(next ? "Device authentication is on" : "Device authentication is off");
+    toast.success(next ? t("settings.security.on") : t("settings.security.off"));
   } catch (e) {
     if (e instanceof EngineError && e.code === "CONFIRM_DECLINED") {
-      toast("Device authentication wasn't changed");
+      toast(t("settings.security.unchanged"));
     } else {
-      toast.error("Device authentication couldn't be changed", {
+      toast.error(t("settings.security.failed"), {
         description: e instanceof Error ? e.message : String(e),
       });
     }
@@ -67,17 +75,17 @@ async function change(next: boolean) {
             id="device-auth"
             class="text-lg"
           >
-            Device authentication
+            {{ t("settings.security.title") }}
           </h3>
           <p
             id="device-auth-help"
             class="text-fg-secondary"
           >
-            Before risky actions, such as deploying to production or exporting secrets, VELTRIX asks you
-            to prove it's you<template v-if="support?.supported">
-              with {{ METHOD[support.method] }}
-            </template>, so nobody can do them from your unlocked computer.
-            Turning this on or off asks you to authenticate first.
+            {{
+              support?.supported
+                ? t("settings.security.helpWith", { method: method(support.method) })
+                : t("settings.security.help")
+            }}
           </p>
         </div>
         <Switch
@@ -94,15 +102,15 @@ async function change(next: boolean) {
         data-device-auth="unavailable"
         class="rounded-lg bg-warning-bg px-4 py-3 text-fg"
       >
-        This computer can't do device authentication, so risky actions only ask you to confirm.
+        {{ t("settings.security.unavailable") }}
         <template v-if="support.method === 'polkit'">
-          Install VELTRIX from its .deb or .rpm package to use your computer password.
+          {{ t("settings.security.fix.polkit") }}
         </template>
         <template v-else-if="support.method === 'windows_hello'">
-          Set up Windows Hello in Settings › Accounts › Sign-in options.
+          {{ t("settings.security.fix.windows_hello") }}
         </template>
         <template v-else-if="support.method === 'local_authentication'">
-          Set a password for your Mac user in System Settings › Users & Groups.
+          {{ t("settings.security.fix.local_authentication") }}
         </template>
       </p>
     </section>
@@ -115,7 +123,7 @@ async function change(next: boolean) {
         id="vault"
         class="text-lg"
       >
-        Secrets
+        {{ t("settings.security.secrets") }}
       </h3>
       <div class="flex items-center justify-between gap-4">
         <p>{{ keychain.summary }}</p>
@@ -131,7 +139,7 @@ async function change(next: boolean) {
         {{ keychain.why }} {{ keychain.steps?.join(" ") }}
       </p>
       <p class="text-fg-secondary">
-        Exporting your secrets to an encrypted file, to move them to another computer, isn't available yet.
+        {{ t("settings.security.export") }}
       </p>
     </section>
   </div>

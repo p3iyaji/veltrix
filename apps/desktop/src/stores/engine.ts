@@ -2,6 +2,7 @@ import type { EngineStatusResult, Event, GitStatus, LifecycleState, RuntimeStatu
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import { watchEngine, type EngineStatus } from "../engine";
+import { t } from "../i18n";
 import { engine } from "../ipc";
 
 /** How the top bar shows the engine (UX §4): green, amber, red, or outside the app. */
@@ -39,17 +40,29 @@ export const useEngineStore = defineStore("engine", () => {
   const label = computed(() => {
     const s = status.value.state;
     if (s === "connected") {
-      return { starting: "Engine starting", ready: "Engine ready", draining: "Finishing jobs", stopping: "Engine stopping" }[
-        lifecycle.value ?? "ready"
-      ];
+      switch (lifecycle.value ?? "ready") {
+        case "starting":
+          return t("engine.label.starting");
+        case "draining":
+          return t("engine.label.draining");
+        case "stopping":
+          return t("engine.label.stopping");
+        default:
+          return t("engine.label.ready");
+      }
     }
-    return {
-      connecting: "Starting the engine",
-      restarting: "Restarting the engine",
-      stopped: "Engine stopped",
-      failed: "Engine not running",
-      unavailable: "Desktop app only",
-    }[s];
+    switch (s) {
+      case "connecting":
+        return t("engine.label.connecting");
+      case "restarting":
+        return t("engine.label.restarting");
+      case "stopped":
+        return t("engine.label.stopped");
+      case "failed":
+        return t("engine.label.failed");
+      default:
+        return t("engine.label.unavailable");
+    }
   });
 
   function onEvent(e: Event): void {

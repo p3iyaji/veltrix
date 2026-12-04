@@ -4,6 +4,7 @@
 // confirmations as their buttons.
 import { useEventListener } from "@vueuse/core";
 import { storeToRefs } from "pinia";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DESTINATIONS } from "@/router";
@@ -15,6 +16,7 @@ const { paletteOpen: open } = storeToRefs(shell);
 const engineStore = useEngineStore();
 const { level } = storeToRefs(engineStore);
 const router = useRouter();
+const { t } = useI18n();
 
 useEventListener(window, "keydown", (e: KeyboardEvent) => {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
@@ -32,13 +34,13 @@ function run(action: () => void) {
 <template>
   <CommandDialog
     v-model:open="open"
-    title="Command palette"
-    description="Go somewhere or run an action"
+    :title="t('shell.palette.title')"
+    :description="t('shell.palette.description')"
   >
-    <CommandInput placeholder="Search or run a command…" />
+    <CommandInput :placeholder="t('shell.search')" />
     <CommandList>
-      <CommandEmpty>Nothing matches.</CommandEmpty>
-      <CommandGroup heading="Go to">
+      <CommandEmpty>{{ t("shell.palette.empty") }}</CommandEmpty>
+      <CommandGroup :heading="t('shell.palette.goTo')">
         <CommandItem
           v-for="d in DESTINATIONS"
           :key="d.name"
@@ -48,25 +50,25 @@ function run(action: () => void) {
           {{ d.title }}
         </CommandItem>
       </CommandGroup>
-      <CommandGroup heading="Actions">
+      <CommandGroup :heading="t('shell.palette.actions')">
         <CommandItem
           value="show running jobs"
           @select="run(() => (shell.jobsOpen = true))"
         >
-          Show running jobs
+          {{ t("shell.palette.showJobs") }}
         </CommandItem>
         <CommandItem
           value="show notifications"
           @select="run(() => (shell.notificationsOpen = true))"
         >
-          Show notifications
+          {{ t("shell.palette.showNotifications") }}
         </CommandItem>
         <CommandItem
           v-if="level === 'down'"
           value="restart the engine"
           @select="run(() => void engineStore.restart())"
         >
-          Restart the engine
+          {{ t("shell.palette.restartEngine") }}
         </CommandItem>
       </CommandGroup>
     </CommandList>

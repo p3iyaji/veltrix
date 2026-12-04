@@ -3,6 +3,7 @@
 import type { Event } from "@veltrix/ipc-types";
 import { LoaderCircle } from "@lucide/vue";
 import { ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Button } from "@/components/ui/button";
 import ConfirmBar from "@/components/veltrix/ConfirmBar.vue";
@@ -22,6 +23,7 @@ useTopic(
 );
 
 const jobs = useJobsStore();
+const { t } = useI18n();
 const confirming = ref(false);
 const busy = ref(false);
 const error = ref<string>();
@@ -51,12 +53,12 @@ async function cancel() {
       <div class="flex min-w-0 flex-1 flex-col gap-0.5">
         <span class="truncate font-medium">{{ kindLabel(job.kind) }}</span>
         <span class="text-sm text-fg-secondary">
-          {{ STATE_LABELS[job.state] }}<template v-if="progress.step || progress.message"> · {{ progress.message ?? progress.step }}</template>
+          {{ STATE_LABELS[job.state] }}<template v-if="progress.step || progress.message">{{ t("common.listSeparator") }}{{ progress.message ?? progress.step }}</template>
         </span>
         <span
           v-if="progress.percent !== undefined"
           role="progressbar"
-          :aria-label="`${kindLabel(job.kind)} progress`"
+          :aria-label="t('jobs.progressLabel', { kind: kindLabel(job.kind) })"
           :aria-valuenow="Math.round(progress.percent)"
           aria-valuemin="0"
           aria-valuemax="100"
@@ -78,7 +80,7 @@ async function cancel() {
             :to="`/activity/jobs/${job.job_id}`"
             @click="emit('open')"
           >
-            Open
+            {{ t("common.open") }}
           </RouterLink>
         </Button>
         <Button
@@ -87,15 +89,15 @@ async function cancel() {
           size="sm"
           @click="confirming = true"
         >
-          Cancel…
+          {{ t("common.cancelEllipsis") }}
         </Button>
       </div>
     </div>
     <ConfirmBar
       v-if="confirming"
-      message="Cancel this job? It stops at its next safe point."
-      confirm-label="Cancel job"
-      cancel-label="Keep running"
+      :message="t('jobs.cancelConfirm')"
+      :confirm-label="t('common.cancelJob')"
+      :cancel-label="t('common.keepRunning')"
       tone="danger"
       :busy="busy"
       @confirm="cancel"

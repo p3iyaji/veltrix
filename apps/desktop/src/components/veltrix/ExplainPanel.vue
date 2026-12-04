@@ -5,6 +5,7 @@
 // UX §7; E09-07), unless `defaultOpen` says otherwise.
 import { ChevronDown, Info } from "@lucide/vue";
 import { ref, useId } from "vue";
+import { useI18n } from "vue-i18n";
 import { useMode } from "@/composables/useMode";
 import ExternalLink from "./ExternalLink.vue";
 
@@ -16,8 +17,9 @@ const props = withDefaults(
     docsLabel?: string;
     defaultOpen?: boolean;
   }>(),
-  { title: undefined, docsUrl: undefined, docsLabel: "Read the guide", defaultOpen: undefined },
+  { title: undefined, docsUrl: undefined, docsLabel: undefined, defaultOpen: undefined },
 );
+const { t } = useI18n();
 
 const { advanced } = useMode();
 const open = ref(props.defaultOpen ?? advanced.value);
@@ -61,7 +63,7 @@ const moreId = useId();
           class="inline-flex items-center gap-1 font-medium text-link underline-offset-4 hover:underline"
           @click="open = !open"
         >
-          {{ open ? "Show less" : "Learn more" }}
+          {{ open ? t("explain.showLess") : t("explain.learnMore") }}
           <ChevronDown
             :class="{ 'rotate-180': open }"
             class="size-4 transition-transform"
@@ -72,7 +74,7 @@ const moreId = useId();
           v-if="docsUrl"
           :href="docsUrl"
         >
-          {{ docsLabel }}
+          {{ docsLabel ?? t("explain.readGuide") }}
         </ExternalLink>
       </div>
     </div>

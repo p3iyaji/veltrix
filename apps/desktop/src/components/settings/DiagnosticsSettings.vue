@@ -3,6 +3,7 @@
 // (engine.debug_logging), and a summary to copy into a support request. The full doctor
 // report comes with E03-08.
 import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -11,6 +12,7 @@ import { fullTime } from "@/lib/time";
 import { useEngineStore } from "@/stores/engine";
 
 const engineStore = useEngineStore();
+const { t } = useI18n();
 const d = computed(() => engineStore.details);
 const debugUntil = ref<string | null>();
 const busy = ref(false);
@@ -24,13 +26,16 @@ async function setDebug(enabled: boolean) {
     debugUntil.value = r.level === "debug" ? r.debug_until : null;
     await engineStore.refresh();
   } catch (e) {
-    toast.error("Logging couldn't be changed", { description: e instanceof Error ? e.message : String(e) });
+    toast.error(t("settings.diagnostics.loggingFailed"), { description: e instanceof Error ? e.message : String(e) });
   } finally {
     busy.value = false;
   }
 }
 
-/** What to paste into a support request: no paths, hosts or secrets (engine.status has none). */
+/**
+ * What to paste into a support request: no paths, hosts or secrets (engine.status has none).
+ * It is for VELTRIX's maintainers, so it stays in English whatever the UI's language.
+ */
 const summary = computed(() => {
   const s = d.value;
   if (!s) return "";
@@ -47,9 +52,9 @@ const summary = computed(() => {
 async function copy() {
   try {
     await navigator.clipboard.writeText(summary.value);
-    toast.success("Copied");
+    toast.success(t("common.copied"));
   } catch {
-    toast.error("Couldn't copy; select the text instead");
+    toast.error(t("settings.diagnostics.copyFailed"));
   }
 }
 </script>
@@ -65,14 +70,14 @@ async function copy() {
           id="summary"
           class="text-lg"
         >
-          Summary
+          {{ t("settings.diagnostics.summary") }}
         </h3>
         <Button
           variant="outline"
           :disabled="!summary"
           @click="copy"
         >
-          Copy
+          {{ t("common.copy") }}
         </Button>
       </div>
       <pre
@@ -84,10 +89,10 @@ async function copy() {
         v-else
         class="text-fg-secondary"
       >
-        The engine isn't connected.
+        {{ t("settings.diagnostics.notConnected") }}
       </p>
       <p class="text-sm text-fg-secondary">
-        It has no file paths, server names or secrets. A full diagnostic report isn't available yet.
+        {{ t("settings.diagnostics.summaryNote") }}
       </p>
     </section>
 
@@ -100,15 +105,15 @@ async function copy() {
           id="debug"
           class="text-lg"
         >
-          Detailed logging
+          {{ t("settings.diagnostics.debugTitle") }}
         </h3>
         <p
           id="debug-help"
           class="text-fg-secondary"
         >
-          Writes more detail to the engine's log while you reproduce a problem, then turns itself off.
+          {{ t("settings.diagnostics.debugHelp") }}
           <template v-if="debugging && debugUntil">
-            On until {{ fullTime(new Date(debugUntil)) }}.
+            {{ t("settings.diagnostics.debugUntil", { time: fullTime(new Date(debugUntil)) }) }}
           </template>
         </p>
       </div>
