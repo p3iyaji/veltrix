@@ -30,6 +30,7 @@ export function createFakeEngine() {
   };
   /** Each project's own settings, by project ID; settings.get with meta.project_id reads them. */
   const projects: Record<string, { mode: string | null }> = {};
+  let exportTo: string | undefined;
   let deviceAuth = { supported: true, method: "local_authentication", reason: "" };
   const calls: { method: string; input: unknown; meta?: unknown }[] = [];
   const handlers = new Map<string, Set<Handler>>();
@@ -64,6 +65,8 @@ export function createFakeEngine() {
       return { settings: { ...settings } };
     },
     "runtime.guide": () => READY_GUIDE,
+    "audit.list": () => ({ records: [], next_after_seq: null, next_before_seq: null }),
+    "audit.verify": () => ({ ok: true, checked: 0, last_good_seq: 0, from_checkpoint: null, first_broken: null }),
   };
   let seq = 0;
   let onStatus: ((s: EngineStatus) => void) | undefined;
@@ -88,6 +91,12 @@ export function createFakeEngine() {
     openExternal: async () => true,
     restartEngine: async () => true,
     deviceAuthStatus: async () => deviceAuth,
+    /** The core's Save dialog and audit.export: `exportTo` is what the user picks. */
+    exportAudit: async (fileName: string) => {
+      calls.push({ method: "export_audit", input: { fileName } });
+      if (exportTo === undefined) return { exported: false as const };
+      return { exported: true as const, path: exportTo, records: 3, last_hash: null };
+    },
   };
 
   return {
@@ -97,6 +106,10 @@ export function createFakeEngine() {
     /** What settings.get answers (changed by settings.set). */
     settings,
     projects,
+    /** Where the Save dialog "saves" (undefined: the user cancels). */
+    setExportTo(path: string | undefined) {
+      exportTo = path;
+    },
     setDeviceAuth(d: typeof deviceAuth) {
       deviceAuth = d;
     },

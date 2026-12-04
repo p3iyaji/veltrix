@@ -53,6 +53,8 @@ describe("the app shell", () => {
 
     await w.find("[data-destination=activity]").trigger("click");
     await flushPromises();
+    await vi.dynamicImportSettled();
+    await flushPromises();
     expect(router.currentRoute.value.name).toBe("activity");
   });
 

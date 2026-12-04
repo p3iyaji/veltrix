@@ -39,7 +39,8 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
     ...DESTINATIONS.filter((d) => d.name !== "settings").map((d): RouteRecordRaw => ({
       path: d.path,
       name: d.name,
-      component: d.name === "home" ? HomeView : PlaceholderView,
+      component:
+        d.name === "home" ? HomeView : d.name === "activity" ? () => import("./views/ActivityView.vue") : PlaceholderView,
       meta: {
         get title() {
           return d.title;

@@ -552,5 +552,65 @@
     "code": "Code",
     "correlation": "Correlation ID",
     "message": "Message"
+  },
+  "activity": {
+    "outside": "Activity is kept by the engine, in the VELTRIX desktop app.",
+    "loadMore": "Load more",
+    "tabs": {
+      "jobs": "Jobs",
+      "audit": "Audit log"
+    },
+    "jobs": {
+      "show": "Show",
+      "filter": {
+        "all": "All jobs",
+        "active": "Running or waiting",
+        "failed": "Failed",
+        "succeeded": "Succeeded",
+        "stopped": "Cancelled or interrupted"
+      },
+      "loadFailed": "The jobs couldn't be loaded",
+      "job": "Job",
+      "state": "State",
+      "started": "Started",
+      "finished": "Finished",
+      "empty": "No jobs yet. Jobs you start appear here.",
+      "emptyFiltered": "No jobs match."
+    },
+    "audit": {
+      "verify": "Verify the log",
+      "verifying": "Verifying…",
+      "verifyFailed": "The log couldn't be verified",
+      "export": "Export…",
+      "exportFailed": "The log couldn't be exported",
+      "exported": "{count, plural, one {Exported # record to {path}} other {Exported # records to {path}}}",
+      "intact": "The audit log is intact",
+      "changed": "The audit log was changed",
+      "checked": "{count, plural, =0 {There are no records to check yet.} one {# record checked: each follows the one before it.} other {# records checked: each follows the one before it.}}",
+      "fromCheckpoint": "Older records were removed by retention; the check starts after record {seq}.",
+      "brokenAt": "Record {seq}: {reason}.",
+      "lastGood": "Records up to {seq} are intact.",
+      "broken": {
+        "records_missing": "records before it are missing",
+        "prev_hash_mismatch": "it doesn't follow the record before it",
+        "record_altered": "it was edited after it was written"
+      },
+      "filters": "Filter the audit log",
+      "action": "Action",
+      "actionPlaceholder": "e.g. settings.",
+      "from": "From",
+      "to": "To",
+      "correlation": "Correlation ID",
+      "correlationHelp": "Finds everything one operation did, from an error's details.",
+      "correlationInvalid": "A correlation ID looks like 0190f6a0-0000-7000-8000-000000000001.",
+      "apply": "Apply",
+      "clear": "Clear filters",
+      "loadFailed": "The audit log couldn't be loaded",
+      "when": "When",
+      "actor": "Actor",
+      "details": "Details",
+      "empty": "Nothing has been audited yet.",
+      "emptyFiltered": "No records match."
+    }
   }
 }

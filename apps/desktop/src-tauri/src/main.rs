@@ -167,6 +167,14 @@ async fn open_external(bridge: State<'_, AppBridge>, url: String) -> Result<Valu
     Ok(bridge.open_link(&url, open_in_browser).await?)
 }
 
+/// Exports the audit log to a file the user picks in the system Save dialog (E09-11):
+/// `{"exported": false}` if they cancel, else `audit.export`'s result with `"exported": true`.
+/// The page only suggests a file name ([`bridge::export_file_name`]).
+#[tauri::command]
+async fn export_audit(bridge: State<'_, AppBridge>, file_name: String) -> Result<Value, CallError> {
+    Ok(bridge.export_audit(&file_name).await?)
+}
+
 /// The OS opens `url` with the default browser: `/usr/bin/open` on macOS, `ShellExecuteW`
 /// on Windows, `xdg-open` and its fallbacks on Linux. It doesn't wait for the browser.
 #[cfg(not(feature = "e2e-confirm"))]
@@ -207,6 +215,7 @@ fn main() {
             engine_status,
             engine_restart,
             device_auth_status,
+            export_audit,
             engine_call,
             events_subscribe,
             events_unsubscribe,
@@ -288,6 +297,7 @@ mod tests {
         assert!(perms.contains(&"allow-open-external"));
         assert!(perms.contains(&"allow-engine-restart"));
         assert!(perms.contains(&"allow-device-auth-status"));
+        assert!(perms.contains(&"allow-export-audit"));
         for p in &perms {
             assert!(
                 !p.starts_with("dialog:") && !p.starts_with("fs:") && !p.starts_with("shell:"),

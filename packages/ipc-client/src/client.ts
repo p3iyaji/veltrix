@@ -79,6 +79,25 @@ export async function restartEngine(transport: Transport): Promise<boolean> {
   }
 }
 
+/** What exporting the audit log did: nothing if the user cancelled the Save dialog. */
+export type AuditExport =
+  | { exported: false }
+  | { exported: true; path: string; records: number; last_hash: string | null };
+
+/**
+ * Exports the audit log (E09-11): the core shows the system Save dialog, suggesting
+ * `fileName` (letters, digits, `.`, `-`, `_`, ending in `.jsonl`), then runs `audit.export`
+ * there. The page never names the path. Rejects like an engine call (`AUDIT_EXPORT_FAILED`,
+ * or `CONFIRM_PENDING` while another dialog is open).
+ */
+export async function exportAudit(transport: Transport, fileName: string): Promise<AuditExport> {
+  try {
+    return await transport.invoke<AuditExport>(COMMANDS.exportAudit, { fileName });
+  } catch (e) {
+    throw engineError(e);
+  }
+}
+
 /** Whether this device can authenticate the user (Touch ID or password, Windows Hello, polkit). */
 export interface DeviceAuthSupport {
   supported: boolean;

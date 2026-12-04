@@ -84,8 +84,8 @@ async fn the_engine_speaks_its_schemas() {
     assert_eq!(r.records, 0);
 
     let p = AuditListInput {
-        after_seq: 0,
         limit: std::num::NonZeroU64::new(10).unwrap(),
+        ..AuditListInput::default()
     };
     let r: AuditListResult = result(&call(&mut c, 4, "audit.list", input(p)).await);
     assert_eq!(r.records.len(), 1, "the export was audited");

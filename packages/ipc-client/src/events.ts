@@ -2,9 +2,11 @@ import type { Event, EventsSubscribeResult, MethodTypes, Topic } from "@veltrix/
 import {
   call,
   deviceAuthStatus,
+  exportAudit,
   engineError,
   openExternal,
   restartEngine,
+  type AuditExport,
   type DeviceAuthSupport,
   type PageMeta,
   type PageMethod,
@@ -161,6 +163,8 @@ export interface EngineClient {
   restartEngine(): Promise<boolean>;
   /** Whether this device can authenticate the user ({@link deviceAuthStatus}). */
   deviceAuthStatus(): Promise<DeviceAuthSupport>;
+  /** Exports the audit log where the user chooses ({@link exportAudit}). */
+  exportAudit(fileName: string): Promise<AuditExport>;
 }
 
 /** A client over `transport` (Tauri's invoke and listen in the app). */
@@ -171,5 +175,6 @@ export function createClient(transport: Transport): EngineClient {
     openExternal: (url) => openExternal(transport, url),
     restartEngine: () => restartEngine(transport),
     deviceAuthStatus: () => deviceAuthStatus(transport),
+    exportAudit: (fileName) => exportAudit(transport, fileName),
   };
 }

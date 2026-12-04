@@ -111,13 +111,48 @@
         "after_seq": {
           "type": "integer",
           "minimum": 0,
-          "default": 0
+          "default": 0,
+          "description": "asc only: records after this seq."
         },
         "limit": {
           "type": "integer",
           "minimum": 1,
           "maximum": 500,
           "default": 100
+        },
+        "order": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "default": "asc",
+          "description": "asc: oldest first, paged with after_seq. desc: newest first, paged with before_seq."
+        },
+        "before_seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "desc only: records before this seq."
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Records whose action starts with this, e.g. settings. or deploy.start."
+        },
+        "project_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "from": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "Records at or after this time (UTC, ending in Z)."
+        },
+        "to": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "Records before this time (UTC, ending in Z)."
         }
       },
       "required": [],
@@ -137,12 +172,21 @@
           "type": [
             "integer",
             "null"
-          ]
+          ],
+          "description": "asc: the after_seq for the next page."
+        },
+        "next_before_seq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "desc: the before_seq for the next page."
         }
       },
       "required": [
         "records",
-        "next_after_seq"
+        "next_after_seq",
+        "next_before_seq"
       ],
       "description": "audit.list: result."
     },

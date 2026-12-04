@@ -241,8 +241,111 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AuditRecord> {
 
 /// Records after `after_seq`, oldest first, at most `limit`.
 pub fn list(conn: &Connection, after_seq: i64, limit: u32) -> rusqlite::Result<Vec<AuditRecord>> {
-    let mut stmt = conn.prepare(&format!("{SELECT} WHERE seq > ?1 ORDER BY seq LIMIT ?2"))?;
-    stmt.query_map(params![after_seq, limit], row)?.collect()
+    query(
+        conn,
+        &Query {
+            after_seq: Some(after_seq),
+            limit,
+            ..Query::default()
+        },
+    )
+}
+
+/// What `audit.list` asks for (E09-11): a page in either order, optionally filtered.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Query {
+    /// Newest first (paged with `before_seq`) instead of oldest first (paged with `after_seq`).
+    pub newest_first: bool,
+    pub after_seq: Option<i64>,
+    pub before_seq: Option<i64>,
+    /// Records whose action starts with this (`settings.` or `deploy.start`).
+    pub action_prefix: Option<String>,
+    pub project_id: Option<[u8; 16]>,
+    pub correlation_id: Option<[u8; 16]>,
+    /// At or after, and before, these times: `YYYY-MM-DDTHH:MM:SS.sssZ`, as stored.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub limit: u32,
+}
+
+/// One page of records for `q`. The action filter compares a prefix exactly (no `LIKE`, whose
+/// `_` would match any character in names such as `settings.security_changed`).
+pub fn query(conn: &Connection, q: &Query) -> rusqlite::Result<Vec<AuditRecord>> {
+    let mut clauses: Vec<&str> = Vec::new();
+    let mut args: Vec<rusqlite::types::Value> = Vec::new();
+    use rusqlite::types::Value as V;
+    if let Some(after) = q.after_seq {
+        clauses.push("seq > ?");
+        args.push(V::Integer(after));
+    }
+    if let Some(before) = q.before_seq {
+        clauses.push("seq < ?");
+        args.push(V::Integer(before));
+    }
+    if let Some(prefix) = &q.action_prefix {
+        clauses.push("substr(action, 1, length(?)) = ?");
+        args.push(V::Text(prefix.clone()));
+        args.push(V::Text(prefix.clone()));
+    }
+    if let Some(p) = q.project_id {
+        clauses.push("project_id = ?");
+        args.push(V::Blob(p.to_vec()));
+    }
+    if let Some(c) = q.correlation_id {
+        clauses.push("correlation_id = ?");
+        args.push(V::Blob(c.to_vec()));
+    }
+    if let Some(from) = &q.from {
+        clauses.push("ts >= ?");
+        args.push(V::Text(from.clone()));
+    }
+    if let Some(to) = &q.to {
+        clauses.push("ts < ?");
+        args.push(V::Text(to.clone()));
+    }
+    let filter = if clauses.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", clauses.join(" AND "))
+    };
+    let order = if q.newest_first { "DESC" } else { "ASC" };
+    args.push(V::Integer(i64::from(q.limit)));
+    let mut stmt = conn.prepare(&format!("{SELECT} {filter} ORDER BY seq {order} LIMIT ?"))?;
+    stmt.query_map(rusqlite::params_from_iter(args), row)?
+        .collect()
+}
+
+/// A UTC RFC 3339 time (`…Z`, with or without milliseconds) as stored, `…:SS.sssZ`, so times
+/// compare as text. Anything else (another offset, a malformed time) is `None`.
+pub fn stored_time(t: &str) -> Option<String> {
+    let b = t.as_bytes();
+    let digits =
+        |r: std::ops::Range<usize>| b.get(r).is_some_and(|s| s.iter().all(u8::is_ascii_digit));
+    let shape = b.len() >= 20
+        && digits(0..4)
+        && b[4] == b'-'
+        && digits(5..7)
+        && b[7] == b'-'
+        && digits(8..10)
+        && b[10] == b'T'
+        && digits(11..13)
+        && b[13] == b':'
+        && digits(14..16)
+        && b[16] == b':'
+        && digits(17..19)
+        && b.last() == Some(&b'Z');
+    if !shape {
+        return None;
+    }
+    let rest = &t[19..t.len() - 1];
+    let millis = match rest {
+        "" => "000".to_owned(),
+        r if r.starts_with('.') && r.len() > 1 && r[1..].bytes().all(|c| c.is_ascii_digit()) => {
+            format!("{:0<3}", &r[1..r.len().min(4)])
+        }
+        _ => return None,
+    };
+    Some(format!("{}.{millis}Z", &t[..19]))
 }
 
 /// The result of walking the chain.
@@ -421,6 +524,143 @@ mod tests {
             "DROP TRIGGER audit_logs_no_update; DROP TRIGGER audit_logs_no_delete; {sql}"
         ))
         .unwrap();
+    }
+
+    #[test]
+    fn query_pages_both_ways_and_filters() {
+        let mut conn = db();
+        let mut with = |action: &str, project: Option<[u8; 16]>, corr: Option<[u8; 16]>| {
+            let tx = conn.transaction().unwrap();
+            let mut e = AuditEvent::new(action, json!({}));
+            e.project_id = project;
+            e.correlation_id = corr;
+            let r = record(&tx, &e).unwrap();
+            tx.commit().unwrap();
+            r
+        };
+        let a = with("settings.security_changed", None, Some([7; 16]));
+        let _b = with("settingsXsecurity", None, None);
+        let c = with("deploy.start", Some([3; 16]), Some([7; 16]));
+        let d = with("deploy.finish", Some([3; 16]), None);
+        let seqs =
+            |q: Query| -> Vec<i64> { query(&conn, &q).unwrap().iter().map(|r| r.seq).collect() };
+        let all = |q: Query| Query { limit: 100, ..q };
+
+        // Newest first, paged with before_seq.
+        assert_eq!(
+            seqs(Query {
+                newest_first: true,
+                limit: 2,
+                ..Query::default()
+            }),
+            [4, 3]
+        );
+        assert_eq!(
+            seqs(Query {
+                newest_first: true,
+                before_seq: Some(3),
+                limit: 2,
+                ..Query::default()
+            }),
+            [2, 1]
+        );
+        // Oldest first, paged with after_seq.
+        assert_eq!(
+            seqs(all(Query {
+                after_seq: Some(2),
+                ..Query::default()
+            })),
+            [3, 4]
+        );
+
+        // The action prefix is exact: `_` and `.` aren't wildcards.
+        assert_eq!(
+            seqs(all(Query {
+                action_prefix: Some("settings.".into()),
+                ..Query::default()
+            })),
+            [a.seq]
+        );
+        assert_eq!(
+            seqs(all(Query {
+                action_prefix: Some("deploy.".into()),
+                ..Query::default()
+            })),
+            [c.seq, d.seq]
+        );
+        assert_eq!(
+            seqs(all(Query {
+                action_prefix: Some("deploy.start".into()),
+                ..Query::default()
+            })),
+            [c.seq]
+        );
+        assert_eq!(
+            seqs(all(Query {
+                action_prefix: Some("settings.security%".into()),
+                ..Query::default()
+            })),
+            Vec::<i64>::new()
+        );
+
+        // Project and correlation, together with the action.
+        assert_eq!(
+            seqs(all(Query {
+                project_id: Some([3; 16]),
+                ..Query::default()
+            })),
+            [c.seq, d.seq]
+        );
+        assert_eq!(
+            seqs(all(Query {
+                correlation_id: Some([7; 16]),
+                action_prefix: Some("deploy".into()),
+                ..Query::default()
+            })),
+            [c.seq]
+        );
+
+        // Times: from is inclusive, to exclusive.
+        assert_eq!(
+            seqs(all(Query {
+                from: Some(c.ts.clone()),
+                project_id: Some([3; 16]),
+                ..Query::default()
+            }))[0],
+            c.seq
+        );
+        assert!(
+            !seqs(all(Query {
+                to: Some(a.ts.clone()),
+                ..Query::default()
+            }))
+            .contains(&a.seq)
+        );
+    }
+
+    #[test]
+    fn times_are_compared_as_stored() {
+        assert_eq!(
+            stored_time("2026-12-04T09:00:00Z").as_deref(),
+            Some("2026-12-04T09:00:00.000Z")
+        );
+        assert_eq!(
+            stored_time("2026-12-04T09:00:00.5Z").as_deref(),
+            Some("2026-12-04T09:00:00.500Z")
+        );
+        assert_eq!(
+            stored_time("2026-12-04T09:00:00.123456Z").as_deref(),
+            Some("2026-12-04T09:00:00.123Z")
+        );
+        for bad in [
+            "2026-12-04T09:00:00+01:00",
+            "2026-12-04 09:00:00Z",
+            "yesterday",
+            "2026-12-04T09:00:00.Z",
+            "",
+        ] {
+            assert_eq!(stored_time(bad), None, "{bad}");
+        }
     }
 
     #[test]

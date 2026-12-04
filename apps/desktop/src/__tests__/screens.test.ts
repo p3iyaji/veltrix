@@ -27,6 +27,7 @@ const SCREENS = [
   "/servers",
   "/approvals",
   "/activity",
+  "/activity?tab=audit",
   `/activity/jobs/${JOB}`,
   ...SETTINGS_SECTIONS.map((s) => `/settings/${s.id}`),
 ];

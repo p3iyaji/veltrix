@@ -489,16 +489,47 @@ impl EngineOps {
     /// `{"after_seq"?: n, "limit"?: 1..500}` → `{"records": [...], "next_after_seq"}`.
     async fn audit_list(&self, call: &Call) -> Result<Value, RpcError> {
         let p = &call.input;
-        if p.keys().any(|k| k != "after_seq" && k != "limit") {
-            return Err(invalid_params("params may only be after_seq and limit"));
+        const KEYS: &[&str] = &[
+            "after_seq",
+            "before_seq",
+            "order",
+            "action",
+            "project_id",
+            "correlation_id",
+            "from",
+            "to",
+            "limit",
+        ];
+        if let Some(k) = p.keys().find(|k| !KEYS.contains(&k.as_str())) {
+            return Err(invalid_params(&format!("{k} isn't an audit.list param")));
         }
-        let after = match p.get("after_seq") {
-            None => 0,
-            Some(v) => v
-                .as_i64()
-                .filter(|n| *n >= 0)
-                .ok_or_else(|| invalid_params("after_seq must be a whole number ≥ 0"))?,
+        let newest_first = match p.get("order").and_then(Value::as_str) {
+            None | Some("asc") => false,
+            Some("desc") => true,
+            Some(_) => return Err(invalid_params("order must be asc or desc")),
         };
+        let seq = |k: &str, min: i64| -> Result<Option<i64>, RpcError> {
+            p.get(k)
+                .map(|v| {
+                    v.as_i64().filter(|n| *n >= min).ok_or_else(|| {
+                        invalid_params(&format!("{k} must be a whole number ≥ {min}"))
+                    })
+                })
+                .transpose()
+        };
+        let after_seq = seq("after_seq", 0)?;
+        let before_seq = seq("before_seq", 1)?;
+        // Typed clients send the default after_seq 0 whatever the order.
+        if newest_first && after_seq.is_some_and(|n| n > 0) {
+            return Err(invalid_params(
+                "after_seq pages oldest first; use before_seq with order desc",
+            ));
+        }
+        if !newest_first && before_seq.is_some() {
+            return Err(invalid_params(
+                "before_seq pages newest first; add order desc",
+            ));
+        }
         let limit = match p.get("limit") {
             None => 100,
             Some(v) => v
@@ -507,15 +538,52 @@ impl EngineOps {
                 .map(|n| n as u32)
                 .ok_or_else(|| invalid_params("limit must be 1 to 500"))?,
         };
+        let uuid = |k: &str| -> Result<Option<[u8; 16]>, RpcError> {
+            p.get(k)
+                .and_then(Value::as_str)
+                .map(|s| {
+                    crate::ipc::secret::parse_uuid(s)
+                        .ok_or_else(|| invalid_params(&format!("{k} must be a UUID")))
+                })
+                .transpose()
+        };
+        let time = |k: &str| -> Result<Option<String>, RpcError> {
+            p.get(k)
+                .and_then(Value::as_str)
+                .map(|s| {
+                    audit::stored_time(s).ok_or_else(|| {
+                        invalid_params(&format!(
+                            "{k} must be a UTC time such as 2026-12-04T09:00:00.000Z"
+                        ))
+                    })
+                })
+                .transpose()
+        };
+        let q = audit::Query {
+            newest_first,
+            after_seq: if newest_first {
+                None
+            } else {
+                Some(after_seq.unwrap_or(0))
+            },
+            before_seq,
+            action_prefix: p.get("action").and_then(Value::as_str).map(str::to_owned),
+            project_id: uuid("project_id")?,
+            correlation_id: uuid("correlation_id")?,
+            from: time("from")?,
+            to: time("to")?,
+            limit,
+        };
         let records = self
             .database()?
-            .read(move |c| audit::list(c, after, limit))
+            .read(move |c| audit::query(c, &q))
             .await
             .map_err(db_error)?;
-        let next = records.last().map(|r| r.seq);
+        let last = records.last().map(|r| r.seq);
         Ok(json!({
             "records": records.iter().map(audit::AuditRecord::export_object).collect::<Vec<_>>(),
-            "next_after_seq": next,
+            "next_after_seq": if newest_first { None } else { last },
+            "next_before_seq": if newest_first { last } else { None },
         }))
     }
 
@@ -1535,6 +1603,71 @@ mod tests {
             let params = json!({"meta": meta, "input": {"values": values}});
             let refused = crate::registry::prepare(op, params.as_object().unwrap(), "c".into());
             assert!(refused.is_err(), "{values}");
+        }
+    }
+
+    #[tokio::test]
+    async fn audit_list_pages_newest_first_and_refuses_mixed_paging() {
+        let t = crate::test_support::TempDir::new("ops-audit-list");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        for action in ["a.one", "b.two", "a.three"] {
+            db.write(move |tx| audit::record(tx, &AuditEvent::new(action, json!({}))).map(|_| ()))
+                .await
+                .unwrap();
+        }
+        let ops = EngineOps::new(Lifecycle::new()).with_database(db);
+        let s = session();
+        let got = ops
+            .dispatch(&s, &req("audit.list", json!({"order": "desc", "limit": 2})))
+            .await
+            .unwrap();
+        let seqs = |v: &Value| {
+            v["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["seq"].as_i64().unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(seqs(&got), [3, 2]);
+        assert_eq!(
+            (&got["next_before_seq"], &got["next_after_seq"]),
+            (&json!(2), &Value::Null)
+        );
+        let got = ops
+            .dispatch(
+                &s,
+                &req(
+                    "audit.list",
+                    json!({"order": "desc", "before_seq": 2, "after_seq": 0}),
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(seqs(&got), [1]);
+        let got = ops
+            .dispatch(
+                &s,
+                &req(
+                    "audit.list",
+                    json!({"action": "a.", "from": "2000-01-01T00:00:00Z"}),
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(seqs(&got), [1, 3]);
+        assert_eq!(got["next_after_seq"], 3);
+
+        for bad in [
+            json!({"order": "desc", "after_seq": 1}),
+            json!({"before_seq": 2}),
+            json!({"from": "2026-12-04T09:00:00+01:00"}),
+        ] {
+            let e = ops
+                .dispatch(&s, &req("audit.list", bad.clone()))
+                .await
+                .unwrap_err();
+            assert_eq!(e.code, code::INVALID_PARAMS, "{bad}");
         }
     }
 
