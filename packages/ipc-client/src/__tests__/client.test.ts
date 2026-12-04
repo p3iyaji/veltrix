@@ -13,6 +13,14 @@ function core(answer: (command: string, args: Record<string, unknown>) => unknow
   return { commands, client: createClient(transport) };
 }
 
+describe("restartEngine", () => {
+  it("asks the core to start the engine again", async () => {
+    const { commands, client } = core(() => ({ restarted: true }));
+    expect(await client.restartEngine()).toBe(true);
+    expect(commands).toEqual([[COMMANDS.restart, {}]]);
+  });
+});
+
 describe("openExternal", () => {
   it("asks the core and says whether the user opened the link", async () => {
     const { commands, client } = core((_, args) => ({ opened: args.url === "https://example.com/" }));

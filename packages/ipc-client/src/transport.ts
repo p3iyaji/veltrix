@@ -12,6 +12,7 @@ export const COMMANDS = {
   subscribe: "events_subscribe",
   unsubscribe: "events_unsubscribe",
   openExternal: "open_external",
+  restart: "engine_restart",
 } as const;
 
 export const EVENTS = {

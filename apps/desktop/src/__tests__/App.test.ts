@@ -23,7 +23,7 @@ describe("App", () => {
   // html() pretty-prints through js-beautify; keeps the glob/minimatch overrides honest.
   it("renders formatted markup", async () => {
     const { w } = await mountApp();
-    expect(w.html()).toContain("<h1>VELTRIX</h1>");
+    expect(w.html()).toContain('aria-label="Main"');
   });
 
   it("shows the component gallery in dev builds", async () => {

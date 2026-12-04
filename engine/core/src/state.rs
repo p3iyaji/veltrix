@@ -13,6 +13,11 @@
 //!   commit order. Its seq is reserved before the commit and stored in the row, so
 //!   [`TransitionReplay`] replays state events from the database with the seq clients already
 //!   saw, across engine restarts (owner decision, 2026-11-30).
+//! - **Jobs on the `engine` topic:** every job transition, its creation included, is also
+//!   announced as a `job` event on the `engine` topic (`job_id`, `kind`, `state`, `from`,
+//!   `project_id`, `parent_id`), so a client learns about new and finished jobs without
+//!   subscribing to each one (E09-04, owner decision 2026-12-03). Like other `engine` events
+//!   it isn't replayed after a restart: `job.list` has the jobs.
 //!
 //! Transitions of one entity are expected to be driven by one task at a time (its job runner);
 //! a transition that finds the entity in another state than it read is refused.
@@ -521,6 +526,9 @@ impl StateMachines {
         let reserved: Arc<Mutex<Option<u64>>> = Arc::new(Mutex::new(None));
         let (bus_f, topic_f, reserved_f) = (bus.clone(), topic.clone(), Arc::clone(&reserved));
         let (bus_t, topic_t, reserved_t) = (bus, topic, Arc::clone(&reserved));
+        // A job's kind, project and parent, read in the transaction for the `job` event.
+        let summary: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
+        let (summary_f, summary_t) = (Arc::clone(&summary), summary);
 
         let outcome = self
             .database
@@ -555,6 +563,9 @@ impl StateMachines {
                         }
                     };
                     changes(tx)?;
+                    if entity == Entity::Job && bus_f.is_some() {
+                        *lock(&summary_f) = job_summary(tx, &id)?;
+                    }
                     let seq = match (&bus_f, &topic_f) {
                         (Some(bus), Some(topic)) => {
                             let seq = bus.reserve(topic);
@@ -601,6 +612,11 @@ impl StateMachines {
                     match result {
                         Ok(Outcome::Made(t)) => {
                             bus.publish_reserved(&topic, t.seq, "state", t.event_data());
+                            if let Some(mut job) = lock(&summary_t).take() {
+                                job["state"] = json!(t.to);
+                                job["from"] = json!(t.from);
+                                bus.publish("engine", "job", job);
+                            }
                         }
                         _ => bus.release(&topic),
                     }
@@ -613,6 +629,28 @@ impl StateMachines {
             Outcome::Refused(e) => Err(e),
         }
     }
+}
+
+/// `job_id`, `kind`, `project_id` and `parent_id` of a job, for the `engine` topic's `job`
+/// event (`events.json#/$defs/JobData`).
+fn job_summary(tx: &Transaction<'_>, id: &[u8; 16]) -> rusqlite::Result<Option<Value>> {
+    let uuid = |b: Option<Vec<u8>>| {
+        b.and_then(|b| <[u8; 16]>::try_from(b.as_slice()).ok())
+            .map(|b| uuid_string(&b))
+    };
+    tx.query_row(
+        "SELECT kind, project_id, parent_id FROM jobs WHERE id = ?1",
+        [id.as_slice()],
+        |r| {
+            Ok(json!({
+                "job_id": uuid_string(id),
+                "kind": r.get::<_, String>(0)?,
+                "project_id": uuid(r.get(1)?),
+                "parent_id": uuid(r.get(2)?),
+            }))
+        },
+    )
+    .optional()
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -889,6 +927,41 @@ mod tests {
                 .is_err(),
             "jobs start queued"
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn job_transitions_are_announced_on_the_engine_topic() {
+        let t = TempDir::new("job-events");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        let bus = EventBus::with_sources("epoch-1".into(), vec![]);
+        let mut live = bus.connect("c1");
+        bus.subscribe("c1", &[("engine".to_owned(), None)]).unwrap();
+        let sm = StateMachines::new(Arc::clone(&db), Some(Arc::clone(&bus)));
+        let id = [4; 16];
+        sm.create(Entity::Job, id, "queued", CORR, job_row(id))
+            .await
+            .unwrap();
+        sm.transition(Entity::Job, id, "running", None, CORR, |_| Ok(()))
+            .await
+            .unwrap();
+        // Refused: nothing announced.
+        let _ = sm
+            .transition(Entity::Job, id, "skipped", None, CORR, |_| Ok(()))
+            .await;
+
+        let job = uuid_string(&id);
+        for (state, from) in [("queued", Value::Null), ("running", json!("queued"))] {
+            let e = live.try_next().unwrap();
+            assert_eq!((e.topic.as_str(), e.kind.as_str()), ("engine", "job"));
+            assert_eq!(
+                e.data,
+                json!({
+                    "job_id": job, "kind": "test.job", "state": state, "from": from,
+                    "project_id": null, "parent_id": null,
+                })
+            );
+        }
+        assert!(live.try_next().is_none());
     }
 
     #[tokio::test(flavor = "multi_thread")]

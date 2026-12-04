@@ -1,0 +1,92 @@
+// A fake engine client and core status for shell and store tests: answers calls from a table,
+// records them, and lets the test send events and change the core's status.
+import type { Event } from "@veltrix/ipc-types";
+import type { EngineStatus } from "../engine";
+
+type Handler = (e: Event) => void;
+
+export function createFakeEngine() {
+  const calls: { method: string; input: unknown; meta?: unknown }[] = [];
+  const handlers = new Map<string, Set<Handler>>();
+  const answers: Record<string, (input: never) => unknown> = {
+    "engine.status": () => ({
+      state: "ready",
+      active_jobs: 0,
+      engine_version: "0.1.0",
+      protocol: "1.0",
+      log_level: "info",
+      vault: { state: "ready" },
+      git: { state: "ready", version: "2.47.0" },
+      runtime: { state: "ready", product: "Docker Desktop", version: "4.50.0" },
+    }),
+    "job.list": () => ({ jobs: [], next_before_job_id: null }),
+  };
+  let seq = 0;
+  let onStatus: ((s: EngineStatus) => void) | undefined;
+
+  const engine = {
+    call: async (method: string, input: unknown, meta?: unknown) => {
+      calls.push({ method, input, meta });
+      const answer = answers[method];
+      if (!answer) throw new Error(`no answer for ${method}`);
+      return answer(input as never);
+    },
+    events: {
+      subscribe: async (topic: string, handler: Handler) => {
+        const set = handlers.get(topic) ?? new Set();
+        set.add(handler);
+        handlers.set(topic, set);
+        return async () => {
+          set.delete(handler);
+        };
+      },
+    },
+    openExternal: async () => true,
+    restartEngine: async () => true,
+  };
+
+  return {
+    engine,
+    calls,
+    answers,
+    /** What watchEngine does: reports the status now, and on each `setStatus`. */
+    watchEngine: async (cb: (s: EngineStatus) => void) => {
+      onStatus = cb;
+      return () => {};
+    },
+    setStatus(s: EngineStatus) {
+      onStatus?.(s);
+    },
+    connect() {
+      onStatus?.({ state: "connected", engine_version: "0.1.0", pid: 1, protocol: "1.0", reused: false });
+    },
+    emit(topic: string, type: string, data: unknown, epoch = "e1") {
+      const e = { topic, seq: ++seq, ts: "t", epoch, type, data } as Event;
+      for (const h of handlers.get(topic) ?? []) h(e);
+    },
+    methods: () => calls.map((c) => c.method),
+  };
+}
+
+export type FakeEngine = ReturnType<typeof createFakeEngine>;
+
+export const settle = () => new Promise((r) => setTimeout(r, 0));
+
+/** A job.list row. */
+export function job(id: string, state: string, extra: Record<string, unknown> = {}) {
+  return {
+    job_id: id,
+    kind: "test.build",
+    state,
+    parent_id: null,
+    project_id: null,
+    attempt: 1,
+    max_attempts: 1,
+    correlation_id: id,
+    created_at: "2026-12-03T10:00:00.000Z",
+    started_at: null,
+    timeout_at: null,
+    finished_at: null,
+    ...extra,
+  };
+}

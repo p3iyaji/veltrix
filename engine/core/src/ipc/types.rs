@@ -698,7 +698,7 @@ pub struct Event {
     pub seq: ::std::num::NonZeroU64,
     pub topic: Topic,
     pub ts: Timestamp,
-    #[doc = "state, progress, log, log_gap, … On the engine topic also recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus)."]
+    #[doc = "state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus)."]
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
 }
@@ -1031,6 +1031,20 @@ pub struct JobCancelInput {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct JobCancelResult {
+    pub state: JobState,
+}
+#[doc = "data of a `job` event on the `engine` topic: a job was created (from null) or changed state. Sent for every job transition so clients see new and finished jobs without subscribing to job/<id>; not replayed after a restart (use job.list)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct JobData {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub from: ::std::option::Option<JobState>,
+    pub job_id: Uuid,
+    pub kind: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub parent_id: ::std::option::Option<Uuid>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub project_id: ::std::option::Option<Uuid>,
     pub state: JobState,
 }
 #[doc = "job.get: input."]

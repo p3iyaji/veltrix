@@ -7,7 +7,8 @@
 //! dialogs ([`bridge`]; Engine Spec §4.11, E04-09). Engine events reach it through
 //! `events_subscribe` and `events_unsubscribe`, with replay across reconnects ([`events`];
 //! §4.7, E09-01). Links leave through `open_external`: `https:` only, shown in full in a native
-//! dialog first ([`links`]; E09-03).
+//! dialog first ([`links`]; E09-03). When the engine has stopped or can't be started,
+//! `engine_restart` starts it again (the engine status menu's *Restart*, UX §4; E09-04).
 
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -20,12 +21,13 @@ mod native;
 
 use std::io;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tauri::webview::PageLoadEvent;
-use tauri::{Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use veltrix_core::ipc::jsonrpc::RpcError;
 use veltrix_core::launcher::{Launcher, Status};
 
@@ -46,6 +48,43 @@ const STATUS_EVENT: &str = "engine-status";
 
 /// The latest engine status, for windows that ask before the first event reaches them.
 struct EngineStatus(Mutex<Status>);
+
+/// The launcher, and whether it is supervising the engine. It stops once the engine has
+/// stopped or failed; `engine_restart` starts it again.
+struct Supervisor {
+    launcher: Launcher,
+    running: AtomicBool,
+}
+
+/// Starts supervising the engine (connect or start it, restart it once after a crash),
+/// reporting each status to the page. `false` if it is already being supervised.
+fn supervise(app: &AppHandle) -> bool {
+    let supervisor = Arc::clone(&app.state::<Arc<Supervisor>>());
+    if supervisor.running.swap(true, Ordering::SeqCst) {
+        return false;
+    }
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        supervisor
+            .launcher
+            .supervise(|status| {
+                if let Ok(mut current) = handle.state::<EngineStatus>().0.lock() {
+                    *current = status.clone();
+                }
+                let _ = handle.emit(STATUS_EVENT, status);
+            })
+            .await;
+        supervisor.running.store(false, Ordering::SeqCst);
+    });
+    true
+}
+
+/// Starts the engine again after it stopped or couldn't be started: `{"restarted": true}`.
+/// While the engine is running or starting it does nothing (`false`).
+#[tauri::command]
+fn engine_restart(app: AppHandle) -> Value {
+    serde_json::json!({ "restarted": supervise(&app) })
+}
 
 /// The current engine status.
 #[tauri::command]
@@ -151,6 +190,7 @@ fn main() {
         .manage(EngineStatus(Mutex::new(Status::Connecting)))
         .invoke_handler(tauri::generate_handler![
             engine_status,
+            engine_restart,
             engine_call,
             events_subscribe,
             events_unsubscribe,
@@ -191,16 +231,11 @@ fn main() {
                 LiveEngine::new(paths, env!("CARGO_PKG_VERSION")),
                 answers,
             ));
-            tauri::async_runtime::spawn(async move {
-                launcher
-                    .supervise(|status| {
-                        if let Ok(mut current) = handle.state::<EngineStatus>().0.lock() {
-                            *current = status.clone();
-                        }
-                        let _ = handle.emit(STATUS_EVENT, status);
-                    })
-                    .await;
-            });
+            app.manage(Arc::new(Supervisor {
+                launcher,
+                running: AtomicBool::new(false),
+            }));
+            supervise(&handle);
             Ok(())
         })
         .run(tauri::generate_context!());
@@ -235,6 +270,7 @@ mod tests {
         assert!(perms.contains(&"allow-events-subscribe"));
         assert!(perms.contains(&"allow-events-unsubscribe"));
         assert!(perms.contains(&"allow-open-external"));
+        assert!(perms.contains(&"allow-engine-restart"));
         for p in &perms {
             assert!(
                 !p.starts_with("dialog:") && !p.starts_with("fs:") && !p.starts_with("shell:"),
