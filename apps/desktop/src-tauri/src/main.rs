@@ -6,7 +6,8 @@
 //! through `engine_call`, which the core forwards and whose confirmations it handles in native
 //! dialogs ([`bridge`]; Engine Spec §4.11, E04-09). Engine events reach it through
 //! `events_subscribe` and `events_unsubscribe`, with replay across reconnects ([`events`];
-//! §4.7, E09-01).
+//! §4.7, E09-01). Links leave through `open_external`: `https:` only, shown in full in a native
+//! dialog first ([`links`]; E09-03).
 
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -14,6 +15,7 @@
 mod bridge;
 mod events;
 mod guard;
+mod links;
 mod native;
 
 use std::io;
@@ -104,6 +106,31 @@ async fn events_unsubscribe(
     Ok(events.unsubscribe(topics).await?)
 }
 
+/// Opens an `https:` link in the default browser once the user has seen it and chosen to
+/// ([`links`]): `{"opened": true}`, or `false` if they cancelled.
+#[tauri::command]
+async fn open_external(bridge: State<'_, AppBridge>, url: String) -> Result<Value, CallError> {
+    Ok(bridge.open_link(&url, open_in_browser).await?)
+}
+
+/// The OS opens `url` with the default browser: `/usr/bin/open` on macOS, `ShellExecuteW`
+/// on Windows, `xdg-open` and its fallbacks on Linux. It doesn't wait for the browser.
+#[cfg(not(feature = "e2e-confirm"))]
+fn open_in_browser(url: &str) -> io::Result<()> {
+    open::that_detached(url)
+}
+
+// End-to-end builds keep the `open` dependency but never launch a browser.
+#[cfg(feature = "e2e-confirm")]
+use open as _;
+
+/// End-to-end tests open no browser.
+#[cfg(feature = "e2e-confirm")]
+fn open_in_browser(url: &str) -> io::Result<()> {
+    eprintln!("veltrix e2e-confirm: opened {url}");
+    Ok(())
+}
+
 /// The engine sidecar, next to the app's own executable: where bundles place it, and where
 /// Cargo builds it during development.
 fn engine_exe() -> io::Result<PathBuf> {
@@ -126,7 +153,8 @@ fn main() {
             engine_status,
             engine_call,
             events_subscribe,
-            events_unsubscribe
+            events_unsubscribe,
+            open_external
         ])
         // A page that loads (again) subscribes to what it shows: the previous page's topics go.
         .on_page_load(|webview, payload| {
@@ -206,6 +234,7 @@ mod tests {
         assert!(perms.contains(&"allow-engine-call"));
         assert!(perms.contains(&"allow-events-subscribe"));
         assert!(perms.contains(&"allow-events-unsubscribe"));
+        assert!(perms.contains(&"allow-open-external"));
         for p in &perms {
             assert!(
                 !p.starts_with("dialog:") && !p.starts_with("fs:") && !p.starts_with("shell:"),

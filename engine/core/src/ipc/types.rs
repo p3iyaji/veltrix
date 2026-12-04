@@ -1324,6 +1324,10 @@ pub enum KnownErrorCode {
     JobNotFound,
     #[serde(rename = "JOB_TIMEOUT")]
     JobTimeout,
+    #[serde(rename = "LINK_NOT_ALLOWED")]
+    LinkNotAllowed,
+    #[serde(rename = "LINK_OPEN_FAILED")]
+    LinkOpenFailed,
     #[serde(rename = "LOCK_HELD")]
     LockHeld,
     #[serde(rename = "LOCK_LOST")]
@@ -1440,6 +1444,8 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::JobLogUnavailable => f.write_str("JOB_LOG_UNAVAILABLE"),
             Self::JobNotFound => f.write_str("JOB_NOT_FOUND"),
             Self::JobTimeout => f.write_str("JOB_TIMEOUT"),
+            Self::LinkNotAllowed => f.write_str("LINK_NOT_ALLOWED"),
+            Self::LinkOpenFailed => f.write_str("LINK_OPEN_FAILED"),
             Self::LockHeld => f.write_str("LOCK_HELD"),
             Self::LockLost => f.write_str("LOCK_LOST"),
             Self::LockStale => f.write_str("LOCK_STALE"),
@@ -1523,6 +1529,8 @@ impl ::std::str::FromStr for KnownErrorCode {
             "JOB_LOG_UNAVAILABLE" => Ok(Self::JobLogUnavailable),
             "JOB_NOT_FOUND" => Ok(Self::JobNotFound),
             "JOB_TIMEOUT" => Ok(Self::JobTimeout),
+            "LINK_NOT_ALLOWED" => Ok(Self::LinkNotAllowed),
+            "LINK_OPEN_FAILED" => Ok(Self::LinkOpenFailed),
             "LOCK_HELD" => Ok(Self::LockHeld),
             "LOCK_LOST" => Ok(Self::LockLost),
             "LOCK_STALE" => Ok(Self::LockStale),

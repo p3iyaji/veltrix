@@ -1,0 +1,53 @@
+<script setup lang="ts">
+// The one suggested next action of a project or environment (UX P1). brand.navy on light,
+// bg.selected on dark (the `next` tokens). Readiness chips and the like go in the slot.
+import { useId } from "vue";
+import { Button } from "@/components/ui/button";
+
+withDefaults(
+  defineProps<{
+    title: string;
+    actionLabel: string;
+    description?: string;
+    eyebrow?: string;
+    /** The action changes production: the orange production button (UX §12.1). */
+    production?: boolean;
+  }>(),
+  { eyebrow: "Next", description: undefined },
+);
+
+const emit = defineEmits<{ action: [] }>();
+const id = useId();
+</script>
+
+<template>
+  <section
+    :aria-labelledby="id"
+    class="flex flex-col gap-4 rounded-xl border border-next-border bg-next px-6 py-5 text-next-fg"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="flex min-w-0 flex-col gap-1">
+        <span class="text-xs font-semibold tracking-widest text-next-accent uppercase">{{ eyebrow }}</span>
+        <h2
+          :id="id"
+          class="text-lg"
+        >
+          {{ title }}
+        </h2>
+        <p
+          v-if="description"
+          class="text-next-fg-secondary"
+        >
+          {{ description }}
+        </p>
+      </div>
+      <Button
+        :variant="production ? 'production' : 'default'"
+        @click="emit('action')"
+      >
+        {{ actionLabel }}
+      </Button>
+    </div>
+    <slot />
+  </section>
+</template>

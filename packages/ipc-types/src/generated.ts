@@ -114,6 +114,8 @@ export type KnownErrorCode =
   | "JOB_LOG_UNAVAILABLE"
   | "JOB_NOT_FOUND"
   | "JOB_TIMEOUT"
+  | "LINK_NOT_ALLOWED"
+  | "LINK_OPEN_FAILED"
   | "LOCK_HELD"
   | "LOCK_LOST"
   | "LOCK_STALE"

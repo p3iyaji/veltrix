@@ -1,5 +1,5 @@
 import type { Event, EventsSubscribeResult, MethodTypes, Topic } from "@veltrix/ipc-types";
-import { call, engineError, type PageMeta, type PageMethod } from "./client";
+import { call, engineError, openExternal, type PageMeta, type PageMethod } from "./client";
 import { COMMANDS, EVENTS, type Transport } from "./transport";
 
 /** Called with each event of a topic, in seq order, once per epoch. */
@@ -146,6 +146,8 @@ export interface EngineClient {
     meta?: PageMeta,
   ): Promise<MethodTypes[M]["result"]>;
   readonly events: EventsClient;
+  /** Opens an `https:` link in the browser once the user has seen it ({@link openExternal}). */
+  openExternal(url: string): Promise<boolean>;
 }
 
 /** A client over `transport` (Tauri's invoke and listen in the app). */
@@ -153,5 +155,6 @@ export function createClient(transport: Transport): EngineClient {
   return {
     call: (method, input, meta) => call(transport, method, input, meta),
     events: new EventsClient(transport),
+    openExternal: (url) => openExternal(transport, url),
   };
 }

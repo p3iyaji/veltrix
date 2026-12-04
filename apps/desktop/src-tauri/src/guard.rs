@@ -190,7 +190,8 @@ mod tests {
                 "allow-engine-status",
                 "allow-engine-call",
                 "allow-events-subscribe",
-                "allow-events-unsubscribe"
+                "allow-events-unsubscribe",
+                "allow-open-external"
             ]
         );
     }

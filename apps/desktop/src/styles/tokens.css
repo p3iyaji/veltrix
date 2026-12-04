@@ -26,6 +26,13 @@
   --vx-brand-accent: #0891b2;
   --vx-brand-link: #1d4ed8;
   --vx-brand-navy: #04070f;
+  /* The "Suggested next" card (NextActionCard): brand.navy on light, bg.selected on dark,
+     with the dark-mode text in both modes. */
+  --vx-next-bg: var(--vx-brand-navy);
+  --vx-next-border: #1c2540;
+  --vx-next-text: #e8eefb;
+  --vx-next-text-secondary: #9aa8c7;
+  --vx-next-accent: #22d3ee;
 
   --vx-status-success-fg: #0f766e;
   --vx-status-success-bg: #d9f5ef;
@@ -89,6 +96,8 @@
     --vx-brand-on-primary: #ffffff;
     --vx-brand-accent: #22d3ee;
     --vx-brand-link: #7fb2ff;
+    --vx-next-bg: var(--vx-bg-selected);
+    --vx-next-border: var(--vx-border-strong);
 
     --vx-status-success-fg: #5eead4;
     --vx-status-success-bg: #0f2e2a;

@@ -49,3 +49,19 @@ export async function call<M extends PageMethod>(
     throw engineError(e);
   }
 }
+
+/**
+ * Asks the core to open an `https:` link in the default browser. The core shows the whole
+ * URL in a native dialog first; resolves `true` if the user opened it, `false` if they
+ * cancelled. Rejects with `LINK_NOT_ALLOWED` (not https:, or credentials in it),
+ * `LINK_OPEN_FAILED`, or `CONFIRM_PENDING` / `CONFIRM_COOLDOWN` when another dialog is open
+ * or several were cancelled.
+ */
+export async function openExternal(transport: Transport, url: string): Promise<boolean> {
+  try {
+    const r = await transport.invoke<{ opened: boolean }>(COMMANDS.openExternal, { url });
+    return r.opened;
+  } catch (e) {
+    throw engineError(e);
+  }
+}
