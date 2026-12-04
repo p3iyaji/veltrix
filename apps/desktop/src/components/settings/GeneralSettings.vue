@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { toastError } from "@/lib/errors";
 import { LIMITS } from "@/lib/settings";
 import { useSettingsStore } from "@/stores/settings";
 
@@ -32,7 +33,7 @@ async function save(values: SettingsChange, done?: string) {
     await settings.update(values);
     if (done) toast.success(done);
   } catch (e) {
-    toast.error(t("settings.general.saveFailed"), { description: e instanceof Error ? e.message : String(e) });
+    toastError(e, t("settings.general.saveFailed"));
   }
 }
 

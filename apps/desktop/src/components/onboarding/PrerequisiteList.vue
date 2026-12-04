@@ -5,6 +5,7 @@
 import { LoaderCircle, RefreshCw } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
+import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import ExternalLink from "@/components/veltrix/ExternalLink.vue";
 import StatusBadge from "@/components/veltrix/StatusBadge.vue";
 import { useSetupStore } from "@/stores/setup";
@@ -133,13 +134,11 @@ function licence(l: "open_source" | "free_personal" | "paid_for_larger_organisat
       </li>
     </ul>
 
-    <div
+    <ErrorExplanation
       v-if="setup.error"
-      role="alert"
-      class="rounded-lg bg-danger-bg px-4 py-3 text-danger"
-    >
-      {{ t("checks.failed", { error: setup.error }) }}
-    </div>
+      :error="setup.error"
+      :context="t('checks.failed')"
+    />
 
     <div>
       <Button

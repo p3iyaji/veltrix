@@ -3,8 +3,8 @@
 // it is https:, shows the whole URL in a native dialog, then opens the default browser.
 import { ExternalLink } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import { toast } from "vue-sonner";
 import { engine } from "@/ipc";
+import { toastError } from "@/lib/errors";
 
 const props = defineProps<{ href: string }>();
 const { t } = useI18n();
@@ -13,9 +13,7 @@ async function open() {
   try {
     await engine.openExternal(props.href);
   } catch (e) {
-    toast.error(t("link.openFailed"), {
-      description: e instanceof Error ? e.message : String(e),
-    });
+    toastError(e, t("link.openFailed"));
   }
 }
 </script>

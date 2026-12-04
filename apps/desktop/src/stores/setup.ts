@@ -16,7 +16,7 @@ export const useSetupStore = defineStore("setup", () => {
   const engineStore = useEngineStore();
   const guide = ref<RuntimeGuideResult>();
   const checking = ref(false);
-  const error = ref<string>();
+  const error = ref<unknown>();
 
   const rows = computed(() => [
     gitRow(engineStore.details?.git),
@@ -72,7 +72,7 @@ export const useSetupStore = defineStore("setup", () => {
       }
       await engineStore.refresh();
     } catch (e) {
-      error.value = e instanceof Error ? e.message : String(e);
+      error.value = e;
     } finally {
       checking.value = false;
     }

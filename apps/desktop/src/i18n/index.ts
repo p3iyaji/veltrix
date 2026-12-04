@@ -4,8 +4,12 @@
 // time and the CSP needs no unsafe-eval (owner decisions 2026-12-04).
 import { IntlMessageFormat } from "intl-messageformat";
 import { type MessageCompiler, type MessageContext, createI18n } from "vue-i18n";
-import en from "./locales/en.json";
+import errors from "@veltrix/ipc-types/errors.en.json";
+import ui from "./locales/en.json";
 
+// The UI's own messages, and the error explanations generated from the engine's catalogue
+// (schemas/ipc/error-catalogue.json, by `pnpm generate:ipc`; E09-10).
+const en = { ...ui, ...errors };
 export type MessageSchema = typeof en;
 /**
  * The UI's languages. `en-XA` is a pseudo-locale for testing: English with accents, brackets

@@ -5,7 +5,6 @@ import { RefreshCw } from "@lucide/vue";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink, useRoute } from "vue-router";
-import { toast } from "vue-sonner";
 import DiagnosticsSettings from "@/components/settings/DiagnosticsSettings.vue";
 import GeneralSettings from "@/components/settings/GeneralSettings.vue";
 import RuntimeSettings from "@/components/settings/RuntimeSettings.vue";
@@ -14,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import StatusBadge from "@/components/veltrix/StatusBadge.vue";
+import { toastError } from "@/lib/errors";
 import { gitRow } from "@/lib/prerequisites";
 import { SETTINGS_SECTIONS, sectionOf } from "@/lib/settings";
 import { useEngineStore } from "@/stores/engine";
@@ -34,7 +34,7 @@ async function save(values: Parameters<typeof settings.update>[0]) {
   try {
     await settings.update(values);
   } catch (e) {
-    toast.error(t("settings.general.saveFailed"), { description: e instanceof Error ? e.message : String(e) });
+    toastError(e, t("settings.general.saveFailed"));
   }
 }
 

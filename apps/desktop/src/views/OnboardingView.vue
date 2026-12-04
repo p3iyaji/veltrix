@@ -11,6 +11,7 @@ import PrerequisiteList from "@/components/onboarding/PrerequisiteList.vue";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
+import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import ExplainPanel from "@/components/veltrix/ExplainPanel.vue";
 import { engine } from "@/ipc";
 import { focusHeading } from "@/lib/focus";
@@ -48,7 +49,7 @@ const mode = ref<"guided" | "advanced">(settings.settings?.mode ?? "guided");
 
 const deviceAuth = ref<DeviceAuthSupport>();
 const saving = ref(false);
-const error = ref<string>();
+const error = ref<unknown>();
 
 const outside = computed(() => engineStore.level === "outside");
 const connected = computed(() => engineStore.status.state === "connected");
@@ -117,7 +118,7 @@ async function finish() {
     await settings.update({ telemetry: telemetry.value, mode: mode.value, onboarding_completed: true });
     await router.replace({ name: "home" });
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+    error.value = e;
   } finally {
     saving.value = false;
   }
@@ -357,13 +358,11 @@ async function finish() {
               </span>
             </label>
           </RadioGroup>
-          <div
+          <ErrorExplanation
             v-if="error"
-            role="alert"
-            class="rounded-lg bg-danger-bg px-4 py-3 text-danger"
-          >
-            {{ t("onboarding.mode.saveFailed", { error }) }}
-          </div>
+            :error="error"
+            :context="t('onboarding.mode.saveFailed')"
+          />
         </section>
 
         <div class="mt-auto flex items-center justify-between gap-4 pt-4">

@@ -2,6 +2,7 @@
 import { IntlMessageFormat } from "intl-messageformat";
 import { afterEach, describe, expect, it } from "vitest";
 import { setLocale, t } from "@/i18n";
+import errors from "@veltrix/ipc-types/errors.en.json";
 import en from "@/i18n/locales/en.json";
 
 afterEach(() => setLocale("en"));
@@ -12,7 +13,7 @@ function leaves(node: unknown, path = ""): [string, string][] {
 }
 
 describe("the English messages", () => {
-  it.each(leaves(en))("%s is valid ICU", (_key, message) => {
+  it.each([...leaves(en), ...leaves(errors)])("%s is valid ICU", (_key, message) => {
     expect(message.trim()).not.toBe("");
     expect(() => new IntlMessageFormat(message, "en", undefined, { ignoreTag: true })).not.toThrow();
   });

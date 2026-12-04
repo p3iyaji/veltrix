@@ -17,7 +17,7 @@ import { useEngineStore } from "./engine";
 export const useSettingsStore = defineStore("settings", () => {
   const settings = ref<Settings>();
   const projects = ref<Record<string, ProjectSettings>>({});
-  const error = ref<string>();
+  const error = ref<unknown>();
   const engineStore = useEngineStore();
   let started = false;
 
@@ -27,7 +27,7 @@ export const useSettingsStore = defineStore("settings", () => {
       settings.value = (await engine.call("settings.get", {})).settings;
       error.value = undefined;
     } catch (e) {
-      error.value = e instanceof Error ? e.message : String(e);
+      error.value = e;
     }
   }
 

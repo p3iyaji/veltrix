@@ -6,6 +6,7 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { Button } from "@/components/ui/button";
+import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import { useTopic } from "@/composables/useTopic";
 import { engine } from "@/ipc";
 import { STATE_LABELS, isActive, kindLabel } from "@/lib/jobs";
@@ -17,7 +18,8 @@ const route = useRoute();
 const id = computed(() => String(route.params.id));
 const job = ref<Job>();
 const progress = ref<string>();
-const error = ref<string>();
+const error = ref<unknown>();
+const failed = ref<string>();
 const notifications = useNotificationsStore();
 const { t } = useI18n();
 
@@ -26,7 +28,8 @@ async function load() {
   try {
     job.value = (await engine.call("job.get", { job_id: id.value })).job;
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+    error.value = e;
+    failed.value = t("job.loadFailed");
   }
 }
 watch(id, load, { immediate: true });
@@ -61,7 +64,8 @@ async function act(what: "cancel" | "resume") {
     else await notifications.cancel(id.value);
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+    error.value = e;
+    failed.value = what === "resume" ? t("job.resumeFailed") : t("job.cancelFailed");
   } finally {
     busy.value = false;
   }
@@ -70,13 +74,11 @@ async function act(what: "cancel" | "resume") {
 
 <template>
   <div class="flex max-w-3xl flex-col gap-6 p-10">
-    <div
+    <ErrorExplanation
       v-if="error"
-      role="alert"
-      class="rounded-lg bg-danger-bg px-4 py-3 text-danger"
-    >
-      {{ error }}
-    </div>
+      :error="error"
+      :context="failed"
+    />
     <template v-if="job">
       <div class="flex flex-col gap-1">
         <p class="font-mono text-sm text-fg-secondary">

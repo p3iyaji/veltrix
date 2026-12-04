@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { EngineError } from "@veltrix/ipc-client";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
@@ -199,12 +200,20 @@ describe("ExternalLink", () => {
   });
 
   it("says so when the core refuses", async () => {
-    vi.mocked(engine.openExternal).mockRejectedValue(new Error("only secure web links (https:) can be opened"));
+    vi.mocked(engine.openExternal).mockRejectedValue(
+      new EngineError({
+        code: -32000,
+        message: "only secure web links (https:) can be opened",
+        data: { code: "LINK_NOT_ALLOWED", message: "only secure web links (https:) can be opened", retryable: false, explanation_id: "link.not_allowed" },
+      }),
+    );
     const w = mount(ExternalLink, { props: { href: "http://example.com/" }, slots: { default: "Plain" } });
     await w.trigger("click");
     await flushPromises();
+    // The catalogue's explanation, not the technical message (E09-10).
     expect(toastError).toHaveBeenCalledWith("The link couldn't be opened", {
-      description: "only secure web links (https:) can be opened",
+      description:
+        "This link can't be opened. VELTRIX opens only secure web links (https:), without a user name or password in them. Copy the address and open it yourself if you trust it.",
     });
   });
 });

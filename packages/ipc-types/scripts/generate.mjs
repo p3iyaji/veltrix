@@ -157,6 +157,25 @@ for (const code of codes) {
 
 writeFileSync(join(pkg, "bundle.json"), JSON.stringify(bundle, null, 2) + "\n");
 
+// The desktop's error explanations (UX §11.2; E09-10): the catalogue's English title, why
+// and fix, keyed by explanation_id, in this package so CI's freshness check covers them (`engine.starting` → errors.engine.starting.title), so the
+// UI shows and later translates them like its other messages.
+const explanations = {};
+for (const code of codes) {
+  const { explanation_id: id, title, why, fix } = catalogue.errors[code];
+  const [area, name] = id.split(/\.(.*)/s);
+  if (!area || !name || explanations[area]?.[name]) throw new Error(`catalogue ${code}: bad or repeated explanation_id ${id}`);
+  for (const text of [title, why, fix]) {
+    // ICU messages: the catalogue's text must not use ICU syntax.
+    if (/[{}#|<>]/.test(text)) throw new Error(`catalogue ${code}: ${JSON.stringify(text)} has ICU syntax`);
+  }
+  (explanations[area] ??= {})[name] = { title, why, fix };
+}
+writeFileSync(
+  join(pkg, "errors.en.json"),
+  JSON.stringify({ errors: explanations }, null, 2) + "\n",
+);
+
 const banner = "// Generated from schemas/ipc/v1 by scripts/generate.mjs. Do not edit; run `pnpm generate:ipc`.";
 const ts = await compile(bundle, "IpcV1", {
   bannerComment: banner,
