@@ -715,6 +715,9 @@ pub struct EventsSubscribeInputTopicsItem {
     #[doc = "Replay events after this seq first."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub after_seq: ::std::option::Option<u64>,
+    #[doc = "The epoch after_seq was seen in. If it isn't the engine's current epoch and the topic's seq numbers started again (topics held only in memory), replay starts from this run's first event instead."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub epoch: ::std::option::Option<Uuid>,
     pub topic: Topic,
 }
 #[doc = "events.subscribe: result."]

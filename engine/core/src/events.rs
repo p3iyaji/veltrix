@@ -496,6 +496,24 @@ impl EventBus {
         (wanted.into_iter().take(budget).collect(), complete)
     }
 
+    /// Where to replay `topic` from for a client that last saw `after` in `epoch`. In the same
+    /// epoch (or with no epoch given) that is `after`. After a restart, a topic held only in
+    /// memory started its seq numbers again, so the client's `after` means nothing here: the
+    /// whole of this run's window is replayed. Durable topics keep their numbers across
+    /// restarts, so `after` stands.
+    pub fn resume_after(
+        &self,
+        topic: &str,
+        after: Option<u64>,
+        epoch: Option<&str>,
+    ) -> Option<u64> {
+        let restarted = epoch.is_some_and(|e| e != self.epoch);
+        match after {
+            Some(_) if restarted && !self.sources.iter().any(|s| s.owns(topic)) => Some(0),
+            other => other,
+        }
+    }
+
     /// Stops delivering `topics` to connection `id`.
     pub fn unsubscribe(&self, id: &str, topics: &[String]) {
         if let Some(sub) = self.lock().subscribers.get(id) {
@@ -757,6 +775,18 @@ mod tests {
         let _s = b.connect("c1");
         let r = b.subscribe("c1", &[(JOB.into(), Some(40))]).unwrap();
         assert_eq!((r[0].replayed, r[0].complete), (3, true));
+        // After a restart, a durable topic keeps the client's place.
+        assert_eq!(b.resume_after(JOB, Some(40), Some("earlier")), Some(40));
+    }
+
+    #[test]
+    fn a_restart_replays_memory_topics_from_the_start() {
+        let b = bus();
+        assert_eq!(b.resume_after("engine", Some(7), Some("epoch-1")), Some(7));
+        assert_eq!(b.resume_after("engine", Some(7), None), Some(7));
+        assert_eq!(b.resume_after("engine", Some(7), Some("earlier")), Some(0));
+        assert_eq!(b.resume_after("engine", None, Some("earlier")), None);
+        assert_eq!(b.resume_after(JOB, Some(7), Some("earlier")), Some(0));
     }
 
     #[test]

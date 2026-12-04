@@ -1,8 +1,7 @@
 // The engine as the Tauri core reports it (Engine Spec §3.3, §3.6). Mirrors
-// `veltrix_core::launcher::Status`; generated types replace this in E04-04.
+// `veltrix_core::launcher::Status`. Engine calls and events are in ./ipc.ts.
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Method, MethodTypes, RequestMeta, RpcError } from "@veltrix/ipc-types";
 
 export interface Diagnostics {
   reason: string;
@@ -32,42 +31,4 @@ export async function watchEngine(onChange: (s: EngineStatus) => void): Promise<
   const unlisten = await listen<EngineStatus>("engine-status", (e) => onChange(e.payload));
   onChange(await invoke<EngineStatus>("engine_status"));
   return unlisten;
-}
-
-/** Methods the page may call: the core answers confirmations itself and does the handshake. */
-export type PageMethod = Exclude<Method, `approval.${string}` | "engine.hello">;
-
-/** What the page may put in `meta`. A confirmation token never comes from the page. */
-export type PageMeta = Omit<RequestMeta, "confirmation_token">;
-
-/** An engine operation failed; `error.data.code` is the catalogue code. */
-export class EngineError extends Error {
-  readonly error: RpcError;
-
-  constructor(error: RpcError) {
-    super(error.data?.message ?? error.message);
-    this.name = "EngineError";
-    this.error = error;
-  }
-
-  get code(): string {
-    return this.error.data?.code ?? "";
-  }
-}
-
-/**
- * Calls an engine operation through the Tauri core (Engine Spec §4.11, E04-09). If the
- * operation needs confirmation, the core asks the user in a native dialog and the promise
- * settles with the final result, or rejects with `CONFIRM_DECLINED`.
- */
-export async function callEngine<M extends PageMethod>(
-  method: M,
-  input: MethodTypes[M]["input"],
-  meta?: PageMeta,
-): Promise<MethodTypes[M]["result"]> {
-  try {
-    return await invoke<MethodTypes[M]["result"]>("engine_call", { method, input, meta });
-  } catch (e) {
-    throw new EngineError(e as RpcError);
-  }
 }

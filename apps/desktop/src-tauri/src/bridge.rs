@@ -5,7 +5,8 @@
 //!
 //! - **`approval.*` and `engine.hello` are never forwarded.** Only the core answers
 //!   confirmations, so a compromised page can start a production deployment but never approve
-//!   one. `meta.confirmation_token` from the page is dropped.
+//!   one. `meta.confirmation_token` from the page is dropped. Nor are `events.*`: the page
+//!   subscribes through [`crate::events`], whose connection reads events.
 //! - **`CONFIRM_REQUIRED` is handled here.** The core shows the engine's summary in a native
 //!   dialog (a sheet on the focused main window), asks for device authentication for
 //!   `high-risk` operations, then confirms the challenge and repeats the call with the token.
@@ -159,7 +160,11 @@ pub struct Bridge<E, C> {
 /// Methods the page may never call: confirmations belong to the core, and the core does the
 /// handshake.
 fn reserved(method: &str) -> bool {
-    method.starts_with("approval.") || method == veltrix_core::ipc::handshake::HELLO
+    // `events.*` would subscribe the call connection, which doesn't read events: the page
+    // subscribes through `events_subscribe` ([`crate::events`]).
+    method.starts_with("approval.")
+        || method.starts_with("events.")
+        || method == veltrix_core::ipc::handshake::HELLO
 }
 
 /// Device authentication is asked for `high-risk` operations only (SR-07).
@@ -404,7 +409,12 @@ mod tests {
     #[tokio::test]
     async fn the_page_can_never_confirm_or_bring_a_token() {
         let (b, engine, _) = bridge(Decision::Approved);
-        for m in ["approval.confirm", "approval.reject", "engine.hello"] {
+        for m in [
+            "approval.confirm",
+            "approval.reject",
+            "engine.hello",
+            "events.subscribe",
+        ] {
             let e = b
                 .call(m, None, json!({ "challenge_id": "c-1" }))
                 .await

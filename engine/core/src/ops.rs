@@ -187,8 +187,9 @@ impl EngineOps {
         })
     }
 
-    /// `{"topics": [{"topic", "after_seq"?}]}` → `{"epoch", "topics": [...]}`. Replayed
-    /// events follow the result.
+    /// `{"topics": [{"topic", "after_seq"?, "epoch"?}]}` → `{"epoch", "topics": [...]}`.
+    /// Replayed events follow the result. An `after_seq` from an earlier epoch resumes a topic
+    /// held only in memory from this run's start ([`EventBus::resume_after`]).
     fn events_subscribe(&self, session: &Session, call: &Call) -> Result<Value, RpcError> {
         let mut wanted = Vec::new();
         let mut bad = Vec::new();
@@ -208,7 +209,11 @@ impl EngineOps {
                     "isn't a topic: engine, or job/, run/, deployment/, project/ and a UUID".into(),
                 ));
             }
-            wanted.push((topic.to_owned(), t["after_seq"].as_u64()));
+            wanted.push((
+                topic.to_owned(),
+                t["after_seq"].as_u64(),
+                t["epoch"].as_str().map(str::to_owned),
+            ));
         }
         if !bad.is_empty() {
             return Err(RpcError::invalid_params(
@@ -217,6 +222,13 @@ impl EngineOps {
             ));
         }
         let bus = self.bus()?;
+        let wanted: Vec<(String, Option<u64>)> = wanted
+            .into_iter()
+            .map(|(topic, after, epoch)| {
+                let after = bus.resume_after(&topic, after, epoch.as_deref());
+                (topic, after)
+            })
+            .collect();
         let replays = bus
             .subscribe(&session.connection_id, &wanted)
             .map_err(|why| RpcError::invalid_params(why, &[]))?;
