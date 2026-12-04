@@ -46,6 +46,8 @@ import type {
   RuntimeSelectResult,
   SettingsGetInput,
   SettingsGetResult,
+  SettingsSecuritySetInput,
+  SettingsSecuritySetResult,
   SettingsSetInput,
   SettingsSetResult,
 } from "./generated";
@@ -79,6 +81,7 @@ export const METHODS = {
   "runtime.guide": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.select": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "settings.security.set": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
 } as const;
 
@@ -109,5 +112,6 @@ export interface MethodTypes {
   "runtime.guide": { input: RuntimeGuideInput; result: RuntimeGuideResult };
   "runtime.select": { input: RuntimeSelectInput; result: RuntimeSelectResult };
   "settings.get": { input: SettingsGetInput; result: SettingsGetResult };
+  "settings.security.set": { input: SettingsSecuritySetInput; result: SettingsSecuritySetResult };
   "settings.set": { input: SettingsSetInput; result: SettingsSetResult };
 }

@@ -72,6 +72,9 @@ describe("the app shell", () => {
     const settings = [...dialog.querySelectorAll("[role=option]")].find((o) => o.textContent?.trim() === "Settings")!;
     (settings as HTMLElement).click();
     await flushPromises();
+    // Settings loads its view lazily (E09-06).
+    await vi.dynamicImportSettled();
+    await flushPromises();
     expect(router.currentRoute.value.name).toBe("settings");
   });
 

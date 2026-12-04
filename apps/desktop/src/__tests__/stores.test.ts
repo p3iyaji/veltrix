@@ -154,7 +154,7 @@ describe("settings store", () => {
     const settings = useSettingsStore();
     settings.start();
     const { engineStore } = await started();
-    expect(settings.settings).toEqual({ telemetry: false, mode: "guided", onboarding_completed: true });
+    expect(settings.settings).toMatchObject({ telemetry: false, mode: "guided", onboarding_completed: true, device_auth: true });
     expect(settings.needsOnboarding).toBe(false);
 
     await settings.update({ mode: "advanced" });

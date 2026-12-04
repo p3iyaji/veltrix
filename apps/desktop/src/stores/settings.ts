@@ -2,6 +2,7 @@ import type { Settings, SettingsChange } from "@veltrix/ipc-types";
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import { engine } from "../ipc";
+import { applyTheme } from "../lib/theme";
 import { useEngineStore } from "./engine";
 
 /**
@@ -37,6 +38,14 @@ export const useSettingsStore = defineStore("settings", () => {
       () => engineStore.connections,
       () => void load(),
       { immediate: engineStore.connections > 0 },
+    );
+    // The page follows the Theme setting (E09-06).
+    watch(
+      () => settings.value?.theme,
+      (theme) => {
+        if (theme) applyTheme(theme);
+      },
+      { immediate: true },
     );
   }
 

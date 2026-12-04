@@ -4,7 +4,8 @@
 //! secrets, decided by the operation) runs in three steps:
 //!
 //! 1. Called without a token, it returns `CONFIRM_REQUIRED` with a challenge:
-//!    `details = {challenge_id, summary, binds, expires_at}` (valid [`CHALLENGE_TTL`]).
+//!    `details = {challenge_id, summary, binds, expires_at, device_auth}` (valid
+//!    [`CHALLENGE_TTL`]).
 //! 2. `approval.confirm {challenge_id}` returns a single-use `confirmation_token`. For high-risk
 //!    operations only the Tauri core calls it, after its native dialog (E04-09).
 //! 3. The original call is repeated with `meta.confirmation_token` (owner decision,
@@ -44,6 +45,10 @@ pub struct Requirement {
     pub summary: String,
     /// The operation's own bindings.
     pub binds: Map<String, Value>,
+    /// Whether the Tauri core also asks for device authentication (SR-07): on unless the user
+    /// turned it off in Settings, and always for changing that setting (E09-06). Sent in the
+    /// challenge as `details.device_auth`.
+    pub device_auth: bool,
 }
 
 impl Requirement {
@@ -52,6 +57,7 @@ impl Requirement {
         Self {
             summary: summary.into(),
             binds: Map::new(),
+            device_auth: true,
         }
     }
 
@@ -146,6 +152,7 @@ async fn issue(database: &Database, method: &str, req: &Requirement, bound: Stri
             "summary": req.summary,
             "binds": req.binds,
             "expires_at": expires_at,
+            "device_auth": req.device_auth,
         }),
     )
 }

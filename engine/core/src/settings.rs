@@ -1,30 +1,50 @@
-//! App settings: `settings.get` and `settings.set` (E09-05; owner decision 2026-12-04).
+//! App settings: `settings.get`, `settings.set` (E09-05) and `settings.security.set` (E09-06;
+//! owner decisions 2026-12-04).
 //!
 //! The settings in `common.json#/$defs/Settings` live in the `settings` table, scope `global`,
 //! each under `app.<name>` so they can't collide with the engine's own keys (such as
 //! `runtime.endpoint`). The schema is the allowlist: the registry refuses any other key or
-//! value before an operation runs. A key that was never set reads as its default, so
+//! value before an operation runs, and a stored value the schema wouldn't allow (written by a
+//! later version, say) reads as the default. A key that was never set reads as its default, so
 //! `settings.get` always returns every key.
 //!
-//! Security settings (device authentication) aren't here: changing them needs device
-//! authentication, which is E09-06.
+//! **Security settings** ([`SECURITY_KEYS`]: device authentication) aren't in
+//! `SettingsChange`, so `settings.set` can't touch them. `settings.security.set` changes them:
+//! it is high-risk, so the Tauri core's native dialog confirms it with device authentication
+//! whatever the current setting, and it is audited as `settings.security_changed`.
+//!
+//! **Job limits** (`limit_*`, Engine Spec §6.2) are read by the scheduler at start-up and
+//! after every change; they apply to jobs that start from then on.
 
 use rusqlite::OptionalExtension;
 use serde_json::{Map, Value, json};
 
+use crate::audit::{self, AuditEvent};
 use crate::db::{Database, DbError};
 use crate::idempotency::now_millis;
 use crate::instance::rfc3339_utc_millis;
+use crate::jobs::Limits;
 
-/// Every setting with its default (NFR-16: telemetry is opt-in; UX §2: guided for new
-/// installs; UX S-01: onboarding until it's finished).
-pub fn defaults() -> [(&'static str, Value); 3] {
-    [
+/// Every setting with its default: NFR-16 (telemetry is opt-in), UX §2 (guided for new
+/// installs), UX S-01 (onboarding until it's finished), SR-07 (device authentication on where
+/// supported), Engine Spec §6.2 (job limits; `null` container steps: half the logical CPUs).
+pub fn defaults() -> Vec<(&'static str, Value)> {
+    vec![
         ("telemetry", json!(false)),
         ("mode", json!("guided")),
         ("onboarding_completed", json!(false)),
+        ("theme", json!("system")),
+        ("device_auth", json!(true)),
+        ("limit_container_steps", Value::Null),
+        ("limit_pipeline_runs", json!(1)),
+        ("limit_ssh_per_server", json!(2)),
+        ("limit_git_network", json!(4)),
+        ("limit_discovery", json!(2)),
     ]
 }
+
+/// Settings only `settings.security.set` changes.
+pub const SECURITY_KEYS: &[&str] = &["device_auth"];
 
 /// The `settings` key a setting is stored under.
 fn stored_key(name: &str) -> String {
@@ -37,8 +57,12 @@ pub async fn get(database: &Database) -> Result<Value, DbError> {
 }
 
 fn read_all(c: &rusqlite::Connection) -> rusqlite::Result<Value> {
-    let mut out = Map::new();
-    for (name, default) in defaults() {
+    let all = defaults();
+    let mut out: Map<String, Value> = all
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), v.clone()))
+        .collect();
+    for (name, _) in &all {
         let stored: Option<String> = c
             .query_row(
                 "SELECT value FROM settings WHERE scope = 'global' AND key = ?1",
@@ -46,47 +70,109 @@ fn read_all(c: &rusqlite::Connection) -> rusqlite::Result<Value> {
                 |r| r.get(0),
             )
             .optional()?;
-        // A stored value of the wrong type (written by a later version, say) reads as the
-        // default rather than breaking every client.
-        let value = stored
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .filter(|v| valid(name, v, &default))
-            .unwrap_or(default);
-        out.insert(name.to_owned(), value);
+        let Some(value) = stored.and_then(|s| serde_json::from_str::<Value>(&s).ok()) else {
+            continue;
+        };
+        // Checked against the schema with every other key at its default.
+        let mut candidate = out.clone();
+        candidate.insert((*name).to_owned(), value.clone());
+        if crate::validate::validate_ipc("Settings", &Value::Object(candidate)).is_empty() {
+            out.insert((*name).to_owned(), value);
+        }
     }
     Ok(Value::Object(out))
 }
 
-/// Whether a stored value is one the schema allows: the default's type, and for `mode` one
-/// of its two values.
-fn valid(name: &str, value: &Value, default: &Value) -> bool {
-    match name {
-        "mode" => matches!(value.as_str(), Some("guided" | "advanced")),
-        _ => std::mem::discriminant(value) == std::mem::discriminant(default),
-    }
+fn upsert(
+    tx: &rusqlite::Transaction<'_>,
+    name: &str,
+    value: &Value,
+    at: &str,
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT INTO settings (scope, key, value, updated_at)
+         VALUES ('global', ?1, ?2, ?3)
+         ON CONFLICT (scope, key) DO UPDATE SET
+           value = excluded.value, updated_at = excluded.updated_at",
+        rusqlite::params![stored_key(name), value.to_string(), at],
+    )?;
+    Ok(())
 }
 
-/// Stores `values` (already checked against the schema) in one transaction and returns every
-/// setting. Unknown keys are ignored here; the schema has refused them already.
+/// Stores `values` (already checked against `SettingsChange`) in one transaction and returns
+/// every setting. Unknown keys and security keys are ignored here: the schema has refused
+/// them already, and security settings change only through [`set_security`].
 pub async fn set(database: &Database, values: Map<String, Value>) -> Result<Value, DbError> {
     let at = rfc3339_utc_millis(now_millis());
     database
         .write(move |tx| {
             for (name, _) in defaults() {
-                let Some(value) = values.get(name) else {
+                if SECURITY_KEYS.contains(&name) {
                     continue;
-                };
-                tx.execute(
-                    "INSERT INTO settings (scope, key, value, updated_at)
-                     VALUES ('global', ?1, ?2, ?3)
-                     ON CONFLICT (scope, key) DO UPDATE SET
-                       value = excluded.value, updated_at = excluded.updated_at",
-                    rusqlite::params![stored_key(name), value.to_string(), at],
-                )?;
+                }
+                if let Some(value) = values.get(name) {
+                    upsert(tx, name, value, &at)?;
+                }
             }
             read_all(tx)
         })
         .await
+}
+
+/// Turns device authentication on or off and records `settings.security_changed` in the same
+/// transaction (§14). Returns every setting.
+pub async fn set_security(
+    database: &Database,
+    device_auth: bool,
+    correlation_id: Option<[u8; 16]>,
+) -> Result<Value, DbError> {
+    let at = rfc3339_utc_millis(now_millis());
+    database
+        .write(move |tx| {
+            let before = read_all(tx)?["device_auth"].clone();
+            upsert(tx, "device_auth", &json!(device_auth), &at)?;
+            let mut event = AuditEvent::new(
+                "settings.security_changed",
+                json!({ "setting": "device_auth", "from": before, "to": device_auth }),
+            );
+            event.correlation_id = correlation_id;
+            audit::record(tx, &event)?;
+            read_all(tx)
+        })
+        .await
+}
+
+/// Whether high-risk confirmations ask for device authentication (on unless turned off).
+pub async fn device_auth(database: &Database) -> Result<bool, DbError> {
+    Ok(get(database).await?["device_auth"].as_bool() != Some(false))
+}
+
+/// The job limits `settings` asks for: [`Limits::default`] where a value is the default.
+pub fn limits(settings: &Value) -> Limits {
+    let mut limits = Limits::default();
+    let read = |key: &str| {
+        settings
+            .get(key)
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|n| *n > 0)
+    };
+    if let Some(n) = read("limit_container_steps") {
+        limits.container_steps = n;
+    }
+    if let Some(n) = read("limit_pipeline_runs") {
+        limits.pipeline_runs_per_project = n;
+    }
+    if let Some(n) = read("limit_ssh_per_server") {
+        limits.ssh_per_server = n;
+    }
+    if let Some(n) = read("limit_git_network") {
+        limits.git_network = n;
+    }
+    if let Some(n) = read("limit_discovery") {
+        limits.discovery = n;
+    }
+    limits
 }
 
 #[cfg(test)]
@@ -99,31 +185,45 @@ mod tests {
         (t, d)
     }
 
+    fn change(v: Value) -> Map<String, Value> {
+        v.as_object().cloned().unwrap()
+    }
+
     #[tokio::test]
     async fn unset_settings_read_as_their_defaults() {
         let (_t, d) = db();
         assert_eq!(
             get(&d).await.unwrap(),
-            json!({"telemetry": false, "mode": "guided", "onboarding_completed": false})
+            json!({
+                "telemetry": false, "mode": "guided", "onboarding_completed": false,
+                "theme": "system", "device_auth": true, "limit_container_steps": null,
+                "limit_pipeline_runs": 1, "limit_ssh_per_server": 2, "limit_git_network": 4,
+                "limit_discovery": 2,
+            })
         );
+        assert!(device_auth(&d).await.unwrap());
+        assert_eq!(limits(&get(&d).await.unwrap()), Limits::default());
     }
 
     #[tokio::test]
     async fn set_changes_only_what_it_names() {
         let (_t, d) = db();
-        let change = |v: Value| v.as_object().cloned().unwrap();
         let after = set(&d, change(json!({"mode": "advanced", "telemetry": true})))
             .await
             .unwrap();
         assert_eq!(
-            after,
-            json!({"telemetry": true, "mode": "advanced", "onboarding_completed": false})
+            (&after["telemetry"], &after["mode"]),
+            (&json!(true), &json!("advanced"))
         );
-        let after = set(&d, change(json!({"onboarding_completed": true})))
-            .await
-            .unwrap();
+        assert_eq!(after["onboarding_completed"], false);
+        let after = set(
+            &d,
+            change(json!({"onboarding_completed": true, "theme": "dark"})),
+        )
+        .await
+        .unwrap();
         assert_eq!(after["mode"], "advanced");
-        assert_eq!(after["onboarding_completed"], true);
+        assert_eq!(after["theme"], "dark");
         assert_eq!(get(&d).await.unwrap(), after);
         // Stored under app.<name>, apart from the engine's own keys.
         let keys = d
@@ -136,33 +236,91 @@ mod tests {
             .unwrap();
         assert_eq!(
             keys,
-            ["app.mode", "app.onboarding_completed", "app.telemetry"]
+            [
+                "app.mode",
+                "app.onboarding_completed",
+                "app.telemetry",
+                "app.theme"
+            ]
         );
     }
 
     #[tokio::test]
-    async fn a_stored_value_of_the_wrong_type_reads_as_the_default() {
+    async fn set_never_changes_a_security_setting() {
         let (_t, d) = db();
-        d.write(|tx| {
-            tx.execute(
-                "INSERT INTO settings VALUES ('global', 'app.telemetry', '\"yes\"', 't')",
-                [],
-            )
-        })
-        .await
-        .unwrap();
-        d.write(|tx| {
-            tx.execute(
-                "INSERT INTO settings VALUES ('global', 'app.mode', '\"expert\"', 't')",
-                [],
-            )
-        })
-        .await
-        .unwrap();
-        let read = get(&d).await.unwrap();
+        let after = set(&d, change(json!({"device_auth": false})))
+            .await
+            .unwrap();
+        assert_eq!(after["device_auth"], true);
+    }
+
+    #[tokio::test]
+    async fn security_changes_are_audited() {
+        let (_t, d) = db();
+        let after = set_security(&d, false, None).await.unwrap();
+        assert_eq!(after["device_auth"], false);
+        assert!(!device_auth(&d).await.unwrap());
+        let (action, data): (String, String) = d
+            .read(|c| {
+                c.query_row(
+                    "SELECT action, data FROM audit_logs ORDER BY seq DESC LIMIT 1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+            })
+            .await
+            .unwrap();
+        assert_eq!(action, "settings.security_changed");
         assert_eq!(
-            (&read["telemetry"], &read["mode"]),
-            (&json!(false), &json!("guided"))
+            serde_json::from_str::<Value>(&data).unwrap(),
+            json!({"setting": "device_auth", "from": true, "to": false})
         );
+    }
+
+    #[tokio::test]
+    async fn limits_follow_the_settings() {
+        let (_t, d) = db();
+        let after = set(
+            &d,
+            change(json!({"limit_container_steps": 3, "limit_ssh_per_server": 1})),
+        )
+        .await
+        .unwrap();
+        let l = limits(&after);
+        assert_eq!((l.container_steps, l.ssh_per_server), (3, 1));
+        assert_eq!(l.git_network, Limits::default().git_network);
+        // null: back to automatic.
+        let after = set(&d, change(json!({"limit_container_steps": null})))
+            .await
+            .unwrap();
+        assert_eq!(
+            limits(&after).container_steps,
+            Limits::default().container_steps
+        );
+    }
+
+    #[tokio::test]
+    async fn a_stored_value_the_schema_refuses_reads_as_the_default() {
+        let (_t, d) = db();
+        for (key, value) in [
+            ("app.telemetry", "\"yes\""),
+            ("app.mode", "\"expert\""),
+            ("app.limit_git_network", "99"),
+            ("app.device_auth", "0"),
+        ] {
+            d.write(move |tx| {
+                tx.execute(
+                    "INSERT INTO settings VALUES ('global', ?1, ?2, 't')",
+                    [key, value],
+                )
+            })
+            .await
+            .unwrap();
+        }
+        let read = get(&d).await.unwrap();
+        assert_eq!(read["telemetry"], false);
+        assert_eq!(read["mode"], "guided");
+        assert_eq!(read["limit_git_network"], 4);
+        assert_eq!(read["device_auth"], true);
     }
 }

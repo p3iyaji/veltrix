@@ -2,7 +2,7 @@
 //! §4.12), `engine.debug_logging` (§15.1), `audit.list`, `audit.verify`, `audit.export` (§14),
 //! `events.subscribe`, `events.unsubscribe` (§4.7), `repository.inspect`, `repository.trust`
 //! (§10.1, E07-04), `runtime.detect`, `runtime.select`, `runtime.check` (§10.2, E08-01/02), and
-//! `settings.get`, `settings.set` (E09-05). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
+//! `settings.get`, `settings.set` (E09-05), `settings.security.set` (E09-06). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
 
 use std::sync::Arc;
 
@@ -414,6 +414,25 @@ impl EngineOps {
         let settings = crate::settings::set(self.database()?, values)
             .await
             .map_err(db_error)?;
+        // New limits apply to jobs that start from now on (§6.2, E09-06).
+        if let Some(jobs) = &self.jobs {
+            jobs.set_limits(crate::settings::limits(&settings));
+        }
+        Ok(json!({ "settings": settings }))
+    }
+
+    /// `settings.security.set {device_auth}` (E09-06): confirmed natively with device
+    /// authentication before it gets here; audited as `settings.security_changed`.
+    async fn settings_security_set(&self, call: &Call) -> Result<Value, RpcError> {
+        let on = call
+            .input
+            .get("device_auth")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| invalid_params("device_auth must be true or false"))?;
+        let corr = crate::ipc::secret::parse_uuid(&call.correlation_id);
+        let settings = crate::settings::set_security(self.database()?, on, corr)
+            .await
+            .map_err(db_error)?;
         Ok(json!({ "settings": settings }))
     }
 
@@ -669,16 +688,40 @@ impl EngineOps {
     /// operation does, except the confirmation operations themselves. Operations replace the
     /// generic summary and add their bindings in their own stories (`secret-write` decides per
     /// call: production secrets only).
+    ///
+    /// Device authentication follows the user's setting (E09-06), except for changing that
+    /// setting, which always asks for it; if the setting can't be read, it asks.
     async fn requirement(&self, call: &Call) -> Result<Option<Requirement>, RpcError> {
-        if call.method() == "repository.trust" {
-            return self.repository_trust_requirement(call).await;
+        let req = match call.method() {
+            "repository.trust" => self.repository_trust_requirement(call).await?,
+            "settings.security.set" => Some(Self::security_requirement(call)),
+            m => match call.operation.class {
+                OperationClass::HighRisk if !m.starts_with("approval.") => {
+                    Some(Requirement::new(format!("Run {m}")))
+                }
+                _ => None,
+            },
+        };
+        let Some(mut req) = req else {
+            return Ok(None);
+        };
+        if call.method() != "settings.security.set"
+            && let Some(db) = &self.database
+        {
+            req.device_auth = crate::settings::device_auth(db).await.unwrap_or(true);
         }
-        Ok(match call.operation.class {
-            OperationClass::HighRisk if !call.method().starts_with("approval.") => {
-                Some(Requirement::new(format!("Run {}", call.method())))
-            }
-            _ => None,
-        })
+        Ok(Some(req))
+    }
+
+    /// What turning device authentication on or off asks the user to confirm.
+    fn security_requirement(call: &Call) -> Requirement {
+        let on = call.input.get("device_auth").and_then(Value::as_bool) == Some(true);
+        let summary = if on {
+            "Turn device authentication on: risky actions will ask you to prove it's you."
+        } else {
+            "Turn device authentication off: risky actions will no longer ask you to prove it's you, only to confirm."
+        };
+        Requirement::new(summary).bind("device_auth", json!(on))
     }
 
     /// Runs `call` once any confirmation it needs is given.
@@ -785,6 +828,7 @@ impl EngineOps {
             "runtime.guide" => self.runtime_guide().await,
             "settings.get" => self.settings_get().await,
             "settings.set" => self.settings_set(call).await,
+            "settings.security.set" => self.settings_security_set(call).await,
             "repository.trust" => self.repository_trust(call).await,
             "approval.confirm" => confirm::confirm(self.database()?, call).await,
             "approval.reject" => confirm::reject(self.database()?, call).await,
@@ -1407,10 +1451,9 @@ mod tests {
             .dispatch(&s, &req("settings.get", json!({})))
             .await
             .unwrap();
-        assert_eq!(
-            got,
-            json!({"settings": {"telemetry": false, "mode": "guided", "onboarding_completed": false}})
-        );
+        assert_eq!(got["settings"]["telemetry"], false);
+        assert_eq!(got["settings"]["mode"], "guided");
+        assert_eq!(got["settings"]["device_auth"], true);
         let set = |values: Value| req("settings.set", json!({ "values": values }));
         let got = ops
             .dispatch(
@@ -1436,5 +1479,62 @@ mod tests {
             let refused = crate::registry::prepare(op, params.as_object().unwrap(), "c".into());
             assert!(refused.is_err(), "{values}");
         }
+    }
+
+    #[tokio::test]
+    async fn device_authentication_follows_the_setting_except_for_changing_it() {
+        let (_t, _l, ops, op) = high_risk_setup("ops-device-auth");
+        let flag = |e: RpcError| {
+            assert_eq!(e.data["code"], "CONFIRM_REQUIRED", "{e:?}");
+            e.data["details"]["device_auth"].clone()
+        };
+        // On by default.
+        let e = ops
+            .handle(&session(), &risky(op, "drain", None))
+            .await
+            .unwrap_err();
+        assert_eq!(flag(e), true);
+
+        // Turning it off is itself confirmed, with device authentication, and audited.
+        let off = |token: Option<&str>| Call {
+            meta: crate::registry::Meta {
+                confirmation_token: token.map(str::to_owned),
+                ..Default::default()
+            },
+            ..req("settings.security.set", json!({"device_auth": false}))
+        };
+        let e = ops.handle(&session(), &off(None)).await.unwrap_err();
+        let summary = e.data["details"]["summary"].as_str().unwrap().to_owned();
+        assert!(
+            summary.starts_with("Turn device authentication off"),
+            "{summary}"
+        );
+        let id = e.data["details"]["challenge_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(flag(e), true);
+        let tok = approve(&ops, "approval.confirm", &id).await.unwrap()["confirmation_token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let r = ops.handle(&session(), &off(Some(&tok))).await.unwrap();
+        assert_eq!(r["settings"]["device_auth"], false);
+
+        // Now other high-risk confirmations skip it, but turning it back on still asks.
+        let e = ops
+            .handle(&session(), &risky(op, "drain", None))
+            .await
+            .unwrap_err();
+        assert_eq!(flag(e), false);
+        let on = req("settings.security.set", json!({"device_auth": true}));
+        let e = ops.handle(&session(), &on).await.unwrap_err();
+        assert_eq!(flag(e), true);
+        // settings.set can't change it.
+        let set = req("settings.set", json!({"values": {"device_auth": true}}));
+        let op = crate::registry::find("settings.set").unwrap();
+        let params = json!({"meta": {"operation_id": "0190f6a0-0000-7000-8000-000000000001"},
+                            "input": set.input});
+        assert!(crate::registry::prepare(op, params.as_object().unwrap(), "c".into()).is_err());
     }
 }

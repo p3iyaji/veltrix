@@ -16,7 +16,18 @@ export const READY_GUIDE = {
 };
 
 export function createFakeEngine() {
-  const settings: Record<string, unknown> = { telemetry: false, mode: "guided", onboarding_completed: true };
+  const settings: Record<string, unknown> = {
+    telemetry: false,
+    mode: "guided",
+    onboarding_completed: true,
+    theme: "system",
+    device_auth: true,
+    limit_container_steps: null,
+    limit_pipeline_runs: 1,
+    limit_ssh_per_server: 2,
+    limit_git_network: 4,
+    limit_discovery: 2,
+  };
   let deviceAuth = { supported: true, method: "local_authentication", reason: "" };
   const calls: { method: string; input: unknown; meta?: unknown }[] = [];
   const handlers = new Map<string, Set<Handler>>();

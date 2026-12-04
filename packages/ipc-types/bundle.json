@@ -2220,7 +2220,7 @@
     "Settings": {
       "type": "object",
       "additionalProperties": false,
-      "description": "App settings in the global scope (Engine Spec §4.12, E09-05). settings.get returns every key, with its default when it was never set.",
+      "description": "App settings in the global scope (Engine Spec §4.12; E09-05, E09-06). settings.get returns every key, with its default when it was never set.",
       "properties": {
         "telemetry": {
           "type": "boolean",
@@ -2237,18 +2237,71 @@
         "onboarding_completed": {
           "type": "boolean",
           "description": "The user finished onboarding (UX S-01). False until then, so the app opens onboarding."
+        },
+        "theme": {
+          "type": "string",
+          "enum": [
+            "system",
+            "light",
+            "dark"
+          ],
+          "description": "Light or dark appearance, or the system's (default)."
+        },
+        "limit_container_steps": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Container steps running at once across all projects (Engine Spec §6.2). null: half the logical CPUs, at least 1 (default)."
+        },
+        "limit_pipeline_runs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "Pipeline runs at once per project (default 1)."
+        },
+        "limit_ssh_per_server": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "SSH connections at once per server (default 2)."
+        },
+        "limit_git_network": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Git network operations at once (default 4)."
+        },
+        "limit_discovery": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Discovery runs at once (default 2)."
+        },
+        "device_auth": {
+          "type": "boolean",
+          "description": "Device authentication for high-risk confirmations where supported (SR-07; default true). Read-only here: settings.security.set changes it, with device authentication."
         }
       },
       "required": [
         "telemetry",
         "mode",
-        "onboarding_completed"
+        "onboarding_completed",
+        "theme",
+        "limit_container_steps",
+        "limit_pipeline_runs",
+        "limit_ssh_per_server",
+        "limit_git_network",
+        "limit_discovery",
+        "device_auth"
       ]
     },
     "SettingsChange": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The settings to change, at least one; keys left out keep their value.",
+      "description": "The settings to change, at least one; keys left out keep their value. Security settings aren't here (settings.security.set).",
       "properties": {
         "telemetry": {
           "type": "boolean",
@@ -2265,6 +2318,48 @@
         "onboarding_completed": {
           "type": "boolean",
           "description": "The user finished onboarding (UX S-01). False until then, so the app opens onboarding."
+        },
+        "theme": {
+          "type": "string",
+          "enum": [
+            "system",
+            "light",
+            "dark"
+          ],
+          "description": "Light or dark appearance, or the system's (default)."
+        },
+        "limit_container_steps": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Container steps running at once across all projects (Engine Spec §6.2). null: half the logical CPUs, at least 1 (default)."
+        },
+        "limit_pipeline_runs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "Pipeline runs at once per project (default 1)."
+        },
+        "limit_ssh_per_server": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "SSH connections at once per server (default 2)."
+        },
+        "limit_git_network": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Git network operations at once (default 4)."
+        },
+        "limit_discovery": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Discovery runs at once (default 2)."
         }
       }
     },
@@ -2286,6 +2381,32 @@
         "settings"
       ],
       "description": "settings.get: result."
+    },
+    "SettingsSecuritySetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "device_auth": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "device_auth"
+      ],
+      "description": "settings.security.set: input."
+    },
+    "SettingsSecuritySetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "description": "settings.security.set: result."
     },
     "SettingsSetInput": {
       "type": "object",
