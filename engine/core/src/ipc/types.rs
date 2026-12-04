@@ -3598,6 +3598,155 @@ impl ::std::convert::TryFrom<::std::string::String> for RuntimeStatusState {
         value.parse()
     }
 }
+#[doc = "App settings in the global scope (Engine Spec §4.12, E09-05). settings.get returns every key, with its default when it was never set."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    #[doc = "Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration."]
+    pub mode: SettingsMode,
+    #[doc = "The user finished onboarding (UX S-01). False until then, so the app opens onboarding."]
+    pub onboarding_completed: bool,
+    #[doc = "Anonymous usage telemetry (NFR-16). Opt-in: false until the user turns it on."]
+    pub telemetry: bool,
+}
+#[doc = "The settings to change, at least one; keys left out keep their value."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsChange {
+    #[doc = "Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub mode: ::std::option::Option<SettingsChangeMode>,
+    #[doc = "The user finished onboarding (UX S-01). False until then, so the app opens onboarding."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub onboarding_completed: ::std::option::Option<bool>,
+    #[doc = "Anonymous usage telemetry (NFR-16). Opt-in: false until the user turns it on."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub telemetry: ::std::option::Option<bool>,
+}
+#[doc = "Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SettingsChangeMode {
+    #[serde(rename = "guided")]
+    Guided,
+    #[serde(rename = "advanced")]
+    Advanced,
+}
+impl ::std::fmt::Display for SettingsChangeMode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Guided => f.write_str("guided"),
+            Self::Advanced => f.write_str("advanced"),
+        }
+    }
+}
+impl ::std::str::FromStr for SettingsChangeMode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "guided" => Ok(Self::Guided),
+            "advanced" => Ok(Self::Advanced),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SettingsChangeMode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SettingsChangeMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "settings.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsGetInput {}
+#[doc = "settings.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsGetResult {
+    pub settings: Settings,
+}
+#[doc = "Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SettingsMode {
+    #[serde(rename = "guided")]
+    Guided,
+    #[serde(rename = "advanced")]
+    Advanced,
+}
+impl ::std::fmt::Display for SettingsMode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Guided => f.write_str("guided"),
+            Self::Advanced => f.write_str("advanced"),
+        }
+    }
+}
+impl ::std::str::FromStr for SettingsMode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "guided" => Ok(Self::Guided),
+            "advanced" => Ok(Self::Advanced),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SettingsMode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SettingsMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "settings.set: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsSetInput {
+    pub values: SettingsChange,
+}
+#[doc = "settings.set: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsSetResult {
+    pub settings: Settings,
+}
 #[doc = "UTC time, RFC 3339, e.g. 2026-11-30T09:12:03.104Z."]
 #[derive(
     :: serde :: Deserialize,

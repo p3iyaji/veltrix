@@ -10,6 +10,7 @@ vi.mock("../engine", () => ({ watchEngine: (cb: never) => fake.watchEngine(cb) }
 const { useEngineStore } = await import("../stores/engine");
 const { useJobsStore } = await import("../stores/jobs");
 const { useNotificationsStore } = await import("../stores/notifications");
+const { useSettingsStore } = await import("../stores/settings");
 
 async function started() {
   const engineStore = useEngineStore();
@@ -145,5 +146,37 @@ describe("notifications store", () => {
     expect(notifications.unread).toBe(1);
     notifications.markAllRead();
     expect(notifications.unread).toBe(0);
+  });
+});
+
+describe("settings store", () => {
+  it("loads on every connection and changes only what it names", async () => {
+    const settings = useSettingsStore();
+    settings.start();
+    const { engineStore } = await started();
+    expect(settings.settings).toEqual({ telemetry: false, mode: "guided", onboarding_completed: true });
+    expect(settings.needsOnboarding).toBe(false);
+
+    await settings.update({ mode: "advanced" });
+    expect(fake.calls.at(-1)).toMatchObject({ method: "settings.set", input: { values: { mode: "advanced" } } });
+    expect(settings.mode).toBe("advanced");
+
+    const loads = () => fake.methods().filter((m) => m === "settings.get").length;
+    const before = loads();
+    fake.setStatus({ state: "restarting", reason: "crashed" });
+    await settle();
+    fake.connect();
+    await settle();
+    expect(loads()).toBe(before + 1);
+    expect(engineStore.connections).toBe(2);
+  });
+
+  it("needs onboarding only once it knows onboarding isn't finished", async () => {
+    fake.settings.onboarding_completed = false;
+    const settings = useSettingsStore();
+    expect(settings.needsOnboarding).toBe(false);
+    settings.start();
+    await started();
+    expect(settings.needsOnboarding).toBe(true);
   });
 });

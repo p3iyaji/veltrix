@@ -1,7 +1,8 @@
 //! Engine operations served so far: `engine.status`, `engine.shutdown` (Engine Spec §3.4,
 //! §4.12), `engine.debug_logging` (§15.1), `audit.list`, `audit.verify`, `audit.export` (§14),
 //! `events.subscribe`, `events.unsubscribe` (§4.7), `repository.inspect`, `repository.trust`
-//! (§10.1, E07-04), and `runtime.detect`, `runtime.select`, `runtime.check` (§10.2, E08-01/02). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
+//! (§10.1, E07-04), `runtime.detect`, `runtime.select`, `runtime.check` (§10.2, E08-01/02), and
+//! `settings.get`, `settings.set` (E09-05). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
 
 use std::sync::Arc;
 
@@ -392,6 +393,30 @@ impl EngineOps {
         self.runtime_refresh().await
     }
 
+    /// `settings.get` (E09-05): every app setting, defaults filled in.
+    async fn settings_get(&self) -> Result<Value, RpcError> {
+        let settings = crate::settings::get(self.database()?)
+            .await
+            .map_err(db_error)?;
+        Ok(json!({ "settings": settings }))
+    }
+
+    /// `settings.set {values}` (E09-05): the schema has checked every key and value; an empty
+    /// change is refused here, as the validator has no `minProperties`.
+    async fn settings_set(&self, call: &Call) -> Result<Value, RpcError> {
+        let values = call
+            .input
+            .get("values")
+            .and_then(Value::as_object)
+            .filter(|v| !v.is_empty())
+            .cloned()
+            .ok_or_else(|| invalid_params("values must name at least one setting"))?;
+        let settings = crate::settings::set(self.database()?, values)
+            .await
+            .map_err(db_error)?;
+        Ok(json!({ "settings": settings }))
+    }
+
     fn vault_json(&self) -> Value {
         match self.vault.as_deref() {
             Some(VaultState::Ready(_)) => json!({
@@ -758,6 +783,8 @@ impl EngineOps {
             "runtime.select" => self.runtime_select(call).await,
             "runtime.check" => self.runtime_check(call).await,
             "runtime.guide" => self.runtime_guide().await,
+            "settings.get" => self.settings_get().await,
+            "settings.set" => self.settings_set(call).await,
             "repository.trust" => self.repository_trust(call).await,
             "approval.confirm" => confirm::confirm(self.database()?, call).await,
             "approval.reject" => confirm::reject(self.database()?, call).await,
@@ -1368,5 +1395,46 @@ mod tests {
         let r = ops.handle(&session(), &keyed(Some(&token))).await.unwrap();
         assert_eq!(r, json!({"state": "draining"}));
         assert_eq!(l.state(), State::Draining);
+    }
+
+    #[tokio::test]
+    async fn settings_are_read_with_defaults_and_changed_by_name() {
+        let t = crate::test_support::TempDir::new("ops-settings");
+        let ops = EngineOps::new(Lifecycle::new())
+            .with_database(Arc::new(Database::open(t.path()).unwrap()));
+        let s = session();
+        let got = ops
+            .dispatch(&s, &req("settings.get", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(
+            got,
+            json!({"settings": {"telemetry": false, "mode": "guided", "onboarding_completed": false}})
+        );
+        let set = |values: Value| req("settings.set", json!({ "values": values }));
+        let got = ops
+            .dispatch(
+                &s,
+                &set(json!({"telemetry": true, "onboarding_completed": true})),
+            )
+            .await
+            .unwrap();
+        assert_eq!(got["settings"]["telemetry"], true);
+        assert_eq!(got["settings"]["mode"], "guided");
+        let e = ops.dispatch(&s, &set(json!({}))).await.unwrap_err();
+        assert_eq!(e.code, code::INVALID_PARAMS);
+
+        // The schema is the allowlist: unknown keys and wrong values never reach the handler.
+        let op = crate::registry::find("settings.set").unwrap();
+        let meta = json!({"operation_id": "0190f6a0-0000-7000-8000-000000000001"});
+        for values in [
+            json!({"device_auth": false}),
+            json!({"mode": "expert"}),
+            json!({"telemetry": "yes"}),
+        ] {
+            let params = json!({"meta": meta, "input": {"values": values}});
+            let refused = crate::registry::prepare(op, params.as_object().unwrap(), "c".into());
+            assert!(refused.is_err(), "{values}");
+        }
     }
 }

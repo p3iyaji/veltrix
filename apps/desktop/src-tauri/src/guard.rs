@@ -189,6 +189,7 @@ mod tests {
                 "core:event:allow-unlisten",
                 "allow-engine-status",
                 "allow-engine-restart",
+                "allow-device-auth-status",
                 "allow-engine-call",
                 "allow-events-subscribe",
                 "allow-events-unsubscribe",

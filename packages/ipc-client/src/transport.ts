@@ -13,6 +13,7 @@ export const COMMANDS = {
   unsubscribe: "events_unsubscribe",
   openExternal: "open_external",
   restart: "engine_restart",
+  deviceAuth: "device_auth_status",
 } as const;
 
 export const EVENTS = {

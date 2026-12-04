@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/settings.get.json",
+  "title": "settings.get",
+  "description": "Reads the app settings (E09-05): telemetry, mode and whether onboarding is finished, each with its default when never set.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "settings": {
+          "$ref": "common.json#/$defs/Settings"
+        }
+      },
+      "required": [
+        "settings"
+      ]
+    }
+  }
+}

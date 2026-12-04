@@ -8,6 +8,8 @@ declare module "vue-router" {
     title?: string;
     /** What the screen is for, until it is built. */
     purpose?: string;
+    /** Shown on its own, without the shell (onboarding). */
+    bare?: boolean;
   }
 }
 
@@ -36,6 +38,13 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       component: d.name === "home" ? HomeView : PlaceholderView,
       meta: { title: d.title, purpose: d.purpose },
     })),
+    // First run (UX S-01): the app opens it until onboarding is finished (App.vue).
+    {
+      path: "/welcome",
+      name: "onboarding",
+      component: () => import("./views/OnboardingView.vue"),
+      meta: { title: "Welcome", bare: true },
+    },
     {
       path: "/activity/jobs/:id",
       name: "job",

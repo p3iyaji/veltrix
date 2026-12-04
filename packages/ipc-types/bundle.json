@@ -2217,6 +2217,102 @@
         }
       }
     },
+    "Settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "App settings in the global scope (Engine Spec §4.12, E09-05). settings.get returns every key, with its default when it was never set.",
+      "properties": {
+        "telemetry": {
+          "type": "boolean",
+          "description": "Anonymous usage telemetry (NFR-16). Opt-in: false until the user turns it on."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "guided",
+            "advanced"
+          ],
+          "description": "Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration."
+        },
+        "onboarding_completed": {
+          "type": "boolean",
+          "description": "The user finished onboarding (UX S-01). False until then, so the app opens onboarding."
+        }
+      },
+      "required": [
+        "telemetry",
+        "mode",
+        "onboarding_completed"
+      ]
+    },
+    "SettingsChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The settings to change, at least one; keys left out keep their value.",
+      "properties": {
+        "telemetry": {
+          "type": "boolean",
+          "description": "Anonymous usage telemetry (NFR-16). Opt-in: false until the user turns it on."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "guided",
+            "advanced"
+          ],
+          "description": "Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration."
+        },
+        "onboarding_completed": {
+          "type": "boolean",
+          "description": "The user finished onboarding (UX S-01). False until then, so the app opens onboarding."
+        }
+      }
+    },
+    "SettingsGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "settings.get: input."
+    },
+    "SettingsGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "description": "settings.get: result."
+    },
+    "SettingsSetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "$ref": "#/$defs/SettingsChange"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "description": "settings.set: input."
+    },
+    "SettingsSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "description": "settings.set: result."
+    },
     "Timestamp": {
       "type": "string",
       "description": "UTC time, RFC 3339, e.g. 2026-11-30T09:12:03.104Z."

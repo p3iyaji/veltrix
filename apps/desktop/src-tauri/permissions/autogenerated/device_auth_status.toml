@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-device-auth-status"
+description = "Enables the device_auth_status command without any pre-configured scope."
+commands.allow = ["device_auth_status"]
+
+[[permission]]
+identifier = "deny-device-auth-status"
+description = "Denies the device_auth_status command without any pre-configured scope."
+commands.deny = ["device_auth_status"]

@@ -1,5 +1,14 @@
 import type { Event, EventsSubscribeResult, MethodTypes, Topic } from "@veltrix/ipc-types";
-import { call, engineError, openExternal, restartEngine, type PageMeta, type PageMethod } from "./client";
+import {
+  call,
+  deviceAuthStatus,
+  engineError,
+  openExternal,
+  restartEngine,
+  type DeviceAuthSupport,
+  type PageMeta,
+  type PageMethod,
+} from "./client";
 import { COMMANDS, EVENTS, type Transport } from "./transport";
 
 /** Called with each event of a topic, in seq order, once per epoch. */
@@ -150,6 +159,8 @@ export interface EngineClient {
   openExternal(url: string): Promise<boolean>;
   /** Starts a stopped or failed engine again ({@link restartEngine}). */
   restartEngine(): Promise<boolean>;
+  /** Whether this device can authenticate the user ({@link deviceAuthStatus}). */
+  deviceAuthStatus(): Promise<DeviceAuthSupport>;
 }
 
 /** A client over `transport` (Tauri's invoke and listen in the app). */
@@ -159,5 +170,6 @@ export function createClient(transport: Transport): EngineClient {
     events: new EventsClient(transport),
     openExternal: (url) => openExternal(transport, url),
     restartEngine: () => restartEngine(transport),
+    deviceAuthStatus: () => deviceAuthStatus(transport),
   };
 }

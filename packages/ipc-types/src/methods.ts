@@ -44,6 +44,10 @@ import type {
   RuntimeGuideResult,
   RuntimeSelectInput,
   RuntimeSelectResult,
+  SettingsGetInput,
+  SettingsGetResult,
+  SettingsSetInput,
+  SettingsSetResult,
 } from "./generated";
 
 /**
@@ -74,6 +78,8 @@ export const METHODS = {
   "runtime.detect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.guide": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.select": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "settings.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "settings.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
 } as const;
 
 export type Method = keyof typeof METHODS;
@@ -102,4 +108,6 @@ export interface MethodTypes {
   "runtime.detect": { input: RuntimeDetectInput; result: RuntimeDetectResult };
   "runtime.guide": { input: RuntimeGuideInput; result: RuntimeGuideResult };
   "runtime.select": { input: RuntimeSelectInput; result: RuntimeSelectResult };
+  "settings.get": { input: SettingsGetInput; result: SettingsGetResult };
+  "settings.set": { input: SettingsSetInput; result: SettingsSetResult };
 }

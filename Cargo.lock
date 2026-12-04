@@ -4879,6 +4879,7 @@ version = "0.0.0"
 name = "veltrix-desktop"
 version = "0.0.0"
 dependencies = [
+ "objc2-local-authentication",
  "open",
  "robius-authentication",
  "serde",
@@ -4888,6 +4889,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tokio",
  "veltrix-core",
+ "windows 0.56.0",
 ]
 
 [[package]]

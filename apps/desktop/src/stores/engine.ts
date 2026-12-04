@@ -108,5 +108,5 @@ export const useEngineStore = defineStore("engine", () => {
     return engine.restartEngine();
   }
 
-  return { status, details, lifecycle, level, label, connections, start, stopWatching, restart };
+  return { status, details, lifecycle, level, label, connections, start, stopWatching, restart, refresh };
 });
