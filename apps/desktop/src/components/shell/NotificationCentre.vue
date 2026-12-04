@@ -8,6 +8,7 @@ import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Button } from "@/components/ui/button";
+import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fullTime, timeAgo } from "@/lib/time";
 import { useNotificationsStore, type Notice } from "@/stores/notifications";
@@ -30,7 +31,7 @@ watch(open, (now, before) => {
 });
 
 const busy = ref<string>();
-const errors = ref<Record<string, string>>({});
+const errors = ref<Record<string, unknown>>({});
 async function act(n: Notice, what: "resume" | "cancel") {
   if (!n.jobId) return;
   busy.value = n.id;
@@ -38,7 +39,7 @@ async function act(n: Notice, what: "resume" | "cancel") {
   try {
     await (what === "resume" ? store.resume(n.jobId) : store.cancel(n.jobId));
   } catch (e) {
-    errors.value[n.id] = e instanceof Error ? e.message : String(e);
+    errors.value[n.id] = e;
   } finally {
     busy.value = undefined;
   }
@@ -153,13 +154,11 @@ async function act(n: Notice, what: "resume" | "cancel") {
                 </RouterLink>
               </Button>
             </div>
-            <p
+            <ErrorExplanation
               v-if="errors[n.id]"
-              role="alert"
-              class="text-sm text-danger"
-            >
-              {{ errors[n.id] }}
-            </p>
+              :error="errors[n.id]"
+              compact
+            />
           </div>
           <button
             v-if="!n.interrupted"

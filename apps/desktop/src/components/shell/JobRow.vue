@@ -7,6 +7,7 @@ import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Button } from "@/components/ui/button";
 import ConfirmBar from "@/components/veltrix/ConfirmBar.vue";
+import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import { useTopic } from "@/composables/useTopic";
 import { STATE_LABELS, kindLabel } from "@/lib/jobs";
 import { useJobsStore, type ActiveJob } from "@/stores/jobs";
@@ -26,7 +27,7 @@ const jobs = useJobsStore();
 const { t } = useI18n();
 const confirming = ref(false);
 const busy = ref(false);
-const error = ref<string>();
+const error = ref<unknown>();
 
 async function cancel() {
   busy.value = true;
@@ -35,7 +36,7 @@ async function cancel() {
     await jobs.cancel(props.job.job_id);
     confirming.value = false;
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+    error.value = e;
   } finally {
     busy.value = false;
   }
@@ -103,12 +104,11 @@ async function cancel() {
       @confirm="cancel"
       @cancel="confirming = false"
     />
-    <p
+    <ErrorExplanation
       v-if="error"
-      role="alert"
-      class="text-sm text-danger"
-    >
-      {{ error }}
-    </p>
+      :error="error"
+      :context="t('jobs.cancelFailed')"
+      compact
+    />
   </li>
 </template>

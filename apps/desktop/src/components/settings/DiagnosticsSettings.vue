@@ -8,6 +8,7 @@ import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { engine } from "@/ipc";
+import { toastError } from "@/lib/errors";
 import { fullTime } from "@/lib/time";
 import { useEngineStore } from "@/stores/engine";
 
@@ -26,7 +27,7 @@ async function setDebug(enabled: boolean) {
     debugUntil.value = r.level === "debug" ? r.debug_until : null;
     await engineStore.refresh();
   } catch (e) {
-    toast.error(t("settings.diagnostics.loggingFailed"), { description: e instanceof Error ? e.message : String(e) });
+    toastError(e, t("settings.diagnostics.loggingFailed"));
   } finally {
     busy.value = false;
   }

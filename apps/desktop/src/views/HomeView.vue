@@ -9,6 +9,7 @@ import { useI18n } from "vue-i18n";
 import { RouterLink, useRouter } from "vue-router";
 import JobRow from "@/components/shell/JobRow.vue";
 import { Button } from "@/components/ui/button";
+import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import NextActionCard from "@/components/veltrix/NextActionCard.vue";
 import { fullTime, timeAgo } from "@/lib/time";
 import { useAttentionStore, type AttentionAction, type AttentionItem } from "@/stores/attention";
@@ -29,7 +30,7 @@ const looks = {
 } as const;
 
 const busy = ref<string>();
-const errors = ref<Record<string, string>>({});
+const errors = ref<Record<string, unknown>>({});
 async function act(item: AttentionItem, action: AttentionAction) {
   if (action.to) {
     await router.push(action.to);
@@ -41,7 +42,7 @@ async function act(item: AttentionItem, action: AttentionAction) {
   try {
     await action.run();
   } catch (e) {
-    errors.value[item.id] = e instanceof Error ? e.message : String(e);
+    errors.value[item.id] = e;
   } finally {
     busy.value = undefined;
   }
@@ -114,13 +115,11 @@ async function act(item: AttentionItem, action: AttentionAction) {
                 :datetime="item.at.toISOString()"
                 :title="fullTime(item.at)"
               >{{ timeAgo(item.at) }}</time>
-              <p
+              <ErrorExplanation
                 v-if="errors[item.id]"
-                role="alert"
-                class="text-sm text-danger"
-              >
-                {{ errors[item.id] }}
-              </p>
+                :error="errors[item.id]"
+                compact
+              />
             </div>
             <div class="flex shrink-0 flex-wrap items-start justify-end gap-2">
               <Button

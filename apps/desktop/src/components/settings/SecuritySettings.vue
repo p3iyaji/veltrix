@@ -10,6 +10,7 @@ import { toast } from "vue-sonner";
 import { Switch } from "@/components/ui/switch";
 import StatusBadge from "@/components/veltrix/StatusBadge.vue";
 import { engine } from "@/ipc";
+import { toastError } from "@/lib/errors";
 import { keychainRow } from "@/lib/prerequisites";
 import { useEngineStore } from "@/stores/engine";
 import { useSettingsStore } from "@/stores/settings";
@@ -53,9 +54,7 @@ async function change(next: boolean) {
     if (e instanceof EngineError && e.code === "CONFIRM_DECLINED") {
       toast(t("settings.security.unchanged"));
     } else {
-      toast.error(t("settings.security.failed"), {
-        description: e instanceof Error ? e.message : String(e),
-      });
+      toastError(e, t("settings.security.failed"));
     }
   } finally {
     busy.value = false;

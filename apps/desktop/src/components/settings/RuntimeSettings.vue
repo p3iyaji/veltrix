@@ -11,12 +11,14 @@ import { Button } from "@/components/ui/button";
 import StatusBadge from "@/components/veltrix/StatusBadge.vue";
 import type { CheckStatus } from "@/components/veltrix/status";
 import { engine } from "@/ipc";
+import { toastError } from "@/lib/errors";
+import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import { useSetupStore } from "@/stores/setup";
 
 const setup = useSetupStore();
 const { t } = useI18n();
 const detected = ref<RuntimeDetectResult>();
-const error = ref<string>();
+const error = ref<unknown>();
 const busy = ref(false);
 
 async function load() {
@@ -24,7 +26,7 @@ async function load() {
     detected.value = await engine.call("runtime.detect", {});
     error.value = undefined;
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+    error.value = e;
   }
 }
 onMounted(async () => {
@@ -40,7 +42,7 @@ async function choose(endpoint: string | null) {
     await setup.check(true);
     await load();
   } catch (e) {
-    toast.error(t("settings.runtime.chooseFailed"), { description: e instanceof Error ? e.message : String(e) });
+    toastError(e, t("settings.runtime.chooseFailed"));
   } finally {
     busy.value = false;
   }
@@ -84,13 +86,11 @@ const STATES: Readonly<Record<string, string>> = {
 
 <template>
   <div class="flex flex-col gap-8">
-    <div
+    <ErrorExplanation
       v-if="error"
-      role="alert"
-      class="rounded-lg bg-danger-bg px-4 py-3 text-danger"
-    >
-      {{ t("settings.runtime.readFailed", { error }) }}
-    </div>
+      :error="error"
+      :context="t('settings.runtime.readFailed')"
+    />
 
     <section
       v-if="detected"

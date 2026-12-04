@@ -1,0 +1,438 @@
+{
+  "errors": {
+    "audit": {
+      "export_failed": {
+        "title": "The audit log couldn't be exported",
+        "why": "The file couldn't be written; exports never overwrite an existing file.",
+        "fix": "Choose a new file name in a folder you can write to."
+      }
+    },
+    "auth": {
+      "client_not_allowed": {
+        "title": "That helper may not do this",
+        "why": "Git helpers may only ask for credentials or report Git events.",
+        "fix": "No action needed. If a Git hook shows this, reinstall the VELTRIX Git hooks from the project's Code screen."
+      },
+      "invalid_token": {
+        "title": "The engine didn't recognise the app",
+        "why": "The session key is wrong or from an earlier engine start.",
+        "fix": "Restart VELTRIX so it reconnects with the current key."
+      },
+      "peer_mismatch": {
+        "title": "A connection came from the wrong user",
+        "why": "Only programs running as you may talk to your engine.",
+        "fix": "No action needed: the connection was refused. If you didn't expect this, check for unknown software running on this computer."
+      }
+    },
+    "confirm": {
+      "cooldown": {
+        "title": "Confirmations are paused for a minute",
+        "why": "Several confirmations were cancelled in a short time. VELTRIX pauses new ones briefly so a stream of prompts can't wear you down.",
+        "fix": "Wait a minute, then start the action again."
+      },
+      "declined": {
+        "title": "The action was not confirmed",
+        "why": "The confirmation was cancelled, or device authentication didn't succeed, so nothing was run.",
+        "fix": "Start the action again if you meant to run it, and confirm when asked."
+      },
+      "expired": {
+        "title": "The confirmation timed out",
+        "why": "Confirmations are valid for a short time only.",
+        "fix": "Start the action again and confirm when asked."
+      },
+      "mismatch": {
+        "title": "Something changed after you confirmed",
+        "why": "What you approved no longer matches what would run, so the approval was not used.",
+        "fix": "Review the new details and confirm again."
+      },
+      "pending": {
+        "title": "Another confirmation is waiting",
+        "why": "Only one confirmation can be open at a time.",
+        "fix": "Answer the open confirmation dialog first."
+      },
+      "required": {
+        "title": "This needs your confirmation",
+        "why": "Risky actions are confirmed in a VELTRIX dialog before they run.",
+        "fix": "Review what will happen and confirm in the dialog."
+      }
+    },
+    "db": {
+      "busy": {
+        "title": "The engine's database is busy",
+        "why": "Another operation held it for too long.",
+        "fix": "Try again in a moment."
+      },
+      "corrupt": {
+        "title": "The engine's database is damaged",
+        "why": "An integrity check failed.",
+        "fix": "Restore from the latest backup in Settings → Diagnostics."
+      },
+      "error": {
+        "title": "The engine's database reported an error",
+        "why": "The details hold the technical message.",
+        "fix": "Try again. If it keeps happening, send the diagnostics to the VELTRIX team."
+      },
+      "migration_failed": {
+        "title": "The engine's database couldn't be updated",
+        "why": "The update was rolled back and the backup kept.",
+        "fix": "Restart VELTRIX. If it fails again, send the diagnostics to the VELTRIX team."
+      },
+      "schema_too_new": {
+        "title": "The database is from a newer VELTRIX",
+        "why": "An older version can't use it safely.",
+        "fix": "Update VELTRIX."
+      },
+      "unavailable": {
+        "title": "The engine's database isn't open",
+        "why": "The engine started without it.",
+        "fix": "Restart VELTRIX."
+      }
+    },
+    "deploy": {
+      "digest_mismatch": {
+        "title": "The release on the server isn't the one tested",
+        "why": "Its fingerprint differs from the approved release, so it wasn't activated.",
+        "fix": "Deploy again; VELTRIX sends the tested release."
+      },
+      "health_failed": {
+        "title": "The new version didn't pass its health check",
+        "why": "It didn't answer correctly in time; your previous version kept running.",
+        "fix": "Open the logs to see why it failed."
+      },
+      "policy_blocked": {
+        "title": "A deployment rule blocks this",
+        "why": "The environment's policy doesn't allow this release or this time.",
+        "fix": "Read the rule in the details; change the policy or the release."
+      },
+      "recovery_failed": {
+        "title": "The previous version couldn't be restored",
+        "why": "Automatic recovery failed; manual steps are needed.",
+        "fix": "Follow the steps on the deployment's page."
+      }
+    },
+    "engine": {
+      "draining": {
+        "title": "The engine is finishing its jobs before quitting",
+        "why": "New work isn't accepted while it drains.",
+        "fix": "Wait until it restarts, or cancel the shutdown."
+      },
+      "internal": {
+        "title": "Something went wrong inside the engine",
+        "why": "This is a bug, not something you did.",
+        "fix": "Send the diagnostics to the VELTRIX team."
+      },
+      "log_unavailable": {
+        "title": "The engine log couldn't be opened",
+        "why": "Debug logging can't be switched on.",
+        "fix": "Check that your disk isn't full, then restart VELTRIX."
+      },
+      "starting": {
+        "title": "The engine is still starting",
+        "why": "It's preparing its database and recovering unfinished work.",
+        "fix": "Wait a moment; VELTRIX retries automatically."
+      },
+      "stopping": {
+        "title": "The engine is shutting down",
+        "why": "New work isn't accepted.",
+        "fix": "Wait until VELTRIX has restarted."
+      },
+      "unavailable": {
+        "title": "The VELTRIX engine isn't connected",
+        "why": "The app couldn't reach the engine, or lost its connection to it.",
+        "fix": "Wait for the engine status to show it is running, then try again. If it doesn't recover, open the diagnostics."
+      }
+    },
+    "git": {
+      "auth_failed": {
+        "title": "Git couldn't sign in to the remote",
+        "why": "The credentials or SSH key were refused.",
+        "fix": "Check the account in Settings → Git, then try again."
+      },
+      "config_changed": {
+        "title": "The repository's Git configuration changed",
+        "why": "The commands it can run are different from the ones you were shown, so your decision can't apply to them.",
+        "fix": "Review the repository's Git configuration again and decide on the new version."
+      },
+      "conflict": {
+        "title": "Your changes conflict with the remote",
+        "why": "The same lines changed in both places.",
+        "fix": "Resolve the conflicts in your editor, then commit."
+      },
+      "failed": {
+        "title": "A Git command failed",
+        "why": "Git reported an error; the details show its message.",
+        "fix": "Check the message, fix the repository if needed, then try again."
+      },
+      "invalid_path": {
+        "title": "That path isn't inside the repository",
+        "why": "Paths must be relative to the repository and can't use '..' to leave it.",
+        "fix": "Choose a file inside the repository."
+      },
+      "invalid_ref": {
+        "title": "That isn't a valid branch or tag name",
+        "why": "Git doesn't allow some characters and patterns in names, such as spaces, '..' or a leading '-'.",
+        "fix": "Choose a different name."
+      },
+      "not_a_repository": {
+        "title": "That folder isn't a Git repository",
+        "why": "VELTRIX works with the top folder of a Git repository, the one that contains '.git'.",
+        "fix": "Choose the repository's top folder, or initialise Git in this folder first."
+      },
+      "not_installed": {
+        "title": "Git isn't installed",
+        "why": "VELTRIX uses Git to read and change your code.",
+        "fix": "Install Git, then check again from Settings."
+      },
+      "repo_untrusted": {
+        "title": "This repository's Git configuration isn't trusted",
+        "why": "Its configuration can make Git run commands, such as filters, hooks or merge drivers, and you haven't trusted them.",
+        "fix": "Review the commands it would run, and trust the repository if you know where it came from."
+      },
+      "too_old": {
+        "title": "Git is too old",
+        "why": "VELTRIX needs Git 2.34 or later.",
+        "fix": "Update Git, then check again from Settings."
+      }
+    },
+    "job": {
+      "cancelled": {
+        "title": "The job was cancelled",
+        "why": "Someone cancelled it, or VELTRIX was shutting down.",
+        "fix": "Run it again when you're ready."
+      },
+      "log_unavailable": {
+        "title": "The job's log couldn't be read",
+        "why": "Its log file is missing or damaged, or the disk couldn't be read.",
+        "fix": "Check that your disk is working, then try again. The job itself isn't affected."
+      },
+      "not_found": {
+        "title": "That job doesn't exist",
+        "why": "It may have been removed by retention.",
+        "fix": "Refresh the list."
+      },
+      "timeout": {
+        "title": "The job took too long",
+        "why": "It ran past its time limit and was stopped.",
+        "fix": "Raise the step's timeout or find out why it was slow from its log."
+      }
+    },
+    "link": {
+      "not_allowed": {
+        "title": "This link can't be opened",
+        "why": "VELTRIX opens only secure web links (https:), without a user name or password in them.",
+        "fix": "Copy the address and open it yourself if you trust it."
+      },
+      "open_failed": {
+        "title": "The browser couldn't be opened",
+        "why": "Your system didn't open the link in a web browser.",
+        "fix": "Check that a default web browser is set, then try again."
+      }
+    },
+    "lock": {
+      "held": {
+        "title": "The environment is locked",
+        "why": "Another deployment is running there, possibly from another machine; the details say who and since when.",
+        "fix": "Wait for it to finish, or take over the lock if you're sure it's stale."
+      },
+      "lost": {
+        "title": "The deployment lost its lock",
+        "why": "Another machine took over the lock while this deployment was running.",
+        "fix": "Check the environment's state before deploying again."
+      },
+      "stale": {
+        "title": "The environment's lock looks abandoned",
+        "why": "It hasn't been renewed for a long time.",
+        "fix": "Check with whoever holds it, then take it over if it's safe."
+      }
+    },
+    "project": {
+      "archived": {
+        "title": "That project is archived",
+        "why": "Archived projects keep their history but can't be changed.",
+        "fix": "Restore the project first, or choose another one."
+      },
+      "not_found": {
+        "title": "That project doesn't exist",
+        "why": "It may have been removed.",
+        "fix": "Refresh the projects list."
+      }
+    },
+    "protocol": {
+      "frame_too_large": {
+        "title": "A message was too large",
+        "why": "Messages are limited to 4 MiB; large data is sent in pages.",
+        "fix": "Restart VELTRIX. If it happens again, send the diagnostics to the VELTRIX team."
+      },
+      "handshake_required": {
+        "title": "The connection skipped its greeting",
+        "why": "Every connection must start with a handshake before anything else.",
+        "fix": "Restart VELTRIX."
+      },
+      "incompatible": {
+        "title": "The app and the engine are different versions",
+        "why": "They share no protocol version, so they can't work together.",
+        "fix": "Update VELTRIX. If an update is running, wait for it to finish."
+      },
+      "invalid_params": {
+        "title": "The request's details weren't valid",
+        "why": "A value was missing, of the wrong kind or out of range; the details say which.",
+        "fix": "Check the values you entered. If you entered nothing, update VELTRIX: the app and engine may not match."
+      },
+      "invalid_request": {
+        "title": "The engine refused a malformed request",
+        "why": "The message was JSON but not a valid request.",
+        "fix": "Restart VELTRIX. If it happens again, send the diagnostics to the VELTRIX team."
+      },
+      "parse_error": {
+        "title": "The engine couldn't read a message",
+        "why": "The app sent something that isn't valid JSON.",
+        "fix": "Restart VELTRIX. If it happens again, send the diagnostics to the VELTRIX team."
+      },
+      "unknown_method": {
+        "title": "The engine doesn't offer that action",
+        "why": "This build of the engine has no such operation, or this kind of client may not use it.",
+        "fix": "Update VELTRIX so the app and engine are the same version."
+      }
+    },
+    "runtime": {
+      "api_too_old": {
+        "title": "The container runtime is too old",
+        "why": "VELTRIX needs a newer Docker or Podman API.",
+        "fix": "Update your container runtime."
+      },
+      "build_failed": {
+        "title": "The image build failed",
+        "why": "A step in the Dockerfile failed, or the runtime's build tool stopped. The build log shows the step and its output.",
+        "fix": "Open the build log, fix the failing step, then run the pipeline again."
+      },
+      "capability_missing": {
+        "title": "The container runtime can't do something VELTRIX needs",
+        "why": "The details name the missing feature.",
+        "fix": "Follow the fix in the details, or choose another runtime in Settings."
+      },
+      "dns_leak": {
+        "title": "Test steps can't run on this container runtime",
+        "why": "On this runtime, containers on internal networks can look up outside names, so code under test could send data out. VELTRIX's own DNS server couldn't stop it, or the runtime hasn't been checked yet.",
+        "fix": "Run the runtime check. If it still fails, update the runtime or switch to another one; the setup guide lists options."
+      },
+      "endpoint_unsupported": {
+        "title": "VELTRIX can't use that container runtime address",
+        "why": "VELTRIX only talks to a container runtime on this computer, through its socket or pipe. A network address without encryption would let anyone who can reach it control your computer.",
+        "fix": "Choose the runtime's local socket or pipe, such as unix:///var/run/docker.sock."
+      },
+      "image_digest_mismatch": {
+        "title": "An image isn't the one VELTRIX expected",
+        "why": "The image for this computer's platform doesn't match the digest VELTRIX pins it to, so it may have been replaced. VELTRIX won't run it.",
+        "fix": "Update the catalogue and try again. If it still happens, report it: the registry or a mirror may be serving a different image."
+      },
+      "image_pull_failed": {
+        "title": "An image couldn't be downloaded",
+        "why": "The registry was unreachable or refused access.",
+        "fix": "Check your internet connection and registry credentials, then try again."
+      },
+      "image_save_failed": {
+        "title": "The image couldn't be saved for transfer",
+        "why": "Exporting the image from the container runtime, or writing it to VELTRIX's data folder, failed. The disk may be full.",
+        "fix": "Free some disk space, check the container runtime is running, then try again."
+      },
+      "not_found": {
+        "title": "No container runtime is running",
+        "why": "Builds and tests run in containers.",
+        "fix": "Start Docker Desktop (or your container runtime), then try again."
+      },
+      "profile_refused": {
+        "title": "VELTRIX won't run a container like that",
+        "why": "Job containers only get the run's own worktree and volumes, a limited set of permissions, and never the container runtime's socket, which would let a job take over your computer.",
+        "fix": "Remove the setting the message names from the pipeline, or ask for what you need in another way."
+      }
+    },
+    "ssh": {
+      "auth_failed": {
+        "title": "The server refused the key",
+        "why": "The deploy key isn't installed for that user.",
+        "fix": "Install the key from the server's page, then try again."
+      },
+      "hostkey_changed": {
+        "title": "The server's identity changed",
+        "why": "It doesn't match the one you trusted. This can mean the server was rebuilt, or that something is intercepting the connection.",
+        "fix": "Don't connect until you've confirmed with your hosting provider why it changed."
+      },
+      "hostkey_unknown": {
+        "title": "VELTRIX doesn't know this server's identity yet",
+        "why": "This is the first connection, or its identity was never trusted.",
+        "fix": "Compare the fingerprint with your hosting provider's console, then trust it."
+      },
+      "permission_denied": {
+        "title": "The server user isn't allowed to do this",
+        "why": "The deploy user lacks a permission the step needs.",
+        "fix": "Apply the server's change plan, which sets up the permissions."
+      },
+      "unreachable": {
+        "title": "The server can't be reached",
+        "why": "No answer at the host and port given.",
+        "fix": "Check the address and that the server is running, then try again."
+      }
+    },
+    "state": {
+      "interrupted": {
+        "title": "This was interrupted",
+        "why": "VELTRIX stopped while the job was running (for example, the computer shut down).",
+        "fix": "Resume or cancel it from the job's page."
+      },
+      "invalid_transition": {
+        "title": "That can't happen in the current state",
+        "why": "For example, a finished run can't be cancelled.",
+        "fix": "Refresh the screen to see the current state."
+      }
+    },
+    "validation": {
+      "config_drift": {
+        "title": "The configuration changed since it was checked",
+        "why": "Files in .veltrix/ were edited after VELTRIX validated them.",
+        "fix": "Review the changes and run the check again."
+      },
+      "pipeline": {
+        "title": "The pipeline isn't valid",
+        "why": "A step refers to something that doesn't exist, or the order of steps has a loop.",
+        "fix": "Open the pipeline and fix the steps listed in the details."
+      },
+      "schema": {
+        "title": "A configuration file isn't valid",
+        "why": "A file in .veltrix/ doesn't match its schema; the details give the file and field.",
+        "fix": "Open the file named in the details and fix the field shown, or use Regenerate to restore the generated version."
+      }
+    },
+    "vault": {
+      "corrupt": {
+        "title": "The vault file is damaged",
+        "why": "VELTRIX can't read it safely.",
+        "fix": "Restore the vault from a backup or an export, or re-enter your secrets."
+      },
+      "decrypt_failed": {
+        "title": "A secret couldn't be decrypted",
+        "why": "The stored value doesn't match where it's being read.",
+        "fix": "Set the secret's value again."
+      },
+      "keychain_unavailable": {
+        "title": "The vault key isn't available",
+        "why": "The key in your system keychain is missing, locked or different; your secrets weren't changed.",
+        "fix": "Unlock your keychain and restart VELTRIX. If the keychain was reset, re-enter your secrets."
+      },
+      "locked": {
+        "title": "The vault is locked",
+        "why": "Secrets can't be read until it's unlocked.",
+        "fix": "Unlock it with your vault passphrase."
+      },
+      "not_opened": {
+        "title": "The vault isn't open",
+        "why": "The engine started without its vault.",
+        "fix": "Restart VELTRIX."
+      },
+      "secret_missing": {
+        "title": "A secret has no value",
+        "why": "It's listed, but its value isn't in the vault.",
+        "fix": "Set the secret's value again."
+      }
+    }
+  }
+}

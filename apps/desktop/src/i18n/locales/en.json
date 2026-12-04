@@ -93,7 +93,8 @@
       "cancelled": "Cancelled",
       "skipped": "Skipped",
       "interrupted": "Interrupted"
-    }
+    },
+    "cancelFailed": "The job couldn't be cancelled"
   },
   "notifications": {
     "buttonLabel": "{count, plural, =0 {Notifications} other {Notifications: # unread}}",
@@ -150,7 +151,8 @@
         "unavailable": "Open VELTRIX as the desktop app to use the engine."
       },
       "diagnosticsTitle": "Engine diagnostics",
-      "diagnosticsDescription": "Why the engine couldn't be started, and where its logs are."
+      "diagnosticsDescription": "Why the engine couldn't be started, and where its logs are.",
+      "restartFailed": "The engine couldn't be restarted"
     },
     "label": {
       "starting": "Engine starting",
@@ -203,7 +205,7 @@
       "chosen": "Runtime chosen",
       "automaticAgain": "Back to automatic detection",
       "chooseFailed": "The runtime couldn't be chosen",
-      "readFailed": "The runtime couldn't be read: {error}",
+      "readFailed": "The runtime couldn't be read",
       "inUse": "In use",
       "details": "API {api} · {os}/{arch} · {how, select, chosen {chosen by you} other {found automatically}}",
       "noneAnswering": "No container runtime is answering.",
@@ -382,7 +384,7 @@
     "checking": "Checking",
     "runtimesLabel": "Runtimes you can install",
     "get": "Get {name}",
-    "failed": "The checks couldn't run: {error}",
+    "failed": "The checks couldn't run",
     "licence": {
       "open_source": "Open source",
       "free_personal": "Free for personal use",
@@ -441,7 +443,10 @@
     "finished": "Finished",
     "attempt": "Attempt",
     "attemptOf": "{attempt} of {max}",
-    "stateChanged": "Job: {state}"
+    "stateChanged": "Job: {state}",
+    "loadFailed": "The job couldn't be loaded",
+    "resumeFailed": "The job couldn't be resumed",
+    "cancelFailed": "The job couldn't be cancelled"
   },
   "onboarding": {
     "steps": {
@@ -499,7 +504,7 @@
         "title": "Advanced",
         "text": "Technical terms, full detail first, raw logs and commands shown by default, and deployments on a single page."
       },
-      "saveFailed": "Your choices couldn't be saved: {error}"
+      "saveFailed": "Your choices couldn't be saved"
     },
     "back": "Back",
     "getStarted": "Get started",
@@ -535,5 +540,17 @@
       "title": "Recent deployments",
       "empty": "Your deployments will appear here, with the newest first."
     }
+  },
+  "error": {
+    "unknown": {
+      "title": "Something went wrong",
+      "why": "VELTRIX didn't expect this. The details below say what happened."
+    },
+    "sentence": "{text}.",
+    "showDetails": "Show details",
+    "hideDetails": "Hide details",
+    "code": "Code",
+    "correlation": "Correlation ID",
+    "message": "Message"
   }
 }

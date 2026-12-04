@@ -5,6 +5,7 @@ import { storeToRefs } from "pinia";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import EngineStatusLine from "@/components/EngineStatus.vue";
+import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -62,13 +63,13 @@ const { announce } = useAnnouncer("engine");
 watch(label, (now) => announce(now));
 
 const diagnosticsOpen = ref(false);
-const restartError = ref<string>();
+const restartError = ref<unknown>();
 async function restart() {
   restartError.value = undefined;
   try {
     await engineStore.restart();
   } catch (e) {
-    restartError.value = e instanceof Error ? e.message : String(e);
+    restartError.value = e;
   }
 }
 </script>
@@ -139,13 +140,12 @@ async function restart() {
           {{ t("common.diagnostics") }}
         </Button>
       </div>
-      <p
+      <ErrorExplanation
         v-if="restartError"
-        role="alert"
-        class="text-sm text-danger"
-      >
-        {{ restartError }}
-      </p>
+        :error="restartError"
+        :context="t('engine.indicator.restartFailed')"
+        compact
+      />
     </PopoverContent>
   </Popover>
   <Dialog v-model:open="diagnosticsOpen">
