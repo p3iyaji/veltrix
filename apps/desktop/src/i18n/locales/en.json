@@ -1,7 +1,6 @@
 {
   "app": {
     "name": "VELTRIX",
-    "tagline": "Build. Test. Ship.",
     "documentTitle": "{title} · VELTRIX"
   },
   "nav": {
@@ -507,5 +506,34 @@
     "continueAnyway": "Continue anyway",
     "continue": "Continue",
     "finish": "Finish"
+  },
+  "home": {
+    "outside": "Open VELTRIX as the desktop app to see what needs you.",
+    "next": {
+      "firstProject": {
+        "title": "Add your first project",
+        "text": "Open a folder, clone a repository or start from a template. VELTRIX works out how it's built and tested.",
+        "action": "Go to Projects"
+      }
+    },
+    "attention": {
+      "title": "Needs your attention",
+      "empty": "Nothing needs your attention.",
+      "engine": {
+        "title": "The engine isn't running",
+        "detail": "Nothing can be built, tested or deployed until it runs again."
+      },
+      "check": {
+        "fix": "Fix in Settings"
+      }
+    },
+    "running": {
+      "title": "Running now",
+      "empty": "Nothing is running."
+    },
+    "deployments": {
+      "title": "Recent deployments",
+      "empty": "Your deployments will appear here, with the newest first."
+    }
   }
 }
