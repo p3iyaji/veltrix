@@ -2,7 +2,7 @@
 //! §4.12), `engine.debug_logging` (§15.1), `audit.list`, `audit.verify`, `audit.export` (§14),
 //! `events.subscribe`, `events.unsubscribe` (§4.7), `repository.inspect`, `repository.trust`
 //! (§10.1, E07-04), `runtime.detect`, `runtime.select`, `runtime.check` (§10.2, E08-01/02), and
-//! `settings.get`, `settings.set` (E09-05), `settings.security.set` (E09-06). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
+//! `settings.get`, `settings.set` (E09-05), `settings.security.set` (E09-06), `settings.project.set` (E09-07). The operation registry with schemas (E04-04, E04-05) replaces this dispatcher.
 
 use std::sync::Arc;
 
@@ -393,12 +393,30 @@ impl EngineOps {
         self.runtime_refresh().await
     }
 
-    /// `settings.get` (E09-05): every app setting, defaults filled in.
-    async fn settings_get(&self) -> Result<Value, RpcError> {
-        let settings = crate::settings::get(self.database()?)
+    /// `settings.get` (E09-05): every app setting, defaults filled in, and with
+    /// `meta.project_id` that project's own settings (E09-07).
+    async fn settings_get(&self, call: &Call) -> Result<Value, RpcError> {
+        let db = self.database()?;
+        let settings = crate::settings::get(db).await.map_err(db_error)?;
+        let Some(id) = project_of(call)? else {
+            return Ok(json!({ "settings": settings }));
+        };
+        let project = crate::settings::project_get(db, id)
             .await
-            .map_err(db_error)?;
-        Ok(json!({ "settings": settings }))
+            .map_err(db_error)?
+            .map_err(project_error)?;
+        Ok(json!({ "settings": settings, "project": project }))
+    }
+
+    /// `settings.project.set {mode}` (E09-07): the project in `meta.project_id` (required)
+    /// gets its own mode, or follows the global one again with `null`.
+    async fn settings_project_set(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let project = crate::settings::project_set(self.database()?, id, call.input.clone())
+            .await
+            .map_err(db_error)?
+            .map_err(project_error)?;
+        Ok(json!({ "project": project }))
     }
 
     /// `settings.set {values}` (E09-05): the schema has checked every key and value; an empty
@@ -826,7 +844,8 @@ impl EngineOps {
             "runtime.select" => self.runtime_select(call).await,
             "runtime.check" => self.runtime_check(call).await,
             "runtime.guide" => self.runtime_guide().await,
-            "settings.get" => self.settings_get().await,
+            "settings.get" => self.settings_get(call).await,
+            "settings.project.set" => self.settings_project_set(call).await,
             "settings.set" => self.settings_set(call).await,
             "settings.security.set" => self.settings_security_set(call).await,
             "repository.trust" => self.repository_trust(call).await,
@@ -834,6 +853,44 @@ impl EngineOps {
             "approval.reject" => confirm::reject(self.database()?, call).await,
             // Registered (it has a schema) but its story hasn't implemented it yet.
             other => Err(RpcError::unknown_method(other)),
+        }
+    }
+}
+
+/// `meta.project_id` as bytes, if the call names a project (the registry has checked it is
+/// a UUID).
+fn project_of(call: &Call) -> Result<Option<[u8; 16]>, RpcError> {
+    call.meta
+        .project_id
+        .as_deref()
+        .map(|id| {
+            crate::ipc::secret::parse_uuid(id)
+                .ok_or_else(|| invalid_params("meta.project_id must be a UUID"))
+        })
+        .transpose()
+}
+
+/// `meta.project_id` for an operation that needs one.
+fn required_project(call: &Call) -> Result<[u8; 16], RpcError> {
+    project_of(call)?.ok_or_else(|| {
+        RpcError::invalid_params(
+            "meta.project_id is required",
+            &[(
+                "/meta/project_id".into(),
+                "is required for this operation".into(),
+            )],
+        )
+    })
+}
+
+fn project_error(problem: crate::settings::ProjectProblem) -> RpcError {
+    use crate::settings::ProjectProblem;
+    match problem {
+        ProjectProblem::NotFound => {
+            RpcError::veltrix("PROJECT_NOT_FOUND", "no project has that ID", json!({}))
+        }
+        ProjectProblem::Archived => {
+            RpcError::veltrix("PROJECT_ARCHIVED", "the project is archived", json!({}))
         }
     }
 }
@@ -1478,6 +1535,94 @@ mod tests {
             let params = json!({"meta": meta, "input": {"values": values}});
             let refused = crate::registry::prepare(op, params.as_object().unwrap(), "c".into());
             assert!(refused.is_err(), "{values}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_project_gets_its_own_mode_through_meta_project_id() {
+        let t = crate::test_support::TempDir::new("ops-project-settings");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        db.write(|tx| {
+            tx.execute_batch(
+                "INSERT INTO workspaces VALUES (X'01010101010101010101010101010101', 'W', 't', NULL);
+                 INSERT INTO repositories (id, path, created_at)
+                   VALUES (X'02020202020202020202020202020202', '/r', 't');
+                 INSERT INTO projects (id, workspace_id, repository_id, name, slug, created_at)
+                   VALUES (X'03030303030303030303030303030303', X'01010101010101010101010101010101',
+                           X'02020202020202020202020202020202', 'App', 'app', 't');",
+            )
+        })
+        .await
+        .unwrap();
+        let ops = EngineOps::new(Lifecycle::new()).with_database(db);
+        let s = session();
+        let project = "03030303-0303-0303-0303-030303030303";
+        let on = |method: &str, input: Value, id: Option<&str>| {
+            let mut call = req(method, input);
+            call.meta.project_id = id.map(str::to_owned);
+            call
+        };
+
+        // Without a project: no `project` in the result.
+        let got = ops
+            .dispatch(&s, &on("settings.get", json!({}), None))
+            .await
+            .unwrap();
+        assert!(got.get("project").is_none());
+        let got = ops
+            .dispatch(&s, &on("settings.get", json!({}), Some(project)))
+            .await
+            .unwrap();
+        assert_eq!(got["project"], json!({"mode": null}));
+
+        let got = ops
+            .dispatch(
+                &s,
+                &on(
+                    "settings.project.set",
+                    json!({"mode": "advanced"}),
+                    Some(project),
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(got, json!({"project": {"mode": "advanced"}}));
+        let got = ops
+            .dispatch(&s, &on("settings.get", json!({}), Some(project)))
+            .await
+            .unwrap();
+        assert_eq!(
+            (&got["settings"]["mode"], &got["project"]["mode"]),
+            (&json!("guided"), &json!("advanced"))
+        );
+
+        // The project is required, and must exist.
+        let e = ops
+            .dispatch(&s, &on("settings.project.set", json!({"mode": null}), None))
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, code::INVALID_PARAMS);
+        let missing = "09090909-0909-0909-0909-090909090909";
+        for call in [
+            on("settings.get", json!({}), Some(missing)),
+            on("settings.project.set", json!({"mode": null}), Some(missing)),
+        ] {
+            let e = ops.dispatch(&s, &call).await.unwrap_err();
+            assert_eq!(e.data["code"], "PROJECT_NOT_FOUND");
+        }
+
+        // Only `mode`, and only its two values or null, reach the handler.
+        let op = crate::registry::find("settings.project.set").unwrap();
+        let meta =
+            json!({"operation_id": "0190f6a0-0000-7000-8000-000000000001", "project_id": project});
+        for input in [
+            json!({"mode": "expert"}),
+            json!({"telemetry": true, "mode": null}),
+            json!({}),
+        ] {
+            let params = json!({"meta": meta, "input": input});
+            let refused = crate::registry::prepare(op, params.as_object().unwrap(), "c".into());
+            assert!(refused.is_err(), "{input}");
         }
     }
 

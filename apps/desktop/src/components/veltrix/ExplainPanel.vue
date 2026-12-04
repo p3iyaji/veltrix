@@ -1,8 +1,11 @@
 <script setup lang="ts">
 // A guided explanation (UX §12.2, persona "explanations with a learn-more depth"): a short
 // answer always shown, more depth behind a disclosure, and optionally a guide on the web.
+// The depth starts closed in guided mode and open in advanced mode ("full detail first",
+// UX §7; E09-07), unless `defaultOpen` says otherwise.
 import { ChevronDown, Info } from "@lucide/vue";
 import { ref, useId } from "vue";
+import { useMode } from "@/composables/useMode";
 import ExternalLink from "./ExternalLink.vue";
 
 const props = withDefaults(
@@ -13,10 +16,11 @@ const props = withDefaults(
     docsLabel?: string;
     defaultOpen?: boolean;
   }>(),
-  { title: undefined, docsUrl: undefined, docsLabel: "Read the guide", defaultOpen: false },
+  { title: undefined, docsUrl: undefined, docsLabel: "Read the guide", defaultOpen: undefined },
 );
 
-const open = ref(props.defaultOpen);
+const { advanced } = useMode();
+const open = ref(props.defaultOpen ?? advanced.value);
 const moreId = useId();
 </script>
 

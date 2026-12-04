@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.veltrix.dev/ipc/v1/settings.get.json",
   "title": "settings.get",
-  "description": "Reads the app settings (E09-05): telemetry, mode and whether onboarding is finished, each with its default when never set.",
+  "description": "Reads the app settings (E09-05), each with its default when never set. With meta.project_id it also returns that project's own settings (E09-07); the project must exist and not be archived.",
   "since": "1.0",
   "class": "read",
   "job": false,
@@ -23,6 +23,10 @@
       "properties": {
         "settings": {
           "$ref": "common.json#/$defs/Settings"
+        },
+        "project": {
+          "$ref": "common.json#/$defs/ProjectSettings",
+          "description": "Only when meta.project_id names a project."
         }
       },
       "required": [

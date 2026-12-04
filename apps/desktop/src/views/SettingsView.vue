@@ -79,7 +79,7 @@ const MODES = [
               :to="{ name: 'settings', params: { section: s.id } }"
               :data-section="s.id"
               :aria-current="s.id === section ? 'page' : undefined"
-              class="block rounded-md px-3 py-1.5"
+              class="block rounded-md px-3 py-1.5 compact:py-1"
               :class="s.id === section ? 'bg-selected font-semibold text-fg' : 'text-fg-secondary hover:bg-sunken hover:text-fg'"
             >
               {{ s.title }}
@@ -113,7 +113,8 @@ const MODES = [
 
         <template v-else-if="section === 'mode'">
           <p class="text-fg-secondary">
-            Both modes can do everything, and switching never changes your projects.
+            Both modes can do everything, and switching never changes your projects. A project can
+            have its own mode; until it does, it follows this one.
           </p>
           <RadioGroup
             v-model="mode"

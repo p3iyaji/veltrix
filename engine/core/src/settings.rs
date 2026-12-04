@@ -15,6 +15,11 @@
 //!
 //! **Job limits** (`limit_*`, Engine Spec §6.2) are read by the scheduler at start-up and
 //! after every change; they apply to jobs that start from then on.
+//!
+//! **Project settings** (`common.json#/$defs/ProjectSettings`; E09-07) live in the scope
+//! `project:<id as 32 hex digits>`, under the same `app.<name>` keys. Each overrides the global
+//! setting of the same name; `null` (no row) follows the global one. Only `mode` exists so far
+//! (FR-15 rule 3). The project must exist and not be archived (Engine Spec §4.4).
 
 use rusqlite::OptionalExtension;
 use serde_json::{Map, Value, json};
@@ -138,6 +143,116 @@ pub async fn set_security(
             event.correlation_id = correlation_id;
             audit::record(tx, &event)?;
             read_all(tx)
+        })
+        .await
+}
+
+/// Why a project's settings can't be read or changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectProblem {
+    /// No project has that ID.
+    NotFound,
+    /// The project is archived.
+    Archived,
+}
+
+/// Settings a project may override.
+const PROJECT_KEYS: &[&str] = &["mode"];
+
+fn project_scope(id: &[u8; 16]) -> String {
+    format!("project:{}", crate::ipc::secret::hex(id))
+}
+
+fn project_problem(
+    c: &rusqlite::Connection,
+    id: &[u8; 16],
+) -> rusqlite::Result<Option<ProjectProblem>> {
+    let status: Option<String> = c
+        .query_row(
+            "SELECT status FROM projects WHERE id = ?1",
+            [id.as_slice()],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(match status.as_deref() {
+        None => Some(ProjectProblem::NotFound),
+        Some("active") => None,
+        Some(_) => Some(ProjectProblem::Archived),
+    })
+}
+
+fn read_project(c: &rusqlite::Connection, id: &[u8; 16]) -> rusqlite::Result<Value> {
+    let scope = project_scope(id);
+    let mut out = Map::new();
+    for name in PROJECT_KEYS {
+        out.insert((*name).to_owned(), Value::Null);
+        let stored: Option<String> = c
+            .query_row(
+                "SELECT value FROM settings WHERE scope = ?1 AND key = ?2",
+                [scope.as_str(), stored_key(name).as_str()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(value) = stored.and_then(|s| serde_json::from_str::<Value>(&s).ok()) else {
+            continue;
+        };
+        let mut candidate = out.clone();
+        candidate.insert((*name).to_owned(), value.clone());
+        if crate::validate::validate_ipc("ProjectSettings", &Value::Object(candidate)).is_empty() {
+            out.insert((*name).to_owned(), value);
+        }
+    }
+    Ok(Value::Object(out))
+}
+
+/// A project's own settings, `null` where it follows the global setting.
+pub async fn project_get(
+    database: &Database,
+    id: [u8; 16],
+) -> Result<Result<Value, ProjectProblem>, DbError> {
+    database
+        .read(move |c| match project_problem(c, &id)? {
+            Some(problem) => Ok(Err(problem)),
+            None => read_project(c, &id).map(Ok),
+        })
+        .await
+}
+
+/// Stores a project's settings (already checked against the schema): a value overrides the
+/// global setting, `null` removes the override. Returns the project's settings.
+pub async fn project_set(
+    database: &Database,
+    id: [u8; 16],
+    values: Map<String, Value>,
+) -> Result<Result<Value, ProjectProblem>, DbError> {
+    let at = rfc3339_utc_millis(now_millis());
+    database
+        .write(move |tx| {
+            if let Some(problem) = project_problem(tx, &id)? {
+                return Ok(Err(problem));
+            }
+            let scope = project_scope(&id);
+            for name in PROJECT_KEYS {
+                match values.get(*name) {
+                    None => {}
+                    Some(Value::Null) => {
+                        tx.execute(
+                            "DELETE FROM settings WHERE scope = ?1 AND key = ?2",
+                            [scope.as_str(), stored_key(name).as_str()],
+                        )?;
+                    }
+                    Some(value) => {
+                        tx.execute(
+                            "INSERT INTO settings (scope, key, value, updated_at)
+                             VALUES (?1, ?2, ?3, ?4)
+                             ON CONFLICT (scope, key) DO UPDATE SET
+                               value = excluded.value, updated_at = excluded.updated_at",
+                            rusqlite::params![scope, stored_key(name), value.to_string(), at],
+                        )?;
+                    }
+                }
+            }
+            read_project(tx, &id).map(Ok)
         })
         .await
 }
@@ -296,6 +411,113 @@ mod tests {
         assert_eq!(
             limits(&after).container_steps,
             Limits::default().container_steps
+        );
+    }
+
+    const PROJECT: [u8; 16] = [3; 16];
+
+    async fn with_projects(d: &Database) {
+        d.write(|tx| {
+            tx.execute_batch(
+                "INSERT INTO workspaces VALUES (X'01010101010101010101010101010101', 'W', 't', NULL);
+                 INSERT INTO repositories (id, path, created_at)
+                   VALUES (X'02020202020202020202020202020202', '/r', 't');
+                 INSERT INTO projects (id, workspace_id, repository_id, name, slug, created_at)
+                   VALUES (X'03030303030303030303030303030303', X'01010101010101010101010101010101',
+                           X'02020202020202020202020202020202', 'App', 'app', 't');
+                 INSERT INTO projects (id, workspace_id, repository_id, root, name, slug, status,
+                                       created_at)
+                   VALUES (X'04040404040404040404040404040404', X'01010101010101010101010101010101',
+                           X'02020202020202020202020202020202', 'old', 'Old', 'old', 'archived', 't');",
+            )
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_project_follows_the_global_mode_until_it_has_its_own() {
+        let (_t, d) = db();
+        with_projects(&d).await;
+        assert_eq!(
+            project_get(&d, PROJECT).await.unwrap(),
+            Ok(json!({"mode": null}))
+        );
+        let after = project_set(&d, PROJECT, change(json!({"mode": "advanced"})))
+            .await
+            .unwrap();
+        assert_eq!(after, Ok(json!({"mode": "advanced"})));
+        assert_eq!(project_get(&d, PROJECT).await.unwrap(), after);
+        // The global mode is untouched, and the override is in the project's scope.
+        assert_eq!(get(&d).await.unwrap()["mode"], "guided");
+        let rows = d
+            .read(|c| {
+                let mut s = c.prepare("SELECT scope, key FROM settings")?;
+                s.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            rows,
+            [(
+                "project:03030303030303030303030303030303".to_owned(),
+                "app.mode".to_owned()
+            )]
+        );
+        // null: follow the global mode again.
+        let after = project_set(&d, PROJECT, change(json!({"mode": null})))
+            .await
+            .unwrap();
+        assert_eq!(after, Ok(json!({"mode": null})));
+        assert_eq!(
+            d.read(|c| c.query_row("SELECT count(*) FROM settings", [], |r| r.get::<_, i64>(0)))
+                .await
+                .unwrap(),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn project_settings_need_an_active_project() {
+        let (_t, d) = db();
+        with_projects(&d).await;
+        for (id, problem) in [
+            ([9; 16], ProjectProblem::NotFound),
+            ([4; 16], ProjectProblem::Archived),
+        ] {
+            assert_eq!(project_get(&d, id).await.unwrap(), Err(problem));
+            assert_eq!(
+                project_set(&d, id, change(json!({"mode": "advanced"})))
+                    .await
+                    .unwrap(),
+                Err(problem)
+            );
+        }
+        assert_eq!(
+            d.read(|c| c.query_row("SELECT count(*) FROM settings", [], |r| r.get::<_, i64>(0)))
+                .await
+                .unwrap(),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn a_stored_project_value_the_schema_refuses_reads_as_null() {
+        let (_t, d) = db();
+        with_projects(&d).await;
+        d.write(|tx| {
+            tx.execute(
+                "INSERT INTO settings VALUES
+                   ('project:03030303030303030303030303030303', 'app.mode', '\"expert\"', 't')",
+                [],
+            )
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            project_get(&d, PROJECT).await.unwrap(),
+            Ok(json!({"mode": null}))
         );
     }
 

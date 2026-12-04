@@ -28,10 +28,12 @@ export function createFakeEngine() {
     limit_git_network: 4,
     limit_discovery: 2,
   };
+  /** Each project's own settings, by project ID; settings.get with meta.project_id reads them. */
+  const projects: Record<string, { mode: string | null }> = {};
   let deviceAuth = { supported: true, method: "local_authentication", reason: "" };
   const calls: { method: string; input: unknown; meta?: unknown }[] = [];
   const handlers = new Map<string, Set<Handler>>();
-  const answers: Record<string, (input: never) => unknown> = {
+  const answers: Record<string, (input: never, meta?: { project_id?: string }) => unknown> = {
     "engine.status": () => ({
       state: "ready",
       active_jobs: 0,
@@ -44,7 +46,19 @@ export function createFakeEngine() {
     }),
     "job.list": () => ({ jobs: [], next_before_job_id: null }),
     // Onboarding is finished unless a test says otherwise (E09-05).
-    "settings.get": () => ({ settings: { ...settings } }),
+    "settings.get": (_input: never, meta?: { project_id?: string }) => {
+      const id = meta?.project_id;
+      if (id === undefined) return { settings: { ...settings } };
+      const project = projects[id];
+      if (!project) throw Object.assign(new Error("no project has that ID"), { code: "PROJECT_NOT_FOUND" });
+      return { settings: { ...settings }, project: { ...project } };
+    },
+    "settings.project.set": (input: { mode: string | null }, meta?: { project_id?: string }) => {
+      const project = projects[meta?.project_id ?? ""];
+      if (!project) throw Object.assign(new Error("no project has that ID"), { code: "PROJECT_NOT_FOUND" });
+      project.mode = input.mode;
+      return { project: { ...project } };
+    },
     "settings.set": (input: { values: Record<string, unknown> }) => {
       Object.assign(settings, input.values);
       return { settings: { ...settings } };
@@ -59,7 +73,7 @@ export function createFakeEngine() {
       calls.push({ method, input, meta });
       const answer = answers[method];
       if (!answer) throw new Error(`no answer for ${method}`);
-      return answer(input as never);
+      return answer(input as never, meta as { project_id?: string } | undefined);
     },
     events: {
       subscribe: async (topic: string, handler: Handler) => {
@@ -82,6 +96,7 @@ export function createFakeEngine() {
     answers,
     /** What settings.get answers (changed by settings.set). */
     settings,
+    projects,
     setDeviceAuth(d: typeof deviceAuth) {
       deviceAuth = d;
     },

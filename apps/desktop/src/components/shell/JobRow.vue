@@ -41,7 +41,7 @@ async function cancel() {
 </script>
 
 <template>
-  <li class="flex flex-col gap-2 border-b py-3 last:border-b-0">
+  <li class="flex flex-col gap-2 border-b py-3 last:border-b-0 compact:gap-1 compact:py-2">
     <div class="flex items-start gap-3">
       <LoaderCircle
         :class="{ 'animate-spin': job.state === 'running' || job.state === 'preparing' }"

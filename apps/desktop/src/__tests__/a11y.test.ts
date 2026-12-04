@@ -2,7 +2,8 @@
 // Colour contrast is checked against the tokens in tokens.test.ts; jsdom can't compute it.
 import { mount } from "@vue/test-utils";
 import axe from "axe-core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { stories } from "@/views/stories";
@@ -21,12 +22,17 @@ async function violations(component: object) {
   return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`);
 }
 
+beforeEach(() => {
+  // Components read the mode from the settings store (E09-07).
+  setActivePinia(createPinia());
+});
+
 afterEach(() => {
   document.body.innerHTML = "";
 });
 
 describe("component stories", () => {
-  it("cover the six VELTRIX components", () => {
+  it("cover the VELTRIX components", () => {
     expect(stories.map((s) => s.name)).toEqual(
       expect.arrayContaining([
         "ConfirmBar",
@@ -35,6 +41,7 @@ describe("component stories", () => {
         "NextActionCard",
         "StatusBadge",
         "StepTimeline",
+        "GuidedTerm",
       ]),
     );
   });
