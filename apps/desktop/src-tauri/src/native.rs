@@ -228,6 +228,83 @@ pub mod device_auth {
         }
     }
 
+    /// Whether this device can authenticate the user, found without asking them (UX S-01,
+    /// E09-05): the onboarding screen says whether high-risk confirmations will ask for it.
+    #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+    pub struct Support {
+        /// `true` when the OS has a way to authenticate the user set up.
+        pub supported: bool,
+        /// `local_authentication` (macOS), `windows_hello` or `polkit`; `none` elsewhere.
+        pub method: &'static str,
+        /// Why it isn't supported, in the OS's terms (for Diagnostics); empty when supported.
+        pub reason: String,
+    }
+
+    fn support(supported: bool, method: &'static str, reason: impl Into<String>) -> Support {
+        Support {
+            supported,
+            method,
+            reason: if supported {
+                String::new()
+            } else {
+                reason.into()
+            },
+        }
+    }
+
+    /// Asks LocalAuthentication whether Touch ID or the Mac's password can be used, which
+    /// shows nothing to the user.
+    #[cfg(target_os = "macos")]
+    #[allow(unsafe_code)] // One LocalAuthentication call; SAFETY comment below.
+    pub fn support_now() -> Support {
+        use objc2_local_authentication::{LAContext, LAPolicy};
+        // SAFETY: LAContext's methods are declared unsafe only because they're Objective-C
+        // calls; this one makes a fresh context, used once on this thread, and asks whether a
+        // policy can be evaluated, which shows no UI and changes nothing.
+        let result = unsafe {
+            LAContext::new().canEvaluatePolicy_error(LAPolicy::DeviceOwnerAuthentication)
+        };
+        match result {
+            Ok(()) => support(true, "local_authentication", ""),
+            Err(e) => support(false, "local_authentication", format!("{e:?}")),
+        }
+    }
+
+    /// Asks Windows Hello whether it is set up (`UserConsentVerifier::CheckAvailabilityAsync`),
+    /// which shows nothing to the user.
+    #[cfg(windows)]
+    pub fn support_now() -> Support {
+        use windows::Security::Credentials::UI::{
+            UserConsentVerifier, UserConsentVerifierAvailability as A,
+        };
+        match UserConsentVerifier::CheckAvailabilityAsync().and_then(|op| op.get()) {
+            Ok(a) if a == A::Available => support(true, "windows_hello", ""),
+            Ok(a) => support(false, "windows_hello", format!("Windows Hello: {a:?}")),
+            Err(e) => support(false, "windows_hello", e.to_string()),
+        }
+    }
+
+    /// Where the Linux packages install VELTRIX's polkit action (E10-03).
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub const POLKIT_ACTION_FILE: &str =
+        "/usr/share/polkit-1/actions/dev.veltrix.confirm-high-risk.policy";
+
+    /// On Linux, device authentication works when the package installed the polkit action;
+    /// AppImage builds have none (Engine Spec §4.11).
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub fn support_now() -> Support {
+        if std::path::Path::new(POLKIT_ACTION_FILE).is_file() {
+            support(true, "polkit", "")
+        } else {
+            support(false, "polkit", "the VELTRIX polkit action isn't installed")
+        }
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    pub fn support_now() -> Support {
+        support(false, "none", "no device authentication on this OS")
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
@@ -245,6 +322,23 @@ pub mod device_auth {
             ] {
                 assert!(!is_unsupported(&e), "{e}");
             }
+        }
+
+        #[test]
+        fn support_is_checked_without_asking() {
+            // Runs on every CI OS; it must answer without showing anything.
+            let s = support_now();
+            assert_eq!(s.supported, s.reason.is_empty(), "{s:?}");
+            let expected = if cfg!(target_os = "macos") {
+                "local_authentication"
+            } else if cfg!(windows) {
+                "windows_hello"
+            } else {
+                "polkit"
+            };
+            assert_eq!(s.method, expected);
+            #[cfg(all(unix, not(target_os = "macos")))]
+            assert!(POLKIT_ACTION_FILE.ends_with(&format!("/{POLKIT_ACTION}.policy")));
         }
     }
 }

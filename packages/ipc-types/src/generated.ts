@@ -1154,3 +1154,77 @@ export interface RuntimeSelectResult {
    */
   capabilities: RuntimeReport | null;
 }
+/**
+ * App settings in the global scope (Engine Spec §4.12, E09-05). settings.get returns every key, with its default when it was never set.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "Settings".
+ */
+export interface Settings {
+  /**
+   * Anonymous usage telemetry (NFR-16). Opt-in: false until the user turns it on.
+   */
+  telemetry: boolean;
+  /**
+   * Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration.
+   */
+  mode: "guided" | "advanced";
+  /**
+   * The user finished onboarding (UX S-01). False until then, so the app opens onboarding.
+   */
+  onboarding_completed: boolean;
+}
+/**
+ * The settings to change, at least one; keys left out keep their value.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SettingsChange".
+ */
+export interface SettingsChange {
+  /**
+   * Anonymous usage telemetry (NFR-16). Opt-in: false until the user turns it on.
+   */
+  telemetry?: boolean;
+  /**
+   * Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration.
+   */
+  mode?: "guided" | "advanced";
+  /**
+   * The user finished onboarding (UX S-01). False until then, so the app opens onboarding.
+   */
+  onboarding_completed?: boolean;
+}
+/**
+ * settings.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SettingsGetInput".
+ */
+export interface SettingsGetInput {}
+/**
+ * settings.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SettingsGetResult".
+ */
+export interface SettingsGetResult {
+  settings: Settings;
+}
+/**
+ * settings.set: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SettingsSetInput".
+ */
+export interface SettingsSetInput {
+  values: SettingsChange;
+}
+/**
+ * settings.set: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SettingsSetResult".
+ */
+export interface SettingsSetResult {
+  settings: Settings;
+}

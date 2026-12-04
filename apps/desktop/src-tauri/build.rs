@@ -6,6 +6,7 @@ fn main() {
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "engine_status",
             "engine_restart",
+            "device_auth_status",
             "engine_call",
             "events_subscribe",
             "events_unsubscribe",

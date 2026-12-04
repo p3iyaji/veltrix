@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/settings.set.json",
+  "title": "settings.set",
+  "description": "Changes app settings (E09-05) and returns them all. Only the keys in Settings exist; anything else is refused by the schema. Security settings are not here (they need device authentication, E09-06).",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "$ref": "common.json#/$defs/SettingsChange"
+        }
+      },
+      "required": [
+        "values"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "settings": {
+          "$ref": "common.json#/$defs/Settings"
+        }
+      },
+      "required": [
+        "settings"
+      ]
+    }
+  }
+}

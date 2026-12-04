@@ -21,6 +21,15 @@ describe("restartEngine", () => {
   });
 });
 
+describe("deviceAuthStatus", () => {
+  it("asks the core whether the device can authenticate the user", async () => {
+    const answer = { supported: true, method: "local_authentication", reason: "" };
+    const { commands, client } = core(() => answer);
+    expect(await client.deviceAuthStatus()).toEqual(answer);
+    expect(commands).toEqual([[COMMANDS.deviceAuth, {}]]);
+  });
+});
+
 describe("openExternal", () => {
   it("asks the core and says whether the user opened the link", async () => {
     const { commands, client } = core((_, args) => ({ opened: args.url === "https://example.com/" }));

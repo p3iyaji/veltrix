@@ -9,6 +9,8 @@
 //! §4.7, E09-01). Links leave through `open_external`: `https:` only, shown in full in a native
 //! dialog first ([`links`]; E09-03). When the engine has stopped or can't be started,
 //! `engine_restart` starts it again (the engine status menu's *Restart*, UX §4; E09-04).
+//! `device_auth_status` tells onboarding whether high-risk confirmations will ask the user to
+//! authenticate to the device, without asking them (UX S-01; E09-05).
 
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -84,6 +86,19 @@ fn supervise(app: &AppHandle) -> bool {
 #[tauri::command]
 fn engine_restart(app: AppHandle) -> Value {
     serde_json::json!({ "restarted": supervise(&app) })
+}
+
+/// Whether this device can authenticate the user (see [`native::device_auth::support_now`]).
+#[tauri::command]
+async fn device_auth_status() -> native::device_auth::Support {
+    // Windows' check waits on a WinRT operation: off the main thread.
+    tauri::async_runtime::spawn_blocking(native::device_auth::support_now)
+        .await
+        .unwrap_or_else(|e| native::device_auth::Support {
+            supported: false,
+            method: "none",
+            reason: e.to_string(),
+        })
 }
 
 /// The current engine status.
@@ -191,6 +206,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             engine_status,
             engine_restart,
+            device_auth_status,
             engine_call,
             events_subscribe,
             events_unsubscribe,
@@ -271,6 +287,7 @@ mod tests {
         assert!(perms.contains(&"allow-events-unsubscribe"));
         assert!(perms.contains(&"allow-open-external"));
         assert!(perms.contains(&"allow-engine-restart"));
+        assert!(perms.contains(&"allow-device-auth-status"));
         for p in &perms {
             assert!(
                 !p.starts_with("dialog:") && !p.starts_with("fs:") && !p.starts_with("shell:"),

@@ -78,3 +78,24 @@ export async function restartEngine(transport: Transport): Promise<boolean> {
     throw engineError(e);
   }
 }
+
+/** Whether this device can authenticate the user (Touch ID or password, Windows Hello, polkit). */
+export interface DeviceAuthSupport {
+  supported: boolean;
+  /** `local_authentication` (macOS), `windows_hello`, `polkit` (Linux) or `none`. */
+  method: "local_authentication" | "windows_hello" | "polkit" | "none";
+  /** Why not, in the OS's terms (for Diagnostics); empty when supported. */
+  reason: string;
+}
+
+/**
+ * Asks the core whether high-risk confirmations will also ask the user to authenticate to
+ * the device. Nothing is shown to the user.
+ */
+export async function deviceAuthStatus(transport: Transport): Promise<DeviceAuthSupport> {
+  try {
+    return await transport.invoke<DeviceAuthSupport>(COMMANDS.deviceAuth, {});
+  } catch (e) {
+    throw engineError(e);
+  }
+}

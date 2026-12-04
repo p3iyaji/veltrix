@@ -5,7 +5,19 @@ import type { EngineStatus } from "../engine";
 
 type Handler = (e: Event) => void;
 
+/** runtime.guide when Docker Desktop is checked and usable. */
+export const READY_GUIDE = {
+  state: "ready",
+  title: "Docker Desktop is ready",
+  explanation: "Builds and tests can run.",
+  runtime: { product: "Docker Desktop", version: "4.50.0", source: "Docker Desktop" },
+  options: [],
+  fixes: [],
+};
+
 export function createFakeEngine() {
+  const settings: Record<string, unknown> = { telemetry: false, mode: "guided", onboarding_completed: true };
+  let deviceAuth = { supported: true, method: "local_authentication", reason: "" };
   const calls: { method: string; input: unknown; meta?: unknown }[] = [];
   const handlers = new Map<string, Set<Handler>>();
   const answers: Record<string, (input: never) => unknown> = {
@@ -20,6 +32,13 @@ export function createFakeEngine() {
       runtime: { state: "ready", product: "Docker Desktop", version: "4.50.0" },
     }),
     "job.list": () => ({ jobs: [], next_before_job_id: null }),
+    // Onboarding is finished unless a test says otherwise (E09-05).
+    "settings.get": () => ({ settings: { ...settings } }),
+    "settings.set": (input: { values: Record<string, unknown> }) => {
+      Object.assign(settings, input.values);
+      return { settings: { ...settings } };
+    },
+    "runtime.guide": () => READY_GUIDE,
   };
   let seq = 0;
   let onStatus: ((s: EngineStatus) => void) | undefined;
@@ -43,12 +62,18 @@ export function createFakeEngine() {
     },
     openExternal: async () => true,
     restartEngine: async () => true,
+    deviceAuthStatus: async () => deviceAuth,
   };
 
   return {
     engine,
     calls,
     answers,
+    /** What settings.get answers (changed by settings.set). */
+    settings,
+    setDeviceAuth(d: typeof deviceAuth) {
+      deviceAuth = d;
+    },
     /** What watchEngine does: reports the status now, and on each `setStatus`. */
     watchEngine: async (cb: (s: EngineStatus) => void) => {
       onStatus = cb;
