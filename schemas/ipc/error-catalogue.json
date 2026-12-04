@@ -361,6 +361,22 @@
       "why": "It hasn't been renewed for a long time.",
       "fix": "Check with whoever holds it, then take it over if it's safe."
     },
+    "PROJECT_ARCHIVED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "project.archived",
+      "title": "That project is archived",
+      "why": "Archived projects keep their history but can't be changed.",
+      "fix": "Restore the project first, or choose another one."
+    },
+    "PROJECT_NOT_FOUND": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "project.not_found",
+      "title": "That project doesn't exist",
+      "why": "It may have been removed.",
+      "fix": "Refresh the projects list."
+    },
     "PROTOCOL_FRAME_TOO_LARGE": {
       "rpc_code": -32600,
       "retryable": false,

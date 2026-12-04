@@ -727,6 +727,31 @@
           "description": "Discovery runs at once (default 2)."
         }
       }
+    },
+    "ProjectSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A project's own settings (FR-15 rule 3; E09-07), stored in the project's scope. Each overrides the global setting of the same name; null follows the global one.",
+      "properties": {
+        "mode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "guided",
+                "advanced"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Guided or advanced for this project, or null to follow the global mode. Switching never changes configuration."
+        }
+      },
+      "required": [
+        "mode"
+      ]
     }
   }
 }

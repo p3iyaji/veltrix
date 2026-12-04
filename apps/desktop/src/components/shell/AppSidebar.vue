@@ -44,7 +44,7 @@ const bottom = DESTINATIONS.filter((d) => d.name === "settings");
                 :data-destination="d.name"
                 :aria-current="isExactActive ? 'page' : undefined"
                 :class="isActive ? 'bg-selected font-semibold text-fg' : 'text-fg-secondary hover:bg-selected hover:text-fg'"
-                class="flex h-9 items-center gap-3 rounded-md px-2.5"
+                class="flex h-9 items-center gap-3 rounded-md px-2.5 compact:h-8"
                 @click="navigate"
               >
                 <component
@@ -66,7 +66,7 @@ const bottom = DESTINATIONS.filter((d) => d.name === "settings");
       type="button"
       :aria-label="collapsed ? 'Expand the sidebar' : 'Collapse the sidebar'"
       :aria-expanded="!collapsed"
-      class="mt-2 flex h-9 items-center gap-3 rounded-md px-2.5 text-fg-secondary hover:bg-selected hover:text-fg"
+      class="mt-2 flex h-9 compact:h-8 items-center gap-3 rounded-md px-2.5 text-fg-secondary hover:bg-selected hover:text-fg"
       @click="collapsed = !collapsed"
     >
       <component

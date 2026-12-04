@@ -1152,6 +1152,8 @@
         "LOCK_HELD",
         "LOCK_LOST",
         "LOCK_STALE",
+        "PROJECT_ARCHIVED",
+        "PROJECT_NOT_FOUND",
         "PROTOCOL_FRAME_TOO_LARGE",
         "PROTOCOL_HANDSHAKE_REQUIRED",
         "PROTOCOL_INCOMPATIBLE",
@@ -1387,6 +1389,31 @@
         "high-risk"
       ],
       "description": "Permission class, fixed per operation (Engine Spec §4.11, §4.12)."
+    },
+    "ProjectSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A project's own settings (FR-15 rule 3; E09-07), stored in the project's scope. Each overrides the global setting of the same name; null follows the global one.",
+      "properties": {
+        "mode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "guided",
+                "advanced"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Guided or advanced for this project, or null to follow the global mode. Switching never changes configuration."
+        }
+      },
+      "required": [
+        "mode"
+      ]
     },
     "ProtocolRange": {
       "type": "object",
@@ -2375,12 +2402,53 @@
       "properties": {
         "settings": {
           "$ref": "#/$defs/Settings"
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectSettings",
+          "description": "Only when meta.project_id names a project."
         }
       },
       "required": [
         "settings"
       ],
       "description": "settings.get: result."
+    },
+    "SettingsProjectSetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "guided",
+                "advanced"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "description": "settings.project.set: input."
+    },
+    "SettingsProjectSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/ProjectSettings"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "description": "settings.project.set: result."
     },
     "SettingsSecuritySetInput": {
       "type": "object",

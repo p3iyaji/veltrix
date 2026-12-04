@@ -11,6 +11,10 @@
 @import "@fontsource-variable/jetbrains-mono/wght.css";
 @import "./tokens.css";
 
+/* Density (UX §12.1; E09-07): comfortable in guided mode, compact in advanced mode. App.vue
+   sets data-density on the root; components opt in with `compact:` utilities. */
+@custom-variant compact (&:where([data-density="compact"] *));
+
 /* shadcn-vue's semantic names, mapped onto the VELTRIX tokens. */
 :root {
   --background: var(--vx-bg-base);

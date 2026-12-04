@@ -237,6 +237,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "SettingsGetInput",
     },
     Operation {
+        method: "settings.project.set",
+        since: "1.0",
+        class: OperationClass::RepoWrite,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "SettingsProjectSetInput",
+    },
+    Operation {
         method: "settings.security.set",
         since: "1.0",
         class: OperationClass::HighRisk,

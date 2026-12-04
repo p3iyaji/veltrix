@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import {
@@ -18,6 +19,7 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock("vue-sonner", () => ({ toast: { error: toastError } }));
 
 beforeEach(() => {
+  setActivePinia(createPinia());
   vi.mocked(engine.openExternal).mockReset().mockResolvedValue(true);
   toastError.mockReset();
   document.body.innerHTML = "";

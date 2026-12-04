@@ -7,4 +7,5 @@ export { default as ExternalLink } from "./ExternalLink.vue";
 export { default as NextActionCard } from "./NextActionCard.vue";
 export { default as StatusBadge } from "./StatusBadge.vue";
 export { default as StepTimeline } from "./StepTimeline.vue";
+export { default as GuidedTerm } from "./GuidedTerm.vue";
 export * from "./status";

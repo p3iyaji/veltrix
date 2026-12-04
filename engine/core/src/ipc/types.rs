@@ -1348,6 +1348,10 @@ pub enum KnownErrorCode {
     LockLost,
     #[serde(rename = "LOCK_STALE")]
     LockStale,
+    #[serde(rename = "PROJECT_ARCHIVED")]
+    ProjectArchived,
+    #[serde(rename = "PROJECT_NOT_FOUND")]
+    ProjectNotFound,
     #[serde(rename = "PROTOCOL_FRAME_TOO_LARGE")]
     ProtocolFrameTooLarge,
     #[serde(rename = "PROTOCOL_HANDSHAKE_REQUIRED")]
@@ -1463,6 +1467,8 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::LockHeld => f.write_str("LOCK_HELD"),
             Self::LockLost => f.write_str("LOCK_LOST"),
             Self::LockStale => f.write_str("LOCK_STALE"),
+            Self::ProjectArchived => f.write_str("PROJECT_ARCHIVED"),
+            Self::ProjectNotFound => f.write_str("PROJECT_NOT_FOUND"),
             Self::ProtocolFrameTooLarge => f.write_str("PROTOCOL_FRAME_TOO_LARGE"),
             Self::ProtocolHandshakeRequired => f.write_str("PROTOCOL_HANDSHAKE_REQUIRED"),
             Self::ProtocolIncompatible => f.write_str("PROTOCOL_INCOMPATIBLE"),
@@ -1548,6 +1554,8 @@ impl ::std::str::FromStr for KnownErrorCode {
             "LOCK_HELD" => Ok(Self::LockHeld),
             "LOCK_LOST" => Ok(Self::LockLost),
             "LOCK_STALE" => Ok(Self::LockStale),
+            "PROJECT_ARCHIVED" => Ok(Self::ProjectArchived),
+            "PROJECT_NOT_FOUND" => Ok(Self::ProjectNotFound),
             "PROTOCOL_FRAME_TOO_LARGE" => Ok(Self::ProtocolFrameTooLarge),
             "PROTOCOL_HANDSHAKE_REQUIRED" => Ok(Self::ProtocolHandshakeRequired),
             "PROTOCOL_INCOMPATIBLE" => Ok(Self::ProtocolIncompatible),
@@ -1994,6 +2002,65 @@ impl ::std::convert::TryFrom<&str> for OperationClass {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for OperationClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "A project's own settings (FR-15 rule 3; E09-07), stored in the project's scope. Each overrides the global setting of the same name; null follows the global one."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectSettings {
+    #[doc = "Guided or advanced for this project, or null to follow the global mode. Switching never changes configuration."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub mode: ::std::option::Option<ProjectSettingsMode>,
+}
+#[doc = "`ProjectSettingsMode`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectSettingsMode {
+    #[serde(rename = "guided")]
+    Guided,
+    #[serde(rename = "advanced")]
+    Advanced,
+}
+impl ::std::fmt::Display for ProjectSettingsMode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Guided => f.write_str("guided"),
+            Self::Advanced => f.write_str("advanced"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectSettingsMode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "guided" => Ok(Self::Guided),
+            "advanced" => Ok(Self::Advanced),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectSettingsMode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectSettingsMode {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -3770,6 +3837,9 @@ pub struct SettingsGetInput {}
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsGetResult {
+    #[doc = "Only when meta.project_id names a project."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub project: ::std::option::Option<ProjectSettings>,
     pub settings: Settings,
 }
 #[doc = "Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration."]
@@ -3822,6 +3892,70 @@ impl ::std::convert::TryFrom<::std::string::String> for SettingsMode {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[doc = "settings.project.set: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsProjectSetInput {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub mode: ::std::option::Option<SettingsProjectSetInputMode>,
+}
+#[doc = "`SettingsProjectSetInputMode`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SettingsProjectSetInputMode {
+    #[serde(rename = "guided")]
+    Guided,
+    #[serde(rename = "advanced")]
+    Advanced,
+}
+impl ::std::fmt::Display for SettingsProjectSetInputMode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Guided => f.write_str("guided"),
+            Self::Advanced => f.write_str("advanced"),
+        }
+    }
+}
+impl ::std::str::FromStr for SettingsProjectSetInputMode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "guided" => Ok(Self::Guided),
+            "advanced" => Ok(Self::Advanced),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SettingsProjectSetInputMode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SettingsProjectSetInputMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "settings.project.set: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsProjectSetResult {
+    pub project: ProjectSettings,
 }
 #[doc = "settings.security.set: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

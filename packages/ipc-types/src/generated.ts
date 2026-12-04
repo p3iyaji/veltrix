@@ -119,6 +119,8 @@ export type KnownErrorCode =
   | "LOCK_HELD"
   | "LOCK_LOST"
   | "LOCK_STALE"
+  | "PROJECT_ARCHIVED"
+  | "PROJECT_NOT_FOUND"
   | "PROTOCOL_FRAME_TOO_LARGE"
   | "PROTOCOL_HANDSHAKE_REQUIRED"
   | "PROTOCOL_INCOMPATIBLE"
@@ -816,6 +818,18 @@ export interface LogTruncatedData {
   limit_bytes: number;
 }
 /**
+ * A project's own settings (FR-15 rule 3; E09-07), stored in the project's scope. Each overrides the global setting of the same name; null follows the global one.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectSettings".
+ */
+export interface ProjectSettings {
+  /**
+   * Guided or advanced for this project, or null to follow the global mode. Switching never changes configuration.
+   */
+  mode: ("guided" | "advanced") | null;
+}
+/**
  * data of a `recovered` event on the `engine` topic: what restart recovery did (Engine Spec §8.3). Sent once at start-up when there was anything to recover; the jobs stay findable with job.list.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -1261,6 +1275,34 @@ export interface SettingsGetInput {}
  */
 export interface SettingsGetResult {
   settings: Settings;
+  project?: ProjectSettings1;
+}
+/**
+ * Only when meta.project_id names a project.
+ */
+export interface ProjectSettings1 {
+  /**
+   * Guided or advanced for this project, or null to follow the global mode. Switching never changes configuration.
+   */
+  mode: ("guided" | "advanced") | null;
+}
+/**
+ * settings.project.set: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SettingsProjectSetInput".
+ */
+export interface SettingsProjectSetInput {
+  mode: ("guided" | "advanced") | null;
+}
+/**
+ * settings.project.set: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SettingsProjectSetResult".
+ */
+export interface SettingsProjectSetResult {
+  project: ProjectSettings;
 }
 /**
  * settings.security.set: input.
