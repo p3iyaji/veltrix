@@ -236,8 +236,33 @@ export interface AuditExportResult {
  * via the `definition` "AuditListInput".
  */
 export interface AuditListInput {
+  /**
+   * asc only: records after this seq.
+   */
   after_seq?: number;
   limit?: number;
+  /**
+   * asc: oldest first, paged with after_seq. desc: newest first, paged with before_seq.
+   */
+  order?: "asc" | "desc";
+  /**
+   * desc only: records before this seq.
+   */
+  before_seq?: number;
+  /**
+   * Records whose action starts with this, e.g. settings. or deploy.start.
+   */
+  action?: string;
+  project_id?: Uuid;
+  correlation_id?: Uuid;
+  /**
+   * UTC time, RFC 3339, e.g. 2026-11-30T09:12:03.104Z.
+   */
+  from?: string;
+  /**
+   * UTC time, RFC 3339, e.g. 2026-11-30T09:12:03.104Z.
+   */
+  to?: string;
 }
 /**
  * audit.list: result.
@@ -247,7 +272,14 @@ export interface AuditListInput {
  */
 export interface AuditListResult {
   records: AuditRecord[];
+  /**
+   * asc: the after_seq for the next page.
+   */
   next_after_seq: number | null;
+  /**
+   * desc: the before_seq for the next page.
+   */
+  next_before_seq: number | null;
 }
 /**
  * One audit record with its hashes (Engine Spec §14); also one line of an export.

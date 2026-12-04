@@ -11,6 +11,7 @@ fn main() {
             "events_subscribe",
             "events_unsubscribe",
             "open_external",
+            "export_audit",
         ]));
     if let Err(e) = tauri_build::try_build(attributes) {
         panic!("tauri-build failed: {e:#}");

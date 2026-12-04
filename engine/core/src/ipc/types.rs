@@ -97,25 +97,164 @@ pub struct AuditExportResult {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AuditListInput {
+    #[doc = "Records whose action starts with this, e.g. settings. or deploy.start."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub action: ::std::option::Option<AuditListInputAction>,
+    #[doc = "asc only: records after this seq."]
     #[serde(default)]
     pub after_seq: u64,
+    #[doc = "desc only: records before this seq."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub before_seq: ::std::option::Option<::std::num::NonZeroU64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub correlation_id: ::std::option::Option<Uuid>,
+    #[doc = "Records at or after this time (UTC, ending in Z)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub from: ::std::option::Option<Timestamp>,
     #[serde(default = "defaults::default_nzu64::<::std::num::NonZeroU64, 100>")]
     pub limit: ::std::num::NonZeroU64,
+    #[doc = "asc: oldest first, paged with after_seq. desc: newest first, paged with before_seq."]
+    #[serde(default = "defaults::audit_list_input_order")]
+    pub order: AuditListInputOrder,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub project_id: ::std::option::Option<Uuid>,
+    #[doc = "Records before this time (UTC, ending in Z)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub to: ::std::option::Option<Timestamp>,
 }
 impl ::std::default::Default for AuditListInput {
     fn default() -> Self {
         Self {
+            action: Default::default(),
             after_seq: Default::default(),
+            before_seq: Default::default(),
+            correlation_id: Default::default(),
+            from: Default::default(),
             limit: defaults::default_nzu64::<::std::num::NonZeroU64, 100>(),
+            order: defaults::audit_list_input_order(),
+            project_id: Default::default(),
+            to: Default::default(),
         }
+    }
+}
+#[doc = "Records whose action starts with this, e.g. settings. or deploy.start."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AuditListInputAction(::std::string::String);
+impl ::std::ops::Deref for AuditListInputAction {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AuditListInputAction> for ::std::string::String {
+    fn from(value: AuditListInputAction) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AuditListInputAction {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuditListInputAction {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuditListInputAction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AuditListInputAction {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "asc: oldest first, paged with after_seq. desc: newest first, paged with before_seq."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum AuditListInputOrder {
+    #[serde(rename = "asc")]
+    Asc,
+    #[serde(rename = "desc")]
+    Desc,
+}
+impl ::std::fmt::Display for AuditListInputOrder {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Asc => f.write_str("asc"),
+            Self::Desc => f.write_str("desc"),
+        }
+    }
+}
+impl ::std::str::FromStr for AuditListInputOrder {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "asc" => Ok(Self::Asc),
+            "desc" => Ok(Self::Desc),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuditListInputOrder {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuditListInputOrder {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::default::Default for AuditListInputOrder {
+    fn default() -> Self {
+        AuditListInputOrder::Asc
     }
 }
 #[doc = "audit.list: result."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AuditListResult {
+    #[doc = "asc: the after_seq for the next page."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub next_after_seq: ::std::option::Option<i64>,
+    #[doc = "desc: the before_seq for the next page."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_before_seq: ::std::option::Option<i64>,
     pub records: ::std::vec::Vec<AuditRecord>,
 }
 #[doc = "One audit record with its hashes (Engine Spec §14); also one line of an export."]
@@ -4175,6 +4314,9 @@ pub mod defaults {
         <T as ::std::convert::TryFrom<::std::num::NonZeroU64>>::Error: ::std::fmt::Debug,
     {
         T::try_from(::std::num::NonZeroU64::try_from(V).unwrap()).unwrap()
+    }
+    pub(super) fn audit_list_input_order() -> super::AuditListInputOrder {
+        super::AuditListInputOrder::Asc
     }
 }
 #[doc = " Error types."]

@@ -30,6 +30,15 @@ describe("deviceAuthStatus", () => {
   });
 });
 
+describe("exportAudit", () => {
+  it("asks the core to show the Save dialog with a suggested name", async () => {
+    const answer = { exported: true, path: "/chosen/a.jsonl", records: 3, last_hash: null };
+    const { commands, client } = core(() => answer);
+    expect(await client.exportAudit("veltrix-audit-2026-12-04.jsonl")).toEqual(answer);
+    expect(commands).toEqual([[COMMANDS.exportAudit, { fileName: "veltrix-audit-2026-12-04.jsonl" }]]);
+  });
+});
+
 describe("openExternal", () => {
   it("asks the core and says whether the user opened the link", async () => {
     const { commands, client } = core((_, args) => ({ opened: args.url === "https://example.com/" }));

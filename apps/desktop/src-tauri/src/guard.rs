@@ -193,7 +193,8 @@ mod tests {
                 "allow-engine-call",
                 "allow-events-subscribe",
                 "allow-events-unsubscribe",
-                "allow-open-external"
+                "allow-open-external",
+                "allow-export-audit"
             ]
         );
     }

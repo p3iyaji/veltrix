@@ -160,6 +160,26 @@ impl Confirmer for NativeConfirmer {
             Decision::Declined("dialog")
         }
     }
+
+    async fn choose_save_path(&self, file_name: &str) -> Option<std::path::PathBuf> {
+        use tauri_plugin_dialog::DialogExt;
+        let window = self.app.get_webview_window("main")?;
+        let _ = window.set_focus();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        // The system Save dialog asks before replacing a file; the engine never overwrites one
+        // anyway (AUDIT_EXPORT_FAILED).
+        self.app
+            .dialog()
+            .file()
+            .set_title("Export the audit log")
+            .set_file_name(file_name)
+            .add_filter("JSON Lines", &["jsonl"])
+            .set_parent(&window)
+            .save_file(move |path| {
+                let _ = tx.send(path);
+            });
+        rx.await.ok().flatten().and_then(|p| p.into_path().ok())
+    }
 }
 
 /// Device authentication through `robius-authentication` (SR-07, spike S8), behind this
@@ -367,6 +387,14 @@ impl Confirmer for TestResponder {
         match std::env::var("VELTRIX_E2E_CONFIRM").as_deref() {
             Ok("approve") => Decision::Approved,
             _ => Decision::Declined("dialog"),
+        }
+    }
+
+    async fn choose_save_path(&self, file_name: &str) -> Option<std::path::PathBuf> {
+        eprintln!("veltrix e2e-confirm: save {file_name}");
+        match std::env::var("VELTRIX_E2E_CONFIRM").as_deref() {
+            Ok("approve") => Some(std::env::temp_dir().join(file_name)),
+            _ => None,
         }
     }
 }

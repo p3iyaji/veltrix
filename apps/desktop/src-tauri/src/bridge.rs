@@ -74,6 +74,30 @@ pub trait Confirmer: Send + Sync {
 
     /// Asks whether to open `url` in the browser, showing it in full ([`crate::links`]).
     fn confirm_link(&self, url: &str) -> impl Future<Output = Decision> + Send;
+
+    /// Shows the system Save dialog, suggesting `file_name`; the chosen path, or `None` if the
+    /// user cancelled (E09-11).
+    fn choose_save_path(
+        &self,
+        file_name: &str,
+    ) -> impl Future<Output = Option<std::path::PathBuf>> + Send;
+}
+
+/// The file name the page may suggest for an export: letters, digits, `.`, `-` and `_`, ending
+/// in `.jsonl`; anything else becomes `veltrix-audit.jsonl`.
+pub fn export_file_name(suggested: &str) -> String {
+    let ok = !suggested.is_empty()
+        && suggested.len() <= 100
+        && suggested.ends_with(".jsonl")
+        && !suggested.starts_with('.')
+        && suggested
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_');
+    if ok {
+        suggested.to_owned()
+    } else {
+        "veltrix-audit.jsonl".to_owned()
+    }
 }
 
 #[derive(Debug, Default)]
@@ -313,6 +337,33 @@ impl<E: Engine, C: Confirmer> Bridge<E, C> {
         Ok(json!({ "opened": true }))
     }
 
+    /// Exports the audit log to a file the user picks in the system Save dialog (E09-11). The
+    /// page never names the path: it only suggests a file name. The dialog takes its turn at
+    /// the gate like a confirmation. `{"exported": false}` when the user cancels; otherwise
+    /// `audit.export`'s result with `"exported": true`.
+    pub async fn export_audit(&self, suggested: &str) -> Result<Value, RpcError> {
+        let pending = self.gate.begin()?;
+        let path = self
+            .confirmer
+            .choose_save_path(&export_file_name(suggested))
+            .await;
+        drop(pending);
+        let Some(path) = path else {
+            return Ok(json!({ "exported": false }));
+        };
+        let mut result = self
+            .call(
+                "audit.export",
+                None,
+                json!({ "path": path.to_string_lossy() }),
+            )
+            .await?;
+        if let Some(o) = result.as_object_mut() {
+            o.insert("exported".into(), Value::Bool(true));
+        }
+        Ok(result)
+    }
+
     /// Closes a challenge that won't be confirmed. Best effort: it expires anyway.
     async fn reject(&self, ids: &Value) {
         let _ = self
@@ -402,6 +453,9 @@ mod tests {
         answer: Decision,
         prompts: StdMutex<Vec<Prompt>>,
         links: StdMutex<Vec<String>>,
+        /// What the Save dialog was asked to suggest, and what it answers.
+        saves: StdMutex<Vec<String>>,
+        save_to: Option<std::path::PathBuf>,
         /// Holds the dialog open until notified.
         hold: Option<Arc<tokio::sync::Notify>>,
     }
@@ -412,6 +466,8 @@ mod tests {
                 answer,
                 prompts: StdMutex::new(Vec::new()),
                 links: StdMutex::new(Vec::new()),
+                saves: StdMutex::new(Vec::new()),
+                save_to: None,
                 hold: None,
             }
         }
@@ -432,6 +488,11 @@ mod tests {
                 hold.notified().await;
             }
             self.answer.clone()
+        }
+
+        async fn choose_save_path(&self, file_name: &str) -> Option<std::path::PathBuf> {
+            self.saves.lock().unwrap().push(file_name.to_owned());
+            self.save_to.clone()
         }
     }
 
@@ -651,6 +712,57 @@ mod tests {
         assert_eq!(r, json!({ "opened": false }));
         assert_eq!(responder.links.lock().unwrap().len(), 1);
         assert!(opened.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_audit_log_is_exported_where_the_user_chooses() {
+        let engine = Arc::new(FakeEngine::default());
+        let responder = Arc::new(Responder {
+            save_to: Some(std::path::PathBuf::from("/chosen/audit.jsonl")),
+            ..Responder::new(Decision::Approved)
+        });
+        let b = Bridge::new(Arc::clone(&engine), Arc::clone(&responder));
+        let r = b
+            .export_audit("veltrix-audit-2026-12-04.jsonl")
+            .await
+            .unwrap();
+        assert_eq!(r["exported"], true);
+        assert_eq!(
+            *responder.saves.lock().unwrap(),
+            ["veltrix-audit-2026-12-04.jsonl"]
+        );
+        let log = engine.log.lock().unwrap();
+        let (method, _, input) = log.last().unwrap();
+        assert_eq!(method, "audit.export");
+        assert_eq!(input["path"], "/chosen/audit.jsonl");
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_export_writes_nothing() {
+        let (b, engine, responder) = bridge(Decision::Approved);
+        let r = b.export_audit("../../etc/passwd").await.unwrap();
+        assert_eq!(r, json!({ "exported": false }));
+        // The page can only suggest a plain file name.
+        assert_eq!(*responder.saves.lock().unwrap(), ["veltrix-audit.jsonl"]);
+        assert!(!engine.methods().contains(&"audit.export".to_owned()));
+    }
+
+    #[test]
+    fn only_plain_jsonl_names_are_suggested() {
+        for ok in ["veltrix-audit.jsonl", "a_b.c-1.jsonl"] {
+            assert_eq!(export_file_name(ok), ok);
+        }
+        for bad in [
+            "",
+            "audit.json",
+            ".jsonl",
+            "a/b.jsonl",
+            "a b.jsonl",
+            "..\\x.jsonl",
+            &"a".repeat(101),
+        ] {
+            assert_eq!(export_file_name(bad), "veltrix-audit.jsonl", "{bad}");
+        }
     }
 
     #[tokio::test]

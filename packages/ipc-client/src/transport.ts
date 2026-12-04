@@ -14,6 +14,7 @@ export const COMMANDS = {
   openExternal: "open_external",
   restart: "engine_restart",
   deviceAuth: "device_auth_status",
+  exportAudit: "export_audit",
 } as const;
 
 export const EVENTS = {
