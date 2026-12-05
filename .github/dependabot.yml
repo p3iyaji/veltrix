@@ -13,6 +13,12 @@ updates:
         versions: [">=2.13.0"]
       - dependency-name: tauri-build
         versions: [">=2.8.0"]
+      # The desktop's Windows Hello check shares robius-authentication's windows crate
+      # (0.56): move both together when robius does.
+      - dependency-name: windows
+        versions: [">=0.57.0"]
+      - dependency-name: windows-core
+        versions: [">=0.57.0"]
     groups:
       rust-minor-and-patch:
         update-types: [minor, patch]
