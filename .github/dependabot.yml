@@ -6,6 +6,13 @@ updates:
     directory: /
     schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 3 }
+    ignore:
+      # Tauri 2.13 can't be built with tauri-plugin-dialog 2.8 (spike S8 §3.4): the crate,
+      # @tauri-apps/api and @tauri-apps/cli move to 2.13 together, by hand, when it can.
+      - dependency-name: tauri
+        versions: [">=2.13.0"]
+      - dependency-name: tauri-build
+        versions: [">=2.8.0"]
     groups:
       rust-minor-and-patch:
         update-types: [minor, patch]
@@ -17,6 +24,11 @@ updates:
       # typescript-eslint supports TypeScript < 6.1 only; lift when it supports 7.
       - dependency-name: typescript
         versions: [">=6.1.0"]
+      # Same major and minor as the tauri crate, or `tauri build` refuses (see cargo above).
+      - dependency-name: "@tauri-apps/api"
+        versions: [">=2.13.0"]
+      - dependency-name: "@tauri-apps/cli"
+        versions: [">=2.13.0"]
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
