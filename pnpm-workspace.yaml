@@ -16,4 +16,7 @@ saveExact: true
 # Remove when js-beautify allows the patched versions.
 overrides:
   "glob@>=9.0.0 <14.0.2": "14.0.6"           # GHSA: AbortSignal cancellation bypass
-  "minimatch@>=7.0.0 <11.0.1": "11.0.9"      # GHSA: ReDoS via globparts amplification
+  "minimatch@>=7.0.0 <11.0.10": "11.0.10"    # GHSA: ReDoS via globparts amplification; GHSA-3924-r96c-gp9w
+# cross-spawn (via eslint, dev-only) before 7.1.1 lets a command that isn't a plain program
+# name inject on Windows. Remove when eslint's range picks up 7.1.1+ on its own.
+  "cross-spawn@>=7.0.0 <7.1.1": "7.1.2"      # GHSA-w3gc-668g-rf8f
