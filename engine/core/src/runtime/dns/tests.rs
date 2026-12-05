@@ -2,7 +2,9 @@ use std::sync::Mutex;
 
 use super::*;
 use crate::cancel::CancelToken;
-use crate::runtime::check::{PROBE_IMAGE, nslookup_answered, probe_image};
+use crate::runtime::check::{
+    DNS_ATTEMPTS, PROBE_IMAGE, nslookup_answered, nslookup_replied, probe_image,
+};
 use crate::runtime::container::{
     Exit, Host, Labels, Network, Spec, create_run_networks, remove_labelled, run,
 };
@@ -170,16 +172,28 @@ async fn a_real_refusing_resolver_contains_dns() {
     let nets = create_run_networks(&docker, &l).await.unwrap();
     let net = nets.internal.clone();
 
-    let (code, out) = probe(
-        &docker,
-        &host,
-        &worktrees,
-        &l,
-        &net,
-        None,
-        &["nslookup", "example.com"],
-    )
-    .await;
+    // Asked again while no DNS server replies, as the capability check does: Podman starts a
+    // network's aardvark-dns with its first container, and an early lookup is refused
+    // (`write to '10.89.1.1': Connection refused`) before it listens.
+    let mut attempt = 1;
+    let (code, out) = loop {
+        let (code, out) = probe(
+            &docker,
+            &host,
+            &worktrees,
+            &l,
+            &net,
+            None,
+            &["nslookup", "example.com"],
+        )
+        .await;
+        if nslookup_replied(code, &out) || attempt >= DNS_ATTEMPTS {
+            break (code, out);
+        }
+        eprintln!("no DNS server replied yet (attempt {attempt}):\n{out}");
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        attempt += 1;
+    };
     let leaks = nslookup_answered(code, &out);
     eprintln!("without the resolver: leaks = {leaks}\n{out}");
     if std::env::var("VELTRIX_TEST_EXPECT_LEAK").as_deref() == Ok("1") {

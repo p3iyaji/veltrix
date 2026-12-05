@@ -588,7 +588,7 @@ pub fn nslookup_replied(code: i64, output: &str) -> bool {
 }
 
 /// Lookups the DNS self-tests try before giving up on a silent resolver.
-const DNS_ATTEMPTS: u32 = 4;
+pub(crate) const DNS_ATTEMPTS: u32 = 4;
 
 fn cap(
     id: &'static str,
