@@ -648,6 +648,18 @@
         "device_auth": {
           "type": "boolean",
           "description": "Device authentication for high-risk confirmations where supported (SR-07; default true). Read-only here: settings.security.set changes it, with device authentication."
+        },
+        "updates_enabled": {
+          "type": "boolean",
+          "description": "Check for updates at start-up and daily, and offer to install them (FR-26; E10-04). On unless turned off."
+        },
+        "update_channel": {
+          "type": "string",
+          "enum": [
+            "stable",
+            "beta"
+          ],
+          "description": "Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04)."
         }
       },
       "required": [
@@ -660,7 +672,9 @@
         "limit_ssh_per_server",
         "limit_git_network",
         "limit_discovery",
-        "device_auth"
+        "device_auth",
+        "updates_enabled",
+        "update_channel"
       ]
     },
     "SettingsChange": {
@@ -725,6 +739,18 @@
           "minimum": 1,
           "maximum": 8,
           "description": "Discovery runs at once (default 2)."
+        },
+        "updates_enabled": {
+          "type": "boolean",
+          "description": "Check for updates at start-up and daily, and offer to install them (FR-26; E10-04). On unless turned off."
+        },
+        "update_channel": {
+          "type": "string",
+          "enum": [
+            "stable",
+            "beta"
+          ],
+          "description": "Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04)."
         }
       }
     },

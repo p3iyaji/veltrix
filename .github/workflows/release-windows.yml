@@ -129,6 +129,9 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          # The update key's public half (E10-04): tags in the release environment only. The
+          # updater installs from the setup itself.
+          VELTRIX_UPDATE_PUBKEY: ${{ vars.UPDATE_PUBKEY }}
         run: |
           signing=()
           [ "$SIGNED" = "true" ] && signing=(--config src-tauri/tauri.windows-signing.conf.json)

@@ -317,8 +317,6 @@
       "about": "VELTRIX uses the Git installed on your computer, with your own configuration and credentials. It needs version 2.34 or later."
     },
     "updates": {
-      "version": "You're using VELTRIX {version}.",
-      "automatic": "Automatic updates, with a choice of stable or beta versions, aren't available yet. Until then, install new versions yourself.",
       "catalogue": "The catalogue of runtimes and frameworks VELTRIX knows is built in. Updating it separately, and proposing updates to your projects' versions, isn't available yet."
     },
     "privacy": {
@@ -612,5 +610,45 @@
       "empty": "Nothing has been audited yet.",
       "emptyFiltered": "No records match."
     }
+  },
+  "updates": {
+    "versionTitle": "Version",
+    "current": "You're using VELTRIX {version}.",
+    "unconfigured": "This copy of VELTRIX can't update itself: it's a development build, or it was installed from a .deb or .rpm package, which updates through your package manager or a new download from the releases page.",
+    "available": "VELTRIX {version} is available",
+    "upToDate": "You have the latest version.",
+    "checkNow": "Check now",
+    "checked": "Checked",
+    "checkFailed": "Updates couldn't be checked",
+    "notice": {
+      "title": "VELTRIX {version} is available",
+      "body": "Install it from Settings › Updates when it suits you."
+    },
+    "install": {
+      "button": "Install and restart",
+      "explain": "VELTRIX checks the update's signature first. It lets running jobs finish, then installs the update and restarts.",
+      "starting": "Starting…",
+      "downloading": "Downloading…",
+      "downloadingPercent": "Downloading… {percent}%",
+      "draining": "Waiting for running jobs to finish…",
+      "installing": "Installing…",
+      "failed": "The update couldn't be installed"
+    },
+    "auto": {
+      "title": "Check for updates",
+      "help": "At start-up and once a day. VELTRIX tells you when there's a new version and never installs it on its own."
+    },
+    "channel": {
+      "label": "Update channel",
+      "stable": {
+        "title": "Stable",
+        "text": "Tested releases. Recommended."
+      },
+      "beta": {
+        "title": "Beta",
+        "text": "New features a little earlier, and stable releases too. Report problems you find."
+      }
+    },
+    "catalogueTitle": "Catalogue"
   }
 }

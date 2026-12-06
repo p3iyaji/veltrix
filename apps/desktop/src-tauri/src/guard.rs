@@ -194,7 +194,9 @@ mod tests {
                 "allow-events-subscribe",
                 "allow-events-unsubscribe",
                 "allow-open-external",
-                "allow-export-audit"
+                "allow-export-audit",
+                "allow-update-check",
+                "allow-update-install"
             ]
         );
     }

@@ -1,5 +1,5 @@
 import type { Method, MethodTypes, RequestMeta, RpcError } from "@veltrix/ipc-types";
-import { COMMANDS, type Transport } from "./transport";
+import { COMMANDS, EVENTS, type Transport } from "./transport";
 
 /**
  * Methods the page may call. The core answers confirmations itself and does the handshake,
@@ -77,6 +77,54 @@ export async function restartEngine(transport: Transport): Promise<boolean> {
   } catch (e) {
     throw engineError(e);
   }
+}
+
+/** The update channels (the `update_channel` setting). */
+export type UpdateChannel = "stable" | "beta";
+
+/** What `update_check` found (E10-04). */
+export interface UpdateCheck {
+  /** Whether this build can update itself; development builds have no update key. */
+  configured: boolean;
+  available: boolean;
+  current: string;
+  version: string | null;
+  notes: string | null;
+  /** When the update was published (RFC 3339). */
+  date: string | null;
+}
+
+/** How an install is going: `downloading` (with bytes), `draining` (jobs finishing), `installing`. */
+export type UpdateProgress =
+  | { stage: "downloading"; received: number; total: number | null }
+  | { stage: "draining" }
+  | { stage: "installing" };
+
+/** Looks for a newer, signed version on `channel` without downloading it. */
+export async function updateCheck(transport: Transport, channel: UpdateChannel): Promise<UpdateCheck> {
+  try {
+    return await transport.invoke<UpdateCheck>(COMMANDS.updateCheck, { channel });
+  } catch (e) {
+    throw engineError(e);
+  }
+}
+
+/**
+ * Downloads and verifies the update on `channel`, lets the engine finish its jobs, installs it
+ * and restarts the app; the promise only settles if something fails (`UPDATE_FAILED`,
+ * `UPDATE_NONE`, `UPDATE_NOT_CONFIGURED`). Progress arrives through {@link onUpdateProgress}.
+ */
+export async function updateInstall(transport: Transport, channel: UpdateChannel): Promise<void> {
+  try {
+    await transport.invoke(COMMANDS.updateInstall, { channel });
+  } catch (e) {
+    throw engineError(e);
+  }
+}
+
+/** Follows an install's progress; resolves to a function that stops following. */
+export function onUpdateProgress(transport: Transport, handler: (p: UpdateProgress) => void): Promise<() => void> {
+  return transport.listen<UpdateProgress>(EVENTS.updateProgress, handler);
 }
 
 /** What exporting the audit log did: nothing if the user cancelled the Save dialog. */

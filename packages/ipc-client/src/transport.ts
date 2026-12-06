@@ -15,9 +15,12 @@ export const COMMANDS = {
   restart: "engine_restart",
   deviceAuth: "device_auth_status",
   exportAudit: "export_audit",
+  updateCheck: "update_check",
+  updateInstall: "update_install",
 } as const;
 
 export const EVENTS = {
   event: "engine-event",
   resumed: "engine-events-resumed",
+  updateProgress: "update-progress",
 } as const;

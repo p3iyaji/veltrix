@@ -104,6 +104,9 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_PATH: ${{ steps.key.outputs.path }}
+          # The update key's public half (E10-04): only tags in the release environment have it,
+          # so only those builds can update themselves.
+          VELTRIX_UPDATE_PUBKEY: ${{ vars.UPDATE_PUBKEY }}
         # Unset secrets arrive as empty strings, which Tauri would try to import as a certificate.
         run: >-
           for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH;
@@ -124,7 +127,7 @@ jobs:
         if: matrix.target == 'aarch64-apple-darwin'
         shell: bash
         run: tools/ci/desktop-smoke.sh "target/${{ matrix.target }}/release/bundle/macos/VELTRIX.app/Contents/MacOS/veltrix-desktop"
-      - name: Name and checksum the disk image
+      - name: Name and checksum the disk image and the update archive
         id: dmg
         shell: bash
         env:
@@ -138,6 +141,10 @@ jobs:
           name="VELTRIX-$VERSION-macos-$arch$suffix.dmg"
           cp target/$TARGET/release/bundle/dmg/*.dmg "out/$name"
           (cd out && shasum -a 256 "$name" > "$name.sha256")
+          # What the updater installs (E10-04): the signed app, as tar.gz.
+          update="VELTRIX-$VERSION-macos-$arch$suffix.app.tar.gz"
+          tar -C "target/$TARGET/release/bundle/macos" -czf "out/$update" VELTRIX.app
+          (cd out && shasum -a 256 "$update" > "$update.sha256")
           echo "name=$name" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

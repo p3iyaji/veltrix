@@ -10,7 +10,8 @@
 //! dialog first ([`links`]; E09-03). When the engine has stopped or can't be started,
 //! `engine_restart` starts it again (the engine status menu's *Restart*, UX §4; E09-04).
 //! `device_auth_status` tells onboarding whether high-risk confirmations will ask the user to
-//! authenticate to the device, without asking them (UX S-01; E09-05).
+//! authenticate to the device, without asking them (UX S-01; E09-05). `update_check` and
+//! `update_install` look for and install signed updates ([`updates`]; FR-26, E10-04).
 
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -20,6 +21,7 @@ mod events;
 mod guard;
 mod links;
 mod native;
+mod updates;
 
 use std::io;
 use std::path::PathBuf;
@@ -175,6 +177,163 @@ async fn export_audit(bridge: State<'_, AppBridge>, file_name: String) -> Result
     Ok(bridge.export_audit(&file_name).await?)
 }
 
+/// The event that reports an update's install progress to the page.
+const UPDATE_EVENT: &str = "update-progress";
+
+/// What `update_check` found.
+#[derive(Debug, Serialize)]
+struct UpdateCheck {
+    /// Whether this build can update itself (it has the update key).
+    configured: bool,
+    /// Whether a newer version is offered on the channel.
+    available: bool,
+    current: String,
+    version: Option<String>,
+    notes: Option<String>,
+    /// When it was published (RFC 3339).
+    date: Option<String>,
+}
+
+fn update_error(e: impl std::fmt::Display) -> RpcError {
+    RpcError::veltrix("UPDATE_FAILED", e.to_string(), serde_json::json!({}))
+}
+
+/// An updater for `channel`, or `None` when this build has no update key.
+fn updater(
+    app: &AppHandle,
+    channel: &str,
+) -> Result<Option<tauri_plugin_updater::Updater>, RpcError> {
+    use tauri_plugin_updater::UpdaterExt;
+    let Some(key) = updates::pubkey() else {
+        return Ok(None);
+    };
+    let url = updates::feed_url(channel).ok_or_else(|| {
+        RpcError::invalid_params(
+            "the channel must be stable or beta",
+            &[("/channel".into(), "isn't a channel".into())],
+        )
+    })?;
+    app.updater_builder()
+        .pubkey(key)
+        .endpoints(vec![url])
+        .and_then(|b| b.build())
+        .map(Some)
+        .map_err(update_error)
+}
+
+/// Looks for a newer version on `channel` (`stable` or `beta`) without downloading it.
+#[tauri::command]
+async fn update_check(app: AppHandle, channel: String) -> Result<UpdateCheck, CallError> {
+    let current = app.package_info().version.to_string();
+    let Some(updater) = updater(&app, &channel)? else {
+        return Ok(UpdateCheck {
+            configured: false,
+            available: false,
+            current,
+            version: None,
+            notes: None,
+            date: None,
+        });
+    };
+    let found = updater.check().await.map_err(update_error)?;
+    Ok(match found {
+        None => UpdateCheck {
+            configured: true,
+            available: false,
+            current,
+            version: None,
+            notes: None,
+            date: None,
+        },
+        Some(u) => UpdateCheck {
+            configured: true,
+            available: true,
+            current,
+            version: Some(u.version.clone()),
+            notes: u.body.clone(),
+            // As the feed gives it (RFC 3339).
+            date: u
+                .raw_json
+                .get("pub_date")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        },
+    })
+}
+
+/// Downloads and verifies the update on `channel`, lets the engine finish its jobs and exit,
+/// installs the update and restarts the app (Engine Spec §3.7). Progress arrives as
+/// `update-progress` events: `downloading` (with bytes), `draining`, `installing`.
+#[tauri::command]
+async fn update_install(
+    app: AppHandle,
+    bridge: State<'_, AppBridge>,
+    channel: String,
+) -> Result<Value, CallError> {
+    let Some(updater) = updater(&app, &channel)? else {
+        return Err(RpcError::veltrix(
+            "UPDATE_NOT_CONFIGURED",
+            "this build can't update itself",
+            serde_json::json!({}),
+        )
+        .into());
+    };
+    let Some(update) = updater.check().await.map_err(update_error)? else {
+        return Err(RpcError::veltrix(
+            "UPDATE_NONE",
+            "there is no newer version on this channel",
+            serde_json::json!({}),
+        )
+        .into());
+    };
+    let progress = app.clone();
+    let mut received = 0u64;
+    // The signature is checked against the built-in key before `download` returns.
+    let bytes = update
+        .download(
+            move |chunk, total| {
+                received += chunk as u64;
+                let _ = progress.emit(UPDATE_EVENT, serde_json::json!({ "stage": "downloading", "received": received, "total": total }));
+            },
+            || {},
+        )
+        .await
+        .map_err(update_error)?;
+
+    // The engine outlives the app: it finishes its jobs and exits first, so the restarted
+    // app starts the new engine.
+    let _ = app.emit(UPDATE_EVENT, serde_json::json!({ "stage": "draining" }));
+    let running = matches!(
+        *app.state::<EngineStatus>().0.lock().map_err(update_error)?,
+        Status::Connected { .. }
+    );
+    if running {
+        bridge
+            .call(
+                "engine.shutdown",
+                None,
+                serde_json::json!({ "mode": "drain" }),
+            )
+            .await?;
+        loop {
+            let now = app
+                .state::<EngineStatus>()
+                .0
+                .lock()
+                .map(|s| s.clone())
+                .map_err(update_error)?;
+            if matches!(now, Status::Stopped | Status::Failed { .. }) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+    }
+
+    let _ = app.emit(UPDATE_EVENT, serde_json::json!({ "stage": "installing" }));
+    update.install(bytes).map_err(update_error)?;
+    app.restart()
+}
+
 /// The OS opens `url` with the default browser: `/usr/bin/open` on macOS, `ShellExecuteW`
 /// on Windows, `xdg-open` and its fallbacks on Linux. It doesn't wait for the browser.
 #[cfg(not(feature = "e2e-confirm"))]
@@ -207,15 +366,22 @@ fn engine_exe_beside(app: &std::path::Path) -> io::Result<PathBuf> {
 }
 
 fn main() {
-    let result = tauri::Builder::default()
+    let mut builder = tauri::Builder::default()
         // Native dialogs for the core only: the page's capability grants no dialog permission.
-        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_dialog::init());
+    // The updater only in builds with the update key; the page gets no updater permission.
+    if updates::pubkey().is_some() {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    let result = builder
         .manage(EngineStatus(Mutex::new(Status::Connecting)))
         .invoke_handler(tauri::generate_handler![
             engine_status,
             engine_restart,
             device_auth_status,
             export_audit,
+            update_check,
+            update_install,
             engine_call,
             events_subscribe,
             events_unsubscribe,
@@ -298,9 +464,14 @@ mod tests {
         assert!(perms.contains(&"allow-engine-restart"));
         assert!(perms.contains(&"allow-device-auth-status"));
         assert!(perms.contains(&"allow-export-audit"));
+        assert!(perms.contains(&"allow-update-check"));
+        assert!(perms.contains(&"allow-update-install"));
         for p in &perms {
             assert!(
-                !p.starts_with("dialog:") && !p.starts_with("fs:") && !p.starts_with("shell:"),
+                !p.starts_with("dialog:")
+                    && !p.starts_with("fs:")
+                    && !p.starts_with("shell:")
+                    && !p.starts_with("updater:"),
                 "{p}"
             );
         }

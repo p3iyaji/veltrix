@@ -20,6 +20,8 @@ export interface Notice {
   jobId?: string;
   /** An interrupted job waiting for the user (Engine Spec §8.3). */
   interrupted?: boolean;
+  /** Where *Open* goes, for notices that aren't about a job (an available update). */
+  to?: string;
 }
 
 /**

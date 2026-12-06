@@ -27,10 +27,20 @@ export function createFakeEngine() {
     limit_ssh_per_server: 2,
     limit_git_network: 4,
     limit_discovery: 2,
+    updates_enabled: true,
+    update_channel: "stable",
   };
   /** Each project's own settings, by project ID; settings.get with meta.project_id reads them. */
   const projects: Record<string, { mode: string | null }> = {};
   let exportTo: string | undefined;
+  let update: { version: string; notes?: string } | undefined;
+  let updateConfigured = true;
+  let updateFails = false;
+  let progressHandler: ((p: unknown) => void) | undefined;
+  const updateStages: unknown[] = [
+    { stage: "downloading", received: 50, total: 100 },
+    { stage: "draining" },
+  ];
   let deviceAuth = { supported: true, method: "local_authentication", reason: "" };
   const calls: { method: string; input: unknown; meta?: unknown }[] = [];
   const handlers = new Map<string, Set<Handler>>();
@@ -91,6 +101,29 @@ export function createFakeEngine() {
     openExternal: async () => true,
     restartEngine: async () => true,
     deviceAuthStatus: async () => deviceAuth,
+    /** The core's updater: `update` is what the channel offers (undefined: nothing newer). */
+    updateCheck: async (channel: string) => {
+      calls.push({ method: "update_check", input: { channel } });
+      return {
+        configured: updateConfigured,
+        available: update !== undefined,
+        current: "0.1.0",
+        version: update?.version ?? null,
+        notes: update?.notes ?? null,
+        date: null,
+      };
+    },
+    updateInstall: async (channel: string) => {
+      calls.push({ method: "update_install", input: { channel } });
+      for (const p of updateStages) progressHandler?.(p);
+      if (updateFails) throw Object.assign(new Error("signature mismatch"), { code: "UPDATE_FAILED" });
+    },
+    onUpdateProgress: async (handler: (p: unknown) => void) => {
+      progressHandler = handler;
+      return () => {
+        progressHandler = undefined;
+      };
+    },
     /** The core's Save dialog and audit.export: `exportTo` is what the user picks. */
     exportAudit: async (fileName: string) => {
       calls.push({ method: "export_audit", input: { fileName } });
@@ -106,6 +139,12 @@ export function createFakeEngine() {
     /** What settings.get answers (changed by settings.set). */
     settings,
     projects,
+    /** What the update channel offers, whether this build can update, and whether installing fails. */
+    setUpdate(u: typeof update, opts: { configured?: boolean; fails?: boolean } = {}) {
+      update = u;
+      updateConfigured = opts.configured ?? true;
+      updateFails = opts.fails ?? false;
+    },
     /** Where the Save dialog "saves" (undefined: the user cancels). */
     setExportTo(path: string | undefined) {
       exportTo = path;

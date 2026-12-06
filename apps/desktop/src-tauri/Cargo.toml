@@ -16,6 +16,9 @@ tauri = { version = "=2.12.7", features = [] }
 veltrix-core.workspace = true
 # Native confirmation dialogs (Engine Spec §4.11, spike S8; E04-09). Pinned with Tauri.
 tauri-plugin-dialog = "=2.8.4"
+# Signed self-update (FR-26, E10-04). The page gets no updater permission: the core's update
+# commands use it. 2.14.x needs tauri ^2.12, as pinned.
+tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls"] }
 # Device authentication (SR-07): Touch ID or password, Windows Hello, polkit. Behind the
 # `DeviceAuth` trait so it can be replaced by direct OS bindings.
 robius-authentication = "=0.3.1"

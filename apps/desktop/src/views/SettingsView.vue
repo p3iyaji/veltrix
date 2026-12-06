@@ -9,6 +9,7 @@ import DiagnosticsSettings from "@/components/settings/DiagnosticsSettings.vue";
 import GeneralSettings from "@/components/settings/GeneralSettings.vue";
 import RuntimeSettings from "@/components/settings/RuntimeSettings.vue";
 import SecuritySettings from "@/components/settings/SecuritySettings.vue";
+import UpdatesSettings from "@/components/settings/UpdatesSettings.vue";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
@@ -212,15 +213,7 @@ const MODES = [
         </template>
 
         <template v-else-if="section === 'updates'">
-          <p>
-            {{ t("settings.updates.version", { version: engineStore.details?.engine_version ?? "" }) }}
-          </p>
-          <p class="text-fg-secondary">
-            {{ t("settings.updates.automatic") }}
-          </p>
-          <p class="text-fg-secondary">
-            {{ t("settings.updates.catalogue") }}
-          </p>
+          <UpdatesSettings />
         </template>
 
         <template v-else-if="section === 'privacy'">

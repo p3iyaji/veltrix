@@ -84,6 +84,9 @@ jobs:
         working-directory: apps/desktop
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          # The update key's public half (E10-04): tags in the release environment only. Only
+          # the AppImage updates itself; the .deb and .rpm update through the package manager.
+          VELTRIX_UPDATE_PUBKEY: ${{ vars.UPDATE_PUBKEY }}
         run: >-
           pnpm exec tauri build
           --config src-tauri/tauri.release.conf.json

@@ -230,6 +230,12 @@ user-id = 24879 # Niel Drummond (fussybeaver)
 start = "2024-01-20"
 end = "2027-11-30"
 
+[[trusted.hyper-rustls]]
+criteria = "safe-to-deploy"
+user-id = 2751 # Joe Birr-Pixton (ctz)
+start = "2019-03-16"
+end = "2027-11-30"
+
 [[trusted.inout]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:RustCrypto/utils"
@@ -343,6 +349,12 @@ user-id = 980 # Sebastian Thiel (Byron)
 start = "2019-07-03"
 end = "2027-11-30"
 
+[[trusted.openssl-probe]]
+criteria = "safe-to-deploy"
+user-id = 4556 # Dirkjan Ochtman (djc)
+start = "2025-12-29"
+end = "2027-11-30"
+
 [[trusted.pin-project-lite]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:taiki-e/pin-project-lite"
@@ -387,6 +399,12 @@ user-id = 189 # Andrew Gallant (BurntSushi)
 start = "2019-03-30"
 end = "2027-11-30"
 
+[[trusted.ring]]
+criteria = "safe-to-deploy"
+user-id = 2751 # Joe Birr-Pixton (ctz)
+start = "2025-02-22"
+end = "2027-11-30"
+
 [[trusted.rsqlite-vfs]]
 criteria = "safe-to-deploy"
 user-id = 89675 # Nico Goh (Spxg)
@@ -397,6 +415,24 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 5062 # gwenn (gwenn)
 start = "2019-03-10"
+end = "2027-11-30"
+
+[[trusted.rustls]]
+criteria = "safe-to-deploy"
+user-id = 2751 # Joe Birr-Pixton (ctz)
+start = "2019-04-02"
+end = "2027-11-30"
+
+[[trusted.rustls-native-certs]]
+criteria = "safe-to-deploy"
+user-id = 4556 # Dirkjan Ochtman (djc)
+start = "2023-06-14"
+end = "2027-11-30"
+
+[[trusted.rustls-pki-types]]
+criteria = "safe-to-deploy"
+user-id = 2751 # Joe Birr-Pixton (ctz)
+start = "2023-09-07"
 end = "2027-11-30"
 
 [[trusted.ryu]]
@@ -549,6 +585,12 @@ user-id = 95389 # tauri (tauri-bot)
 start = "2023-05-24"
 end = "2027-11-30"
 
+[[trusted.tauri-plugin-updater]]
+criteria = "safe-to-deploy"
+user-id = 95389 # tauri (tauri-bot)
+start = "2023-05-24"
+end = "2027-11-30"
+
 [[trusted.tauri-runtime]]
 criteria = "safe-to-deploy"
 user-id = 95389 # tauri (tauri-bot)
@@ -592,6 +634,12 @@ user-id = 6741 # Alice Ryhl (Darksonn)
 start = "2020-10-26"
 end = "2027-11-30"
 notes = "Tokio maintainer. Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.tokio-rustls]]
+criteria = "safe-to-deploy"
+user-id = 4556 # Dirkjan Ochtman (djc)
+start = "2023-06-09"
+end = "2027-11-30"
 
 [[trusted.tracing]]
 criteria = "safe-to-deploy"
@@ -677,6 +725,12 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 95389 # tauri (tauri-bot)
 start = "2021-10-05"
+end = "2027-11-30"
+
+[[trusted.webpki-root-certs]]
+criteria = "safe-to-deploy"
+user-id = 2751 # Joe Birr-Pixton (ctz)
+start = "2024-11-21"
 end = "2027-11-30"
 
 [[trusted.window-vibrancy]]
