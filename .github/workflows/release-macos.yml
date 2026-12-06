@@ -1,7 +1,8 @@
 # macOS release builds (E10-01): the app with the engine sidecar, as .app and .dmg, for Apple
 # Silicon and Intel (NFR-13). Signed with Developer ID, notarised and stapled when the release
 # secrets exist; otherwise ad-hoc signed and marked unsigned, so the pipeline can be tried
-# before the Apple account is ready. Tags `v*` also attach the DMGs to a draft GitHub release.
+# before the Apple account is ready. Tags `v*` also attach the DMGs to a draft GitHub release;
+# pull requests that change the release pipeline build it unsigned.
 #
 # Hardening (SR-18, SR-20): actions pinned by commit SHA; no caches (a poisoned cache can't
 # reach a release); signing secrets only in the `release` environment, which needs approval
@@ -21,6 +22,15 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  # Changes to the release pipeline build it unsigned (E10-02).
+  pull_request:
+    paths:
+      - .github/workflows/release-macos.yml
+      - apps/desktop/src-tauri/tauri.conf.json
+      - apps/desktop/src-tauri/tauri.release.conf.json
+      - apps/desktop/scripts/stage-engine.mjs
+      - tools/release/**
+      - tools/ci/desktop-smoke.sh
 
 permissions:
   contents: read
@@ -85,6 +95,7 @@ jobs:
           fi
       - name: Build, sign, notarise and staple
         working-directory: apps/desktop
+        shell: bash
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -93,7 +104,10 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_PATH: ${{ steps.key.outputs.path }}
+        # Unset secrets arrive as empty strings, which Tauri would try to import as a certificate.
         run: >-
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH;
+          do [ -n "${!v}" ] || unset "$v"; done;
           pnpm exec tauri build
           --config src-tauri/tauri.release.conf.json
           --config '{"version":"${{ steps.version.outputs.version }}"}'
@@ -155,6 +169,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
-          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 \
-            || gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "VELTRIX $TAG" --notes "Draft: review before publishing."
+          # The Windows workflow may have created the draft already.
+          gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "VELTRIX $TAG" \
+            --notes "Draft: review before publishing." 2>/dev/null || gh release view "$TAG" --repo "$REPO" >/dev/null
           gh release upload "$TAG" out/* --repo "$REPO" --clobber
