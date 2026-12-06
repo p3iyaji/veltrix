@@ -13,8 +13,8 @@
 #   same smoke test.
 set -euo pipefail
 
-dir="${1:?usage: check-linux.sh <dir> <public key>}"
-key="${2:?usage: check-linux.sh <dir> <public key>}"
+dir="$(cd "${1:?usage: check-linux.sh <dir> <public key>}" && pwd)"
+key="$(cd "$(dirname "${2:?usage: check-linux.sh <dir> <public key>}")" && pwd)/$(basename "$2")"
 action=dev.veltrix.confirm-high-risk
 policy="/usr/share/polkit-1/actions/$action.policy"
 fail() { echo "::error::$*"; exit 1; }
