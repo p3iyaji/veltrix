@@ -1,7 +1,8 @@
 # macOS release builds (E10-01): the app with the engine sidecar, as .app and .dmg, for Apple
 # Silicon and Intel (NFR-13). Signed with Developer ID, notarised and stapled when the release
 # secrets exist; otherwise ad-hoc signed and marked unsigned, so the pipeline can be tried
-# before the Apple account is ready. Tags `v*` also attach the DMGs to a draft GitHub release.
+# before the Apple account is ready. Tags `v*` also attach the DMGs to a draft GitHub release;
+# pull requests that change the release pipeline build it unsigned.
 #
 # Hardening (SR-18, SR-20): actions pinned by commit SHA; no caches (a poisoned cache can't
 # reach a release); signing secrets only in the `release` environment, which needs approval
@@ -21,6 +22,15 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  # Changes to the release pipeline build it unsigned (E10-02).
+  pull_request:
+    paths:
+      - .github/workflows/release-macos.yml
+      - apps/desktop/src-tauri/tauri.conf.json
+      - apps/desktop/src-tauri/tauri.release.conf.json
+      - apps/desktop/scripts/stage-engine.mjs
+      - tools/release/**
+      - tools/ci/desktop-smoke.sh
 
 permissions:
   contents: read
@@ -155,6 +165,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
-          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 \
-            || gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "VELTRIX $TAG" --notes "Draft: review before publishing."
+          # The Windows workflow may have created the draft already.
+          gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "VELTRIX $TAG" \
+            --notes "Draft: review before publishing." 2>/dev/null || gh release view "$TAG" --repo "$REPO" >/dev/null
           gh release upload "$TAG" out/* --repo "$REPO" --clobber

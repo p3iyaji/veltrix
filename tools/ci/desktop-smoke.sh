@@ -39,11 +39,14 @@ alive() { # pid
   fi
 }
 
+# The executable's own name: veltrix-desktop in builds, whatever an installer named it otherwise.
+app_name="$(basename "$app")"
+
 stop_app() {
   if is_windows; then
-    taskkill //F //IM veltrix-desktop.exe >/dev/null 2>&1 || true
+    taskkill //F //IM "$app_name" >/dev/null 2>&1 || true
   else
-    pkill -x veltrix-desktop || true  # by name: -f would also match this script's own command line
+    pkill -x "$app_name" || true  # by name: -f would also match this script's own command line
   fi
   sleep 2
 }
