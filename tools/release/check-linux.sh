@@ -79,7 +79,9 @@ sudo apt-get remove -y "$(dpkg-deb --field "$deb" Package)" >/dev/null
 [ ! -e "$policy" ] || fail "removing the package left the polkit action behind"
 echo "ok: the .deb installs, runs and uninstalls"
 
-# The AppImage's own copy of the app starts its own engine.
-tools/ci/desktop-smoke.sh "$extract/squashfs-root/usr/bin/veltrix-desktop"
+# The AppImage's own copy of the app starts its own engine. AppRun sets up the AppImage's
+# environment (WebKit finds its helper processes relative to it), so the app is started
+# through it, as the AppImage would.
+SMOKE_APP_NAME=veltrix-desktop tools/ci/desktop-smoke.sh "$extract/squashfs-root/AppRun"
 rm -rf "$extract"
 echo "ok: the AppImage's app starts its engine"

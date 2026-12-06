@@ -39,8 +39,9 @@ alive() { # pid
   fi
 }
 
-# The executable's own name: veltrix-desktop in builds, whatever an installer named it otherwise.
-app_name="$(basename "$app")"
+# The app's process name, to stop it: the executable's own name, unless a launcher starts it
+# (an AppImage's AppRun), when the caller names the process in SMOKE_APP_NAME.
+app_name="${SMOKE_APP_NAME:-$(basename "$app")}"
 
 stop_app() {
   if is_windows; then
