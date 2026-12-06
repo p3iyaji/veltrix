@@ -39,6 +39,19 @@ describe("exportAudit", () => {
   });
 });
 
+describe("updates", () => {
+  it("asks the core to check and install on a channel", async () => {
+    const answer = { configured: true, available: true, current: "0.1.0", version: "0.2.0", notes: null, date: null };
+    const { commands, client } = core(() => answer);
+    expect(await client.updateCheck("beta")).toEqual(answer);
+    await client.updateInstall("stable");
+    expect(commands).toEqual([
+      [COMMANDS.updateCheck, { channel: "beta" }],
+      [COMMANDS.updateInstall, { channel: "stable" }],
+    ]);
+  });
+});
+
 describe("openExternal", () => {
   it("asks the core and says whether the user opened the link", async () => {
     const { commands, client } = core((_, args) => ({ opened: args.url === "https://example.com/" }));

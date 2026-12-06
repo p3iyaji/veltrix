@@ -3,10 +3,16 @@ import {
   call,
   deviceAuthStatus,
   exportAudit,
+  onUpdateProgress,
+  updateCheck,
+  updateInstall,
   engineError,
   openExternal,
   restartEngine,
   type AuditExport,
+  type UpdateChannel,
+  type UpdateCheck,
+  type UpdateProgress,
   type DeviceAuthSupport,
   type PageMeta,
   type PageMethod,
@@ -165,6 +171,12 @@ export interface EngineClient {
   deviceAuthStatus(): Promise<DeviceAuthSupport>;
   /** Exports the audit log where the user chooses ({@link exportAudit}). */
   exportAudit(fileName: string): Promise<AuditExport>;
+  /** Looks for a newer version ({@link updateCheck}). */
+  updateCheck(channel: UpdateChannel): Promise<UpdateCheck>;
+  /** Installs it and restarts ({@link updateInstall}). */
+  updateInstall(channel: UpdateChannel): Promise<void>;
+  /** Follows an install's progress ({@link onUpdateProgress}). */
+  onUpdateProgress(handler: (p: UpdateProgress) => void): Promise<() => void>;
 }
 
 /** A client over `transport` (Tauri's invoke and listen in the app). */
@@ -176,5 +188,8 @@ export function createClient(transport: Transport): EngineClient {
     restartEngine: () => restartEngine(transport),
     deviceAuthStatus: () => deviceAuthStatus(transport),
     exportAudit: (fileName) => exportAudit(transport, fileName),
+    updateCheck: (channel) => updateCheck(transport, channel),
+    updateInstall: (channel) => updateInstall(transport, channel),
+    onUpdateProgress: (handler) => onUpdateProgress(transport, handler),
   };
 }

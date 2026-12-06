@@ -154,6 +154,23 @@ async function act(n: Notice, what: "resume" | "cancel") {
                 </RouterLink>
               </Button>
             </div>
+            <div
+              v-else-if="n.to"
+              class="flex flex-wrap gap-2 pt-1"
+            >
+              <Button
+                as-child
+                size="xs"
+                variant="ghost"
+              >
+                <RouterLink
+                  :to="n.to"
+                  @click="open = false"
+                >
+                  {{ t("common.open") }}
+                </RouterLink>
+              </Button>
+            </div>
             <ErrorExplanation
               v-if="errors[n.id]"
               :error="errors[n.id]"

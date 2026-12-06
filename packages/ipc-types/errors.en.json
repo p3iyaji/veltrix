@@ -385,6 +385,23 @@
         "fix": "Refresh the screen to see the current state."
       }
     },
+    "update": {
+      "failed": {
+        "title": "The update couldn't be installed",
+        "why": "Checking for it, downloading it or verifying its signature failed, so nothing was changed.",
+        "fix": "Check your connection and try again. If it keeps failing, download the new version from the releases page."
+      },
+      "none": {
+        "title": "There's no newer version",
+        "why": "You already have the latest version on your update channel.",
+        "fix": "No action needed."
+      },
+      "not_configured": {
+        "title": "This copy of VELTRIX can't update itself",
+        "why": "It wasn't built with the update key, for example a development build.",
+        "fix": "Install an official release to get updates."
+      }
+    },
     "validation": {
       "config_drift": {
         "title": "The configuration changed since it was checked",

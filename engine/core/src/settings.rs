@@ -32,7 +32,8 @@ use crate::jobs::Limits;
 
 /// Every setting with its default: NFR-16 (telemetry is opt-in), UX §2 (guided for new
 /// installs), UX S-01 (onboarding until it's finished), SR-07 (device authentication on where
-/// supported), Engine Spec §6.2 (job limits; `null` container steps: half the logical CPUs).
+/// supported), Engine Spec §6.2 (job limits; `null` container steps: half the logical CPUs),
+/// FR-26 (update checks on, stable channel; E10-04).
 pub fn defaults() -> Vec<(&'static str, Value)> {
     vec![
         ("telemetry", json!(false)),
@@ -45,6 +46,8 @@ pub fn defaults() -> Vec<(&'static str, Value)> {
         ("limit_ssh_per_server", json!(2)),
         ("limit_git_network", json!(4)),
         ("limit_discovery", json!(2)),
+        ("updates_enabled", json!(true)),
+        ("update_channel", json!("stable")),
     ]
 }
 
@@ -313,7 +316,7 @@ mod tests {
                 "telemetry": false, "mode": "guided", "onboarding_completed": false,
                 "theme": "system", "device_auth": true, "limit_container_steps": null,
                 "limit_pipeline_runs": 1, "limit_ssh_per_server": 2, "limit_git_network": 4,
-                "limit_discovery": 2,
+                "limit_discovery": 2, "updates_enabled": true, "update_channel": "stable",
             })
         );
         assert!(device_auth(&d).await.unwrap());

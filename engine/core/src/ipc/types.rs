@@ -1539,6 +1539,12 @@ pub enum KnownErrorCode {
     StateInterrupted,
     #[serde(rename = "STATE_INVALID_TRANSITION")]
     StateInvalidTransition,
+    #[serde(rename = "UPDATE_FAILED")]
+    UpdateFailed,
+    #[serde(rename = "UPDATE_NONE")]
+    UpdateNone,
+    #[serde(rename = "UPDATE_NOT_CONFIGURED")]
+    UpdateNotConfigured,
     #[serde(rename = "VALIDATION_CONFIG_DRIFT")]
     ValidationConfigDrift,
     #[serde(rename = "VALIDATION_PIPELINE")]
@@ -1632,6 +1638,9 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::SshUnreachable => f.write_str("SSH_UNREACHABLE"),
             Self::StateInterrupted => f.write_str("STATE_INTERRUPTED"),
             Self::StateInvalidTransition => f.write_str("STATE_INVALID_TRANSITION"),
+            Self::UpdateFailed => f.write_str("UPDATE_FAILED"),
+            Self::UpdateNone => f.write_str("UPDATE_NONE"),
+            Self::UpdateNotConfigured => f.write_str("UPDATE_NOT_CONFIGURED"),
             Self::ValidationConfigDrift => f.write_str("VALIDATION_CONFIG_DRIFT"),
             Self::ValidationPipeline => f.write_str("VALIDATION_PIPELINE"),
             Self::ValidationSchema => f.write_str("VALIDATION_SCHEMA"),
@@ -1719,6 +1728,9 @@ impl ::std::str::FromStr for KnownErrorCode {
             "SSH_UNREACHABLE" => Ok(Self::SshUnreachable),
             "STATE_INTERRUPTED" => Ok(Self::StateInterrupted),
             "STATE_INVALID_TRANSITION" => Ok(Self::StateInvalidTransition),
+            "UPDATE_FAILED" => Ok(Self::UpdateFailed),
+            "UPDATE_NONE" => Ok(Self::UpdateNone),
+            "UPDATE_NOT_CONFIGURED" => Ok(Self::UpdateNotConfigured),
             "VALIDATION_CONFIG_DRIFT" => Ok(Self::ValidationConfigDrift),
             "VALIDATION_PIPELINE" => Ok(Self::ValidationPipeline),
             "VALIDATION_SCHEMA" => Ok(Self::ValidationSchema),
@@ -3829,6 +3841,10 @@ pub struct Settings {
     pub telemetry: bool,
     #[doc = "Light or dark appearance, or the system's (default)."]
     pub theme: SettingsTheme,
+    #[doc = "Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04)."]
+    pub update_channel: SettingsUpdateChannel,
+    #[doc = "Check for updates at start-up and daily, and offer to install them (FR-26; E10-04). On unless turned off."]
+    pub updates_enabled: bool,
 }
 #[doc = "The settings to change, at least one; keys left out keep their value. Security settings aren't here (settings.security.set)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
@@ -3861,6 +3877,12 @@ pub struct SettingsChange {
     #[doc = "Light or dark appearance, or the system's (default)."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub theme: ::std::option::Option<SettingsChangeTheme>,
+    #[doc = "Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub update_channel: ::std::option::Option<SettingsChangeUpdateChannel>,
+    #[doc = "Check for updates at start-up and daily, and offer to install them (FR-26; E10-04). On unless turned off."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub updates_enabled: ::std::option::Option<bool>,
 }
 #[doc = "Guided or advanced mode (UX §7). Guided for new installs; switching never changes configuration."]
 #[derive(
@@ -3961,6 +3983,57 @@ impl ::std::convert::TryFrom<&str> for SettingsChangeTheme {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for SettingsChangeTheme {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SettingsChangeUpdateChannel {
+    #[serde(rename = "stable")]
+    Stable,
+    #[serde(rename = "beta")]
+    Beta,
+}
+impl ::std::fmt::Display for SettingsChangeUpdateChannel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Stable => f.write_str("stable"),
+            Self::Beta => f.write_str("beta"),
+        }
+    }
+}
+impl ::std::str::FromStr for SettingsChangeUpdateChannel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "stable" => Ok(Self::Stable),
+            "beta" => Ok(Self::Beta),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SettingsChangeUpdateChannel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SettingsChangeUpdateChannel {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -4168,6 +4241,57 @@ impl ::std::convert::TryFrom<&str> for SettingsTheme {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for SettingsTheme {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SettingsUpdateChannel {
+    #[serde(rename = "stable")]
+    Stable,
+    #[serde(rename = "beta")]
+    Beta,
+}
+impl ::std::fmt::Display for SettingsUpdateChannel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Stable => f.write_str("stable"),
+            Self::Beta => f.write_str("beta"),
+        }
+    }
+}
+impl ::std::str::FromStr for SettingsUpdateChannel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "stable" => Ok(Self::Stable),
+            "beta" => Ok(Self::Beta),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SettingsUpdateChannel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SettingsUpdateChannel {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,

@@ -569,6 +569,30 @@
       "why": "For example, a finished run can't be cancelled.",
       "fix": "Refresh the screen to see the current state."
     },
+    "UPDATE_FAILED": {
+      "rpc_code": -32000,
+      "retryable": true,
+      "explanation_id": "update.failed",
+      "title": "The update couldn't be installed",
+      "why": "Checking for it, downloading it or verifying its signature failed, so nothing was changed.",
+      "fix": "Check your connection and try again. If it keeps failing, download the new version from the releases page."
+    },
+    "UPDATE_NONE": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "update.none",
+      "title": "There's no newer version",
+      "why": "You already have the latest version on your update channel.",
+      "fix": "No action needed."
+    },
+    "UPDATE_NOT_CONFIGURED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "update.not_configured",
+      "title": "This copy of VELTRIX can't update itself",
+      "why": "It wasn't built with the update key, for example a development build.",
+      "fix": "Install an official release to get updates."
+    },
     "VALIDATION_CONFIG_DRIFT": {
       "rpc_code": -32000,
       "retryable": false,

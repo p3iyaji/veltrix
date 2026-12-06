@@ -145,6 +145,9 @@ export type KnownErrorCode =
   | "SSH_UNREACHABLE"
   | "STATE_INTERRUPTED"
   | "STATE_INVALID_TRANSITION"
+  | "UPDATE_FAILED"
+  | "UPDATE_NONE"
+  | "UPDATE_NOT_CONFIGURED"
   | "VALIDATION_CONFIG_DRIFT"
   | "VALIDATION_PIPELINE"
   | "VALIDATION_SCHEMA"
@@ -1247,6 +1250,14 @@ export interface Settings {
    * Device authentication for high-risk confirmations where supported (SR-07; default true). Read-only here: settings.security.set changes it, with device authentication.
    */
   device_auth: boolean;
+  /**
+   * Check for updates at start-up and daily, and offer to install them (FR-26; E10-04). On unless turned off.
+   */
+  updates_enabled: boolean;
+  /**
+   * Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04).
+   */
+  update_channel: "stable" | "beta";
 }
 /**
  * The settings to change, at least one; keys left out keep their value. Security settings aren't here (settings.security.set).
@@ -1291,6 +1302,14 @@ export interface SettingsChange {
    * Discovery runs at once (default 2).
    */
   limit_discovery?: number;
+  /**
+   * Check for updates at start-up and daily, and offer to install them (FR-26; E10-04). On unless turned off.
+   */
+  updates_enabled?: boolean;
+  /**
+   * Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04).
+   */
+  update_channel?: "stable" | "beta";
 }
 /**
  * settings.get: input.
