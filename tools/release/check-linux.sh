@@ -48,7 +48,8 @@ echo "ok: SHA256SUMS and the .rpm are signed with the key"
 # with pipefail, `lister | grep -q` fails when grep stops reading early (SIGPIPE).
 has() { grep -qxF -- "$2" <<<"$1"; } # listing, exact line
 deb_depends="$(dpkg-deb --field "$deb" Depends | tr ',' '\n' | sed -E 's/^ +//; s/ .*//')"
-deb_files="$(dpkg-deb --contents "$deb" | awk '{print $NF}' | sed 's|^\./|/|')"
+# dpkg-deb lists `./usr/...` or `usr/...` depending on how the .deb was made: make them absolute.
+deb_files="$(dpkg-deb --contents "$deb" | awk '{print $NF}' | sed -E 's|^\./||; s|^/?|/|')"
 rpm_requires="$(rpm -qpR "$rpm" 2>/dev/null | sed -E 's/ .*//')"
 rpm_files="$(rpm -qpl "$rpm" 2>/dev/null)"
 has "$deb_depends" libdbus-1-3 || fail ".deb doesn't depend on libdbus-1-3; it depends on: $(echo $deb_depends)"
