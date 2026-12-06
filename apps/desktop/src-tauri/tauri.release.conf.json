@@ -5,9 +5,20 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
-    "externalBin": ["binaries/veltrix-engine"],
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "externalBin": [
+      "binaries/veltrix-engine"
+    ],
     "category": "DeveloperTool",
     "shortDescription": "Build, test and deploy your apps from your computer to your own servers.",
     "copyright": "Copyright © 2026 The VELTRIX Authors",
@@ -15,6 +26,25 @@
     "macOS": {
       "minimumSystemVersion": "13.0",
       "hardenedRuntime": true
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libdbus-1-3"
+        ],
+        "section": "devel",
+        "files": {
+          "/usr/share/polkit-1/actions/dev.veltrix.confirm-high-risk.policy": "linux/dev.veltrix.confirm-high-risk.policy"
+        }
+      },
+      "rpm": {
+        "depends": [
+          "dbus-libs"
+        ],
+        "files": {
+          "/usr/share/polkit-1/actions/dev.veltrix.confirm-high-risk.policy": "linux/dev.veltrix.confirm-high-risk.policy"
+        }
+      }
     }
   }
 }

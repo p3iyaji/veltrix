@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  VELTRIX device authentication on Linux (SR-07, spike S8; E10-03). The desktop app asks polkit
+  for this action before a high-risk change (deploying to production, exporting secrets,
+  changing a security setting) after the user confirmed it in the native dialog.
+
+  Installed by the .deb and .rpm packages to /usr/share/polkit-1/actions/. The AppImage can't
+  install it, so there device authentication is reported as unsupported.
+
+  The user proves it's them with their own password, every time: auth_self, not auth_self_keep,
+  so one authentication never covers a second risky action. Nobody outside an active local
+  session can pass.
+-->
+<policyconfig>
+  <vendor>VELTRIX</vendor>
+  <vendor_url>https://github.com/p3iyaji/veltrix</vendor_url>
+
+  <action id="dev.veltrix.confirm-high-risk">
+    <description>Confirm a risky action in VELTRIX</description>
+    <message>Authentication is needed to confirm this action in VELTRIX</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

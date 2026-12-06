@@ -1,0 +1,180 @@
+# Linux release packages (E10-03): the app with the engine sidecar as an AppImage, a .deb and
+# an .rpm for x86_64 (owner decision 2026-12-06; arm64 later). The .deb and .rpm depend on
+# D-Bus (the vault's keychain access, E05-04) and install the polkit action for device
+# authentication; the AppImage can't, so it reports device authentication as unsupported.
+#
+# Signing (owner decision 2026-12-06): the release GPG signing subkey signs the .rpm
+# (`rpm --checksig`) and SHA256SUMS (`gpg --verify`), which covers the .deb and the AppImage.
+# Tags in the `release` environment use the release key; every other run signs with a
+# throwaway key made for that run, so the signing and its checks are exercised on pull
+# requests too, and names its files `-unsigned`. Tags `v*` add the packages to the draft
+# GitHub release.
+#
+# Hardening (SR-18, SR-20): actions pinned by commit SHA; no caches; the signing subkey only in
+# the `release` environment (approval, `v*` tags only), in a throwaway GnuPG home removed after
+# use; checkout without persisted credentials; `contents: write` only in the publish job.
+#
+# Release secrets (environment `release`; how to make them: veltrix-docs planning/release-signing.md):
+#   GPG_SIGNING_KEY         the signing subkey, ASCII-armoured (`gpg --export-secret-subkeys`)
+#   GPG_SIGNING_PASSPHRASE  its passphrase
+name: Release (Linux)
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release-linux.yml
+      - apps/desktop/src-tauri/tauri.conf.json
+      - apps/desktop/src-tauri/tauri.release.conf.json
+      - apps/desktop/src-tauri/linux/**
+      - apps/desktop/scripts/stage-engine.mjs
+      - tools/release/**
+      - tools/ci/desktop-smoke.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-linux-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    name: Linux (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Only tags reach the release key; other runs sign with a throwaway key.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
+    env:
+      TARGET: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the build and check tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev pkg-config \
+            xvfb rpm polkitd pkexec libxml2-utils file
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - name: Version from the tag (0.0.0 otherwise)
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.0.0"; fi
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::not a version: $v"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Build the UI
+        run: pnpm --filter @veltrix/desktop build
+      - name: Build and stage the engine sidecar
+        run: node apps/desktop/scripts/stage-engine.mjs "$TARGET"
+      - name: Build the AppImage, .deb and .rpm
+        working-directory: apps/desktop
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          pnpm exec tauri build
+          --config src-tauri/tauri.release.conf.json
+          --config "{\"version\":\"$VERSION\"}"
+          --target "$TARGET"
+          --bundles appimage,deb,rpm
+
+      - name: Load the signing key (the release key for tags, else a throwaway one)
+        id: key
+        env:
+          RELEASE_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+          RELEASE_PASSPHRASE: ${{ secrets.GPG_SIGNING_PASSPHRASE }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          umask 077
+          if [[ "$GITHUB_REF" == refs/tags/v* && -n "$RELEASE_KEY" ]]; then
+            printf '%s' "$RELEASE_KEY" | gpg --batch --import
+            printf '%s' "$RELEASE_PASSPHRASE" > "$RUNNER_TEMP/passphrase"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Not a tag, or no release key: signing with a throwaway key, so these packages count as unsigned."
+            : > "$RUNNER_TEMP/passphrase"
+            # RSA: every rpm still in use can verify it (Ed25519 needs a recent rpm).
+            gpg --batch --passphrase '' --quick-gen-key "VELTRIX test signing (throwaway) <noreply@example.org>" rsa3072 sign 1d
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+          # The signing (sub)key's fingerprint, for rpmsign.
+          fpr="$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^ssb|^sec/ {k=1} k && /^fpr/ {print $10; exit}')"
+          [ -n "$fpr" ] || { echo "::error::no signing key loaded"; exit 1; }
+          echo "fingerprint=$fpr" >> "$GITHUB_OUTPUT"
+          gpg --batch --armor --export > "$RUNNER_TEMP/signing-key.asc"
+      - name: Sign the .rpm, name the packages and sign SHA256SUMS
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SIGNED: ${{ steps.key.outputs.signed }}
+          FPR: ${{ steps.key.outputs.fingerprint }}
+        run: |
+          bundle="target/$TARGET/release/bundle"
+          suffix=""; [ "$SIGNED" = "true" ] || suffix="-unsigned"
+          mkdir -p out
+          cp "$bundle"/appimage/*.AppImage "out/VELTRIX-$VERSION-linux-x86_64$suffix.AppImage"
+          cp "$bundle"/deb/*.deb "out/VELTRIX-$VERSION-linux-amd64$suffix.deb"
+          cp "$bundle"/rpm/*.rpm "out/VELTRIX-$VERSION-linux-x86_64$suffix.rpm"
+          chmod +x out/*.AppImage
+          gpgsign=(--batch --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/passphrase")
+          rpmsign --addsign \
+            --define "_gpg_name $FPR" \
+            --define "_gpg_path $GNUPGHOME" \
+            --define "_gpg_digest_algo sha256" \
+            --define "_gpg_sign_cmd_extra_args ${gpgsign[*]}" \
+            out/*.rpm
+          (cd out && sha256sum -- *.AppImage *.deb *.rpm > SHA256SUMS)
+          gpg "${gpgsign[@]}" --local-user "$FPR" --armor --detach-sign --output out/SHA256SUMS.asc out/SHA256SUMS
+          cp "$RUNNER_TEMP/signing-key.asc" "out/VELTRIX-$VERSION-linux-signing-key$suffix.asc"
+      - name: Check the signatures, the packages, and the installed app
+        run: tools/release/check-linux.sh out "$RUNNER_TEMP/signing-key.asc"
+      - name: Remove the signing key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/gnupg" "$RUNNER_TEMP/passphrase"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x86_64
+          path: out/
+          if-no-files-found: error
+
+  publish:
+    name: Draft release
+    # Only packages signed with the release key are published.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: linux-*
+          path: out
+          merge-multiple: true
+      - name: Attach the packages to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          # SHA256SUMS is per platform on the release page.
+          mv out/SHA256SUMS out/VELTRIX-linux-SHA256SUMS
+          mv out/SHA256SUMS.asc out/VELTRIX-linux-SHA256SUMS.asc
+          gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "VELTRIX $TAG" \
+            --notes "Draft: review before publishing." 2>/dev/null || gh release view "$TAG" --repo "$REPO" >/dev/null
+          gh release upload "$TAG" out/* --repo "$REPO" --clobber
