@@ -37,23 +37,30 @@ done
 (cd "$dir" && sha256sum --check --strict SHA256SUMS) || fail "a package doesn't match SHA256SUMS"
 rpmdb="$(mktemp -d)"
 rpm --dbpath "$rpmdb" --import "$key"
-rpm --dbpath "$rpmdb" --checksig "$rpm" | tee /dev/stderr | grep -qiE "(digests|pgp) signatures OK|signatures ok" \
-  || fail "the .rpm's signature doesn't verify with the key"
-rpm --dbpath "$rpmdb" -Kv "$rpm" | grep -qi "signature, key id.*: OK" || fail "the .rpm isn't signed with the key"
+checksig="$(rpm --dbpath "$rpmdb" --checksig "$rpm")"; echo "$checksig"
+grep -qiE "signatures OK" <<<"$checksig" || fail "the .rpm's signature doesn't verify with the key"
+kv="$(rpm --dbpath "$rpmdb" -Kv "$rpm")"
+grep -qi "signature, key id.*: OK" <<<"$kv" || fail "the .rpm isn't signed with the key: $kv"
 rm -rf "$rpmdb"
 echo "ok: SHA256SUMS and the .rpm are signed with the key"
 
-# What the packages contain and depend on.
-dpkg-deb --field "$deb" Depends | tr ',' '\n' | grep -qE '^\s*libdbus-1-3\b' || fail ".deb doesn't depend on libdbus-1-3"
-dpkg-deb --contents "$deb" | grep -q "\.$policy\$" || fail ".deb doesn't install $policy"
-dpkg-deb --contents "$deb" | grep -q '/usr/bin/veltrix-engine$' || fail ".deb doesn't install the engine"
-rpm -qpR "$rpm" 2>/dev/null | grep -q '^dbus-libs' || fail ".rpm doesn't depend on dbus-libs"
-rpm -qpl "$rpm" 2>/dev/null | grep -qx "$policy" || fail ".rpm doesn't install $policy"
-rpm -qpl "$rpm" 2>/dev/null | grep -qx '/usr/bin/veltrix-engine' || fail ".rpm doesn't install the engine"
+# What the packages contain and depend on. Each listing is read whole before it's searched:
+# with pipefail, `lister | grep -q` fails when grep stops reading early (SIGPIPE).
+has() { grep -qxF -- "$2" <<<"$1"; } # listing, exact line
+deb_depends="$(dpkg-deb --field "$deb" Depends | tr ',' '\n' | sed -E 's/^ +//; s/ .*//')"
+deb_files="$(dpkg-deb --contents "$deb" | awk '{print $NF}' | sed 's|^\./|/|')"
+rpm_requires="$(rpm -qpR "$rpm" 2>/dev/null | sed -E 's/ .*//')"
+rpm_files="$(rpm -qpl "$rpm" 2>/dev/null)"
+has "$deb_depends" libdbus-1-3 || fail ".deb doesn't depend on libdbus-1-3; it depends on: $(echo $deb_depends)"
+has "$deb_files" "$policy" || fail ".deb doesn't install $policy; it installs: $(grep -E 'polkit|/usr/bin' <<<"$deb_files" | tr '\n' ' ')"
+has "$deb_files" /usr/bin/veltrix-engine || fail ".deb doesn't install the engine; /usr/bin has: $(grep /usr/bin <<<"$deb_files" | tr '\n' ' ')"
+has "$rpm_requires" dbus-libs || fail ".rpm doesn't depend on dbus-libs; it requires: $(echo $rpm_requires)"
+has "$rpm_files" "$policy" || fail ".rpm doesn't install $policy; it installs: $(grep -E 'polkit|/usr/bin' <<<"$rpm_files" | tr '\n' ' ')"
+has "$rpm_files" /usr/bin/veltrix-engine || fail ".rpm doesn't install the engine; /usr/bin has: $(grep /usr/bin <<<"$rpm_files" | tr '\n' ' ')"
 extract="$(mktemp -d)"
 (cd "$extract" && "$appimage" --appimage-extract >/dev/null)
 [ -x "$extract/squashfs-root/usr/bin/veltrix-engine" ] || fail "the AppImage doesn't contain the engine"
-find "$extract/squashfs-root" -name "$action.policy" | grep -q . && fail "the AppImage contains the polkit action (it can't install it)"
+[ -z "$(find "$extract/squashfs-root" -name "$action.policy")" ] || fail "the AppImage contains the polkit action (it can't install it)"
 echo "ok: dependencies and contents"
 
 # Install the .deb and smoke-test what it installed.
