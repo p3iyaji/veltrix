@@ -1,6 +1,7 @@
 # Checks a Windows release setup (E10-02): installs it silently into a throwaway folder, checks
-# what it installed, smoke-tests the installed app with its engine (tools/ci/desktop-smoke.sh),
-# then uninstalls it.
+# what it installed, smoke-tests the installed app with its engine (tools/ci/desktop-smoke.sh)
+# or, when elevated (GitHub's runners), checks that the installed engine refuses to run, then
+# uninstalls it.
 #   check-windows.ps1 -Setup <path to the NSIS setup .exe> -Signed <$true|$false>
 # Signed builds: the setup, the app, the engine and the uninstaller have valid Authenticode
 # signatures with a timestamp, all from the same publisher.
@@ -40,10 +41,23 @@ if ($Signed) {
   Write-Output 'Unsigned build (no Artifact Signing configuration).'
 }
 
-# The installed app starts the installed engine (E03-03); the script adds .exe itself.
-$appPath = Join-Path $dir ([IO.Path]::GetFileNameWithoutExtension($app.Name))
-& bash tools/ci/desktop-smoke.sh ($appPath -replace '\\', '/')
-if ($LASTEXITCODE -ne 0) { Fail 'the installed app failed the smoke test' }
+$elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+  [Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($elevated) {
+  # GitHub's Windows runners run everything elevated, and a shipped engine always refuses to run
+  # elevated (Engine Spec §3.3, E03-06; the debug-only override doesn't exist in release builds).
+  # So here the check is that the installed engine starts and refuses, with exit code 4.
+  $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP ("veltrix-home-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+  $proc = Start-Process -FilePath $engine -ArgumentList 'serve' -PassThru -NoNewWindow
+  if (-not $proc.WaitForExit(60000)) { $proc.Kill(); Fail 'the installed engine kept running elevated' }
+  if ($proc.ExitCode -ne 4) { Fail "the installed engine exited with $($proc.ExitCode), not 4 (refused: elevated)" }
+  Write-Output 'The installed engine starts, and refuses to run elevated (exit code 4), as shipped builds must.'
+} else {
+  # The installed app starts the installed engine (E03-03); the script adds .exe itself.
+  $appPath = Join-Path $dir ([IO.Path]::GetFileNameWithoutExtension($app.Name))
+  & bash tools/ci/desktop-smoke.sh ($appPath -replace '\\', '/')
+  if ($LASTEXITCODE -ne 0) { Fail 'the installed app failed the smoke test' }
+}
 
 Get-Process veltrix-engine -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
 $u = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru

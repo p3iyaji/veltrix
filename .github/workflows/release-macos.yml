@@ -95,6 +95,7 @@ jobs:
           fi
       - name: Build, sign, notarise and staple
         working-directory: apps/desktop
+        shell: bash
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -103,7 +104,10 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_PATH: ${{ steps.key.outputs.path }}
+        # Unset secrets arrive as empty strings, which Tauri would try to import as a certificate.
         run: >-
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH;
+          do [ -n "${!v}" ] || unset "$v"; done;
           pnpm exec tauri build
           --config src-tauri/tauri.release.conf.json
           --config '{"version":"${{ steps.version.outputs.version }}"}'
