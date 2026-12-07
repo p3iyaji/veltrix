@@ -51,6 +51,11 @@ jobs:
     timeout-minutes: 60
     # Only tags reach the release key; other runs sign with a throwaway key.
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
+    permissions:
+      contents: read
+      # Build provenance and SBOM attestations, for tags (E10-05).
+      id-token: write
+      attestations: write
     env:
       TARGET: x86_64-unknown-linux-gnu
     steps:
@@ -78,6 +83,8 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: Build the UI
         run: pnpm --filter @veltrix/desktop build
+      - name: Install cargo-cyclonedx (the SBOM's Rust side)
+        run: cargo install --locked cargo-cyclonedx@0.5.10
       - name: Build and stage the engine sidecar
         run: node apps/desktop/scripts/stage-engine.mjs "$TARGET"
       - name: Build the AppImage, .deb and .rpm
@@ -121,6 +128,7 @@ jobs:
           echo "fingerprint=$fpr" >> "$GITHUB_OUTPUT"
           gpg --batch --armor --export > "$RUNNER_TEMP/signing-key.asc"
       - name: Sign the .rpm, name the packages and sign SHA256SUMS
+        id: names
         env:
           VERSION: ${{ steps.version.outputs.version }}
           SIGNED: ${{ steps.key.outputs.signed }}
@@ -133,6 +141,10 @@ jobs:
           cp "$bundle"/deb/*.deb "out/VELTRIX-$VERSION-linux-amd64$suffix.deb"
           cp "$bundle"/rpm/*.rpm "out/VELTRIX-$VERSION-linux-x86_64$suffix.rpm"
           chmod +x out/*.AppImage
+          # The SBOM: what this platform's release ships (E10-05), covered by SHA256SUMS too.
+          sbom="VELTRIX-$VERSION-linux-x86_64$suffix.cdx.json"
+          node tools/release/sbom.mjs --target "$TARGET" --version "$VERSION" --out "out/$sbom"
+          echo "sbom=$sbom" >> "$GITHUB_OUTPUT"
           gpgsign=(--batch --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/passphrase")
           rpmsign --addsign \
             --define "_gpg_name $FPR" \
@@ -140,7 +152,7 @@ jobs:
             --define "_gpg_digest_algo sha256" \
             --define "_gpg_sign_cmd_extra_args ${gpgsign[*]}" \
             out/*.rpm
-          (cd out && sha256sum -- *.AppImage *.deb *.rpm > SHA256SUMS)
+          (cd out && sha256sum -- *.AppImage *.deb *.rpm *.cdx.json > SHA256SUMS)
           gpg "${gpgsign[@]}" --local-user "$FPR" --armor --detach-sign --output out/SHA256SUMS.asc out/SHA256SUMS
           cp "$RUNNER_TEMP/signing-key.asc" "out/VELTRIX-$VERSION-linux-signing-key$suffix.asc"
       - name: Check the signatures, the packages, and the installed app
@@ -148,6 +160,23 @@ jobs:
       - name: Remove the signing key
         if: always()
         run: rm -rf "$RUNNER_TEMP/gnupg" "$RUNNER_TEMP/passphrase"
+      - name: Attest where the packages were built (tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            out/*.AppImage
+            out/*.deb
+            out/*.rpm
+      - name: Attest their SBOM (tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: |
+            out/*.AppImage
+            out/*.deb
+            out/*.rpm
+          sbom-path: out/${{ steps.names.outputs.sbom }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-x86_64
