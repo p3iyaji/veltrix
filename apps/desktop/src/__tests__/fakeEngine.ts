@@ -1,5 +1,6 @@
 // A fake engine client and core status for shell and store tests: answers calls from a table,
 // records them, and lets the test send events and change the core's status.
+import { EngineError } from "@veltrix/ipc-client";
 import type { Event } from "@veltrix/ipc-types";
 import type { EngineStatus } from "../engine";
 
@@ -29,7 +30,35 @@ export function createFakeEngine() {
     limit_discovery: 2,
     updates_enabled: true,
     update_channel: "stable",
+    current_workspace: null,
   };
+  /** Workspaces, as the engine keeps them (E11-01): a new install has "My workspace". */
+  const workspaces: {
+    workspace_id: string;
+    name: string;
+    created_at: string;
+    archived_at: string | null;
+    active_projects: number;
+  }[] = [
+    {
+      workspace_id: "0190f6a0-0000-7000-8000-00000000ws01",
+      name: "My workspace",
+      created_at: "2026-12-01T09:00:00.000Z",
+      archived_at: null,
+      active_projects: 0,
+    },
+  ];
+  /** Fails as the engine would: an EngineError with the catalogue code. */
+  const fail = (code: string): never => {
+    throw new EngineError({
+      code: -32000,
+      message: code,
+      data: { code, message: code, retryable: false, explanation_id: code.toLowerCase().replace("_", ".") },
+    } as never);
+  };
+  const findWs = (id: string) => workspaces.find((w) => w.workspace_id === id) ?? fail("WORKSPACE_NOT_FOUND");
+  const taken = (name: string, except?: string) =>
+    workspaces.some((w) => w.archived_at === null && w.workspace_id !== except && w.name.toLowerCase() === name.trim().toLowerCase());
   /** Each project's own settings, by project ID; settings.get with meta.project_id reads them. */
   const projects: Record<string, { mode: string | null }> = {};
   let exportTo: string | undefined;
@@ -75,6 +104,40 @@ export function createFakeEngine() {
       return { settings: { ...settings } };
     },
     "runtime.guide": () => READY_GUIDE,
+    "workspace.list": (input: { include_archived?: boolean }) => ({
+      workspaces: workspaces.filter((w) => input.include_archived || w.archived_at === null).map((w) => ({ ...w })),
+    }),
+    "workspace.create": (input: { name: string }) => {
+      if (taken(input.name)) fail("WORKSPACE_NAME_TAKEN");
+      const w = {
+        workspace_id: `0190f6a0-0000-7000-8000-0000000000${String(workspaces.length + 1).padStart(2, "0")}`,
+        name: input.name.trim(),
+        created_at: "2026-12-08T09:00:00.000Z",
+        archived_at: null,
+        active_projects: 0,
+      };
+      workspaces.push(w);
+      return { workspace: { ...w } };
+    },
+    "workspace.rename": (input: { workspace_id: string; name: string }) => {
+      const w = findWs(input.workspace_id);
+      if (taken(input.name, w.workspace_id)) fail("WORKSPACE_NAME_TAKEN");
+      w.name = input.name.trim();
+      return { workspace: { ...w } };
+    },
+    "workspace.archive": (input: { workspace_id: string }) => {
+      const w = findWs(input.workspace_id);
+      if (w.active_projects > 0) fail("WORKSPACE_NOT_EMPTY");
+      if (workspaces.filter((x) => x.archived_at === null).length <= 1) fail("WORKSPACE_LAST");
+      w.archived_at = "2026-12-08T10:00:00.000Z";
+      return { workspace: { ...w } };
+    },
+    "workspace.restore": (input: { workspace_id: string }) => {
+      const w = findWs(input.workspace_id);
+      if (taken(w.name, w.workspace_id)) fail("WORKSPACE_NAME_TAKEN");
+      w.archived_at = null;
+      return { workspace: { ...w } };
+    },
     "audit.list": () => ({ records: [], next_after_seq: null, next_before_seq: null }),
     "audit.verify": () => ({ ok: true, checked: 0, last_good_seq: 0, from_checkpoint: null, first_broken: null }),
   };
@@ -139,6 +202,8 @@ export function createFakeEngine() {
     /** What settings.get answers (changed by settings.set). */
     settings,
     projects,
+    /** The workspaces workspace.* answers from. */
+    workspaces,
     /** What the update channel offers, whether this build can update, and whether installing fails. */
     setUpdate(u: typeof update, opts: { configured?: boolean; fails?: boolean } = {}) {
       update = u;

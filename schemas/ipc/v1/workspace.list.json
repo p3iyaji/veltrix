@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/workspace.list.json",
+  "title": "workspace.list",
+  "description": "Lists workspaces (E11-01): active ones, oldest first, and with include_archived the archived ones after them.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include_archived": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": []
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspaces": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/Workspace"
+          }
+        }
+      },
+      "required": [
+        "workspaces"
+      ]
+    }
+  }
+}

@@ -156,7 +156,11 @@ export type KnownErrorCode =
   | "VAULT_KEYCHAIN_UNAVAILABLE"
   | "VAULT_LOCKED"
   | "VAULT_NOT_OPENED"
-  | "VAULT_SECRET_MISSING";
+  | "VAULT_SECRET_MISSING"
+  | "WORKSPACE_LAST"
+  | "WORKSPACE_NAME_TAKEN"
+  | "WORKSPACE_NOT_EMPTY"
+  | "WORKSPACE_NOT_FOUND";
 /**
  * Permission class, fixed per operation (Engine Spec §4.11, §4.12).
  *
@@ -1258,6 +1262,10 @@ export interface Settings {
    * Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04).
    */
   update_channel: "stable" | "beta";
+  /**
+   * The workspace the app shows (E11-01); null or an archived or unknown one means the first active workspace.
+   */
+  current_workspace: Uuid | null;
 }
 /**
  * The settings to change, at least one; keys left out keep their value. Security settings aren't here (settings.security.set).
@@ -1310,6 +1318,10 @@ export interface SettingsChange {
    * Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04).
    */
   update_channel?: "stable" | "beta";
+  /**
+   * The workspace the app shows (E11-01); null or an archived or unknown one means the first active workspace.
+   */
+  current_workspace?: Uuid | null;
 }
 /**
  * settings.get: input.
@@ -1390,4 +1402,120 @@ export interface SettingsSetInput {
  */
 export interface SettingsSetResult {
   settings: Settings;
+}
+/**
+ * A workspace (FR-01; E11-01): a named group of projects.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "Workspace".
+ */
+export interface Workspace {
+  workspace_id: Uuid;
+  name: string;
+  created_at: Timestamp;
+  /**
+   * When it was archived; null while active.
+   */
+  archived_at: Timestamp | null;
+  /**
+   * Its projects that aren't archived.
+   */
+  active_projects: number;
+}
+/**
+ * workspace.archive: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "WorkspaceArchiveInput".
+ */
+export interface WorkspaceArchiveInput {
+  workspace_id: Uuid;
+}
+/**
+ * workspace.archive: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "WorkspaceArchiveResult".
+ */
+export interface WorkspaceArchiveResult {
+  workspace: Workspace;
+}
+/**
+ * workspace.create: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "WorkspaceCreateInput".
+ */
+export interface WorkspaceCreateInput {
+  /**
+   * Shown as written, without leading or trailing spaces; unique among active workspaces, ignoring case.
+   */
+  name: string;
+}
+/**
+ * workspace.create: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "WorkspaceCreateResult".
+ */
+export interface WorkspaceCreateResult {
+  workspace: Workspace;
+}
+/**
+ * workspace.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "WorkspaceListInput".
+ */
+export interface WorkspaceListInput {
+  include_archived?: boolean;
+}
+/**
+ * workspace.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "WorkspaceListResult".
+ */
+export interface WorkspaceListResult {
+  workspaces: Workspace[];
+}
+/**
+ * workspace.rename: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "WorkspaceRenameInput".
+ */
+export interface WorkspaceRenameInput {
+  workspace_id: Uuid;
+  /**
+   * Shown as written, without leading or trailing spaces; unique among active workspaces, ignoring case.
+   */
+  name: string;
+}
+/**
+ * workspace.rename: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "WorkspaceRenameResult".
+ */
+export interface WorkspaceRenameResult {
+  workspace: Workspace;
+}
+/**
+ * workspace.restore: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "WorkspaceRestoreInput".
+ */
+export interface WorkspaceRestoreInput {
+  workspace_id: Uuid;
+}
+/**
+ * workspace.restore: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "WorkspaceRestoreResult".
+ */
+export interface WorkspaceRestoreResult {
+  workspace: Workspace;
 }

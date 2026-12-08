@@ -1563,6 +1563,14 @@ pub enum KnownErrorCode {
     VaultNotOpened,
     #[serde(rename = "VAULT_SECRET_MISSING")]
     VaultSecretMissing,
+    #[serde(rename = "WORKSPACE_LAST")]
+    WorkspaceLast,
+    #[serde(rename = "WORKSPACE_NAME_TAKEN")]
+    WorkspaceNameTaken,
+    #[serde(rename = "WORKSPACE_NOT_EMPTY")]
+    WorkspaceNotEmpty,
+    #[serde(rename = "WORKSPACE_NOT_FOUND")]
+    WorkspaceNotFound,
 }
 impl ::std::fmt::Display for KnownErrorCode {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -1650,6 +1658,10 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::VaultLocked => f.write_str("VAULT_LOCKED"),
             Self::VaultNotOpened => f.write_str("VAULT_NOT_OPENED"),
             Self::VaultSecretMissing => f.write_str("VAULT_SECRET_MISSING"),
+            Self::WorkspaceLast => f.write_str("WORKSPACE_LAST"),
+            Self::WorkspaceNameTaken => f.write_str("WORKSPACE_NAME_TAKEN"),
+            Self::WorkspaceNotEmpty => f.write_str("WORKSPACE_NOT_EMPTY"),
+            Self::WorkspaceNotFound => f.write_str("WORKSPACE_NOT_FOUND"),
         }
     }
 }
@@ -1740,6 +1752,10 @@ impl ::std::str::FromStr for KnownErrorCode {
             "VAULT_LOCKED" => Ok(Self::VaultLocked),
             "VAULT_NOT_OPENED" => Ok(Self::VaultNotOpened),
             "VAULT_SECRET_MISSING" => Ok(Self::VaultSecretMissing),
+            "WORKSPACE_LAST" => Ok(Self::WorkspaceLast),
+            "WORKSPACE_NAME_TAKEN" => Ok(Self::WorkspaceNameTaken),
+            "WORKSPACE_NOT_EMPTY" => Ok(Self::WorkspaceNotEmpty),
+            "WORKSPACE_NOT_FOUND" => Ok(Self::WorkspaceNotFound),
             _ => Err("invalid value".into()),
         }
     }
@@ -3820,6 +3836,9 @@ impl ::std::convert::TryFrom<::std::string::String> for RuntimeStatusState {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    #[doc = "The workspace the app shows (E11-01); null or an archived or unknown one means the first active workspace."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub current_workspace: ::std::option::Option<Uuid>,
     #[doc = "Device authentication for high-risk confirmations where supported (SR-07; default true). Read-only here: settings.security.set changes it, with device authentication."]
     pub device_auth: bool,
     #[doc = "Container steps running at once across all projects (Engine Spec §6.2). null: half the logical CPUs, at least 1 (default)."]
@@ -3850,6 +3869,9 @@ pub struct Settings {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsChange {
+    #[doc = "The workspace the app shows (E11-01); null or an archived or unknown one means the first active workspace."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub current_workspace: ::std::option::Option<Uuid>,
     #[doc = "Container steps running at once across all projects (Engine Spec §6.2). null: half the logical CPUs, at least 1 (default)."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub limit_container_steps: ::std::option::Option<::std::num::NonZeroU64>,
@@ -4429,6 +4451,187 @@ impl ::std::str::FromStr for Uuid {
     fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
         Ok(Self(value.to_string()))
     }
+}
+#[doc = "A workspace (FR-01; E11-01): a named group of projects."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Workspace {
+    #[doc = "Its projects that aren't archived."]
+    pub active_projects: u64,
+    #[doc = "When it was archived; null while active."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub archived_at: ::std::option::Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub name: ::std::string::String,
+    pub workspace_id: Uuid,
+}
+#[doc = "workspace.archive: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceArchiveInput {
+    pub workspace_id: Uuid,
+}
+#[doc = "workspace.archive: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceArchiveResult {
+    pub workspace: Workspace,
+}
+#[doc = "workspace.create: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceCreateInput {
+    #[doc = "Shown as written, without leading or trailing spaces; unique among active workspaces, ignoring case."]
+    pub name: WorkspaceCreateInputName,
+}
+#[doc = "Shown as written, without leading or trailing spaces; unique among active workspaces, ignoring case."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkspaceCreateInputName(::std::string::String);
+impl ::std::ops::Deref for WorkspaceCreateInputName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkspaceCreateInputName> for ::std::string::String {
+    fn from(value: WorkspaceCreateInputName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkspaceCreateInputName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkspaceCreateInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 100usize {
+            return Err("longer than 100 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkspaceCreateInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkspaceCreateInputName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "workspace.create: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceCreateResult {
+    pub workspace: Workspace,
+}
+#[doc = "workspace.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceListInput {
+    #[serde(default)]
+    pub include_archived: bool,
+}
+#[doc = "workspace.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceListResult {
+    pub workspaces: ::std::vec::Vec<Workspace>,
+}
+#[doc = "workspace.rename: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceRenameInput {
+    #[doc = "Shown as written, without leading or trailing spaces; unique among active workspaces, ignoring case."]
+    pub name: WorkspaceRenameInputName,
+    pub workspace_id: Uuid,
+}
+#[doc = "Shown as written, without leading or trailing spaces; unique among active workspaces, ignoring case."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkspaceRenameInputName(::std::string::String);
+impl ::std::ops::Deref for WorkspaceRenameInputName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkspaceRenameInputName> for ::std::string::String {
+    fn from(value: WorkspaceRenameInputName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkspaceRenameInputName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkspaceRenameInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 100usize {
+            return Err("longer than 100 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkspaceRenameInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkspaceRenameInputName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "workspace.rename: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceRenameResult {
+    pub workspace: Workspace,
+}
+#[doc = "workspace.restore: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceRestoreInput {
+    pub workspace_id: Uuid,
+}
+#[doc = "workspace.restore: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceRestoreResult {
+    pub workspace: Workspace,
 }
 #[doc = " Generation of default values for serde."]
 pub mod defaults {

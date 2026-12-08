@@ -1233,7 +1233,11 @@
         "VAULT_KEYCHAIN_UNAVAILABLE",
         "VAULT_LOCKED",
         "VAULT_NOT_OPENED",
-        "VAULT_SECRET_MISSING"
+        "VAULT_SECRET_MISSING",
+        "WORKSPACE_LAST",
+        "WORKSPACE_NAME_TAKEN",
+        "WORKSPACE_NOT_EMPTY",
+        "WORKSPACE_NOT_FOUND"
       ],
       "description": "Every code in schemas/ipc/error-catalogue.json. New codes may appear in a minor version."
     },
@@ -2369,6 +2373,17 @@
             "beta"
           ],
           "description": "Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04)."
+        },
+        "current_workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The workspace the app shows (E11-01); null or an archived or unknown one means the first active workspace."
         }
       },
       "required": [
@@ -2383,7 +2398,8 @@
         "limit_discovery",
         "device_auth",
         "updates_enabled",
-        "update_channel"
+        "update_channel",
+        "current_workspace"
       ]
     },
     "SettingsChange": {
@@ -2460,6 +2476,17 @@
             "beta"
           ],
           "description": "Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04)."
+        },
+        "current_workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The workspace the app shows (E11-01); null or an archived or unknown one means the first active workspace."
         }
       }
     },
@@ -2587,6 +2614,187 @@
     "Uuid": {
       "type": "string",
       "description": "A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs)."
+    },
+    "Workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A workspace (FR-01; E11-01): a named group of projects.",
+      "properties": {
+        "workspace_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "archived_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it was archived; null while active."
+        },
+        "active_projects": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Its projects that aren't archived."
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name",
+        "created_at",
+        "archived_at",
+        "active_projects"
+      ]
+    },
+    "WorkspaceArchiveInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "description": "workspace.archive: input."
+    },
+    "WorkspaceArchiveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "$ref": "#/$defs/Workspace"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "description": "workspace.archive: result."
+    },
+    "WorkspaceCreateInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Shown as written, without leading or trailing spaces; unique among active workspaces, ignoring case."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "workspace.create: input."
+    },
+    "WorkspaceCreateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "$ref": "#/$defs/Workspace"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "description": "workspace.create: result."
+    },
+    "WorkspaceListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include_archived": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [],
+      "description": "workspace.list: input."
+    },
+    "WorkspaceListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Workspace"
+          }
+        }
+      },
+      "required": [
+        "workspaces"
+      ],
+      "description": "workspace.list: result."
+    },
+    "WorkspaceRenameInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Shown as written, without leading or trailing spaces; unique among active workspaces, ignoring case."
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name"
+      ],
+      "description": "workspace.rename: input."
+    },
+    "WorkspaceRenameResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "$ref": "#/$defs/Workspace"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "description": "workspace.rename: result."
+    },
+    "WorkspaceRestoreInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "description": "workspace.restore: input."
+    },
+    "WorkspaceRestoreResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "$ref": "#/$defs/Workspace"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "description": "workspace.restore: result."
     }
   }
 }

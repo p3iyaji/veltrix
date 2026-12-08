@@ -267,6 +267,12 @@ async fn serve(
             data: started.paths.data.clone(),
             install: install.clone(),
         })];
+    // A new install starts with one workspace (E11-01).
+    match crate::workspaces::ensure_default(&database).await {
+        Ok(true) => tracing::info!("created the default workspace"),
+        Ok(false) => {}
+        Err(e) => tracing::warn!(code = e.code(), "default workspace: {e}"),
+    }
     // The limits chosen in Settings (E09-06); the §6.2 defaults if they can't be read.
     let limits = match crate::settings::get(&database).await {
         Ok(settings) => crate::settings::limits(&settings),

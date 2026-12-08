@@ -11,7 +11,9 @@ import AppSidebar from "./AppSidebar.vue";
 import CommandPalette from "./CommandPalette.vue";
 import EngineIndicator from "./EngineIndicator.vue";
 import JobsDrawer from "./JobsDrawer.vue";
+import ManageWorkspaces from "./ManageWorkspaces.vue";
 import NotificationCentre from "./NotificationCentre.vue";
+import WorkspaceSwitcher from "./WorkspaceSwitcher.vue";
 
 const shell = useShellStore();
 const { t } = useI18n();
@@ -42,6 +44,7 @@ function skipToContent() {
       >
         {{ t("app.name") }}
       </RouterLink>
+      <WorkspaceSwitcher />
       <button
         type="button"
         data-shell="palette"
@@ -72,5 +75,6 @@ function skipToContent() {
       </main>
     </div>
     <CommandPalette />
+    <ManageWorkspaces />
   </div>
 </template>

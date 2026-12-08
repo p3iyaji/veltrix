@@ -664,6 +664,38 @@
       "title": "A secret has no value",
       "why": "It's listed, but its value isn't in the vault.",
       "fix": "Set the secret's value again."
+    },
+    "WORKSPACE_LAST": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "workspace.last",
+      "title": "The last workspace can't be archived",
+      "why": "Projects always need a workspace to belong to.",
+      "fix": "Create another workspace first, or keep this one."
+    },
+    "WORKSPACE_NAME_TAKEN": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "workspace.name_taken",
+      "title": "A workspace already has that name",
+      "why": "Workspace names must differ, so the switcher is never ambiguous.",
+      "fix": "Choose another name."
+    },
+    "WORKSPACE_NOT_EMPTY": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "workspace.not_empty",
+      "title": "The workspace still has active projects",
+      "why": "Archiving a workspace would hide projects that are still in use.",
+      "fix": "Archive or move its projects first."
+    },
+    "WORKSPACE_NOT_FOUND": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "workspace.not_found",
+      "title": "That workspace doesn't exist",
+      "why": "It may have been removed.",
+      "fix": "Refresh the list."
     }
   }
 }

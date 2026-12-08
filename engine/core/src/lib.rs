@@ -40,6 +40,7 @@ pub mod validate;
 pub mod vault;
 #[cfg(windows)]
 pub mod win_security;
+pub mod workspaces;
 
 /// Engine version (SemVer), taken from the crate version.
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");

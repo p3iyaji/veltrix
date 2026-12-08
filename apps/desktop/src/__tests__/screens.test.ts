@@ -99,8 +99,8 @@ it("onboarding has no axe violations on any step", async () => {
 
 /**
  * Text on screen that didn't come from the messages: nodes with a word in plain ASCII and no
- * pseudo-locale marks. Data from the engine (versions, paths, IDs) and the English support
- * summary are left out.
+ * pseudo-locale marks. Data from the engine (versions, paths, IDs), what the user typed (names,
+ * marked `data-user-text`) and the English support summary are left out.
  */
 function untranslated(): string[] {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -108,7 +108,7 @@ function untranslated(): string[] {
   const DATA = /Docker Desktop|Podman|Git|linux|arm64|unix:\/\/|VELTRIX engine|test\.build/g;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const el = n.parentElement;
-    if (!el || el.closest("script, style, code, kbd, pre, time, [data-diagnostics], .font-mono, [aria-hidden=true]")) continue;
+    if (!el || el.closest("script, style, code, kbd, pre, time, [data-diagnostics], [data-user-text], .font-mono, [aria-hidden=true]")) continue;
     const text = n.textContent?.trim() ?? "";
     if (!text || /[⟦⟧]/.test(text)) continue;
     if (/[A-Za-z]{2,}/.test(text.replace(DATA, ""))) found.push(text);
