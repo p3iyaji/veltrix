@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/workspace.create.json",
+  "title": "workspace.create",
+  "description": "Creates a workspace (E11-01). The name must not match another active workspace's, ignoring case (WORKSPACE_NAME_TAKEN).",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Shown as written, without leading or trailing spaces; unique among active workspaces, ignoring case."
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "$ref": "common.json#/$defs/Workspace"
+        }
+      },
+      "required": [
+        "workspace"
+      ]
+    }
+  }
+}

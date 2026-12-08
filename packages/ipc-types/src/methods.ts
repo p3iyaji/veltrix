@@ -52,6 +52,16 @@ import type {
   SettingsSecuritySetResult,
   SettingsSetInput,
   SettingsSetResult,
+  WorkspaceArchiveInput,
+  WorkspaceArchiveResult,
+  WorkspaceCreateInput,
+  WorkspaceCreateResult,
+  WorkspaceListInput,
+  WorkspaceListResult,
+  WorkspaceRenameInput,
+  WorkspaceRenameResult,
+  WorkspaceRestoreInput,
+  WorkspaceRestoreResult,
 } from "./generated";
 
 /**
@@ -86,6 +96,11 @@ export const METHODS = {
   "settings.project.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.security.set": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "workspace.archive": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "workspace.create": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "workspace.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "workspace.rename": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "workspace.restore": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
 } as const;
 
 export type Method = keyof typeof METHODS;
@@ -118,4 +133,9 @@ export interface MethodTypes {
   "settings.project.set": { input: SettingsProjectSetInput; result: SettingsProjectSetResult };
   "settings.security.set": { input: SettingsSecuritySetInput; result: SettingsSecuritySetResult };
   "settings.set": { input: SettingsSetInput; result: SettingsSetResult };
+  "workspace.archive": { input: WorkspaceArchiveInput; result: WorkspaceArchiveResult };
+  "workspace.create": { input: WorkspaceCreateInput; result: WorkspaceCreateResult };
+  "workspace.list": { input: WorkspaceListInput; result: WorkspaceListResult };
+  "workspace.rename": { input: WorkspaceRenameInput; result: WorkspaceRenameResult };
+  "workspace.restore": { input: WorkspaceRestoreInput; result: WorkspaceRestoreResult };
 }

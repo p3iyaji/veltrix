@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/workspace.restore.json",
+  "title": "workspace.restore",
+  "description": "Restores an archived workspace (E11-01); WORKSPACE_NAME_TAKEN if an active workspace now has its name.",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "$ref": "common.json#/$defs/Workspace"
+        }
+      },
+      "required": [
+        "workspace"
+      ]
+    }
+  }
+}

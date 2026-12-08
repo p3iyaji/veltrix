@@ -439,6 +439,40 @@ impl EngineOps {
         Ok(json!({ "settings": settings }))
     }
 
+    /// `workspace.list {include_archived?}` (E11-01).
+    async fn workspace_list(&self, call: &Call) -> Result<Value, RpcError> {
+        let all = call.input.get("include_archived").and_then(Value::as_bool) == Some(true);
+        let workspaces = crate::workspaces::list(self.database()?, all)
+            .await
+            .map_err(db_error)?;
+        Ok(json!({ "workspaces": workspaces }))
+    }
+
+    /// `workspace.create {name}` (E11-01).
+    async fn workspace_create(&self, call: &Call) -> Result<Value, RpcError> {
+        let name = workspace_name(call)?;
+        workspace_result(crate::workspaces::create(self.database()?, name).await)
+    }
+
+    /// `workspace.rename {workspace_id, name}` (E11-01).
+    async fn workspace_rename(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = workspace_id(call)?;
+        let name = workspace_name(call)?;
+        workspace_result(crate::workspaces::rename(self.database()?, id, name).await)
+    }
+
+    /// `workspace.archive {workspace_id}` (E11-01).
+    async fn workspace_archive(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = workspace_id(call)?;
+        workspace_result(crate::workspaces::archive(self.database()?, id).await)
+    }
+
+    /// `workspace.restore {workspace_id}` (E11-01).
+    async fn workspace_restore(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = workspace_id(call)?;
+        workspace_result(crate::workspaces::restore(self.database()?, id).await)
+    }
+
     /// `settings.security.set {device_auth}` (E09-06): confirmed natively with device
     /// authentication before it gets here; audited as `settings.security_changed`.
     async fn settings_security_set(&self, call: &Call) -> Result<Value, RpcError> {
@@ -914,6 +948,11 @@ impl EngineOps {
             "runtime.guide" => self.runtime_guide().await,
             "settings.get" => self.settings_get(call).await,
             "settings.project.set" => self.settings_project_set(call).await,
+            "workspace.list" => self.workspace_list(call).await,
+            "workspace.create" => self.workspace_create(call).await,
+            "workspace.rename" => self.workspace_rename(call).await,
+            "workspace.archive" => self.workspace_archive(call).await,
+            "workspace.restore" => self.workspace_restore(call).await,
             "settings.set" => self.settings_set(call).await,
             "settings.security.set" => self.settings_security_set(call).await,
             "repository.trust" => self.repository_trust(call).await,
@@ -960,6 +999,37 @@ fn project_error(problem: crate::settings::ProjectProblem) -> RpcError {
         ProjectProblem::Archived => {
             RpcError::veltrix("PROJECT_ARCHIVED", "the project is archived", json!({}))
         }
+    }
+}
+
+fn workspace_id(call: &Call) -> Result<[u8; 16], RpcError> {
+    call.input
+        .get("workspace_id")
+        .and_then(Value::as_str)
+        .and_then(crate::ipc::secret::parse_uuid)
+        .ok_or_else(|| invalid_params("workspace_id must be a UUID"))
+}
+
+fn workspace_name(call: &Call) -> Result<String, RpcError> {
+    call.input
+        .get("name")
+        .and_then(Value::as_str)
+        .and_then(crate::workspaces::clean_name)
+        .ok_or_else(|| {
+            invalid_params("name must be 1 to 100 characters, without control characters")
+        })
+}
+
+fn workspace_result(
+    r: Result<Result<Value, crate::workspaces::Problem>, crate::db::DbError>,
+) -> Result<Value, RpcError> {
+    match r.map_err(db_error)? {
+        Ok(workspace) => Ok(json!({ "workspace": workspace })),
+        Err(problem) => Err(RpcError::veltrix(
+            problem.code(),
+            format!("{problem:?}"),
+            json!({}),
+        )),
     }
 }
 
@@ -1669,6 +1739,96 @@ mod tests {
                 .unwrap_err();
             assert_eq!(e.code, code::INVALID_PARAMS, "{bad}");
         }
+    }
+
+    #[tokio::test]
+    async fn workspaces_are_created_renamed_archived_and_restored() {
+        let t = crate::test_support::TempDir::new("ops-workspaces");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::workspaces::ensure_default(&db).await.unwrap();
+        let ops = EngineOps::new(Lifecycle::new()).with_database(db);
+        let s = session();
+        let call = |m: &str, input: Value| req(m, input);
+
+        let got = ops
+            .dispatch(&s, &call("workspace.list", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(got["workspaces"][0]["name"], "My workspace");
+        let mine = got["workspaces"][0]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let made = ops
+            .dispatch(&s, &call("workspace.create", json!({"name": "  Clients "})))
+            .await
+            .unwrap();
+        assert_eq!(made["workspace"]["name"], "Clients");
+        let clients = made["workspace"]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let code = |e: RpcError| e.data["code"].as_str().unwrap_or_default().to_owned();
+        let e = ops
+            .dispatch(&s, &call("workspace.create", json!({"name": "CLIENTS"})))
+            .await
+            .unwrap_err();
+        assert_eq!(code(e), "WORKSPACE_NAME_TAKEN");
+        let e = ops
+            .dispatch(
+                &s,
+                &call(
+                    "workspace.rename",
+                    json!({"workspace_id": clients, "name": "   "}),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, code::INVALID_PARAMS);
+
+        ops.dispatch(
+            &s,
+            &call("workspace.archive", json!({"workspace_id": clients})),
+        )
+        .await
+        .unwrap();
+        let e = ops
+            .dispatch(
+                &s,
+                &call("workspace.archive", json!({"workspace_id": mine})),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(code(e), "WORKSPACE_LAST");
+        let all = ops
+            .dispatch(
+                &s,
+                &call("workspace.list", json!({"include_archived": true})),
+            )
+            .await
+            .unwrap();
+        assert_eq!(all["workspaces"].as_array().unwrap().len(), 2);
+        let back = ops
+            .dispatch(
+                &s,
+                &call("workspace.restore", json!({"workspace_id": clients})),
+            )
+            .await
+            .unwrap();
+        assert!(back["workspace"]["archived_at"].is_null());
+        let e = ops
+            .dispatch(
+                &s,
+                &call(
+                    "workspace.restore",
+                    json!({"workspace_id": "09090909-0909-0909-0909-090909090909"}),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(code(e), "WORKSPACE_NOT_FOUND");
     }
 
     #[tokio::test]

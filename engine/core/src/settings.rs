@@ -48,6 +48,7 @@ pub fn defaults() -> Vec<(&'static str, Value)> {
         ("limit_discovery", json!(2)),
         ("updates_enabled", json!(true)),
         ("update_channel", json!("stable")),
+        ("current_workspace", Value::Null),
     ]
 }
 
@@ -317,6 +318,7 @@ mod tests {
                 "theme": "system", "device_auth": true, "limit_container_steps": null,
                 "limit_pipeline_runs": 1, "limit_ssh_per_server": 2, "limit_git_network": 4,
                 "limit_discovery": 2, "updates_enabled": true, "update_channel": "stable",
+                "current_workspace": null,
             })
         );
         assert!(device_auth(&d).await.unwrap());

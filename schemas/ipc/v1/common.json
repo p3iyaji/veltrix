@@ -660,6 +660,17 @@
             "beta"
           ],
           "description": "Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04)."
+        },
+        "current_workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The workspace the app shows (E11-01); null or an archived or unknown one means the first active workspace."
         }
       },
       "required": [
@@ -674,7 +685,8 @@
         "limit_discovery",
         "device_auth",
         "updates_enabled",
-        "update_channel"
+        "update_channel",
+        "current_workspace"
       ]
     },
     "SettingsChange": {
@@ -751,6 +763,17 @@
             "beta"
           ],
           "description": "Which releases to offer: stable, or beta (which also gets stable ones). Stable unless chosen (E10-04)."
+        },
+        "current_workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The workspace the app shows (E11-01); null or an archived or unknown one means the first active workspace."
         }
       }
     },
@@ -777,6 +800,45 @@
       },
       "required": [
         "mode"
+      ]
+    },
+    "Workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A workspace (FR-01; E11-01): a named group of projects.",
+      "properties": {
+        "workspace_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "archived_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it was archived; null while active."
+        },
+        "active_projects": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Its projects that aren't archived."
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name",
+        "created_at",
+        "archived_at",
+        "active_projects"
       ]
     }
   }

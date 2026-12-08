@@ -650,5 +650,35 @@
       }
     },
     "catalogueTitle": "Catalogue"
+  },
+  "workspaces": {
+    "switcherLabel": "Workspace: {name}",
+    "listLabel": "Workspaces",
+    "manage": "Manage workspaces…",
+    "switchFailed": "The workspace couldn't be changed",
+    "manageTitle": "Workspaces",
+    "manageDescription": "Group your projects. Archiving hides a workspace without deleting anything, and you can restore it.",
+    "createLabel": "New workspace",
+    "newName": "New workspace",
+    "create": "Create",
+    "created": "Workspace \"{name}\" created",
+    "createFailed": "The workspace couldn't be created",
+    "active": "Active",
+    "archivedTitle": "Archived",
+    "currentSuffix": " · current",
+    "projects": "{count, plural, =0 {No projects} one {# project} other {# projects}}",
+    "rename": "Rename",
+    "renameLabel": "New name for {name}",
+    "save": "Save",
+    "renameFailed": "The workspace couldn't be renamed",
+    "archive": "Archive",
+    "archiveConfirm": "Archive \"{name}\"? It leaves the workspace switcher, and you can restore it here.",
+    "archived": "Workspace \"{name}\" archived",
+    "archiveFailed": "The workspace couldn't be archived",
+    "notEmpty": "{count, plural, one {Archive or move its project first to archive it.} other {Archive or move its # projects first to archive it.}}",
+    "last": "Your only active workspace can't be archived.",
+    "restore": "Restore",
+    "restored": "Workspace \"{name}\" restored",
+    "restoreFailed": "The workspace couldn't be restored"
   }
 }
