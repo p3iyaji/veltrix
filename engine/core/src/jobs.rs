@@ -1548,6 +1548,19 @@ mod tests {
         panic!("job {id} is {}, not {want}", state(s, id).await);
     }
 
+    /// Waits for the scheduler to release a finished job's work. A job's final state is
+    /// written just before its work is released, so asserting `active_work() == 0` straight
+    /// after seeing the state races on a slow runner.
+    async fn wait_idle(lifecycle: &crate::lifecycle::Lifecycle) {
+        for _ in 0..500 {
+            if lifecycle.active_work() == 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("{} work still active", lifecycle.active_work());
+    }
+
     fn one_slot() -> Limits {
         Limits {
             discovery: 1,
@@ -1572,7 +1585,7 @@ mod tests {
         let job = s.scheduler.get([1; 16]).await.unwrap().unwrap();
         assert_eq!(job["result"], json!({ "n": 7 }));
         assert!(job["started_at"].is_string() && job["finished_at"].is_string());
-        assert_eq!(s.lifecycle.active_work(), 0);
+        wait_idle(&s.lifecycle).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1740,7 +1753,7 @@ mod tests {
         );
         let e = s.scheduler.cancel([7; 16], CORR).await.unwrap_err();
         assert_eq!(e.data["code"], "JOB_NOT_FOUND");
-        assert_eq!(s.lifecycle.active_work(), 0);
+        wait_idle(&s.lifecycle).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -2001,7 +2014,7 @@ mod tests {
                 "succeeded"
             ]
         );
-        assert_eq!(f.s.lifecycle.active_work(), 0);
+        wait_idle(&f.s.lifecycle).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -2031,7 +2044,7 @@ mod tests {
         f.s.scheduler.submit(flaky_sub(3, busy, 0)).await.unwrap();
         wait_for(&f.s, 3, "failed").await;
         assert_eq!(f.runs.load(Ordering::SeqCst), 4);
-        assert_eq!(f.s.lifecycle.active_work(), 0);
+        wait_idle(&f.s.lifecycle).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -2066,7 +2079,7 @@ mod tests {
         };
         f.s.scheduler.submit(slow).await.unwrap();
         wait_for(&f.s, 1, "timed_out").await;
-        assert_eq!(f.s.lifecycle.active_work(), 0);
+        wait_idle(&f.s.lifecycle).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -2255,7 +2268,7 @@ mod tests {
         s.release["t.disc"].notify_one();
         wait_for(&s, 5, "succeeded").await;
         assert_eq!(*s.started.lock().unwrap(), [[4; 16], [5; 16]]);
-        assert_eq!(s.lifecycle.active_work(), 0);
+        wait_idle(&s.lifecycle).await;
 
         // Running it again changes nothing: only the job without a runner is reported.
         let again = s.scheduler.recover(None).await.unwrap();
@@ -2319,7 +2332,7 @@ mod tests {
             let job = f.s.scheduler.get([id; 16]).await.unwrap().unwrap();
             assert!(job["finished_at"].is_string(), "job {id}");
         }
-        assert_eq!(f.s.lifecycle.active_work(), 0);
+        wait_idle(&f.s.lifecycle).await;
     }
 
     /// Writes `lines` lines of output, then succeeds.

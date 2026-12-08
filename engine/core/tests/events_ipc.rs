@@ -196,24 +196,32 @@ async fn a_split_client_reads_events_between_responses() {
         )
         .await
         .unwrap();
-    let Some(Ok(Incoming::Response { id: got, result })) = incoming.recv().await else {
-        panic!("the second response");
-    };
+    // The first subscription is live now, so the engine's own events (its Git and runtime
+    // checks finishing) may arrive before this response: skip them.
+    let (got, result) = next_response(&mut incoming).await;
     assert_eq!(got, id);
     let result: EventsSubscribeResult = serde_json::from_value(result.unwrap()).unwrap();
     assert!(result.topics[0].replayed >= replayed, "{result:?}");
 
     // An error comes back as the response's result.
     let id = requests.send("no.such_method", json!({})).await.unwrap();
+    let (got, result) = next_response(&mut incoming).await;
+    assert_eq!(got, id);
+    assert!(result.is_err());
+}
+
+/// The next response on a split client, skipping events that arrive before it.
+async fn next_response(
+    incoming: &mut tokio::sync::mpsc::Receiver<
+        Result<veltrix_core::client::Incoming, veltrix_core::client::ClientError>,
+    >,
+) -> (u64, Result<Value, veltrix_core::ipc::jsonrpc::RpcError>) {
+    use veltrix_core::client::Incoming;
     loop {
         match incoming.recv().await {
-            Some(Ok(Incoming::Response { id: got, result })) => {
-                assert_eq!(got, id);
-                assert!(result.is_err());
-                break;
-            }
+            Some(Ok(Incoming::Response { id, result })) => return (id, result),
             Some(Ok(Incoming::Event(_))) => {}
-            other => panic!("{other:?}"),
+            other => panic!("expected a response: {other:?}"),
         }
     }
 }
