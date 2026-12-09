@@ -1036,6 +1036,44 @@
         "message",
         "explanation_id"
       ]
+    },
+    "SensitiveChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A security-sensitive configuration change (Engine Spec §6.5).",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "stage_secret_added",
+            "secret_exposure_widened",
+            "egress_with_secrets",
+            "image_outside_catalogue",
+            "commands_with_egress",
+            "environment_target",
+            "environment_promote_from",
+            "environment_domains",
+            "production_policy_relaxed",
+            "pipeline_secret_added"
+          ]
+        },
+        "file": {
+          "type": "string"
+        },
+        "pointer": {
+          "type": "string",
+          "description": "RFC 6901 JSON Pointer in the new configuration."
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "file",
+        "pointer",
+        "message"
+      ]
     }
   }
 }

@@ -1042,6 +1042,84 @@ export interface ProjectArchiveResult {
   project: Project;
 }
 /**
+ * project.config.approve: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectConfigApproveInput".
+ */
+export interface ProjectConfigApproveInput {
+  /**
+   * SHA-256, lowercase hex, from project.config.review.
+   */
+  config_hash: string;
+}
+/**
+ * project.config.approve: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectConfigApproveResult".
+ */
+export interface ProjectConfigApproveResult {
+  approved_hash: string;
+  /**
+   * How many sensitive changes were approved.
+   */
+  changes: number;
+}
+/**
+ * project.config.review: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectConfigReviewInput".
+ */
+export interface ProjectConfigReviewInput {}
+/**
+ * project.config.review: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectConfigReviewResult".
+ */
+export interface ProjectConfigReviewResult {
+  /**
+   * The configuration under review: 64 lowercase hex digits (Config Spec §3.8).
+   */
+  config_hash: string;
+  /**
+   * The last approved configuration hash; null before the first approval.
+   */
+  approved_hash: string | null;
+  /**
+   * No approval yet: compared with an empty configuration, so every sensitive part is listed.
+   */
+  first: boolean;
+  changes: SensitiveChange[];
+}
+/**
+ * A security-sensitive configuration change (Engine Spec §6.5).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SensitiveChange".
+ */
+export interface SensitiveChange {
+  kind:
+    | "stage_secret_added"
+    | "secret_exposure_widened"
+    | "egress_with_secrets"
+    | "image_outside_catalogue"
+    | "commands_with_egress"
+    | "environment_target"
+    | "environment_promote_from"
+    | "environment_domains"
+    | "production_policy_relaxed"
+    | "pipeline_secret_added";
+  file: string;
+  /**
+   * RFC 6901 JSON Pointer in the new configuration.
+   */
+  pointer: string;
+  message: string;
+}
+/**
  * project.get: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -1117,6 +1195,17 @@ export interface ProjectGetResult {
           rule: string;
           reason: string;
         }[];
+        /**
+         * Against the last approved configuration (E13-06); null when the files can't all be read.
+         */
+        review: {
+          /**
+           * Sensitive changes wait for approval: runs that use this configuration are held.
+           */
+          needed: boolean;
+          first: boolean;
+          changes: number;
+        } | null;
       };
   next_action: {
     /**

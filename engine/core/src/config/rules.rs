@@ -13,7 +13,7 @@
 //! JSON Pointer of the node it is about.
 
 mod dependencies;
-mod environments;
+pub(crate) mod environments;
 mod general;
 mod pipeline;
 mod project;

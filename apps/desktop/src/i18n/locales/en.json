@@ -31,6 +31,7 @@
     "job": "Job",
     "project": "Project",
     "projectSettings": "Project settings",
+    "configReview": "Configuration review",
     "design": "Design system"
   },
   "shell": {
@@ -773,7 +774,10 @@
       "warnings": "{count, plural, one {# warning} other {# warnings}}: runs aren't blocked.",
       "error": "Error",
       "warning": "Warning",
-      "notChecked": "{count, plural, one {# check} other {# checks}} couldn't run yet, because what they need isn't available."
+      "notChecked": "{count, plural, one {# check} other {# checks}} couldn't run yet, because what they need isn't available.",
+      "reviewNeeded": "{count, plural, one {# change affects} other {# changes affect}} where secrets go. Runs wait until you approve.",
+      "reviewFirst": "Review where this configuration sends secrets before its first run.",
+      "review": "Review changes"
     },
     "environments": {
       "title": "Environments",
@@ -786,6 +790,31 @@
     "runs": {
       "title": "Recent runs",
       "none": "No runs yet. Runs appear once your pipeline is set up."
+    }
+  },
+  "configReview": {
+    "back": "Back to the project",
+    "loading": "Comparing with the last approved configuration…",
+    "title": "Review configuration changes",
+    "titleFirst": "Review this project's configuration",
+    "intro": "These changes since the last approved configuration decide where secrets can go. Runs that use this configuration wait until you approve it.",
+    "introFirst": "This is the project's first review. These parts of its configuration decide where secrets can go. Runs wait until you approve them.",
+    "none": "Nothing to review: no change since the last approval affects where secrets go.",
+    "how": "Approving asks you to confirm the same list in a system dialog. Approve only changes you made or expected; if you didn't, find out who changed .veltrix/ first.",
+    "approve": "Approve…",
+    "approved": "Configuration approved",
+    "failed": "Couldn't approve the configuration",
+    "why": {
+      "stage_secret_added": "A stage that receives a secret can use it, or send it anywhere it can reach.",
+      "secret_exposure_widened": "A secret as a file or in the image build is easier to copy out, and may end up inside the image.",
+      "egress_with_secrets": "With internet access, a stage could send its secrets outside your computer.",
+      "image_outside_catalogue": "An image from outside the catalogue isn't checked by VELTRIX, and it runs with this stage's secrets.",
+      "commands_with_egress": "New commands in a stage with secrets and internet access could send those secrets out.",
+      "environment_target": "Deployments, and the environment's secrets, go to this server.",
+      "environment_promote_from": "This decides which releases may reach this environment.",
+      "environment_domains": "These are the addresses the app is served at, with its certificates.",
+      "production_policy_relaxed": "A weaker production check lets more through without stopping it.",
+      "pipeline_secret_added": "Pipeline secrets can be given to test and build stages."
     }
   },
   "projectSettings": {

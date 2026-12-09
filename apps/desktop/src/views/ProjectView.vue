@@ -9,7 +9,7 @@ import type { ProjectGetResult } from "@veltrix/ipc-types";
 import { CircleCheck, CircleX, GitBranch, ShieldAlert } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute } from "vue-router";
+import { RouterLink, useRoute } from "vue-router";
 import ProjectSettings from "@/components/projects/ProjectSettings.vue";
 import TrustPrompt from "@/components/projects/TrustPrompt.vue";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -367,6 +367,21 @@ function trustDone() {
                   <span data-user-text>{{ f.message }}</span>
                 </li>
               </ul>
+              <div
+                v-if="config.review?.needed"
+                class="flex flex-col items-start gap-2 rounded-md bg-warning-bg px-3 py-2 text-sm"
+                data-config="review"
+              >
+                <p>
+                  {{ config.review.first ? t("project.config.reviewFirst") : t("project.config.reviewNeeded", { count: config.review.changes }) }}
+                </p>
+                <RouterLink
+                  :to="{ name: 'config-review', params: { projectId: id } }"
+                  class="font-medium underline"
+                >
+                  {{ t("project.config.review") }}
+                </RouterLink>
+              </div>
               <p
                 v-if="config.not_checked.length"
                 class="text-sm text-fg-secondary"

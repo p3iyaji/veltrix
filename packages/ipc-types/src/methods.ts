@@ -38,6 +38,10 @@ import type {
   ProjectAddResult,
   ProjectArchiveInput,
   ProjectArchiveResult,
+  ProjectConfigApproveInput,
+  ProjectConfigApproveResult,
+  ProjectConfigReviewInput,
+  ProjectConfigReviewResult,
   ProjectGetInput,
   ProjectGetResult,
   ProjectListInput,
@@ -105,6 +109,8 @@ export const METHODS = {
   "logs.read": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.add": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.archive": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "project.config.approve": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "project.config.review": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.move": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -150,6 +156,8 @@ export interface MethodTypes {
   "logs.read": { input: LogsReadInput; result: LogsReadResult };
   "project.add": { input: ProjectAddInput; result: ProjectAddResult };
   "project.archive": { input: ProjectArchiveInput; result: ProjectArchiveResult };
+  "project.config.approve": { input: ProjectConfigApproveInput; result: ProjectConfigApproveResult };
+  "project.config.review": { input: ProjectConfigReviewInput; result: ProjectConfigReviewResult };
   "project.get": { input: ProjectGetInput; result: ProjectGetResult };
   "project.list": { input: ProjectListInput; result: ProjectListResult };
   "project.move": { input: ProjectMoveInput; result: ProjectMoveResult };
