@@ -1,0 +1,27 @@
+{
+  "description": "What each negative case (invalid/*.json) starts from: an example in schemas/veltrix/v1/examples, and a context in which it passes every check. A case's own `context` changes these.",
+  "context": {
+    "today": "2026-12-09",
+    "branches": [
+      "main"
+    ],
+    "for_run": true,
+    "catalogue": {
+      "bundle": "schemas/catalogue/v1/examples/bundle",
+      "as_version": "2026.11.1",
+      "newest": "2026.12.1"
+    }
+  },
+  "repos": {
+    "laravel": {
+      "composer.json": "{\"require\":{\"php\":\"^8.3\"}}",
+      "package.json": "{\"engines\":{\"node\":\">=20\"}}"
+    },
+    "nextjs": {
+      "package.json": "{\"engines\":{\"node\":\">=20 <25\"}}"
+    },
+    "vite-spa": {
+      ".nvmrc": "22\n"
+    }
+  }
+}

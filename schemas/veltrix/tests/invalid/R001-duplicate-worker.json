@@ -1,0 +1,21 @@
+{
+  "rule": "R001",
+  "description": "Two workers with one name.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "add",
+        "path": "/processes/workers/-",
+        "value": {
+          "name": "queue",
+          "command": [
+            "php",
+            "artisan",
+            "queue:work"
+          ]
+        }
+      }
+    ]
+  }
+}

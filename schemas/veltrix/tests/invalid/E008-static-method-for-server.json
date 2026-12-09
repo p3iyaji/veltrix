@@ -1,0 +1,14 @@
+{
+  "rule": "E008",
+  "description": "The static method for a server app.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "replace",
+        "path": "/deploy/method",
+        "value": "static"
+      }
+    ]
+  }
+}

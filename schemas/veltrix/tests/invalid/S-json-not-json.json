@@ -1,0 +1,10 @@
+{
+  "rule": "S:json",
+  "file": ".veltrix/pipeline.json",
+  "pointer": "",
+  "description": "A file that isn't JSON.",
+  "base": "laravel",
+  "raw": {
+    ".veltrix/pipeline.json": "{ \"schema_version\": 1, }"
+  }
+}

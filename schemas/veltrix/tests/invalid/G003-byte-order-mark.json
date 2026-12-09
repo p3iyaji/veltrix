@@ -1,0 +1,8 @@
+{
+  "rule": "G003",
+  "description": "A byte-order mark before the JSON.",
+  "base": "laravel",
+  "raw": {
+    ".veltrix/project.json": "﻿{\"schema_version\":1}"
+  }
+}

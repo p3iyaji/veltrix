@@ -1,0 +1,14 @@
+{
+  "rule": "R003",
+  "description": "A Node.js app needs its package manager.",
+  "base": "nextjs",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "replace",
+        "path": "/package_managers",
+        "value": {}
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "rule": "R005",
+  "description": "An ssr app needs a build script.",
+  "base": "nextjs",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "remove",
+        "path": "/build/script"
+      }
+    ]
+  }
+}

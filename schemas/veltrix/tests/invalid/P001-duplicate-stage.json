@@ -1,0 +1,14 @@
+{
+  "rule": "P001",
+  "description": "Two stages with one id.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/stages/2/id",
+        "value": "static-analysis"
+      }
+    ]
+  }
+}

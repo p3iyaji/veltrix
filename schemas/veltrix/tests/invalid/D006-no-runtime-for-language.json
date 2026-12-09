@@ -1,0 +1,13 @@
+{
+  "rule": "D006",
+  "description": "A PHP app without a PHP runtime.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/dependencies.json": [
+      {
+        "op": "remove",
+        "path": "/runtimes/php"
+      }
+    ]
+  }
+}

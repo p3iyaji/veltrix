@@ -1,0 +1,28 @@
+{
+  "rule": "P013",
+  "description": "Two builds before a deployment, and no release_from.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/stages/-",
+        "value": {
+          "id": "build-2",
+          "type": "image_build",
+          "depends_on": [
+            "tests"
+          ]
+        }
+      },
+      {
+        "op": "replace",
+        "path": "/stages/5/depends_on",
+        "value": [
+          "build",
+          "build-2"
+        ]
+      }
+    ]
+  }
+}

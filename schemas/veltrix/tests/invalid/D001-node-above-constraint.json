@@ -1,0 +1,14 @@
+{
+  "rule": "D001",
+  "description": "The selected Node.js line is above the constraint.",
+  "base": "nextjs",
+  "patch": {
+    ".veltrix/dependencies.json": [
+      {
+        "op": "replace",
+        "path": "/runtimes/node/selected",
+        "value": "25"
+      }
+    ]
+  }
+}

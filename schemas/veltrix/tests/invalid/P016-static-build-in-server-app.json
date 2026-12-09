@@ -1,0 +1,24 @@
+{
+  "rule": "P016",
+  "description": "A server app builds an image, not a static site.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/stages/4",
+        "value": {
+          "id": "build",
+          "type": "static_build",
+          "depends_on": [
+            "tests"
+          ],
+          "commands": [
+            "npm run build"
+          ],
+          "output": "public"
+        }
+      }
+    ]
+  }
+}

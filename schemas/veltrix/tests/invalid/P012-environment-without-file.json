@@ -1,0 +1,14 @@
+{
+  "rule": "P012",
+  "description": "A deployment to an environment with no file.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/stages/5/environment",
+        "value": "qa"
+      }
+    ]
+  }
+}

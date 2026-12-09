@@ -1,0 +1,14 @@
+{
+  "rule": "R002",
+  "description": "The migration task must touch the database.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "replace",
+        "path": "/processes/release_tasks/0/touches_database",
+        "value": false
+      }
+    ]
+  }
+}

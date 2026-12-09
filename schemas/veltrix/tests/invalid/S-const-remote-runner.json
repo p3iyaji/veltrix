@@ -1,0 +1,16 @@
+{
+  "rule": "S:const",
+  "file": ".veltrix/pipeline.json",
+  "pointer": "/defaults/runner",
+  "description": "The remote runner isn't in version 1.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/defaults/runner",
+        "value": "remote"
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "rule": "S:not",
+  "file": ".veltrix/environments/production.json",
+  "pointer": "/target",
+  "description": "Production can't deploy to this computer.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "replace",
+        "path": "/target",
+        "value": "local"
+      }
+    ]
+  }
+}

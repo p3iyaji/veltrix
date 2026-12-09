@@ -1,0 +1,14 @@
+{
+  "rule": "E013",
+  "description": "Production only warns when tests fail.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "add",
+        "path": "/policies/tests_failed",
+        "value": "warn"
+      }
+    ]
+  }
+}

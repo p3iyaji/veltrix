@@ -1,0 +1,14 @@
+{
+  "rule": "E008",
+  "description": "A static app deploys with the static method.",
+  "base": "vite-spa",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "replace",
+        "path": "/deploy/method",
+        "value": "compose"
+      }
+    ]
+  }
+}

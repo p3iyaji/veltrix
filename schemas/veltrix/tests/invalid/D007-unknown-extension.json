@@ -1,0 +1,14 @@
+{
+  "rule": "D007",
+  "description": "A PHP extension the catalogue doesn't know.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/dependencies.json": [
+      {
+        "op": "add",
+        "path": "/php_extensions/-",
+        "value": "made_up"
+      }
+    ]
+  }
+}

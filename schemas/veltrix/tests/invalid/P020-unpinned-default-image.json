@@ -1,0 +1,14 @@
+{
+  "rule": "P020",
+  "description": "A default image neither from the catalogue nor pinned.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/defaults/image",
+        "value": "php:8.4-cli"
+      }
+    ]
+  }
+}

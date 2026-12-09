@@ -1,0 +1,16 @@
+{
+  "rule": "S:const",
+  "file": ".veltrix/project.json",
+  "pointer": "/app/type",
+  "description": "A Laravel app can't be static.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "replace",
+        "path": "/app/type",
+        "value": "static"
+      }
+    ]
+  }
+}

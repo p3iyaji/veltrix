@@ -1,0 +1,19 @@
+{
+  "rule": "S:pattern",
+  "file": ".veltrix/pipeline.json",
+  "pointer": "/triggers/2/cron",
+  "description": "A schedule that isn't a five-field cron.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/triggers/-",
+        "value": {
+          "type": "schedule",
+          "cron": "every day"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "rule": "P002",
+  "description": "depends_on names a missing stage.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/stages/1/depends_on",
+        "value": [
+          "setup"
+        ]
+      }
+    ]
+  }
+}

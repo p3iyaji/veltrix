@@ -1,0 +1,14 @@
+{
+  "rule": "E001",
+  "description": "The name differs from the file name.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "replace",
+        "path": "/name",
+        "value": "prod"
+      }
+    ]
+  }
+}

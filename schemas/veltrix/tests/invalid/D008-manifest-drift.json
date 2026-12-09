@@ -1,0 +1,10 @@
+{
+  "rule": "D008",
+  "description": "composer.json now declares another constraint.",
+  "base": "laravel",
+  "context": {
+    "repo": {
+      "composer.json": "{\"require\":{\"php\":\"^8.4\"}}"
+    }
+  }
+}

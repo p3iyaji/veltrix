@@ -1,0 +1,15 @@
+{
+  "rule": "S:required",
+  "file": ".veltrix/project.json",
+  "pointer": "/processes/web",
+  "description": "A server app needs a web process.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "remove",
+        "path": "/processes/web"
+      }
+    ]
+  }
+}

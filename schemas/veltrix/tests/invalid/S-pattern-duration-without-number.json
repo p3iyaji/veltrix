@@ -1,0 +1,16 @@
+{
+  "rule": "S:pattern",
+  "file": ".veltrix/pipeline.json",
+  "pointer": "/stages/3/timeout",
+  "description": "A duration needs a number.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/stages/3/timeout",
+        "value": "h"
+      }
+    ]
+  }
+}

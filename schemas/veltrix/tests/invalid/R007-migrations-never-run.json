@@ -1,0 +1,13 @@
+{
+  "rule": "R007",
+  "description": "A migration tool, but no task runs it.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "remove",
+        "path": "/migrations/release_task"
+      }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "rule": "P021",
+  "description": "A branch filter that matches no branch.",
+  "base": "laravel",
+  "context": {
+    "branches": [
+      "develop"
+    ]
+  }
+}

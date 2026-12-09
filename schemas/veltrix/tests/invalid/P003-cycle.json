@@ -1,0 +1,16 @@
+{
+  "rule": "P003",
+  "description": "Two stages depend on each other.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/stages/0/depends_on",
+        "value": [
+          "tests"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "rule": "S:propertyNames",
+  "file": ".veltrix/environments/production.json",
+  "pointer": "/variables/db_host",
+  "description": "Variable names are upper case.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "add",
+        "path": "/variables/db_host",
+        "value": "x"
+      }
+    ]
+  }
+}

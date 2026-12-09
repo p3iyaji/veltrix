@@ -1,0 +1,14 @@
+{
+  "rule": "E014",
+  "description": "A variable holding a key-like value.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/staging.json": [
+      {
+        "op": "add",
+        "path": "/variables/STRIPE_LIVE",
+        "value": "sk9Qz4Lm2Xv7Rb1Tn8Wc3Ye6Hf5Jg0Kd"
+      }
+    ]
+  }
+}
