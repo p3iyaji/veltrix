@@ -14,12 +14,13 @@
 use serde_json::Value;
 
 use super::{Finding, strict_json};
-use crate::validate::{self, Violation};
+use crate::validate::Violation;
 
 /// The `schema_version` this engine reads, for every file type.
 pub const SCHEMA_VERSION: u64 = 1;
 
-const SCHEMAS: &[(&str, &str)] = &[
+/// The version 1 schema texts, by name.
+pub(crate) const SCHEMAS: &[(&str, &str)] = &[
     (
         "common.schema.json",
         include_str!("../../../../schemas/veltrix/v1/common.schema.json"),
@@ -45,16 +46,6 @@ const SCHEMAS: &[(&str, &str)] = &[
         include_str!("../../../../schemas/veltrix/v1/templates-lock.schema.json"),
     ),
 ];
-
-fn schemas() -> &'static [(&'static str, Value)] {
-    static PARSED: std::sync::OnceLock<Vec<(&'static str, Value)>> = std::sync::OnceLock::new();
-    PARSED.get_or_init(|| {
-        SCHEMAS
-            .iter()
-            .map(|(n, t)| (*n, serde_json::from_str(t).unwrap_or(Value::Bool(false))))
-            .collect()
-    })
-}
 
 /// The kinds of `.veltrix/` file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,7 +77,8 @@ impl Kind {
         })
     }
 
-    fn schema(self) -> &'static str {
+    /// The version 1 schema's name.
+    pub(crate) fn schema(self) -> &'static str {
         match self {
             Self::Project => "project.schema.json",
             Self::Dependencies => "dependencies.schema.json",
@@ -109,44 +101,11 @@ pub fn load(path: &str, bytes: &[u8]) -> Result<Value, Vec<Finding>> {
     }
 }
 
-/// Validates `value`, the contents of the configuration file at `path`, against its schema.
-/// A path that isn't a configuration file gives one finding.
+/// Validates `value`, the contents of the configuration file at `path`, against its own
+/// version's schema ([`super::versions::Registry::production`]). A path that isn't a
+/// configuration file gives one finding.
 pub fn validate(path: &str, value: &Value) -> Vec<Finding> {
-    let Some(kind) = Kind::of(path) else {
-        return vec![Finding::error(
-            path,
-            "",
-            "S:file",
-            "config.unknown_file",
-            "This isn't a VELTRIX configuration file.",
-        )];
-    };
-    if let Some(n) = value.get("schema_version").and_then(Value::as_u64)
-        && n > SCHEMA_VERSION
-    {
-        return vec![Finding::error(
-            path,
-            "/schema_version",
-            "G002",
-            "config.schema_too_new",
-            format!(
-                "This file uses schema version {n}, written by a newer VELTRIX. This version reads up to {SCHEMA_VERSION}: update VELTRIX to use it."
-            ),
-        )];
-    }
-    let all = schemas();
-    let docs: Vec<(&str, &Value)> = all.iter().map(|(n, v)| (*n, v)).collect();
-    let schema = all
-        .iter()
-        .find(|(n, _)| *n == kind.schema())
-        .map_or(&Value::Null, |(_, v)| v);
-    let mut findings: Vec<Finding> = validate::validate_in(&docs, schema, value)
-        .into_iter()
-        .map(|v| finding(path, &v))
-        .collect();
-    // One finding per place and rule: alternatives that all fail say the same thing.
-    findings.dedup_by(|a, b| a.pointer == b.pointer && a.rule == b.rule && a.message == b.message);
-    findings
+    super::versions::Registry::production().validate(path, value)
 }
 
 /// The last token of a pointer, unescaped: the field or index it names.
@@ -160,7 +119,7 @@ fn last_token(pointer: &str) -> String {
 }
 
 /// A violation as a finding, in plain language.
-fn finding(path: &str, v: &Violation) -> Finding {
+pub(crate) fn finding(path: &str, v: &Violation) -> Finding {
     let keyword = if v.keyword.is_empty() {
         "schema"
     } else {

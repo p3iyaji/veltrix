@@ -84,6 +84,17 @@ pub fn validate_in(docs: &[(&str, &Value)], schema: &Value, value: &Value) -> Ve
     run(&Ctx { root: schema, docs }, schema, value)
 }
 
+/// Validates `value` against `schema`, a part of the document `root` (such as one of its
+/// `$defs`): `$ref`s resolve within `root` and, by name, in `docs`.
+pub fn validate_at(
+    docs: &[(&str, &Value)],
+    root: &Value,
+    schema: &Value,
+    value: &Value,
+) -> Vec<Violation> {
+    run(&Ctx { root, docs }, schema, value)
+}
+
 fn run(ctx: &Ctx<'_>, schema: &Value, value: &Value) -> Vec<Violation> {
     let mut out = Vec::new();
     check(ctx, schema, value, "", 0, &mut out);
