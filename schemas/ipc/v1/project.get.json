@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.veltrix.dev/ipc/v1/project.get.json",
   "title": "project.get",
-  "description": "The project in meta.project_id, which is required (E11-03; owner decisions 2026-12-09): the project, a Git summary of its folder, whether it has VELTRIX configuration, and its one suggested next action. Archived projects can be read; an unknown one gives PROJECT_NOT_FOUND. Git problems don't fail the call: git.state is then unavailable.",
+  "description": "The project in meta.project_id, which is required (E11-03; owner decisions 2026-12-09): the project, a Git summary of its folder, its VELTRIX configuration, checked (E13-05), and its one suggested next action. Archived projects can be read; an unknown one gives PROJECT_NOT_FOUND. Git problems don't fail the call: git.state is then unavailable.",
   "since": "1.0",
   "class": "read",
   "job": false,
@@ -136,20 +136,88 @@
           ]
         },
         "config": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "state": {
-              "type": "string",
-              "enum": [
-                "missing",
-                "present"
-              ],
-              "description": "missing: no .veltrix/ folder yet. present: it exists; checking it comes with E13."
+          "description": "The project's .veltrix/ folder, checked as it is on disk at each call (E13-05; owner decisions 2026-12-09): every file except ui/, committed or not. Edits made outside VELTRIX are seen here; errors block runs until fixed.",
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "const": "missing",
+                  "description": "No .veltrix/ folder yet."
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": [
+                    "valid",
+                    "invalid"
+                  ],
+                  "description": "invalid: at least one error; runs are blocked."
+                },
+                "hash": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "64 lowercase hex digits."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The configuration hash (Config Spec §3.8); null if the folder couldn't be read."
+                },
+                "errors": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "warnings": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "common.json#/$defs/ConfigFinding"
+                  }
+                },
+                "not_checked": {
+                  "type": "array",
+                  "description": "Rules that weren't run, because what they need (the catalogue, for example) isn't available.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "rule": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "rule",
+                      "reason"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "state",
+                "hash",
+                "errors",
+                "warnings",
+                "findings",
+                "not_checked"
+              ]
             }
-          },
-          "required": [
-            "state"
           ]
         },
         "next_action": {

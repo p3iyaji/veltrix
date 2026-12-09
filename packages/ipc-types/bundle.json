@@ -446,6 +446,48 @@
       ],
       "description": "Who is connecting; decides the allow-list (Engine Spec §4.3)."
     },
+    "ConfigFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A problem in a configuration file (Config Spec §7).",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "pointer": {
+          "type": "string",
+          "description": "RFC 6901 JSON Pointer to the node."
+        },
+        "rule": {
+          "type": "string",
+          "description": "G003, P010, or S:<keyword> for structural problems."
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "explanation_id": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "object",
+          "description": "An unambiguous fix, when there is one."
+        }
+      },
+      "required": [
+        "file",
+        "pointer",
+        "rule",
+        "severity",
+        "message",
+        "explanation_id"
+      ]
+    },
     "EngineDebugLoggingInput": {
       "type": "object",
       "additionalProperties": false,
@@ -1297,6 +1339,7 @@
         "UPDATE_NONE",
         "UPDATE_NOT_CONFIGURED",
         "VALIDATION_CONFIG_DRIFT",
+        "VALIDATION_CONFIG_INVALID",
         "VALIDATION_PIPELINE",
         "VALIDATION_SCHEMA",
         "VAULT_CORRUPT",
@@ -1932,20 +1975,88 @@
           ]
         },
         "config": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "state": {
-              "type": "string",
-              "enum": [
-                "missing",
-                "present"
-              ],
-              "description": "missing: no .veltrix/ folder yet. present: it exists; checking it comes with E13."
+          "description": "The project's .veltrix/ folder, checked as it is on disk at each call (E13-05; owner decisions 2026-12-09): every file except ui/, committed or not. Edits made outside VELTRIX are seen here; errors block runs until fixed.",
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "const": "missing",
+                  "description": "No .veltrix/ folder yet."
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": [
+                    "valid",
+                    "invalid"
+                  ],
+                  "description": "invalid: at least one error; runs are blocked."
+                },
+                "hash": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "64 lowercase hex digits."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The configuration hash (Config Spec §3.8); null if the folder couldn't be read."
+                },
+                "errors": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "warnings": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ConfigFinding"
+                  }
+                },
+                "not_checked": {
+                  "type": "array",
+                  "description": "Rules that weren't run, because what they need (the catalogue, for example) isn't available.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "rule": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "rule",
+                      "reason"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "state",
+                "hash",
+                "errors",
+                "warnings",
+                "findings",
+                "not_checked"
+              ]
             }
-          },
-          "required": [
-            "state"
           ]
         },
         "next_action": {

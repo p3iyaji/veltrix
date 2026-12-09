@@ -767,7 +767,13 @@
     "config": {
       "title": "Configuration",
       "missing": "No VELTRIX configuration yet. It's written when your project is analysed.",
-      "present": "Found in .veltrix/. Checking it isn't available yet."
+      "valid": "Valid",
+      "invalid": "Configuration invalid",
+      "blocked": "Runs are blocked until {count, plural, one {this error is} other {these # errors are}} fixed in .veltrix/.",
+      "warnings": "{count, plural, one {# warning} other {# warnings}}: runs aren't blocked.",
+      "error": "Error",
+      "warning": "Warning",
+      "notChecked": "{count, plural, one {# check} other {# checks}} couldn't run yet, because what they need isn't available."
     },
     "environments": {
       "title": "Environments",

@@ -22,7 +22,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 /// The engine's session window, found by class and owning process.
 fn session_window(pid: u32) -> HWND {
     let class: Vec<u16> = SESSION_WINDOW_CLASS.encode_utf16().chain(Some(0)).collect();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + common::PATIENCE;
     loop {
         let mut after: HWND = null_mut();
         loop {

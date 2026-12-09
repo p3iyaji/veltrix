@@ -525,13 +525,12 @@ impl EngineOps {
             .map_err(db_error)?
             .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
         let path = std::path::PathBuf::from(project["path"].as_str().unwrap_or_default());
-        let config = if path.join(".veltrix").is_dir() {
-            "present"
-        } else {
-            "missing"
-        };
-        let (git, undecided) = match self.git_summary(&project).await {
-            Ok((git, decision)) => (git, matches!(decision, trust::Decision::Undecided { .. })),
+        let (git, undecided, branches) = match self.git_summary(&project).await {
+            Ok((git, decision, branches)) => (
+                git,
+                matches!(decision, trust::Decision::Undecided { .. }),
+                Some(branches),
+            ),
             Err(e) => (
                 json!({
                     "state": "unavailable",
@@ -539,21 +538,111 @@ impl EngineOps {
                     "message": e.message,
                 }),
                 false,
+                None,
             ),
         };
+        let config = self
+            .config_status(id, &project, &path, branches.as_deref())
+            .await?;
         let next = crate::projects::next_action(undecided, &project)
             .map(|(id, available)| json!({ "id": id, "available": available }));
         Ok(json!({
             "project": project,
             "git": git,
-            "config": { "state": config },
+            "config": config,
             "next_action": next,
         }))
     }
 
+    /// Checks the project's `.veltrix/` folder as it is on disk (Engine Spec §9.2; E13-05) and
+    /// records the result: `{state: "missing"}`, or `valid` / `invalid` with the findings.
+    async fn config_status(
+        &self,
+        id: [u8; 16],
+        project: &Value,
+        path: &std::path::Path,
+        branches: Option<&[String]>,
+    ) -> Result<Value, RpcError> {
+        use crate::config::drift;
+        use crate::config::rules::{Bundle, Catalogue, Context, DirRepo};
+        let db = self.database()?;
+        let folder = match drift::read_folder(path) {
+            Ok(Some(folder)) => folder,
+            Ok(None) => return Ok(json!({ "state": "missing" })),
+            Err(e) => {
+                return Ok(json!({
+                    "state": "invalid",
+                    "hash": null,
+                    "errors": 1,
+                    "warnings": 0,
+                    "findings": [crate::config::Finding::error(
+                        ".veltrix/",
+                        "",
+                        "S:file",
+                        "config.unreadable",
+                        format!("`.veltrix/` couldn't be read: {e}."),
+                    ).json()],
+                    "not_checked": [],
+                }));
+            }
+        };
+        // The catalogue: the newest this engine has, and the one dependencies.json names.
+        let named_version = folder
+            .files
+            .get(crate::config::rules::DEPENDENCIES)
+            .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+            .and_then(|d| d["catalogue_version"].as_str().map(str::to_owned));
+        let catalogue = match crate::catalogue::head(db).await.map_err(db_error)? {
+            None => None,
+            Some(head) => {
+                let dir = match &named_version {
+                    Some(v) if *v == head.version => Some(head.path.clone()),
+                    Some(v) => {
+                        let v = v.clone();
+                        db.read(move |c| {
+                            use rusqlite::OptionalExtension;
+                            c.query_row(
+                                "SELECT local_path FROM catalogue_versions WHERE version = ?1",
+                                [v],
+                                |r| r.get::<_, String>(0),
+                            )
+                            .optional()
+                        })
+                        .await
+                        .map_err(db_error)?
+                        .map(std::path::PathBuf::from)
+                    }
+                    None => None,
+                };
+                Some(Catalogue {
+                    newest: head.version.clone(),
+                    named: dir.as_deref().and_then(Bundle::from_dir),
+                })
+            }
+        };
+        let repository = DirRepo::new(project["repository"].as_str().unwrap_or_default());
+        let status = {
+            let ctx = Context {
+                repo: Some(&repository),
+                catalogue: catalogue.as_ref(),
+                branches,
+                today: crate::catalogue::now().chars().take(10).collect(),
+                for_run: false,
+            };
+            drift::check(&folder, &ctx)
+        };
+        drift::record(db, id, &status, crate::catalogue::now())
+            .await
+            .map_err(db_error)?;
+        Ok(status.json())
+    }
+
     /// The branch, the last commit in the project's folder, and how many paths in it changed,
     /// read with the trust the repository has now (reduced until trusted).
-    async fn git_summary(&self, project: &Value) -> Result<(Value, trust::Decision), RpcError> {
+    async fn git_summary(
+        &self,
+        project: &Value,
+    ) -> Result<(Value, trust::Decision, Vec<String>), RpcError> {
         use crate::git::cli::{RepoPath, Rev};
         let cli = self.git_cli()?;
         let repository =
@@ -598,6 +687,20 @@ impl EngineOps {
         } else {
             None
         };
+        // Branch names as filters see them: `main`, and remote ones without the remote's name.
+        let branches = cli
+            .branches(&repo, &token)
+            .await?
+            .into_iter()
+            .filter_map(|b| {
+                if let Some(local) = b.name.strip_prefix("refs/heads/") {
+                    return Some(local.to_owned());
+                }
+                let remote = b.name.strip_prefix("refs/remotes/")?;
+                let (_, name) = remote.split_once('/')?;
+                (name != "HEAD").then(|| name.to_owned())
+            })
+            .collect();
         Ok((
             json!({
                 "state": "ready",
@@ -609,6 +712,7 @@ impl EngineOps {
                 "behind": status.branch.behind,
             }),
             decision,
+            branches,
         ))
     }
 
@@ -1996,6 +2100,131 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn project_get_checks_the_configuration_and_sees_outside_edits() {
+        use crate::git::cli::{Repo, Trust};
+        let t = crate::test_support::TempDir::new("ops-config");
+        let git = match crate::git::detect(&crate::git::Search::system()).await {
+            crate::git::Detection::Ready(g) => g,
+            other => panic!("tests need Git 2.34+: {other:?}"),
+        };
+        let cli = GitCli::new(git.path.clone(), t.path().join("no-hooks")).unwrap();
+        let state = Arc::new(GitState::new());
+        state.set(crate::git::Detection::Ready(git));
+        state.set_cli(cli.clone());
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::workspaces::ensure_default(&db).await.unwrap();
+        let ops = EngineOps::new(Lifecycle::new())
+            .with_database(db.clone())
+            .with_git(state);
+        let s = session();
+        let ws = ops
+            .dispatch(&s, &req("workspace.list", json!({})))
+            .await
+            .unwrap()["workspaces"][0]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let repo = t.path().join("app");
+        std::fs::create_dir_all(&repo).unwrap();
+        cli.command(&Repo::new(&repo, Trust::Full), "init")
+            .flag("-q")
+            .writes()
+            .run(&crate::cancel::CancelToken::new())
+            .await
+            .unwrap();
+        let added = ops
+            .dispatch(
+                &s,
+                &req(
+                    "project.add",
+                    json!({ "path": repo.to_string_lossy(), "workspace_id": ws }),
+                ),
+            )
+            .await
+            .unwrap();
+        let id = added["project"]["project_id"].as_str().unwrap().to_owned();
+        let get = || Call {
+            meta: crate::registry::Meta {
+                project_id: Some(id.clone()),
+                ..Default::default()
+            },
+            ..req("project.get", json!({}))
+        };
+
+        // The Laravel example, as if written by VELTRIX.
+        let examples = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schemas/veltrix/v1/examples/laravel");
+        for f in [
+            "project.json",
+            "dependencies.json",
+            "pipeline.json",
+            "templates.lock",
+        ] {
+            std::fs::create_dir_all(repo.join(".veltrix/environments")).unwrap();
+            std::fs::copy(examples.join(f), repo.join(".veltrix").join(f)).unwrap();
+        }
+        for f in ["staging.json", "production.json"] {
+            std::fs::copy(
+                examples.join("environments").join(f),
+                repo.join(".veltrix/environments").join(f),
+            )
+            .unwrap();
+        }
+        let ok = ops.dispatch(&s, &get()).await.unwrap();
+        assert_eq!(ok["config"]["state"], "valid", "{}", ok["config"]);
+        assert_eq!(ok["config"]["errors"], 0);
+        let hash = ok["config"]["hash"].as_str().unwrap().to_owned();
+        assert_eq!(hash.len(), 64);
+        assert!(crate::validate::validate_ipc("ProjectGetResult", &ok).is_empty());
+        // No catalogue is installed, so its rules are listed as not checked.
+        let skipped: Vec<&str> = ok["config"]["not_checked"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|n| n["rule"].as_str())
+            .collect();
+        assert!(skipped.contains(&"D002"), "{skipped:?}");
+
+        // Edited outside VELTRIX so that it no longer validates: invalid, and cached as such.
+        let pipeline = repo.join(".veltrix/pipeline.json");
+        let original = std::fs::read(&pipeline).unwrap();
+        let edited = String::from_utf8(original.clone())
+            .unwrap()
+            .replace(r#""environment": "staging""#, r#""environment": "qa""#);
+        std::fs::write(&pipeline, edited).unwrap();
+        let bad = ops.dispatch(&s, &get()).await.unwrap();
+        assert_eq!(bad["config"]["state"], "invalid");
+        assert_eq!(bad["config"]["errors"], 1);
+        assert!(
+            bad["config"]["findings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|f| f["rule"] == "P012" && f["severity"] == "error")
+        );
+        assert_ne!(bad["config"]["hash"], hash.as_str());
+        let key = crate::ipc::secret::parse_uuid(&id).unwrap();
+        let cached = db
+            .read(move |c| {
+                c.query_row(
+                    "SELECT config_valid, last_config_hash FROM projects WHERE id = ?1",
+                    [key.as_slice()],
+                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+                )
+            })
+            .await
+            .unwrap();
+        assert_eq!(cached.0, 0);
+        assert_eq!(cached.1, bad["config"]["hash"].as_str().unwrap());
+
+        // Fixed: valid again, with the same hash as before.
+        std::fs::write(&pipeline, original).unwrap();
+        let fixed = ops.dispatch(&s, &get()).await.unwrap();
+        assert_eq!(fixed["config"]["state"], "valid");
+        assert_eq!(fixed["config"]["hash"], hash.as_str());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn projects_are_added_from_folders_with_trust_and_git_init() {
         use crate::git::cli::{Repo, Trust};
         let t = crate::test_support::TempDir::new("ops-projects");
@@ -2177,7 +2406,20 @@ mod tests {
         assert_eq!(shop["git"]["commit"]["subject"], "First");
         assert_eq!(shop["git"]["changes"], 0);
         assert!(shop["git"]["branch"].is_string());
-        assert_eq!(shop["config"]["state"], "present");
+        // An empty .veltrix/ is checked (E13-05): the required files are missing.
+        assert_eq!(shop["config"]["state"], "invalid");
+        let rules: Vec<&str> = shop["config"]["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|f| f["rule"].as_str())
+            .collect();
+        assert_eq!(rules, ["G005", "G005"]);
+        assert!(
+            crate::validate::validate_ipc("ProjectGetResult", &shop).is_empty(),
+            "{:?}",
+            crate::validate::validate_ipc("ProjectGetResult", &shop)
+        );
         // Declining settles trust; analysing is next, but discovery isn't built yet.
         let tr = ops
             .dispatch(
