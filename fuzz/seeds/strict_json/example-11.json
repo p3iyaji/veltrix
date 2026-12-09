@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "name": "Storefront",
+  "app": { "language": "node", "framework": "nextjs", "type": "ssr" },
+  "package_managers": { "node": "pnpm" },
+  "build": { "dockerfile": "generated", "script": "build" },
+  "processes": {
+    "web": { "port": 3000, "health_check": { "path": "/api/health" } },
+    "workers": [{ "name": "jobs", "command": ["node", "dist/worker.js"], "count": 1, "queues": ["emails"] }],
+    "release_tasks": [
+      { "name": "migrate", "command": ["pnpm", "exec", "prisma", "migrate", "deploy"], "touches_database": true }
+    ]
+  },
+  "migrations": { "tool": "prisma", "release_task": "migrate", "paths": ["prisma/migrations"] }
+}

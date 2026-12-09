@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "name": "Laravel CI/CD",
+  "triggers": [
+    { "type": "manual" },
+    { "type": "git_poll", "branches": ["main"], "interval": "5m" }
+  ],
+  "defaults": { "image": "catalogue:php-8.4-cli", "timeout": "30m" },
+  "secrets": [{ "name": "TEST_API_KEY", "description": "Sandbox key for the payment provider" }],
+  "stages": [
+    {
+      "id": "install",
+      "type": "dependency_install",
+      "cache": ["vendor", "node_modules"],
+      "commands": ["composer install --no-interaction --prefer-dist", "npm ci", "npm run build"],
+      "artifacts": { "produces": ["workspace"] }
+    },
+    {
+      "id": "static-analysis",
+      "type": "static_analysis",
+      "depends_on": ["install"],
+      "artifacts": { "consumes": ["workspace"] },
+      "commands": ["vendor/bin/phpstan analyse --no-progress"]
+    },
+    {
+      "id": "audit",
+      "type": "vulnerability_audit",
+      "depends_on": ["install"],
+      "artifacts": { "consumes": ["workspace"] },
+      "commands": ["composer audit --format=json", "npm audit --omit=dev --json"],
+      "allow_failure": true
+    },
+    {
+      "id": "tests",
+      "type": "test",
+      "depends_on": ["install"],
+      "artifacts": { "consumes": ["workspace"] },
+      "services": [{ "name": "mysql", "image": "catalogue:mysql-8.4", "env": { "MYSQL_DATABASE": "testing" } }],
+      "env": { "DB_CONNECTION": "mysql", "DB_HOST": "mysql", "DB_DATABASE": "testing" },
+      "secrets": ["TEST_API_KEY"],
+      "commands": ["php artisan test --log-junit=reports/junit.xml"],
+      "reports": { "junit": ["reports/junit.xml"] },
+      "timeout": "20m",
+      "retry": { "max": 1, "on": "infrastructure" }
+    },
+    { "id": "build", "type": "image_build", "depends_on": ["static-analysis", "tests", "audit"] },
+    { "id": "staging", "type": "deployment", "depends_on": ["build"], "environment": "staging", "when": { "branches": ["main"] } },
+    {
+      "id": "approval",
+      "type": "manual_approval",
+      "depends_on": ["staging"],
+      "approval": { "required": 1, "self_approval": "allowed_when_solo" }
+    },
+    { "id": "production", "type": "deployment", "depends_on": ["approval"], "environment": "production" }
+  ]
+}

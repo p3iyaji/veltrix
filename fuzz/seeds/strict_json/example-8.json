@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "name": "production",
+  "kind": "production",
+  "target": "web-1",
+  "deploy": { "method": "compose", "promote_from": "staging" },
+  "domains": [{ "host": "shop.example.com", "primary": true }],
+  "variables": { "NODE_ENV": "production" },
+  "secrets": [{ "name": "DATABASE_URL" }, { "name": "NEXTAUTH_SECRET" }, { "name": "REDIS_URL" }],
+  "policies": { "unknown_risk_migrations": "require_approval" }
+}

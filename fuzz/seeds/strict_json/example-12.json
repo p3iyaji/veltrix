@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "catalogue_version": "2026.11.1",
+  "runtimes": { "node": { "constraint": "22", "constraint_source": ".nvmrc", "selected": "22" } }
+}
