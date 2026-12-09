@@ -2,8 +2,11 @@
 //!
 //! - [`strict_json`]: reading a file strictly (§3.1; E13-01).
 //! - [`schema`]: validating it against its schema (§6, §7, §10; E13-02).
+//! - [`rules`]: the semantic rules across a commit's files, and [`rules::check`], which runs
+//!   everything (§6; E13-03).
 //! - [`Finding`]: a problem in a file, in the shape §7 gives for IPC results and the editor.
 
+pub mod rules;
 pub mod schema;
 pub mod strict_json;
 /// Types for the configuration files, generated from `schemas/veltrix/v1` by cargo-typify
@@ -49,6 +52,11 @@ pub struct Finding {
 }
 
 impl Finding {
+    /// Whether it blocks.
+    pub fn is_error(&self) -> bool {
+        self.severity == Severity::Error
+    }
+
     pub fn error(
         file: &str,
         pointer: impl Into<String>,
