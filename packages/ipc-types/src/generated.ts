@@ -966,6 +966,70 @@ export interface ProjectAddResult {
   };
 }
 /**
+ * project.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectGetInput".
+ */
+export interface ProjectGetInput {}
+/**
+ * project.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectGetResult".
+ */
+export interface ProjectGetResult {
+  project: Project;
+  git:
+    | {
+        state: "ready";
+        /**
+         * The current branch; null when HEAD is detached.
+         */
+        branch: string | null;
+        /**
+         * The newest commit that touches the project's folder; null before the first commit.
+         */
+        commit: {
+          sha: string;
+          subject: string;
+          author: string;
+          /**
+           * The author date, strict ISO 8601.
+           */
+          committed_at: string;
+        } | null;
+        /**
+         * Changed, unmerged and untracked paths in the project's folder.
+         */
+        changes: number;
+        upstream: string | null;
+        ahead: number;
+        behind: number;
+      }
+    | {
+        state: "unavailable";
+        code: string;
+        message: string;
+      };
+  config: {
+    /**
+     * missing: no .veltrix/ folder yet. present: it exists; checking it comes with E13.
+     */
+    state: "missing" | "present";
+  };
+  next_action: {
+    /**
+     * review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it.
+     */
+    id: "review_trust" | "analyse";
+    /**
+     * false when the story that does it isn't built yet: say what's next without a button.
+     */
+    available: boolean;
+  } | null;
+}
+/**
  * project.list: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema

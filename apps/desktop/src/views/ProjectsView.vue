@@ -135,10 +135,11 @@ function trustDone(decision: "trust" | "decline" | undefined) {
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex min-w-0 items-center gap-2">
-              <span
-                class="truncate text-md font-medium"
+              <RouterLink
+                :to="{ name: 'project', params: { projectId: p.project_id } }"
+                class="truncate text-md font-medium underline-offset-4 hover:underline"
                 data-user-text
-              >{{ p.name }}</span>
+              >{{ p.name }}</RouterLink>
               <span
                 v-if="p.git_trust === 'untrusted'"
                 class="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 text-sm text-warning"

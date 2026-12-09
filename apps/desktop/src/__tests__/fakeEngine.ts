@@ -103,6 +103,10 @@ export function createFakeEngine() {
     return i.trust === "none_needed" ? "none_needed" : i.trust === "trusted" ? "trusted" : "untrusted";
   };
   let pickTo: string | null = null;
+  /** project.get's Git summary by project ID, where a test sets one. */
+  const gitSummary: Record<string, unknown> = {};
+  /** Projects with a .veltrix/ folder. */
+  const hasConfig = new Set<string>();
   /** Each project's own settings, by project ID; settings.get with meta.project_id reads them. */
   const projects: Record<string, { mode: string | null }> = {};
   let exportTo: string | undefined;
@@ -218,6 +222,29 @@ export function createFakeEngine() {
       ws.active_projects += 1;
       return { project: { ...p }, trust: inspection(f.repository) };
     },
+    "project.get": (_input: never, meta?: { project_id?: string }) => {
+      const p = projectList.find((x) => x.project_id === meta?.project_id) ?? fail("PROJECT_NOT_FOUND");
+      const i = inspection(p.repository);
+      return {
+        project: { ...p, git_trust: gitTrust(p.repository) },
+        git: gitSummary[p.project_id] ?? {
+          state: "ready",
+          branch: "main",
+          commit: { sha: "a1b2c3d4e5f6", subject: "Add the checkout", author: "Sam", committed_at: "2026-12-09T08:00:00Z" },
+          changes: 2,
+          upstream: "origin/main",
+          ahead: 1,
+          behind: 0,
+        },
+        config: { state: hasConfig.has(p.project_id) ? "present" : "missing" },
+        next_action:
+          i.trust === "undecided"
+            ? { id: "review_trust", available: true }
+            : p.stack.language === null
+              ? { id: "analyse", available: false }
+              : null,
+      };
+    },
     "repository.inspect": (input: { path: string }) => inspection(input.path),
     "repository.trust": (input: { path: string; decision: "trust" | "decline" }) => {
       if (input.decision === "trust" && !trustConfirmed) fail("CONFIRM_DECLINED");
@@ -298,6 +325,8 @@ export function createFakeEngine() {
     /** The projects project.* answers from, the folders they come from, and trust decisions. */
     projectList,
     folders,
+    gitSummary,
+    hasConfig,
     trust,
     /** What the folder picker gives (null: the user cancels). */
     setPickTo(path: string | null) {

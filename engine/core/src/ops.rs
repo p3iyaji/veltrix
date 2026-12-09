@@ -486,6 +486,104 @@ impl EngineOps {
         Ok(json!({ "projects": projects }))
     }
 
+    /// `project.get` with `meta.project_id` (E11-03; owner decisions 2026-12-09): the project,
+    /// a Git summary, whether it has VELTRIX configuration, and its next action. Archived
+    /// projects can be read too.
+    async fn project_get(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let project = crate::projects::get_one(db, id)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
+        let path = std::path::PathBuf::from(project["path"].as_str().unwrap_or_default());
+        let config = if path.join(".veltrix").is_dir() {
+            "present"
+        } else {
+            "missing"
+        };
+        let (git, undecided) = match self.git_summary(&project).await {
+            Ok((git, decision)) => (git, matches!(decision, trust::Decision::Undecided { .. })),
+            Err(e) => (
+                json!({
+                    "state": "unavailable",
+                    "code": e.data["code"].as_str().unwrap_or("GIT_FAILED"),
+                    "message": e.message,
+                }),
+                false,
+            ),
+        };
+        let next = crate::projects::next_action(undecided, &project)
+            .map(|(id, available)| json!({ "id": id, "available": available }));
+        Ok(json!({
+            "project": project,
+            "git": git,
+            "config": { "state": config },
+            "next_action": next,
+        }))
+    }
+
+    /// The branch, the last commit in the project's folder, and how many paths in it changed,
+    /// read with the trust the repository has now (reduced until trusted).
+    async fn git_summary(&self, project: &Value) -> Result<(Value, trust::Decision), RpcError> {
+        use crate::git::cli::{RepoPath, Rev};
+        let cli = self.git_cli()?;
+        let repository =
+            std::path::PathBuf::from(project["repository"].as_str().unwrap_or_default());
+        let root = project["root"].as_str().unwrap_or(".").to_owned();
+        let (repo, decision) = trust::open(&cli, self.database()?, &repository).await?;
+        let token = crate::cancel::CancelToken::new();
+        let status = cli.status(&repo, &token).await?;
+        let changes = status
+            .entries
+            .iter()
+            .filter_map(|e| {
+                use crate::git::cli::StatusEntry as E;
+                match e {
+                    E::Changed { path, .. }
+                    | E::Renamed { path, .. }
+                    | E::Unmerged { path, .. }
+                    | E::Untracked { path } => Some(path),
+                    E::Ignored { .. } => None,
+                }
+            })
+            .filter(|p| crate::projects::in_root(&root, p))
+            .count();
+        let commit = if status.branch.oid.is_some() {
+            let folder = if root == "." {
+                None
+            } else {
+                Some(RepoPath::new(&root)?)
+            };
+            cli.log(&repo, &Rev::Head, folder.as_ref(), 1, &token)
+                .await?
+                .into_iter()
+                .next()
+                .map(|c| {
+                    json!({
+                        "sha": c.oid,
+                        "subject": c.subject,
+                        "author": c.author_name,
+                        "committed_at": c.author_date,
+                    })
+                })
+        } else {
+            None
+        };
+        Ok((
+            json!({
+                "state": "ready",
+                "branch": status.branch.head,
+                "commit": commit,
+                "changes": changes,
+                "upstream": status.branch.upstream,
+                "ahead": status.branch.ahead,
+                "behind": status.branch.behind,
+            }),
+            decision,
+        ))
+    }
+
     /// `project.add {path, workspace_id, name?, init_git?}` (E11-02; owner decisions
     /// 2026-12-09): finds the repository's top folder, initialises Git if asked, scans its
     /// configuration for trust and adds the project.
@@ -1035,6 +1133,7 @@ impl EngineOps {
             "settings.get" => self.settings_get(call).await,
             "settings.project.set" => self.settings_project_set(call).await,
             "project.list" => self.project_list(call).await,
+            "project.get" => self.project_get(call).await,
             "project.add" => self.project_add(call).await,
             "workspace.list" => self.workspace_list(call).await,
             "workspace.create" => self.workspace_create(call).await,
@@ -1970,6 +2069,74 @@ mod tests {
             .map(|p| p["name"].as_str().unwrap().to_owned())
             .collect();
         assert_eq!(names, ["notes", "Shop", "web"]);
+
+        // project.get (E11-03): the Git summary is for the project's folder only.
+        let get = |id: &str| Call {
+            meta: crate::registry::Meta {
+                project_id: Some(id.to_owned()),
+                ..Default::default()
+            },
+            ..req("project.get", json!({}))
+        };
+        let web_id = got["project"]["project_id"].as_str().unwrap().to_owned();
+        std::fs::write(app.join("index.php"), "<?php").unwrap();
+        std::fs::write(repo.join("README.md"), "shop").unwrap();
+        let web = ops.dispatch(&s, &get(&web_id)).await.unwrap();
+        assert_eq!(web["git"]["state"], "ready");
+        assert_eq!(web["git"]["commit"], Value::Null);
+        assert_eq!(web["git"]["changes"], 1);
+        assert_eq!(web["config"]["state"], "missing");
+        // Trust is still undecided, so that comes first.
+        assert_eq!(
+            web["next_action"],
+            json!({ "id": "review_trust", "available": true })
+        );
+        let shop_id = named["project"]["project_id"].as_str().unwrap().to_owned();
+        let user = |args: &[&'static str]| {
+            let (cli, full, token) = (cli.clone(), full.clone(), token.clone());
+            let args = args.to_vec();
+            async move {
+                let mut c = cli
+                    .command(&full, args[0])
+                    .config("user.name=Test")
+                    .config("user.email=test@example.com")
+                    .writes();
+                for a in &args[1..] {
+                    c = c.flag(a);
+                }
+                c.run(&token).await.unwrap();
+            }
+        };
+        user(&["add", "-A"]).await;
+        user(&["commit", "-q", "-m", "First"]).await;
+        std::fs::create_dir(repo.join(".veltrix")).unwrap();
+        let shop = ops.dispatch(&s, &get(&shop_id)).await.unwrap();
+        assert_eq!(shop["git"]["commit"]["subject"], "First");
+        assert_eq!(shop["git"]["changes"], 0);
+        assert!(shop["git"]["branch"].is_string());
+        assert_eq!(shop["config"]["state"], "present");
+        // Declining settles trust; analysing is next, but discovery isn't built yet.
+        let tr = ops
+            .dispatch(
+                &s,
+                &req(
+                    "repository.trust",
+                    json!({ "path": top, "config_hash": got["trust"]["config_hash"], "decision": "decline" }),
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(tr["trust"], "declined");
+        let shop = ops.dispatch(&s, &get(&shop_id)).await.unwrap();
+        assert_eq!(
+            shop["next_action"],
+            json!({ "id": "analyse", "available": false })
+        );
+        let e = ops
+            .dispatch(&s, &get("0190f6a0-0000-7000-8000-000000000999"))
+            .await
+            .unwrap_err();
+        assert_eq!(code(e), "PROJECT_NOT_FOUND");
     }
 
     #[tokio::test]

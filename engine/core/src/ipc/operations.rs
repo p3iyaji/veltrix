@@ -177,6 +177,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "ProjectAddInput",
     },
     Operation {
+        method: "project.get",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "ProjectGetInput",
+    },
+    Operation {
         method: "project.list",
         since: "1.0",
         class: OperationClass::Read,

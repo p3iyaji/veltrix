@@ -232,6 +232,36 @@ fn get(c: &Connection, id: &[u8]) -> rusqlite::Result<Option<Value>> {
     }
 }
 
+/// The project with `id`, archived or not.
+pub async fn get_one(database: &Database, id: [u8; 16]) -> Result<Option<Value>, DbError> {
+    database.read(move |c| get(c, &id)).await
+}
+
+/// The one suggested next step for a project (UX P1; E11-03, owner decisions 2026-12-09):
+/// `(id, available)`. `available` is false when the story that does it isn't built yet, so
+/// the page says what's next without offering a button.
+pub fn next_action(undecided_trust: bool, project: &Value) -> Option<(&'static str, bool)> {
+    if undecided_trust {
+        return Some(("review_trust", true));
+    }
+    let stack = &project["stack"];
+    if stack["language"].is_null() && stack["framework"].is_null() {
+        // Discovery (E14) analyses the project.
+        return Some(("analyse", false));
+    }
+    None
+}
+
+/// Whether a repository path (relative to the top folder, `/` between names) is inside the
+/// project's `root`.
+pub fn in_root(root: &str, path: &str) -> bool {
+    root == "."
+        || path == root
+        || path
+            .strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// Projects, by name: in `workspace` if given, active only unless `include_archived`.
 pub async fn list(
     database: &Database,
@@ -439,6 +469,25 @@ mod tests {
             undecided: false,
             initialised_git: false,
         }
+    }
+
+    #[test]
+    fn the_next_action_reviews_trust_then_analyses() {
+        let bare = json!({ "stack": { "language": null, "framework": null, "app_type": null } });
+        let known =
+            json!({ "stack": { "language": "php", "framework": "laravel", "app_type": "server" } });
+        assert_eq!(next_action(true, &bare), Some(("review_trust", true)));
+        assert_eq!(next_action(false, &bare), Some(("analyse", false)));
+        assert_eq!(next_action(false, &known), None);
+    }
+
+    #[test]
+    fn changes_count_inside_the_root_only() {
+        assert!(in_root(".", "anything/at/all"));
+        assert!(in_root("apps/web", "apps/web/src/main.ts"));
+        assert!(in_root("apps/web", "apps/web"));
+        assert!(!in_root("apps/web", "apps/website/x"));
+        assert!(!in_root("apps/web", "README.md"));
     }
 
     #[test]

@@ -21,9 +21,12 @@ const { setLocale } = await import("@/i18n");
 const { SETTINGS_SECTIONS } = await import("../lib/settings");
 
 const JOB = "0190f6a0-0000-7000-8000-0000000000b1";
+/** The first project the fake engine adds (see beforeEach). */
+const PROJECT = "0190f6a0-0000-7000-8000-000000000101";
 const SCREENS = [
   "/",
   "/projects",
+  `/projects/${PROJECT}`,
   "/servers",
   "/approvals",
   "/activity",
@@ -36,6 +39,7 @@ const mounted: { unmount(): void }[] = [];
 
 beforeEach(() => {
   fake = createFakeEngine();
+  fake.answers["project.add"]!({ path: "/work/hooks", workspace_id: fake.workspaces[0]!.workspace_id } as never);
   fake.answers["job.get"] = () => ({ job: job(JOB, "failed", { finished_at: "2026-12-03T10:05:00.000Z" }) });
   fake.answers["job.list"] = () => ({ jobs: [job("0190f6a0-0000-7000-8000-0000000000b2", "running")], next_before_job_id: null });
   fake.answers["runtime.detect"] = () => ({

@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.get.json",
+  "title": "project.get",
+  "description": "The project in meta.project_id, which is required (E11-03; owner decisions 2026-12-09): the project, a Git summary of its folder, whether it has VELTRIX configuration, and its one suggested next action. Archived projects can be read; an unknown one gives PROJECT_NOT_FOUND. Git problems don't fail the call: git.state is then unavailable.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "common.json#/$defs/Project"
+        },
+        "git": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Read with the trust the repository has now.",
+              "properties": {
+                "state": {
+                  "const": "ready"
+                },
+                "branch": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The current branch; null when HEAD is detached."
+                },
+                "commit": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "sha": {
+                          "type": "string"
+                        },
+                        "subject": {
+                          "type": "string"
+                        },
+                        "author": {
+                          "type": "string"
+                        },
+                        "committed_at": {
+                          "type": "string",
+                          "description": "The author date, strict ISO 8601."
+                        }
+                      },
+                      "required": [
+                        "sha",
+                        "subject",
+                        "author",
+                        "committed_at"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The newest commit that touches the project's folder; null before the first commit."
+                },
+                "changes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Changed, unmerged and untracked paths in the project's folder."
+                },
+                "upstream": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "ahead": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "behind": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "state",
+                "branch",
+                "commit",
+                "changes",
+                "upstream",
+                "ahead",
+                "behind"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Git couldn't read the repository (not installed, folder moved…).",
+              "properties": {
+                "state": {
+                  "const": "unavailable"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state",
+                "code",
+                "message"
+              ]
+            }
+          ]
+        },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "missing",
+                "present"
+              ],
+              "description": "missing: no .veltrix/ folder yet. present: it exists; checking it comes with E13."
+            }
+          },
+          "required": [
+            "state"
+          ]
+        },
+        "next_action": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The one suggested next step (UX P1).",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "review_trust",
+                    "analyse"
+                  ],
+                  "description": "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it."
+                },
+                "available": {
+                  "type": "boolean",
+                  "description": "false when the story that does it isn't built yet: say what's next without a button."
+                }
+              },
+              "required": [
+                "id",
+                "available"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "git",
+        "config",
+        "next_action"
+      ]
+    }
+  }
+}

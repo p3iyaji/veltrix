@@ -70,6 +70,13 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       component: () => import("./views/OnboardingView.vue"),
       meta: { get title() { return t("nav.welcome"); }, bare: true },
     },
+    // Project overview (UX S-06; E11-03). `projectId` is what useMode reads.
+    {
+      path: "/projects/:projectId",
+      name: "project",
+      component: () => import("./views/ProjectView.vue"),
+      meta: { get title() { return t("nav.project"); } },
+    },
     {
       path: "/activity/jobs/:id",
       name: "job",

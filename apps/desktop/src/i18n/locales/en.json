@@ -29,6 +29,7 @@
     },
     "welcome": "Welcome",
     "job": "Job",
+    "project": "Project",
     "design": "Design system"
   },
   "shell": {
@@ -713,6 +714,55 @@
       "trusted": "Repository trusted",
       "review": "Review trust…",
       "failed": "The repository's trust couldn't be checked"
+    }
+  },
+  "project": {
+    "archived": "Archived",
+    "mode": {
+      "label": "Mode",
+      "follow": "As in Settings",
+      "guided": "Guided",
+      "advanced": "Advanced",
+      "failed": "The project's mode couldn't be changed"
+    },
+    "stack": {
+      "none": "Stack not analysed yet"
+    },
+    "next": {
+      "review_trust": {
+        "title": "Review this repository's Git settings",
+        "description": "Some of them can run programs on your computer. Until you decide, VELTRIX reads the project without running them.",
+        "action": "Review trust…"
+      },
+      "analyse": {
+        "title": "Analyse your project",
+        "description": "VELTRIX will find your app's stack and propose how to build, test and deploy it. Analysing projects isn't available yet."
+      }
+    },
+    "git": {
+      "title": "Code",
+      "detached": "No branch (detached)",
+      "aheadBehind": "{ahead} ahead, {behind} behind",
+      "noCommits": "No commits yet",
+      "changes": "{count, plural, =0 {No uncommitted changes} one {# uncommitted change} other {# uncommitted changes}}",
+      "unavailable": "Git couldn't read this folder. It may have moved, or Git may not be installed."
+    },
+    "config": {
+      "title": "Configuration",
+      "missing": "No VELTRIX configuration yet. It's written when your project is analysed.",
+      "present": "Found in .veltrix/. Checking it isn't available yet."
+    },
+    "environments": {
+      "title": "Environments",
+      "none": "No environments yet. They come with your deployment setup."
+    },
+    "readiness": {
+      "title": "Readiness",
+      "none": "Nothing to promote yet."
+    },
+    "runs": {
+      "title": "Recent runs",
+      "none": "No runs yet. Runs appear once your pipeline is set up."
     }
   }
 }
