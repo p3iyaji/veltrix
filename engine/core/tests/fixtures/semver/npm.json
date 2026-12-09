@@ -1,0 +1,2401 @@
+{
+ "source": "node-semver v7.8.6 (ISC): test/fixtures/*.js, read as text by extract.py; rows with loose or includePrerelease options are left out",
+ "range_include": [
+  {
+   "range": "1.0.0 - 2.0.0",
+   "version": "1.2.3"
+  },
+  {
+   "range": "^1.2.3+build",
+   "version": "1.2.3"
+  },
+  {
+   "range": "^1.2.3+build",
+   "version": "1.3.0"
+  },
+  {
+   "range": "1.2.3-pre+asdf - 2.4.3-pre+asdf",
+   "version": "1.2.3"
+  },
+  {
+   "range": "1.2.3-pre+asdf - 2.4.3-pre+asdf",
+   "version": "1.2.3-pre.2"
+  },
+  {
+   "range": "1.2.3-pre+asdf - 2.4.3-pre+asdf",
+   "version": "2.4.3-alpha"
+  },
+  {
+   "range": "1.2.3+asdf - 2.4.3+asdf",
+   "version": "1.2.3"
+  },
+  {
+   "range": "1.0.0",
+   "version": "1.0.0"
+  },
+  {
+   "range": ">=*",
+   "version": "0.2.4"
+  },
+  {
+   "range": "",
+   "version": "1.0.0"
+  },
+  {
+   "range": "*",
+   "version": "1.2.3"
+  },
+  {
+   "range": ">=1.0.0",
+   "version": "1.0.1"
+  },
+  {
+   "range": ">=1.0.0",
+   "version": "1.1.0"
+  },
+  {
+   "range": ">1.0.0",
+   "version": "1.0.1"
+  },
+  {
+   "range": ">1.0.0",
+   "version": "1.1.0"
+  },
+  {
+   "range": "<=2.0.0",
+   "version": "2.0.0"
+  },
+  {
+   "range": "<=2.0.0",
+   "version": "1.9999.9999"
+  },
+  {
+   "range": "<=2.0.0",
+   "version": "0.2.9"
+  },
+  {
+   "range": "<2.0.0",
+   "version": "1.9999.9999"
+  },
+  {
+   "range": "<2.0.0",
+   "version": "0.2.9"
+  },
+  {
+   "range": ">= 1.0.0",
+   "version": "1.0.0"
+  },
+  {
+   "range": ">=  1.0.0",
+   "version": "1.0.1"
+  },
+  {
+   "range": ">=   1.0.0",
+   "version": "1.1.0"
+  },
+  {
+   "range": "> 1.0.0",
+   "version": "1.0.1"
+  },
+  {
+   "range": ">  1.0.0",
+   "version": "1.1.0"
+  },
+  {
+   "range": "<=   2.0.0",
+   "version": "2.0.0"
+  },
+  {
+   "range": "<= 2.0.0",
+   "version": "1.9999.9999"
+  },
+  {
+   "range": "<=  2.0.0",
+   "version": "0.2.9"
+  },
+  {
+   "range": "<    2.0.0",
+   "version": "1.9999.9999"
+  },
+  {
+   "range": "<\t2.0.0",
+   "version": "0.2.9"
+  },
+  {
+   "range": ">=0.1.97",
+   "version": "0.1.97"
+  },
+  {
+   "range": "0.1.20 || 1.2.4",
+   "version": "1.2.4"
+  },
+  {
+   "range": ">=0.2.3 || <0.0.1",
+   "version": "0.0.0"
+  },
+  {
+   "range": ">=0.2.3 || <0.0.1",
+   "version": "0.2.3"
+  },
+  {
+   "range": ">=0.2.3 || <0.0.1",
+   "version": "0.2.4"
+  },
+  {
+   "range": "||",
+   "version": "1.3.4"
+  },
+  {
+   "range": "2.x.x",
+   "version": "2.1.3"
+  },
+  {
+   "range": "1.2.x",
+   "version": "1.2.3"
+  },
+  {
+   "range": "1.2.x || 2.x",
+   "version": "2.1.3"
+  },
+  {
+   "range": "1.2.x || 2.x",
+   "version": "1.2.3"
+  },
+  {
+   "range": "x",
+   "version": "1.2.3"
+  },
+  {
+   "range": "2.*.*",
+   "version": "2.1.3"
+  },
+  {
+   "range": "1.2.*",
+   "version": "1.2.3"
+  },
+  {
+   "range": "1.2.* || 2.*",
+   "version": "2.1.3"
+  },
+  {
+   "range": "1.2.* || 2.*",
+   "version": "1.2.3"
+  },
+  {
+   "range": "*",
+   "version": "1.2.3"
+  },
+  {
+   "range": "2",
+   "version": "2.1.2"
+  },
+  {
+   "range": "2.3",
+   "version": "2.3.1"
+  },
+  {
+   "range": "~0.0.1",
+   "version": "0.0.1"
+  },
+  {
+   "range": "~0.0.1",
+   "version": "0.0.2"
+  },
+  {
+   "range": "~x",
+   "version": "0.0.9"
+  },
+  {
+   "range": "~2",
+   "version": "2.0.9"
+  },
+  {
+   "range": "~2.4",
+   "version": "2.4.0"
+  },
+  {
+   "range": "~2.4",
+   "version": "2.4.5"
+  },
+  {
+   "range": "~>3.2.1",
+   "version": "3.2.2"
+  },
+  {
+   "range": "~1",
+   "version": "1.2.3"
+  },
+  {
+   "range": "~>1",
+   "version": "1.2.3"
+  },
+  {
+   "range": "~> 1",
+   "version": "1.2.3"
+  },
+  {
+   "range": "~1.0",
+   "version": "1.0.2"
+  },
+  {
+   "range": "~ 1.0",
+   "version": "1.0.2"
+  },
+  {
+   "range": "~ 1.0.3",
+   "version": "1.0.12"
+  },
+  {
+   "range": ">=1",
+   "version": "1.0.0"
+  },
+  {
+   "range": ">= 1",
+   "version": "1.0.0"
+  },
+  {
+   "range": "<1.2",
+   "version": "1.1.1"
+  },
+  {
+   "range": "< 1.2",
+   "version": "1.1.1"
+  },
+  {
+   "range": "~v0.5.4-pre",
+   "version": "0.5.5"
+  },
+  {
+   "range": "~v0.5.4-pre",
+   "version": "0.5.4"
+  },
+  {
+   "range": "=0.7.x",
+   "version": "0.7.2"
+  },
+  {
+   "range": "<=0.7.x",
+   "version": "0.7.2"
+  },
+  {
+   "range": ">=0.7.x",
+   "version": "0.7.2"
+  },
+  {
+   "range": "<=0.7.x",
+   "version": "0.6.2"
+  },
+  {
+   "range": "~1.2.1 >=1.2.3",
+   "version": "1.2.3"
+  },
+  {
+   "range": "~1.2.1 =1.2.3",
+   "version": "1.2.3"
+  },
+  {
+   "range": "~1.2.1 1.2.3",
+   "version": "1.2.3"
+  },
+  {
+   "range": "~1.2.1 >=1.2.3 1.2.3",
+   "version": "1.2.3"
+  },
+  {
+   "range": "~1.2.1 1.2.3 >=1.2.3",
+   "version": "1.2.3"
+  },
+  {
+   "range": ">=1.2.1 1.2.3",
+   "version": "1.2.3"
+  },
+  {
+   "range": "1.2.3 >=1.2.1",
+   "version": "1.2.3"
+  },
+  {
+   "range": ">=1.2.3 >=1.2.1",
+   "version": "1.2.3"
+  },
+  {
+   "range": ">=1.2.1 >=1.2.3",
+   "version": "1.2.3"
+  },
+  {
+   "range": ">=1.2",
+   "version": "1.2.8"
+  },
+  {
+   "range": "^1.2.3",
+   "version": "1.8.1"
+  },
+  {
+   "range": "^0.1.2",
+   "version": "0.1.2"
+  },
+  {
+   "range": "^0.1",
+   "version": "0.1.2"
+  },
+  {
+   "range": "^0.0.1",
+   "version": "0.0.1"
+  },
+  {
+   "range": "^1.2",
+   "version": "1.4.2"
+  },
+  {
+   "range": "^1.2 ^1",
+   "version": "1.4.2"
+  },
+  {
+   "range": "^1.2.3-alpha",
+   "version": "1.2.3-pre"
+  },
+  {
+   "range": "^1.2.0-alpha",
+   "version": "1.2.0-pre"
+  },
+  {
+   "range": "^0.0.1-alpha",
+   "version": "0.0.1-beta"
+  },
+  {
+   "range": "^0.0.1-alpha",
+   "version": "0.0.1"
+  },
+  {
+   "range": "^0.1.1-alpha",
+   "version": "0.1.1-beta"
+  },
+  {
+   "range": "^x",
+   "version": "1.2.3"
+  },
+  {
+   "range": "x - 1.0.0",
+   "version": "0.9.7"
+  },
+  {
+   "range": "x - 1.x",
+   "version": "0.9.7"
+  },
+  {
+   "range": "1.0.0 - x",
+   "version": "1.9.7"
+  },
+  {
+   "range": "1.x - x",
+   "version": "1.9.7"
+  },
+  {
+   "range": "<=7.x",
+   "version": "7.9.9"
+  }
+ ],
+ "range_exclude": [
+  {
+   "range": "1.0.0 - 2.0.0",
+   "version": "2.2.3"
+  },
+  {
+   "range": "1.2.3+asdf - 2.4.3+asdf",
+   "version": "1.2.3-pre.2"
+  },
+  {
+   "range": "1.2.3+asdf - 2.4.3+asdf",
+   "version": "2.4.3-alpha"
+  },
+  {
+   "range": "^1.2.3+build",
+   "version": "2.0.0"
+  },
+  {
+   "range": "^1.2.3+build",
+   "version": "1.2.0"
+  },
+  {
+   "range": "^1.2.3",
+   "version": "1.2.3-pre"
+  },
+  {
+   "range": "^1.2",
+   "version": "1.2.0-pre"
+  },
+  {
+   "range": ">1.2",
+   "version": "1.3.0-beta"
+  },
+  {
+   "range": "<=1.2.3",
+   "version": "1.2.3-beta"
+  },
+  {
+   "range": "^1.2.3",
+   "version": "1.2.3-beta"
+  },
+  {
+   "range": "=0.7.x",
+   "version": "0.7.0-asdf"
+  },
+  {
+   "range": ">=0.7.x",
+   "version": "0.7.0-asdf"
+  },
+  {
+   "range": "<=0.7.x",
+   "version": "0.7.0-asdf"
+  },
+  {
+   "range": "1.0.0",
+   "version": "1.0.1"
+  },
+  {
+   "range": ">=1.0.0",
+   "version": "0.0.0"
+  },
+  {
+   "range": ">=1.0.0",
+   "version": "0.0.1"
+  },
+  {
+   "range": ">=1.0.0",
+   "version": "0.1.0"
+  },
+  {
+   "range": ">1.0.0",
+   "version": "0.0.1"
+  },
+  {
+   "range": ">1.0.0",
+   "version": "0.1.0"
+  },
+  {
+   "range": "<=2.0.0",
+   "version": "3.0.0"
+  },
+  {
+   "range": "<=2.0.0",
+   "version": "2.9999.9999"
+  },
+  {
+   "range": "<=2.0.0",
+   "version": "2.2.9"
+  },
+  {
+   "range": "<2.0.0",
+   "version": "2.9999.9999"
+  },
+  {
+   "range": "<2.0.0",
+   "version": "2.2.9"
+  },
+  {
+   "range": ">=0.1.97",
+   "version": "0.1.93"
+  },
+  {
+   "range": "0.1.20 || 1.2.4",
+   "version": "1.2.3"
+  },
+  {
+   "range": ">=0.2.3 || <0.0.1",
+   "version": "0.0.3"
+  },
+  {
+   "range": ">=0.2.3 || <0.0.1",
+   "version": "0.2.2"
+  },
+  {
+   "range": "2.x.x",
+   "version": "3.1.3"
+  },
+  {
+   "range": "1.2.x",
+   "version": "1.3.3"
+  },
+  {
+   "range": "1.2.x || 2.x",
+   "version": "3.1.3"
+  },
+  {
+   "range": "1.2.x || 2.x",
+   "version": "1.1.3"
+  },
+  {
+   "range": "2.*.*",
+   "version": "1.1.3"
+  },
+  {
+   "range": "2.*.*",
+   "version": "3.1.3"
+  },
+  {
+   "range": "1.2.*",
+   "version": "1.3.3"
+  },
+  {
+   "range": "1.2.* || 2.*",
+   "version": "3.1.3"
+  },
+  {
+   "range": "1.2.* || 2.*",
+   "version": "1.1.3"
+  },
+  {
+   "range": "2",
+   "version": "1.1.2"
+  },
+  {
+   "range": "2.3",
+   "version": "2.4.1"
+  },
+  {
+   "range": "~0.0.1",
+   "version": "0.1.0-alpha"
+  },
+  {
+   "range": "~0.0.1",
+   "version": "0.1.0"
+  },
+  {
+   "range": "~2.4",
+   "version": "2.5.0"
+  },
+  {
+   "range": "~2.4",
+   "version": "2.3.9"
+  },
+  {
+   "range": "~>3.2.1",
+   "version": "3.3.2"
+  },
+  {
+   "range": "~>3.2.1",
+   "version": "3.2.0"
+  },
+  {
+   "range": "~1",
+   "version": "0.2.3"
+  },
+  {
+   "range": "~>1",
+   "version": "2.2.3"
+  },
+  {
+   "range": "~1.0",
+   "version": "1.1.0"
+  },
+  {
+   "range": "<1",
+   "version": "1.0.0"
+  },
+  {
+   "range": ">=1.2",
+   "version": "1.1.1"
+  },
+  {
+   "range": "~v0.5.4-beta",
+   "version": "0.5.4-alpha"
+  },
+  {
+   "range": "=0.7.x",
+   "version": "0.8.2"
+  },
+  {
+   "range": ">=0.7.x",
+   "version": "0.6.2"
+  },
+  {
+   "range": "<0.7.x",
+   "version": "0.7.2"
+  },
+  {
+   "range": "<1.2.3",
+   "version": "1.2.3-beta"
+  },
+  {
+   "range": "=1.2.3",
+   "version": "1.2.3-beta"
+  },
+  {
+   "range": ">1.2",
+   "version": "1.2.8"
+  },
+  {
+   "range": "^0.0.1",
+   "version": "0.0.2-alpha"
+  },
+  {
+   "range": "^0.0.1",
+   "version": "0.0.2"
+  },
+  {
+   "range": "^1.2.3",
+   "version": "2.0.0-alpha"
+  },
+  {
+   "range": "^1.2.3",
+   "version": "1.2.2"
+  },
+  {
+   "range": "^1.2",
+   "version": "1.1.9"
+  },
+  {
+   "range": "*",
+   "version": "not a version"
+  },
+  {
+   "range": ">=2",
+   "version": "glorp"
+  },
+  {
+   "range": ">=2",
+   "version": false
+  },
+  {
+   "range": "^1.0.0",
+   "version": "2.0.0-rc1"
+  },
+  {
+   "range": "1 - 2",
+   "version": "2.0.0-pre"
+  },
+  {
+   "range": "1 - 2",
+   "version": "1.0.0-pre"
+  },
+  {
+   "range": "1.0 - 2",
+   "version": "1.0.0-pre"
+  },
+  {
+   "range": "1.1.x",
+   "version": "1.0.0-a"
+  },
+  {
+   "range": "1.1.x",
+   "version": "1.1.0-a"
+  },
+  {
+   "range": "1.1.x",
+   "version": "1.2.0-a"
+  },
+  {
+   "range": "1.x",
+   "version": "1.0.0-a"
+  },
+  {
+   "range": "1.x",
+   "version": "1.1.0-a"
+  },
+  {
+   "range": "1.x",
+   "version": "1.2.0-a"
+  },
+  {
+   "range": ">=1.0.0 <1.1.0",
+   "version": "1.1.0"
+  },
+  {
+   "range": ">=1.0.0 <1.1.0",
+   "version": "1.1.0-pre"
+  },
+  {
+   "range": ">=1.0.0 <1.1.0-pre",
+   "version": "1.1.0-pre"
+  }
+ ],
+ "range_parse": [
+  {
+   "range": "1.0.0 - 2.0.0",
+   "canonical": ">=1.0.0 <=2.0.0"
+  },
+  {
+   "range": "1 - 2",
+   "canonical": ">=1.0.0 <3.0.0-0"
+  },
+  {
+   "range": "1.0 - 2.0",
+   "canonical": ">=1.0.0 <2.1.0-0"
+  },
+  {
+   "range": "1.0.0",
+   "canonical": "1.0.0"
+  },
+  {
+   "range": ">=*",
+   "canonical": "*"
+  },
+  {
+   "range": "",
+   "canonical": "*"
+  },
+  {
+   "range": "*",
+   "canonical": "*"
+  },
+  {
+   "range": ">=1.0.0",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": ">1.0.0",
+   "canonical": ">1.0.0"
+  },
+  {
+   "range": "<=2.0.0",
+   "canonical": "<=2.0.0"
+  },
+  {
+   "range": "1",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "<2.0.0",
+   "canonical": "<2.0.0"
+  },
+  {
+   "range": ">= 1.0.0",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": ">=  1.0.0",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": ">=   1.0.0",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": "> 1.0.0",
+   "canonical": ">1.0.0"
+  },
+  {
+   "range": ">  1.0.0",
+   "canonical": ">1.0.0"
+  },
+  {
+   "range": "<=   2.0.0",
+   "canonical": "<=2.0.0"
+  },
+  {
+   "range": "<= 2.0.0",
+   "canonical": "<=2.0.0"
+  },
+  {
+   "range": "<=  2.0.0",
+   "canonical": "<=2.0.0"
+  },
+  {
+   "range": "<    2.0.0",
+   "canonical": "<2.0.0"
+  },
+  {
+   "range": "<\t2.0.0",
+   "canonical": "<2.0.0"
+  },
+  {
+   "range": "1.2.3-dev = 1.2.3-dev",
+   "canonical": "1.2.3-dev"
+  },
+  {
+   "range": "< 2.0.0",
+   "canonical": "<2.0.0"
+  },
+  {
+   "range": "<﻿2.0.0",
+   "canonical": "<2.0.0"
+  },
+  {
+   "range": "1.2.3 = 1.2.3",
+   "canonical": "1.2.3"
+  },
+  {
+   "range": "== 1",
+   "canonical": null
+  },
+  {
+   "range": ">v= 1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "> +foo 1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "1 +a +b = 2",
+   "canonical": null
+  },
+  {
+   "range": "~ +build 1",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "~> +build 1",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "^ +build 1",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": ">=\t1.2.3 <\n2.0.0",
+   "canonical": ">=1.2.3 <2.0.0"
+  },
+  {
+   "range": "= v1.2.3",
+   "canonical": "1.2.3"
+  },
+  {
+   "range": "1.2.3\t=\n1.2.3",
+   "canonical": "1.2.3"
+  },
+  {
+   "range": ">= 1.2 < 2",
+   "canonical": ">=1.2.0 <2.0.0-0"
+  },
+  {
+   "range": "~ 1.2 >= 1.2.3",
+   "canonical": ">=1.2.0 <1.3.0-0 >=1.2.3"
+  },
+  {
+   "range": "^ 0.2.3 < 0.3.0",
+   "canonical": ">=0.2.3 <0.3.0-0 <0.3.0"
+  },
+  {
+   "range": ">= 1.x <= 2.X",
+   "canonical": ">=1.0.0 <3.0.0-0"
+  },
+  {
+   "range": "> *",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": "<= 0.x",
+   "canonical": "<1.0.0-0"
+  },
+  {
+   "range": "1.2.3+dev = 1.2.3+build",
+   "canonical": "1.2.3"
+  },
+  {
+   "range": ">= 1 +build < 2",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.2.3 +build = 1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "= 01.2.3",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3 = 1.2.3 || >= 2 < 3",
+   "canonical": "1.2.3||>=2.0.0 <3.0.0-0"
+  },
+  {
+   "range": "1.2.3+build - 2.0.0+build",
+   "canonical": ">=1.2.3 <=2.0.0"
+  },
+  {
+   "range": ">= 2 < 1",
+   "canonical": ">=2.0.0 <1.0.0-0"
+  },
+  {
+   "range": ">= 1.2.3 > 1.2.3",
+   "canonical": ">=1.2.3 >1.2.3"
+  },
+  {
+   "range": "=>1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "=<1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "><1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "> = 1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "== 1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3-v = 1.2.3-v",
+   "canonical": "1.2.3-v"
+  },
+  {
+   "range": "1.2.3-vv = 1.2.3-vv",
+   "canonical": "1.2.3-vv"
+  },
+  {
+   "range": "1.2.3-1.dev = 1.2.3-1.dev",
+   "canonical": "1.2.3-1.dev"
+  },
+  {
+   "range": "1.2.3-dev.1 = 1.2.3-dev.1",
+   "canonical": "1.2.3-dev.1"
+  },
+  {
+   "range": "1.2.3-beta.1 = 1.2.3-beta.1",
+   "canonical": "1.2.3-beta.1"
+  },
+  {
+   "range": "1.2.3-preview = 1.2.3-preview",
+   "canonical": "1.2.3-preview"
+  },
+  {
+   "range": "1.2.3-dev\t=\n1.2.3-dev",
+   "canonical": "1.2.3-dev"
+  },
+  {
+   "range": "1.2.3-dev =﻿1.2.3-dev",
+   "canonical": "1.2.3-dev"
+  },
+  {
+   "range": "1.2.3-dev+build = 1.2.3-dev",
+   "canonical": "1.2.3-dev"
+  },
+  {
+   "range": "1.2.3-dev +build = 1.2.3-dev",
+   "canonical": null
+  },
+  {
+   "range": ">=1.2.3-dev = 1.2.3-dev",
+   "canonical": ">=1.2.3-dev 1.2.3-dev"
+  },
+  {
+   "range": "<=1.2.3-dev = 1.2.3-dev",
+   "canonical": "<=1.2.3-dev 1.2.3-dev"
+  },
+  {
+   "range": "~1.2.3-dev = 1.2.3-dev",
+   "canonical": ">=1.2.3-dev <1.3.0-0 1.2.3-dev"
+  },
+  {
+   "range": "^1.2.3-dev = 1.2.3-dev",
+   "canonical": ">=1.2.3-dev <2.0.0-0 1.2.3-dev"
+  },
+  {
+   "range": "1.2.3-dev <= 1.2.3",
+   "canonical": "1.2.3-dev <=1.2.3"
+  },
+  {
+   "range": "1.2.3-dev = 1",
+   "canonical": "1.2.3-dev >=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.2.3-dev = x",
+   "canonical": "1.2.3-dev"
+  },
+  {
+   "range": "1.2.3-dev = *",
+   "canonical": "1.2.3-dev"
+  },
+  {
+   "range": "1.2.3-dev || = 2.0.0",
+   "canonical": "1.2.3-dev||2.0.0"
+  },
+  {
+   "range": "1.2.3-dev - 2.0.0-dev",
+   "canonical": ">=1.2.3-dev <=2.0.0-dev"
+  },
+  {
+   "range": "1.2.3-dev= 1",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3-dev== 1",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3-dev= 1 || 2.0.0",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3-dev || 1.2.3-dev= x",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3 || 1.2.3= x",
+   "canonical": null
+  },
+  {
+   "range": ">=0.1.97",
+   "canonical": ">=0.1.97"
+  },
+  {
+   "range": "0.1.20 || 1.2.4",
+   "canonical": "0.1.20||1.2.4"
+  },
+  {
+   "range": ">=0.2.3 || <0.0.1",
+   "canonical": ">=0.2.3||<0.0.1"
+  },
+  {
+   "range": "||",
+   "canonical": "*"
+  },
+  {
+   "range": "2.x.x",
+   "canonical": ">=2.0.0 <3.0.0-0"
+  },
+  {
+   "range": "1.2.x",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "1.2.x || 2.x",
+   "canonical": ">=1.2.0 <1.3.0-0||>=2.0.0 <3.0.0-0"
+  },
+  {
+   "range": "1.x.5",
+   "canonical": null
+  },
+  {
+   "range": "1.*.5",
+   "canonical": null
+  },
+  {
+   "range": "1.x.5 || 2.x",
+   "canonical": null
+  },
+  {
+   "range": "> invalid",
+   "canonical": null
+  },
+  {
+   "range": "x.1",
+   "canonical": null
+  },
+  {
+   "range": "x.1.2",
+   "canonical": null
+  },
+  {
+   "range": "x.x.1",
+   "canonical": null
+  },
+  {
+   "range": "x",
+   "canonical": "*"
+  },
+  {
+   "range": "vvv1",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": ">= vvv1",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": "vvv1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "===1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "v=1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "2.*.*",
+   "canonical": ">=2.0.0 <3.0.0-0"
+  },
+  {
+   "range": "1.2.*",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "1.2.* || 2.*",
+   "canonical": ">=1.2.0 <1.3.0-0||>=2.0.0 <3.0.0-0"
+  },
+  {
+   "range": "2",
+   "canonical": ">=2.0.0 <3.0.0-0"
+  },
+  {
+   "range": "2.3",
+   "canonical": ">=2.3.0 <2.4.0-0"
+  },
+  {
+   "range": "~2.4",
+   "canonical": ">=2.4.0 <2.5.0-0"
+  },
+  {
+   "range": "~>3.2.1",
+   "canonical": ">=3.2.1 <3.3.0-0"
+  },
+  {
+   "range": "~1",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "~>1",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "~> 1",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "~1.0",
+   "canonical": ">=1.0.0 <1.1.0-0"
+  },
+  {
+   "range": "~ 1.0",
+   "canonical": ">=1.0.0 <1.1.0-0"
+  },
+  {
+   "range": "~1.x",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "~1.2",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "~1.2.x",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "~1.2.3",
+   "canonical": ">=1.2.3 <1.3.0-0"
+  },
+  {
+   "range": "~1.2.3-beta.4",
+   "canonical": ">=1.2.3-beta.4 <1.3.0-0"
+  },
+  {
+   "range": "^0",
+   "canonical": "<1.0.0-0"
+  },
+  {
+   "range": "^ 1",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "^0.1",
+   "canonical": ">=0.1.0 <0.2.0-0"
+  },
+  {
+   "range": "^1.0",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "^1.2",
+   "canonical": ">=1.2.0 <2.0.0-0"
+  },
+  {
+   "range": "^0.0.1",
+   "canonical": ">=0.0.1 <0.0.2-0"
+  },
+  {
+   "range": "^0.0.1-beta",
+   "canonical": ">=0.0.1-beta <0.0.2-0"
+  },
+  {
+   "range": "^0.1.2",
+   "canonical": ">=0.1.2 <0.2.0-0"
+  },
+  {
+   "range": "^1.2.3",
+   "canonical": ">=1.2.3 <2.0.0-0"
+  },
+  {
+   "range": "^1.2.3-beta.4",
+   "canonical": ">=1.2.3-beta.4 <2.0.0-0"
+  },
+  {
+   "range": "<1",
+   "canonical": "<1.0.0-0"
+  },
+  {
+   "range": "< 1",
+   "canonical": "<1.0.0-0"
+  },
+  {
+   "range": ">=1",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": ">= 1",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": "<1.2",
+   "canonical": "<1.2.0-0"
+  },
+  {
+   "range": "< 1.2",
+   "canonical": "<1.2.0-0"
+  },
+  {
+   "range": ">01.02.03",
+   "canonical": null
+  },
+  {
+   "range": "~1.2.3beta",
+   "canonical": null
+  },
+  {
+   "range": "^ 1.2 ^ 1",
+   "canonical": ">=1.2.0 <2.0.0-0 >=1.0.0"
+  },
+  {
+   "range": "1.2 - 3.4.5",
+   "canonical": ">=1.2.0 <=3.4.5"
+  },
+  {
+   "range": "1.2.3 - 3.4",
+   "canonical": ">=1.2.3 <3.5.0-0"
+  },
+  {
+   "range": "1.2 - 3.4",
+   "canonical": ">=1.2.0 <3.5.0-0"
+  },
+  {
+   "range": ">1",
+   "canonical": ">=2.0.0"
+  },
+  {
+   "range": ">1.2",
+   "canonical": ">=1.3.0"
+  },
+  {
+   "range": ">X",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": "<X",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": "<x <* || >* 2.x",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": ">x 2.x || * || <x",
+   "canonical": "*"
+  },
+  {
+   "range": ">=09090",
+   "canonical": null
+  },
+  {
+   "range": ">=09090-0",
+   "canonical": null
+  },
+  {
+   "range": "1.x.x+build >2.x+build",
+   "canonical": ">=1.0.0 <2.0.0-0 >=3.0.0"
+  },
+  {
+   "range": ">=1.x+build <2.x.x+build",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.x.x+build || 2.x.x+build",
+   "canonical": ">=1.0.0 <2.0.0-0||>=2.0.0 <3.0.0-0"
+  },
+  {
+   "range": "1.x+build.123",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.x.x+meta-data",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.x.x+build.123 >2.x.x+meta-data",
+   "canonical": ">=1.0.0 <2.0.0-0 >=3.0.0"
+  },
+  {
+   "range": "1.x.x+build <2.x.x+meta",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": ">1.x+build <=2.x.x+meta",
+   "canonical": ">=2.0.0 <3.0.0-0"
+  },
+  {
+   "range": " 1.x.x+build   >2.x.x+build  ",
+   "canonical": ">=1.0.0 <2.0.0-0 >=3.0.0"
+  },
+  {
+   "range": "^1.x+build",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "^1.x.x+build",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "^1.2.x+build",
+   "canonical": ">=1.2.0 <2.0.0-0"
+  },
+  {
+   "range": "^1.x+meta-data",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "^1.x.x+build.123",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "~1.x+build",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "~1.x.x+build",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "~1.2.x+build",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "~1.x+meta-data",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "~1.x.x+build.123",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "^1.x.x+build || ~2.x.x+meta",
+   "canonical": ">=1.0.0 <2.0.0-0||>=2.0.0 <3.0.0-0"
+  },
+  {
+   "range": "~1.x.x+build >2.x+meta",
+   "canonical": ">=1.0.0 <2.0.0-0 >=3.0.0"
+  },
+  {
+   "range": "^1.x+build.123 <2.x.x+meta-data",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.x.x-alpha+build",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": ">1.x.x-alpha+build",
+   "canonical": ">=2.0.0"
+  },
+  {
+   "range": ">=1.x.x-alpha+build <2.x.x+build",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.x.x-alpha+build || 2.x.x+build",
+   "canonical": ">=1.0.0 <2.0.0-0||>=2.0.0 <3.0.0-0"
+  },
+  {
+   "range": "1.2.3",
+   "canonical": "1.2.3"
+  },
+  {
+   "range": "1",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.x",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.X",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.*",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.x.x",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "1.2",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "1.2.x",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "1.2.X",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "1.2.*",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "x",
+   "canonical": "*"
+  },
+  {
+   "range": "X",
+   "canonical": "*"
+  },
+  {
+   "range": "*",
+   "canonical": "*"
+  },
+  {
+   "range": "x.x",
+   "canonical": "*"
+  },
+  {
+   "range": "*.*.*",
+   "canonical": "*"
+  },
+  {
+   "range": "=1.2.3",
+   "canonical": "1.2.3"
+  },
+  {
+   "range": "=1",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "=1.x",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "=1.X",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "=1.*",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "=1.x.x",
+   "canonical": ">=1.0.0 <2.0.0-0"
+  },
+  {
+   "range": "=1.2",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "=1.2.x",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "=1.2.X",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "=1.2.*",
+   "canonical": ">=1.2.0 <1.3.0-0"
+  },
+  {
+   "range": "=x",
+   "canonical": "*"
+  },
+  {
+   "range": "=X",
+   "canonical": "*"
+  },
+  {
+   "range": "=*",
+   "canonical": "*"
+  },
+  {
+   "range": "=x.x",
+   "canonical": "*"
+  },
+  {
+   "range": "=*.*.*",
+   "canonical": "*"
+  },
+  {
+   "range": ">1.2.3",
+   "canonical": ">1.2.3"
+  },
+  {
+   "range": ">1",
+   "canonical": ">=2.0.0"
+  },
+  {
+   "range": ">1.x",
+   "canonical": ">=2.0.0"
+  },
+  {
+   "range": ">1.X",
+   "canonical": ">=2.0.0"
+  },
+  {
+   "range": ">1.*",
+   "canonical": ">=2.0.0"
+  },
+  {
+   "range": ">1.x.x",
+   "canonical": ">=2.0.0"
+  },
+  {
+   "range": ">1.2",
+   "canonical": ">=1.3.0"
+  },
+  {
+   "range": ">1.2.x",
+   "canonical": ">=1.3.0"
+  },
+  {
+   "range": ">1.2.X",
+   "canonical": ">=1.3.0"
+  },
+  {
+   "range": ">1.2.*",
+   "canonical": ">=1.3.0"
+  },
+  {
+   "range": ">x",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": ">X",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": ">*",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": ">x.x",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": ">*.*.*",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": ">=1.2.3",
+   "canonical": ">=1.2.3"
+  },
+  {
+   "range": ">=1",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": ">=1.x",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": ">=1.X",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": ">=1.*",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": ">=1.x.x",
+   "canonical": ">=1.0.0"
+  },
+  {
+   "range": ">=1.2",
+   "canonical": ">=1.2.0"
+  },
+  {
+   "range": ">=1.2.x",
+   "canonical": ">=1.2.0"
+  },
+  {
+   "range": ">=1.2.X",
+   "canonical": ">=1.2.0"
+  },
+  {
+   "range": ">=1.2.*",
+   "canonical": ">=1.2.0"
+  },
+  {
+   "range": ">=x",
+   "canonical": "*"
+  },
+  {
+   "range": ">=X",
+   "canonical": "*"
+  },
+  {
+   "range": ">=*",
+   "canonical": "*"
+  },
+  {
+   "range": ">=x.x",
+   "canonical": "*"
+  },
+  {
+   "range": ">=*.*.*",
+   "canonical": "*"
+  },
+  {
+   "range": "<1.2.3",
+   "canonical": "<1.2.3"
+  },
+  {
+   "range": "<1",
+   "canonical": "<1.0.0-0"
+  },
+  {
+   "range": "<1.x",
+   "canonical": "<1.0.0-0"
+  },
+  {
+   "range": "<1.X",
+   "canonical": "<1.0.0-0"
+  },
+  {
+   "range": "<1.*",
+   "canonical": "<1.0.0-0"
+  },
+  {
+   "range": "<1.x.x",
+   "canonical": "<1.0.0-0"
+  },
+  {
+   "range": "<1.2",
+   "canonical": "<1.2.0-0"
+  },
+  {
+   "range": "<1.2.x",
+   "canonical": "<1.2.0-0"
+  },
+  {
+   "range": "<1.2.X",
+   "canonical": "<1.2.0-0"
+  },
+  {
+   "range": "<1.2.*",
+   "canonical": "<1.2.0-0"
+  },
+  {
+   "range": "<x",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": "<X",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": "<*",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": "<x.x",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": "<*.*.*",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": "<=1.2.3",
+   "canonical": "<=1.2.3"
+  },
+  {
+   "range": "<=1",
+   "canonical": "<2.0.0-0"
+  },
+  {
+   "range": "<=1.x",
+   "canonical": "<2.0.0-0"
+  },
+  {
+   "range": "<=1.X",
+   "canonical": "<2.0.0-0"
+  },
+  {
+   "range": "<=1.*",
+   "canonical": "<2.0.0-0"
+  },
+  {
+   "range": "<=1.x.x",
+   "canonical": "<2.0.0-0"
+  },
+  {
+   "range": "<=1.2",
+   "canonical": "<1.3.0-0"
+  },
+  {
+   "range": "<=1.2.x",
+   "canonical": "<1.3.0-0"
+  },
+  {
+   "range": "<=1.2.X",
+   "canonical": "<1.3.0-0"
+  },
+  {
+   "range": "<=1.2.*",
+   "canonical": "<1.3.0-0"
+  },
+  {
+   "range": "<=x",
+   "canonical": "*"
+  },
+  {
+   "range": "<=X",
+   "canonical": "*"
+  },
+  {
+   "range": "<=*",
+   "canonical": "*"
+  },
+  {
+   "range": "<=x.x",
+   "canonical": "*"
+  },
+  {
+   "range": "<=*.*.*",
+   "canonical": "*"
+  },
+  {
+   "range": ">=0.0.0",
+   "canonical": "*"
+  },
+  {
+   "range": ">=0.0.0-0",
+   "canonical": ">=0.0.0-0"
+  },
+  {
+   "range": "0",
+   "canonical": "<1.0.0-0"
+  },
+  {
+   "range": "0.0",
+   "canonical": "<0.1.0-0"
+  },
+  {
+   "range": "0.0.0",
+   "canonical": "0.0.0"
+  },
+  {
+   "range": "<0",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": "<=0.0",
+   "canonical": "<0.1.0-0"
+  },
+  {
+   "range": "~*",
+   "canonical": "*"
+  },
+  {
+   "range": "~>x",
+   "canonical": "*"
+  },
+  {
+   "range": "^X",
+   "canonical": "*"
+  },
+  {
+   "range": "~0",
+   "canonical": "<1.0.0-0"
+  },
+  {
+   "range": "~0.0",
+   "canonical": "<0.1.0-0"
+  },
+  {
+   "range": "~0.0.1",
+   "canonical": ">=0.0.1 <0.1.0-0"
+  },
+  {
+   "range": "~0.2.3-beta.1",
+   "canonical": ">=0.2.3-beta.1 <0.3.0-0"
+  },
+  {
+   "range": "^0.0",
+   "canonical": "<0.1.0-0"
+  },
+  {
+   "range": "^0.0.x",
+   "canonical": "<0.1.0-0"
+  },
+  {
+   "range": "^0.0.0",
+   "canonical": "<0.0.1-0"
+  },
+  {
+   "range": "^0.1.2-beta.1",
+   "canonical": ">=0.1.2-beta.1 <0.2.0-0"
+  },
+  {
+   "range": "* - *",
+   "canonical": "*"
+  },
+  {
+   "range": "* - 2.3.4",
+   "canonical": "<=2.3.4"
+  },
+  {
+   "range": "1.2.3 - *",
+   "canonical": ">=1.2.3"
+  },
+  {
+   "range": "1.x - 2.3.x",
+   "canonical": ">=1.0.0 <2.4.0-0"
+  },
+  {
+   "range": "1.2 - 3",
+   "canonical": ">=1.2.0 <4.0.0-0"
+  },
+  {
+   "range": "1.2.3-beta.1 - 2.3.4",
+   "canonical": ">=1.2.3-beta.1 <=2.3.4"
+  },
+  {
+   "range": "1.2.3 - 2.3.4-beta.1",
+   "canonical": ">=1.2.3 <=2.3.4-beta.1"
+  },
+  {
+   "range": "1.2\t-\n2.3",
+   "canonical": ">=1.2.0 <2.4.0-0"
+  },
+  {
+   "range": ">=1.2.3 >=1.2.3 <2.0.0 <2.0.0",
+   "canonical": ">=1.2.3 <2.0.0"
+  },
+  {
+   "range": "* >=1.2.3 *",
+   "canonical": ">=1.2.3"
+  },
+  {
+   "range": ">=1.2.3 <* <2.0.0",
+   "canonical": "<0.0.0-0"
+  },
+  {
+   "range": "<* || >=1.2.3",
+   "canonical": ">=1.2.3"
+  },
+  {
+   "range": ">=1.2.3 || >*",
+   "canonical": ">=1.2.3"
+  },
+  {
+   "range": " || 1.2.3",
+   "canonical": "*"
+  },
+  {
+   "range": "1.2.3 || ",
+   "canonical": "*"
+  },
+  {
+   "range": "||||",
+   "canonical": "*"
+  },
+  {
+   "range": "1.2.3 || invalid",
+   "canonical": null
+  },
+  {
+   "range": "invalid || 1.2.3",
+   "canonical": null
+  },
+  {
+   "range": "invalid || invalid",
+   "canonical": null
+  },
+  {
+   "range": ">=1.2.3 invalid <2.0.0",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3-01",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3-01alpha",
+   "canonical": "1.2.3-01alpha"
+  },
+  {
+   "range": "1.2.3-0",
+   "canonical": "1.2.3-0"
+  },
+  {
+   "range": "1.2.3+00",
+   "canonical": "1.2.3"
+  },
+  {
+   "range": "1.2.3-",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3-alpha..1",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3-alpha_1",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3+",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3+build..1",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3.4",
+   "canonical": null
+  },
+  {
+   "range": "1.",
+   "canonical": null
+  },
+  {
+   "range": "1.2.",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3, <2.0.0",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3 | 2.0.0",
+   "canonical": null
+  },
+  {
+   "range": ">=",
+   "canonical": null
+  },
+  {
+   "range": "~",
+   "canonical": null
+  },
+  {
+   "range": "^",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3 -",
+   "canonical": null
+  },
+  {
+   "range": "- 2.0.0",
+   "canonical": null
+  },
+  {
+   "range": "1.2.3-2.0.0",
+   "canonical": "1.2.3-2.0.0"
+  },
+  {
+   "range": "~01.02.03",
+   "canonical": null
+  },
+  {
+   "range": "^01.02.03",
+   "canonical": null
+  },
+  {
+   "range": ">=01.02 <02",
+   "canonical": null
+  }
+ ],
+ "comparisons": [
+  {
+   "greater": "0.0.0",
+   "lesser": "0.0.0-foo"
+  },
+  {
+   "greater": "0.0.1",
+   "lesser": "0.0.0"
+  },
+  {
+   "greater": "1.0.0",
+   "lesser": "0.9.9"
+  },
+  {
+   "greater": "0.10.0",
+   "lesser": "0.9.0"
+  },
+  {
+   "greater": "0.99.0",
+   "lesser": "0.10.0"
+  },
+  {
+   "greater": "2.0.0",
+   "lesser": "1.2.3"
+  },
+  {
+   "greater": "1.2.3",
+   "lesser": "1.2.3-asdf"
+  },
+  {
+   "greater": "1.2.3",
+   "lesser": "1.2.3-4"
+  },
+  {
+   "greater": "1.2.3",
+   "lesser": "1.2.3-4-foo"
+  },
+  {
+   "greater": "1.2.3-5-foo",
+   "lesser": "1.2.3-5"
+  },
+  {
+   "greater": "1.2.3-5",
+   "lesser": "1.2.3-4"
+  },
+  {
+   "greater": "1.2.3-5-foo",
+   "lesser": "1.2.3-5-Foo"
+  },
+  {
+   "greater": "3.0.0",
+   "lesser": "2.7.2+asdf"
+  },
+  {
+   "greater": "1.2.3-a.10",
+   "lesser": "1.2.3-a.5"
+  },
+  {
+   "greater": "1.2.3-a.b",
+   "lesser": "1.2.3-a.5"
+  },
+  {
+   "greater": "1.2.3-a.b",
+   "lesser": "1.2.3-a"
+  },
+  {
+   "greater": "1.2.3-a.b.c.10.d.5",
+   "lesser": "1.2.3-a.b.c.5.d.100"
+  },
+  {
+   "greater": "1.2.3-r2",
+   "lesser": "1.2.3-r100"
+  },
+  {
+   "greater": "1.2.3-r100",
+   "lesser": "1.2.3-R2"
+  }
+ ],
+ "equality": [
+  {
+   "a": "1.2.3-beta+build",
+   "b": "1.2.3-beta+otherbuild"
+  },
+  {
+   "a": "1.2.3+build",
+   "b": "1.2.3+otherbuild"
+  },
+  {
+   "a": "  v1.2.3+build",
+   "b": "1.2.3+otherbuild"
+  }
+ ],
+ "range_intersection": [
+  {
+   "a": "1.3.0 || <1.0.0 >2.0.0",
+   "b": "1.3.0 || <1.0.0 >2.0.0",
+   "intersects": true
+  },
+  {
+   "a": "<1.0.0 >2.0.0",
+   "b": ">0.0.0",
+   "intersects": false
+  },
+  {
+   "a": ">0.0.0",
+   "b": "<1.0.0 >2.0.0",
+   "intersects": false
+  },
+  {
+   "a": "<1.0.0 >2.0.0",
+   "b": ">1.4.0 <1.6.0",
+   "intersects": false
+  },
+  {
+   "a": "<1.0.0 >2.0.0",
+   "b": ">1.4.0 <1.6.0 || 2.0.0",
+   "intersects": false
+  },
+  {
+   "a": ">1.0.0 <=2.0.0",
+   "b": "2.0.0",
+   "intersects": true
+  },
+  {
+   "a": "<1.0.0 >=2.0.0",
+   "b": "2.1.0",
+   "intersects": false
+  },
+  {
+   "a": "<1.0.0 >=2.0.0",
+   "b": ">1.4.0 <1.6.0 || 2.0.0",
+   "intersects": false
+  },
+  {
+   "a": "1.5.x",
+   "b": "<1.5.0 || >=1.6.0",
+   "intersects": false
+  },
+  {
+   "a": "<1.5.0 || >=1.6.0",
+   "b": "1.5.x",
+   "intersects": false
+  },
+  {
+   "a": "<1.6.16 || >=1.7.0 <1.7.11 || >=1.8.0 <1.8.2",
+   "b": ">=1.6.16 <1.7.0 || >=1.7.11 <1.8.0 || >=1.8.2",
+   "intersects": false
+  },
+  {
+   "a": "<=1.6.16 || >=1.7.0 <1.7.11 || >=1.8.0 <1.8.2",
+   "b": ">=1.6.16 <1.7.0 || >=1.7.11 <1.8.0 || >=1.8.2",
+   "intersects": true
+  },
+  {
+   "a": ">=1.0.0",
+   "b": "<=1.0.0",
+   "intersects": true
+  },
+  {
+   "a": ">1.0.0 <1.0.0",
+   "b": "<=0.0.0",
+   "intersects": false
+  },
+  {
+   "a": "*",
+   "b": "0.0.1",
+   "intersects": true
+  },
+  {
+   "a": "*",
+   "b": ">=1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "*",
+   "b": ">1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "*",
+   "b": "~1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "*",
+   "b": "<1.6.0",
+   "intersects": true
+  },
+  {
+   "a": "*",
+   "b": "<=1.6.0",
+   "intersects": true
+  },
+  {
+   "a": "1.*",
+   "b": "0.0.1",
+   "intersects": false
+  },
+  {
+   "a": "1.*",
+   "b": "2.0.0",
+   "intersects": false
+  },
+  {
+   "a": "1.*",
+   "b": "1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.*",
+   "b": "<2.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.*",
+   "b": ">1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.*",
+   "b": "<=1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.*",
+   "b": "^1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.0.*",
+   "b": "0.0.1",
+   "intersects": false
+  },
+  {
+   "a": "1.0.*",
+   "b": "<0.0.1",
+   "intersects": false
+  },
+  {
+   "a": "1.0.*",
+   "b": ">0.0.1",
+   "intersects": true
+  },
+  {
+   "a": "*",
+   "b": "1.3.0 || <1.0.0 >2.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.3.0 || <1.0.0 >2.0.0",
+   "b": "*",
+   "intersects": true
+  },
+  {
+   "a": "1.*",
+   "b": "1.3.0 || <1.0.0 >2.0.0",
+   "intersects": true
+  },
+  {
+   "a": "x",
+   "b": "0.0.1",
+   "intersects": true
+  },
+  {
+   "a": "x",
+   "b": ">=1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "x",
+   "b": ">1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "x",
+   "b": "~1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "x",
+   "b": "<1.6.0",
+   "intersects": true
+  },
+  {
+   "a": "x",
+   "b": "<=1.6.0",
+   "intersects": true
+  },
+  {
+   "a": "1.x",
+   "b": "0.0.1",
+   "intersects": false
+  },
+  {
+   "a": "1.x",
+   "b": "2.0.0",
+   "intersects": false
+  },
+  {
+   "a": "1.x",
+   "b": "1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.x",
+   "b": "<2.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.x",
+   "b": ">1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.x",
+   "b": "<=1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.x",
+   "b": "^1.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.0.x",
+   "b": "0.0.1",
+   "intersects": false
+  },
+  {
+   "a": "1.0.x",
+   "b": "<0.0.1",
+   "intersects": false
+  },
+  {
+   "a": "1.0.x",
+   "b": ">0.0.1",
+   "intersects": true
+  },
+  {
+   "a": "x",
+   "b": "1.3.0 || <1.0.0 >2.0.0",
+   "intersects": true
+  },
+  {
+   "a": "1.3.0 || <1.0.0 >2.0.0",
+   "b": "x",
+   "intersects": true
+  },
+  {
+   "a": "1.x",
+   "b": "1.3.0 || <1.0.0 >2.0.0",
+   "intersects": true
+  },
+  {
+   "a": "*",
+   "b": "*",
+   "intersects": true
+  },
+  {
+   "a": "x",
+   "b": "",
+   "intersects": true
+  }
+ ],
+ "valid_versions": [
+  "1.0.0",
+  "2.1.0",
+  "3.2.1",
+  "v1.2.3",
+  "1.2.3-0",
+  "1.2.3-123",
+  "1.2.3-1.2.3",
+  "1.2.3-1a",
+  "1.2.3-a1",
+  "1.2.3-alpha",
+  "1.2.3-alpha.1",
+  "1.2.3-alpha-1",
+  "1.2.3-alpha-.-beta",
+  "1.2.3+456",
+  "1.2.3+build",
+  "1.2.3+new-build",
+  "1.2.3+build.1",
+  "1.2.3+build.1a",
+  "1.2.3+build.a1",
+  "1.2.3+build.alpha",
+  "1.2.3+build.alpha.beta",
+  "1.2.3-alpha+build"
+ ],
+ "invalid_versions": [
+  "hello, world"
+ ],
+ "skipped_rows": 127
+}
