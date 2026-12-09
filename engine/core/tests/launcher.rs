@@ -16,7 +16,7 @@ use veltrix_core::launcher::{Launcher, Status};
 fn launcher(home: &Home) -> Launcher {
     let mut l = Launcher::new(PathBuf::from(ENGINE), "test");
     l.env = Some(home.env());
-    // The product waits 5 s (START_TIMEOUT); tests allow for slow CI runners.
+    // Tests allow for slow CI runners, beyond the product's START_TIMEOUT.
     l.start_timeout = common::PATIENCE;
     l
 }

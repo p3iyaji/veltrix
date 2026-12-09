@@ -29,8 +29,10 @@ use crate::paths::EnginePaths;
 use crate::secure_fs;
 use crate::serve::choose_run_dir;
 
-/// How long to wait for a newly started engine to publish `engine.json` (§3.3).
-pub const START_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long to wait for a newly started engine to publish `engine.json` (§3.3). Generous,
+/// because a first start can be slow (antivirus scanning a newly installed engine, a busy
+/// Windows PC); a crash still ends the wait at once.
+pub const START_TIMEOUT: Duration = Duration::from_secs(30);
 /// How many log lines diagnostics show (§3.6).
 pub const LOG_TAIL_LINES: usize = 200;
 /// The engine's stderr, in the logs directory: start-up failures before the engine log opens,
