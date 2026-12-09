@@ -1,18 +1,22 @@
 <script setup lang="ts">
-// Updates & catalogue (UX S-24; E10-04): the version, whether VELTRIX checks for updates, the
-// channel, what's available, and installing it. Installing waits for running jobs to finish,
+// Updates & catalogue (UX S-24; E10-04, E12-02): the version, whether VELTRIX checks for
+// updates, the channel, what's available, and installing it; the catalogue's version and
+// whether it's out of date. Installing waits for running jobs to finish,
 // then restarts VELTRIX (Engine Spec §3.7).
-import type { SettingsChange } from "@veltrix/ipc-types";
+import type { CatalogueGetResult, SettingsChange } from "@veltrix/ipc-types";
 import { Download, RefreshCw } from "@lucide/vue";
 import { storeToRefs } from "pinia";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
+import StatusBadge from "@/components/veltrix/StatusBadge.vue";
+import { engine } from "@/ipc";
 import { toastError } from "@/lib/errors";
 import { fullTime, timeAgo } from "@/lib/time";
+import { useEngineStore } from "@/stores/engine";
 import { useSettingsStore } from "@/stores/settings";
 import { useUpdatesStore } from "@/stores/updates";
 
@@ -41,6 +45,22 @@ const CHANNELS = [
   { value: "stable", get title() { return t("updates.channel.stable.title"); }, get text() { return t("updates.channel.stable.text"); } },
   { value: "beta", get title() { return t("updates.channel.beta.title"); }, get text() { return t("updates.channel.beta.text"); } },
 ] as const;
+
+// The head catalogue (Catalogue Spec §6.2; E12-02): its version and whether it's out of date.
+const engineStore = useEngineStore();
+const catalogue = ref<CatalogueGetResult>();
+watch(
+  () => engineStore.connections,
+  async (n) => {
+    if (n === 0) return;
+    try {
+      catalogue.value = await engine.call("catalogue.get", {});
+    } catch {
+      catalogue.value = undefined;
+    }
+  },
+  { immediate: true },
+);
 
 const configured = computed(() => result.value?.configured !== false);
 const stage = computed(() => {
@@ -208,6 +228,46 @@ const stage = computed(() => {
       >
         {{ t("updates.catalogueTitle") }}
       </h3>
+      <div
+        v-if="catalogue?.head"
+        class="flex flex-col gap-2"
+        data-catalogue="head"
+      >
+        <p>
+          {{ t("updates.catalogue.version", { version: catalogue.head.version }) }}
+        </p>
+        <p class="text-sm text-fg-secondary">
+          {{ t("updates.catalogue.published") }}
+          <time
+            :datetime="catalogue.head.published_at"
+            :title="fullTime(new Date(catalogue.head.published_at))"
+          >{{ timeAgo(new Date(catalogue.head.published_at)) }}</time>
+        </p>
+        <p
+          v-if="catalogue.head.expired"
+          class="flex flex-col items-start gap-1"
+        >
+          <StatusBadge
+            status="warning"
+            :label="t('updates.catalogue.outOfDate')"
+          />
+          <span class="text-sm text-fg-secondary">{{ t("updates.catalogue.outOfDateHelp") }}</span>
+        </p>
+        <p
+          v-else
+          class="text-sm text-fg-secondary"
+        >
+          {{ t("updates.catalogue.validUntil") }}
+          <time :datetime="catalogue.head.expires_at">{{ fullTime(new Date(catalogue.head.expires_at)) }}</time>
+        </p>
+      </div>
+      <p
+        v-else-if="catalogue"
+        class="text-fg-secondary"
+        data-catalogue="none"
+      >
+        {{ t("updates.catalogue.none") }}
+      </p>
       <p class="text-fg-secondary">
         {{ t("settings.updates.catalogue") }}
       </p>

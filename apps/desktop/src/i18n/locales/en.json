@@ -319,7 +319,7 @@
       "about": "VELTRIX uses the Git installed on your computer, with your own configuration and credentials. It needs version 2.34 or later."
     },
     "updates": {
-      "catalogue": "The catalogue of runtimes and frameworks VELTRIX knows is built in. Updating it separately, and proposing updates to your projects' versions, isn't available yet."
+      "catalogue": "Updating the catalogue, and proposing updates to your projects' versions, isn't available yet."
     },
     "privacy": {
       "telemetry": "Share anonymous usage data",
@@ -651,7 +651,15 @@
         "text": "New features a little earlier, and stable releases too. Report problems you find."
       }
     },
-    "catalogueTitle": "Catalogue"
+    "catalogueTitle": "Catalogue",
+    "catalogue": {
+      "version": "Version {version}",
+      "published": "Published",
+      "validUntil": "Up to date until",
+      "outOfDate": "Out of date",
+      "outOfDateHelp": "Everything keeps working, but newer versions and security fixes aren't known yet.",
+      "none": "No catalogue is installed yet. It will ship with VELTRIX and update itself."
+    }
   },
   "workspaces": {
     "switcherLabel": "Workspace: {name}",

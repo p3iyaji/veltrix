@@ -371,6 +371,81 @@ pub struct CatalogueEntry {
     #[doc = "Why, in one sentence."]
     pub why: ::std::string::String,
 }
+#[doc = "catalogue.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogueGetInput {}
+#[doc = "catalogue.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogueGetResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub head: ::std::option::Option<CatalogueGetResultHead>,
+}
+#[doc = "`CatalogueGetResultHead`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogueGetResultHead {
+    pub expired: bool,
+    pub expires_at: Timestamp,
+    pub published_at: Timestamp,
+    pub sequence: ::std::num::NonZeroU64,
+    #[doc = "baseline: shipped with VELTRIX; download: fetched later."]
+    pub source: CatalogueGetResultHeadSource,
+    #[doc = "YYYY.MM.N"]
+    pub version: ::std::string::String,
+}
+#[doc = "baseline: shipped with VELTRIX; download: fetched later."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum CatalogueGetResultHeadSource {
+    #[serde(rename = "baseline")]
+    Baseline,
+    #[serde(rename = "download")]
+    Download,
+}
+impl ::std::fmt::Display for CatalogueGetResultHeadSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Baseline => f.write_str("baseline"),
+            Self::Download => f.write_str("download"),
+        }
+    }
+}
+impl ::std::str::FromStr for CatalogueGetResultHeadSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "baseline" => Ok(Self::Baseline),
+            "download" => Ok(Self::Download),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for CatalogueGetResultHeadSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for CatalogueGetResultHeadSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "Who is connecting; decides the allow-list (Engine Spec §4.3)."]
 #[derive(
     :: serde :: Deserialize,
@@ -1405,6 +1480,16 @@ pub enum KnownErrorCode {
     AuthInvalidToken,
     #[serde(rename = "AUTH_PEER_MISMATCH")]
     AuthPeerMismatch,
+    #[serde(rename = "CATALOGUE_INVALID")]
+    CatalogueInvalid,
+    #[serde(rename = "CATALOGUE_IO")]
+    CatalogueIo,
+    #[serde(rename = "CATALOGUE_ROLLBACK")]
+    CatalogueRollback,
+    #[serde(rename = "CATALOGUE_TOO_NEW")]
+    CatalogueTooNew,
+    #[serde(rename = "CATALOGUE_UNTRUSTED")]
+    CatalogueUntrusted,
     #[serde(rename = "CONFIRM_COOLDOWN")]
     ConfirmCooldown,
     #[serde(rename = "CONFIRM_DECLINED")]
@@ -1587,6 +1672,11 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::AuthClientNotAllowed => f.write_str("AUTH_CLIENT_NOT_ALLOWED"),
             Self::AuthInvalidToken => f.write_str("AUTH_INVALID_TOKEN"),
             Self::AuthPeerMismatch => f.write_str("AUTH_PEER_MISMATCH"),
+            Self::CatalogueInvalid => f.write_str("CATALOGUE_INVALID"),
+            Self::CatalogueIo => f.write_str("CATALOGUE_IO"),
+            Self::CatalogueRollback => f.write_str("CATALOGUE_ROLLBACK"),
+            Self::CatalogueTooNew => f.write_str("CATALOGUE_TOO_NEW"),
+            Self::CatalogueUntrusted => f.write_str("CATALOGUE_UNTRUSTED"),
             Self::ConfirmCooldown => f.write_str("CONFIRM_COOLDOWN"),
             Self::ConfirmDeclined => f.write_str("CONFIRM_DECLINED"),
             Self::ConfirmExpired => f.write_str("CONFIRM_EXPIRED"),
@@ -1685,6 +1775,11 @@ impl ::std::str::FromStr for KnownErrorCode {
             "AUTH_CLIENT_NOT_ALLOWED" => Ok(Self::AuthClientNotAllowed),
             "AUTH_INVALID_TOKEN" => Ok(Self::AuthInvalidToken),
             "AUTH_PEER_MISMATCH" => Ok(Self::AuthPeerMismatch),
+            "CATALOGUE_INVALID" => Ok(Self::CatalogueInvalid),
+            "CATALOGUE_IO" => Ok(Self::CatalogueIo),
+            "CATALOGUE_ROLLBACK" => Ok(Self::CatalogueRollback),
+            "CATALOGUE_TOO_NEW" => Ok(Self::CatalogueTooNew),
+            "CATALOGUE_UNTRUSTED" => Ok(Self::CatalogueUntrusted),
             "CONFIRM_COOLDOWN" => Ok(Self::ConfirmCooldown),
             "CONFIRM_DECLINED" => Ok(Self::ConfirmDeclined),
             "CONFIRM_EXPIRED" => Ok(Self::ConfirmExpired),

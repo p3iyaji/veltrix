@@ -112,3 +112,38 @@ describe("Settings › Updates", () => {
     expect(fake.calls.filter((c) => c.method === "settings.set").at(-1)?.input).toEqual({ values: { updates_enabled: false } });
   });
 });
+
+describe("the catalogue (E12-02)", () => {
+  const head = (expires_at: string) => ({
+    head: {
+      version: "2026.12.1",
+      sequence: 4,
+      published_at: "2026-12-09T10:00:00.000Z",
+      expires_at,
+      expired: expires_at < "2026-12-10",
+      source: "baseline",
+    },
+  });
+
+  it("says when no catalogue is installed yet", async () => {
+    await open();
+    expect($("[data-catalogue=none]")?.textContent).toContain("No catalogue is installed yet");
+  });
+
+  it("shows the head's version and until when it's up to date", async () => {
+    fake.answers["catalogue.get"] = () => head("2027-03-09T10:00:00.000Z");
+    await open();
+    const box = $("[data-catalogue=head]")!;
+    expect(box.textContent).toContain("Version 2026.12.1");
+    expect(box.textContent).toContain("Up to date until");
+    expect(box.querySelector("[data-status]")).toBeNull();
+  });
+
+  it("warns when the head is out of date", async () => {
+    fake.answers["catalogue.get"] = () => head("2026-01-01T00:00:00.000Z");
+    await open();
+    const box = $("[data-catalogue=head]")!;
+    expect(box.querySelector("[data-status=warning]")?.textContent).toContain("Out of date");
+    expect(box.textContent).toContain("Everything keeps working");
+  });
+});

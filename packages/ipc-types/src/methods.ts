@@ -10,6 +10,8 @@ import type {
   AuditListResult,
   AuditVerifyInput,
   AuditVerifyResult,
+  CatalogueGetInput,
+  CatalogueGetResult,
   EngineDebugLoggingInput,
   EngineDebugLoggingResult,
   EngineHelloInput,
@@ -89,6 +91,7 @@ export const METHODS = {
   "audit.export": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "audit.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "audit.verify": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "catalogue.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "engine.debug_logging": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "engine.hello": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop","git-credential","trigger"],"envelope":false},
   "engine.shutdown": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -133,6 +136,7 @@ export interface MethodTypes {
   "audit.export": { input: AuditExportInput; result: AuditExportResult };
   "audit.list": { input: AuditListInput; result: AuditListResult };
   "audit.verify": { input: AuditVerifyInput; result: AuditVerifyResult };
+  "catalogue.get": { input: CatalogueGetInput; result: CatalogueGetResult };
   "engine.debug_logging": { input: EngineDebugLoggingInput; result: EngineDebugLoggingResult };
   "engine.hello": { input: EngineHelloInput; result: EngineHelloResult };
   "engine.shutdown": { input: EngineShutdownInput; result: EngineShutdownResult };

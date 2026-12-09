@@ -57,6 +57,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "AuditVerifyInput",
     },
     Operation {
+        method: "catalogue.get",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "CatalogueGetInput",
+    },
+    Operation {
         method: "engine.debug_logging",
         since: "1.0",
         class: OperationClass::LocalExec,

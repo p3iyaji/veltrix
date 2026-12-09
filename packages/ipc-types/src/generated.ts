@@ -78,6 +78,11 @@ export type KnownErrorCode =
   | "AUTH_CLIENT_NOT_ALLOWED"
   | "AUTH_INVALID_TOKEN"
   | "AUTH_PEER_MISMATCH"
+  | "CATALOGUE_INVALID"
+  | "CATALOGUE_IO"
+  | "CATALOGUE_ROLLBACK"
+  | "CATALOGUE_TOO_NEW"
+  | "CATALOGUE_UNTRUSTED"
   | "CONFIRM_COOLDOWN"
   | "CONFIRM_DECLINED"
   | "CONFIRM_EXPIRED"
@@ -360,6 +365,35 @@ export interface CatalogueEntry {
    * The primary fix.
    */
   fix: string;
+}
+/**
+ * catalogue.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CatalogueGetInput".
+ */
+export interface CatalogueGetInput {}
+/**
+ * catalogue.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CatalogueGetResult".
+ */
+export interface CatalogueGetResult {
+  head: null | {
+    /**
+     * YYYY.MM.N
+     */
+    version: string;
+    sequence: number;
+    published_at: Timestamp;
+    expires_at: Timestamp;
+    expired: boolean;
+    /**
+     * baseline: shipped with VELTRIX; download: fetched later.
+     */
+    source: "baseline" | "download";
+  };
 }
 /**
  * engine.debug_logging: input.

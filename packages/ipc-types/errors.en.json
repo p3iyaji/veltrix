@@ -24,6 +24,33 @@
         "fix": "No action needed: the connection was refused. If you didn't expect this, check for unknown software running on this computer."
       }
     },
+    "catalogue": {
+      "invalid": {
+        "title": "That catalogue bundle is damaged or incomplete",
+        "why": "A file in it doesn't match its signed manifest or its format, so none of it is used.",
+        "fix": "Download the catalogue again. If it keeps happening, report it."
+      },
+      "io": {
+        "title": "The catalogue couldn't be read or saved",
+        "why": "A file in VELTRIX's data folder couldn't be read or written.",
+        "fix": "Check there's free disk space, then try again."
+      },
+      "rollback": {
+        "title": "That catalogue is older than the one you have",
+        "why": "VELTRIX only moves to newer catalogues, so an old one can't be slipped back in.",
+        "fix": "Nothing to do: you already have a newer catalogue."
+      },
+      "too_new": {
+        "title": "That catalogue needs a newer VELTRIX",
+        "why": "It uses a format or features this version of VELTRIX doesn't have.",
+        "fix": "Update VELTRIX, then try again."
+      },
+      "untrusted": {
+        "title": "That catalogue bundle isn't signed by VELTRIX",
+        "why": "Only catalogues signed with VELTRIX's catalogue key are used, so the versions and images VELTRIX picks can't be tampered with.",
+        "fix": "Download the catalogue from VELTRIX again."
+      }
+    },
     "confirm": {
       "cooldown": {
         "title": "Confirmations are paused for a minute",

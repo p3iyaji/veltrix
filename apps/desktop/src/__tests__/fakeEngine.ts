@@ -293,6 +293,8 @@ export function createFakeEngine() {
       trust[input.path] = input.decision === "trust" ? "trusted" : "declined";
       return { repository: input.path, trust: trust[input.path] };
     },
+    /** The head catalogue (E12-02): none until a test sets one. */
+    "catalogue.get": () => ({ head: null }),
     "audit.list": () => ({ records: [], next_after_seq: null, next_before_seq: null }),
     "audit.verify": () => ({ ok: true, checked: 0, last_good_seq: 0, from_checkpoint: null, first_broken: null }),
   };

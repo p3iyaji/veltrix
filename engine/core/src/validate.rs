@@ -8,6 +8,13 @@
 //! keyword is reported as a schema error rather than silently ignored; the schema generator
 //! (`packages/ipc-types/scripts/generate.mjs`) refuses such keywords in the first place.
 //!
+//! For the catalogue bundle's schemas (E12-02; owner decision 2026-12-09: extend this validator
+//! rather than add a crate) it also supports `pattern` (the `regex` crate's syntax, which covers
+//! the catalogue's patterns; unanchored, as JSON Schema says), `format` (asserted for `date` and
+//! `date-time`, an annotation otherwise), `uniqueItems`, `minProperties`, `maxProperties`,
+//! `propertyNames`, `allOf`, `oneOf`, `not`, `if` / `then` / `else`, and `$ref` to another
+//! schema document by name (`common.schema.json#/$defs/<name>`, see [`validate_in`]).
+//!
 //! Tested against the official JSON-Schema-Test-Suite for these keywords
 //! (`tests/json_schema_suite.rs`).
 
@@ -54,9 +61,26 @@ pub fn validate_ipc(name: &str, value: &Value) -> Vec<Violation> {
 
 /// Validates `value` against `schema`, resolving `$ref`s within `root`.
 pub fn validate(root: &Value, schema: &Value, value: &Value) -> Vec<Violation> {
+    run(&Ctx { root, docs: &[] }, schema, value)
+}
+
+/// Validates `value` against the schema document `schema`, resolving `$ref`s within it and,
+/// for `name#…` references, in the named documents of `docs` (such as
+/// `("common.schema.json", …)`).
+pub fn validate_in(docs: &[(&str, &Value)], schema: &Value, value: &Value) -> Vec<Violation> {
+    run(&Ctx { root: schema, docs }, schema, value)
+}
+
+fn run(ctx: &Ctx<'_>, schema: &Value, value: &Value) -> Vec<Violation> {
     let mut out = Vec::new();
-    check(root, schema, value, "", 0, &mut out);
+    check(ctx, schema, value, "", 0, &mut out);
     out
+}
+
+/// Where `$ref`s resolve: the current document, and other documents by name.
+struct Ctx<'a> {
+    root: &'a Value,
+    docs: &'a [(&'a str, &'a Value)],
 }
 
 fn add(out: &mut Vec<Violation>, path: &str, message: String) {
@@ -131,14 +155,22 @@ fn pointer(path: &str, key: &str) -> String {
     format!("{path}/{}", key.replace('~', "~0").replace('/', "~1"))
 }
 
-fn resolve<'a>(root: &'a Value, reference: &str) -> Option<&'a Value> {
-    if reference == "#" {
-        return Some(root);
+/// The schema `reference` names, and the document it's in: `#` or `#/$defs/<name>` in the
+/// current document, or the same after another document's name (`common.schema.json#/…`).
+fn resolve<'a>(ctx: &Ctx<'a>, reference: &str) -> Option<(&'a Value, &'a Value)> {
+    let (doc, fragment) = reference.split_once('#')?;
+    let root = if doc.is_empty() {
+        ctx.root
+    } else {
+        ctx.docs.iter().find(|(name, _)| *name == doc)?.1
+    };
+    if fragment.is_empty() {
+        return Some((root, root));
     }
     // A URI fragment holding a JSON Pointer: percent-decode, then undo ~1 and ~0.
-    let name = percent_decode(reference.strip_prefix("#/$defs/")?)?;
+    let name = percent_decode(fragment.strip_prefix("/$defs/")?)?;
     let name = name.replace("~1", "/").replace("~0", "~");
-    root.get("$defs")?.get(&name)
+    Some((root.get("$defs")?.get(&name)?, root))
 }
 
 fn percent_decode(s: &str) -> Option<String> {
@@ -166,7 +198,7 @@ fn whole(kw: &Value) -> Option<u64> {
 }
 
 fn check(
-    root: &Value,
+    ctx: &Ctx<'_>,
     schema: &Value,
     v: &Value,
     path: &str,
@@ -185,8 +217,14 @@ fn check(
     };
     for (key, kw) in schema {
         match key.as_str() {
-            "$ref" => match kw.as_str().and_then(|r| resolve(root, r)) {
-                Some(target) => check(root, target, v, path, depth + 1, out),
+            "$ref" => match kw.as_str().and_then(|r| resolve(ctx, r)) {
+                Some((target, doc)) => {
+                    let inner = Ctx {
+                        root: doc,
+                        docs: ctx.docs,
+                    };
+                    check(&inner, target, v, path, depth + 1, out)
+                }
                 None => add(out, path, format!("schema error: unresolvable $ref {kw}")),
             },
             "type" => {
@@ -219,7 +257,7 @@ fn check(
                 if let (Some(props), Value::Object(obj)) = (kw.as_object(), v) {
                     for (name, sub) in props {
                         if let Some(item) = obj.get(name) {
-                            check(root, sub, item, &pointer(path, name), depth + 1, out);
+                            check(ctx, sub, item, &pointer(path, name), depth + 1, out);
                         }
                     }
                 }
@@ -249,7 +287,7 @@ fn check(
                             Value::Bool(false) => {
                                 add(out, &pointer(path, name), "isn't an allowed field".into())
                             }
-                            other => check(root, other, item, &pointer(path, name), depth + 1, out),
+                            other => check(ctx, other, item, &pointer(path, name), depth + 1, out),
                         }
                     }
                 }
@@ -257,7 +295,7 @@ fn check(
             "items" => {
                 if let Value::Array(items) = v {
                     for (i, item) in items.iter().enumerate() {
-                        check(root, kw, item, &format!("{path}/{i}"), depth + 1, out);
+                        check(ctx, kw, item, &format!("{path}/{i}"), depth + 1, out);
                     }
                 }
             }
@@ -303,13 +341,115 @@ fn check(
                 let options = kw.as_array().map(Vec::as_slice).unwrap_or_default();
                 let any = options.iter().any(|sub| {
                     let mut tmp = Vec::new();
-                    check(root, sub, v, path, depth + 1, &mut tmp);
+                    check(ctx, sub, v, path, depth + 1, &mut tmp);
                     tmp.is_empty()
                 });
                 if !any {
                     add(out, path, "doesn't match any of the allowed forms".into());
                 }
             }
+            "pattern" => {
+                if let Value::String(text) = v {
+                    match kw.as_str().map(regex::Regex::new) {
+                        Some(Ok(re)) => {
+                            if !re.is_match(text) {
+                                add(out, path, format!("must match {kw}"));
+                            }
+                        }
+                        _ => add(out, path, format!("schema error: invalid pattern {kw}")),
+                    }
+                }
+            }
+            "format" => {
+                if let (Value::String(text), Some(f)) = (v, kw.as_str()) {
+                    let ok = match f {
+                        "date" => is_date(text),
+                        "date-time" => is_date_time(text),
+                        // Other formats are annotations only.
+                        _ => true,
+                    };
+                    if !ok {
+                        add(out, path, format!("must be a valid {f}"));
+                    }
+                }
+            }
+            "uniqueItems" => {
+                if let (Value::Array(items), Some(true)) = (v, kw.as_bool()) {
+                    let dup = items
+                        .iter()
+                        .enumerate()
+                        .any(|(i, a)| items[i + 1..].iter().any(|b| json_eq(a, b)));
+                    if dup {
+                        add(out, path, "must not repeat items".into());
+                    }
+                }
+            }
+            "minProperties" | "maxProperties" => {
+                if let (Value::Object(obj), Some(limit)) = (v, whole(kw)) {
+                    let len = obj.len() as u64;
+                    if key == "minProperties" && len < limit {
+                        add(out, path, format!("must have at least {limit} fields"));
+                    } else if key == "maxProperties" && len > limit {
+                        add(out, path, format!("must have at most {limit} fields"));
+                    }
+                }
+            }
+            "propertyNames" => {
+                if let Value::Object(obj) = v {
+                    for name in obj.keys() {
+                        let mut tmp = Vec::new();
+                        check(
+                            ctx,
+                            kw,
+                            &Value::String(name.clone()),
+                            path,
+                            depth + 1,
+                            &mut tmp,
+                        );
+                        if !tmp.is_empty() {
+                            add(out, &pointer(path, name), "isn't an allowed name".into());
+                        }
+                    }
+                }
+            }
+            "allOf" => {
+                for sub in kw.as_array().map(Vec::as_slice).unwrap_or_default() {
+                    check(ctx, sub, v, path, depth + 1, out);
+                }
+            }
+            "oneOf" => {
+                let options = kw.as_array().map(Vec::as_slice).unwrap_or_default();
+                let matching = options
+                    .iter()
+                    .filter(|sub| passes(ctx, sub, v, path, depth))
+                    .count();
+                match matching {
+                    1 => {}
+                    0 => add(out, path, "doesn't match any of the allowed forms".into()),
+                    _ => add(
+                        out,
+                        path,
+                        "matches more than one of the allowed forms".into(),
+                    ),
+                }
+            }
+            "not" => {
+                if passes(ctx, kw, v, path, depth) {
+                    add(out, path, "matches a form that isn't allowed".into());
+                }
+            }
+            "if" => {
+                let branch = if passes(ctx, kw, v, path, depth) {
+                    schema.get("then")
+                } else {
+                    schema.get("else")
+                };
+                if let Some(b) = branch {
+                    check(ctx, b, v, path, depth + 1, out);
+                }
+            }
+            // Applied through `if`; on their own they do nothing.
+            "then" | "else" => {}
             "$defs" => {}
             k if ANNOTATIONS.contains(&k) => {}
             other => add(
@@ -318,6 +458,81 @@ fn check(
                 format!("schema error: unsupported keyword {other}"),
             ),
         }
+    }
+}
+
+/// Whether `v` matches `schema` (no violations).
+fn passes(ctx: &Ctx<'_>, schema: &Value, v: &Value, path: &str, depth: usize) -> bool {
+    let mut tmp = Vec::new();
+    check(ctx, schema, v, path, depth + 1, &mut tmp);
+    tmp.is_empty()
+}
+
+/// A full date, `YYYY-MM-DD` (RFC 3339 `full-date`), that exists in the calendar.
+fn is_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    let num = |r: std::ops::Range<usize>| -> Option<u32> {
+        let part = s.get(r)?;
+        part.bytes()
+            .all(|c| c.is_ascii_digit())
+            .then(|| part.parse().ok())?
+    };
+    let (Some(y), Some(m), Some(d)) = (num(0..4), num(5..7), num(8..10)) else {
+        return false;
+    };
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=days).contains(&d)
+}
+
+/// An RFC 3339 `date-time`: a date, `T`, a time with optional fractional seconds, and `Z` or
+/// an offset. Leap seconds are accepted as `:60`.
+fn is_date_time(s: &str) -> bool {
+    let Some((date, time)) = s.split_once(['T', 't']) else {
+        return false;
+    };
+    if !is_date(date) {
+        return false;
+    }
+    let (clock, offset) = if let Some(c) = time.strip_suffix(['Z', 'z']) {
+        (c, None)
+    } else {
+        match time.rfind(['+', '-']) {
+            Some(i) => (&time[..i], Some(&time[i + 1..])),
+            None => return false,
+        }
+    };
+    let two = |p: &str, max: u32| {
+        p.len() == 2
+            && p.bytes().all(|c| c.is_ascii_digit())
+            && p.parse::<u32>().is_ok_and(|n| n <= max)
+    };
+    let (hms, frac) = match clock.split_once('.') {
+        Some((h, f)) => (h, Some(f)),
+        None => (clock, None),
+    };
+    if frac.is_some_and(|f| f.is_empty() || !f.bytes().all(|c| c.is_ascii_digit())) {
+        return false;
+    }
+    let parts: Vec<&str> = hms.split(':').collect();
+    if parts.len() != 3 || !two(parts[0], 23) || !two(parts[1], 59) || !two(parts[2], 60) {
+        return false;
+    }
+    match offset {
+        None => true,
+        Some(o) => match o.split_once(':') {
+            Some((h, m)) => two(h, 23) && two(m, 59),
+            None => false,
+        },
     }
 }
 
@@ -347,6 +562,59 @@ mod tests {
         let v = validate_ipc("EngineShutdownInput", &json!({}));
         assert_eq!(v[0].path, "/mode");
         assert_eq!(v[0].message, "is required");
+    }
+
+    #[test]
+    fn dates_and_times_are_checked_when_asserted() {
+        for ok in ["2026-12-09", "2024-02-29", "2000-02-29"] {
+            assert!(is_date(ok), "{ok}");
+        }
+        for bad in [
+            "2026-13-01",
+            "2023-02-29",
+            "1900-02-29",
+            "2026-1-01",
+            "2026-12-32",
+            "26-12-09",
+            "2026-12-0a",
+        ] {
+            assert!(!is_date(bad), "{bad}");
+        }
+        for ok in [
+            "2026-12-09T10:00:00Z",
+            "2026-12-09T10:00:00.123Z",
+            "2026-12-09t10:00:00+01:00",
+            "2016-12-31T23:59:60Z",
+        ] {
+            assert!(is_date_time(ok), "{ok}");
+        }
+        for bad in [
+            "2026-12-09",
+            "2026-12-09T24:00:00Z",
+            "2026-12-09T10:00Z",
+            "2026-12-09T10:00:00",
+            "2026-12-09T10:00:00.Z",
+            "2026-12-09T10:00:00+0100",
+        ] {
+            assert!(!is_date_time(bad), "{bad}");
+        }
+        let schema = json!({ "format": "date" });
+        assert!(validate(&schema, &schema, &json!("2026-02-30")).len() == 1);
+        // Other formats are annotations.
+        let schema = json!({ "format": "uri" });
+        assert!(validate(&schema, &schema, &json!("not a uri")).is_empty());
+    }
+
+    #[test]
+    fn references_reach_other_documents_by_name() {
+        let common = json!({ "$defs": { "id": { "type": "string", "pattern": "^[a-z]+$" } } });
+        let schema = json!({ "type": "object", "properties": { "id": { "$ref": "common.schema.json#/$defs/id" } } });
+        let docs = [("common.schema.json", &common)];
+        assert!(validate_in(&docs, &schema, &json!({ "id": "php" })).is_empty());
+        let v = validate_in(&docs, &schema, &json!({ "id": "PHP" }));
+        assert_eq!(v[0].path, "/id");
+        let v = validate_in(&[], &schema, &json!({ "id": "php" }));
+        assert!(v[0].message.starts_with("schema error"), "{v:?}");
     }
 
     #[test]

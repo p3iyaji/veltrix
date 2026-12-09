@@ -1,5 +1,5 @@
 //! The engine's JSON Schema validator against the official JSON-Schema-Test-Suite (draft
-//! 2020-12) for the keywords it supports (backlog E04-05). Cases whose schema uses a keyword
+//! 2020-12) for the keywords it supports (backlog E04-05; the catalogue's keywords from E12-02). Cases whose schema uses a keyword
 //! the validator doesn't support are skipped and counted; the IPC schemas can't use those
 //! keywords (the generator refuses them).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -68,6 +68,34 @@ const FILES: &[(&str, &str)] = &[
         "ref",
         include_str!("fixtures/json-schema-test-suite/ref.json"),
     ),
+    (
+        "pattern",
+        include_str!("fixtures/json-schema-test-suite/pattern.json"),
+    ),
+    (
+        "uniqueItems",
+        include_str!("fixtures/json-schema-test-suite/uniqueItems.json"),
+    ),
+    (
+        "minProperties",
+        include_str!("fixtures/json-schema-test-suite/minProperties.json"),
+    ),
+    (
+        "propertyNames",
+        include_str!("fixtures/json-schema-test-suite/propertyNames.json"),
+    ),
+    (
+        "oneOf",
+        include_str!("fixtures/json-schema-test-suite/oneOf.json"),
+    ),
+    (
+        "allOf",
+        include_str!("fixtures/json-schema-test-suite/allOf.json"),
+    ),
+    (
+        "if-then-else",
+        include_str!("fixtures/json-schema-test-suite/if-then-else.json"),
+    ),
 ];
 
 const SUPPORTED: &[&str] = &[
@@ -85,6 +113,17 @@ const SUPPORTED: &[&str] = &[
     "minLength",
     "maxLength",
     "anyOf",
+    "pattern",
+    "uniqueItems",
+    "minProperties",
+    "maxProperties",
+    "propertyNames",
+    "allOf",
+    "oneOf",
+    "not",
+    "if",
+    "then",
+    "else",
     "$ref",
     "$defs",
     "description",
@@ -125,8 +164,16 @@ fn supported(schema: &Value) -> bool {
                     r == "#" || (r.starts_with("#/$defs/") && !r[8..].contains('/'))
                 }),
                 "properties" | "$defs" => v.as_object().is_some_and(|m| m.values().all(supported)),
-                "items" | "additionalProperties" => supported(v),
-                "anyOf" => v.as_array().is_some_and(|a| a.iter().all(supported)),
+                "items"
+                | "additionalProperties"
+                | "propertyNames"
+                | "not"
+                | "if"
+                | "then"
+                | "else" => supported(v),
+                "anyOf" | "allOf" | "oneOf" => {
+                    v.as_array().is_some_and(|a| a.iter().all(supported))
+                }
                 _ => true,
             }
         }),
@@ -170,7 +217,7 @@ fn official_test_suite_for_the_supported_keywords() {
         failures.join("\n")
     );
     // Most of the suite for these keywords must actually run.
-    assert!(run >= 250, "only {run} cases ran ({skipped} skipped)");
+    assert!(run >= 450, "only {run} cases ran ({skipped} skipped)");
     eprintln!(
         "JSON-Schema-Test-Suite: {run} cases passed, {skipped} skipped (unsupported keywords)"
     );
