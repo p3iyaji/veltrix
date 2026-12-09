@@ -1197,7 +1197,10 @@
         "LOCK_LOST",
         "LOCK_STALE",
         "PROJECT_ARCHIVED",
+        "PROJECT_EXISTS",
+        "PROJECT_FOLDER_NOT_FOUND",
         "PROJECT_NOT_FOUND",
+        "PROJECT_NOT_IN_REPOSITORY",
         "PROTOCOL_FRAME_TOO_LARGE",
         "PROTOCOL_HANDSHAKE_REQUIRED",
         "PROTOCOL_INCOMPATIBLE",
@@ -1440,6 +1443,314 @@
         "high-risk"
       ],
       "description": "Permission class, fixed per operation (Engine Spec §4.11, §4.12)."
+    },
+    "Project": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A project (FR-01; E11-02): a folder in a Git repository, in a workspace.",
+      "properties": {
+        "project_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string",
+          "description": "Lowercase letters, digits and hyphens; unique among projects."
+        },
+        "path": {
+          "type": "string",
+          "description": "The project's folder (absolute)."
+        },
+        "repository": {
+          "type": "string",
+          "description": "The repository's top folder (absolute, canonical)."
+        },
+        "root": {
+          "type": "string",
+          "description": "The folder relative to the repository's top folder, with / between names; . when it is the top folder."
+        },
+        "stack": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What discovery found (E14); null until then.",
+          "properties": {
+            "language": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "php",
+                    "node"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "framework": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "app_type": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "server",
+                    "ssr",
+                    "static"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "language",
+            "framework",
+            "app_type"
+          ]
+        },
+        "environments": {
+          "type": "array",
+          "description": "Its environments, oldest first; empty until it has some.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "development",
+                  "testing",
+                  "staging",
+                  "production"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "kind"
+            ]
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "archived"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "archived_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "git_trust": {
+          "type": "string",
+          "enum": [
+            "none_needed",
+            "trusted",
+            "untrusted"
+          ],
+          "description": "The repository's trust as last recorded: untrusted while it waits for a decision or was declined (reduced trust)."
+        }
+      },
+      "required": [
+        "project_id",
+        "workspace_id",
+        "name",
+        "slug",
+        "path",
+        "repository",
+        "root",
+        "stack",
+        "environments",
+        "status",
+        "created_at",
+        "archived_at",
+        "git_trust"
+      ]
+    },
+    "ProjectAddInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Absolute path of the folder."
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Shown as written, without leading or trailing spaces; the folder's name when left out."
+        },
+        "init_git": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run git init in the folder when it isn't in a repository."
+        }
+      },
+      "required": [
+        "path",
+        "workspace_id"
+      ],
+      "description": "project.add: input."
+    },
+    "ProjectAddResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/Project"
+        },
+        "trust": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": {
+              "type": "string",
+              "description": "The top folder, canonical."
+            },
+            "config_hash": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64,
+                  "description": "SHA-256, lowercase hex."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "SHA-256 of the executable keys and values; null when there are none."
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "none_needed",
+                "trusted",
+                "declined",
+                "undecided"
+              ],
+              "description": "none_needed: no executable keys; trusted / declined: decided for this hash; undecided: ask the user."
+            },
+            "changed": {
+              "type": "boolean",
+              "description": "A decision exists, but for an earlier configuration."
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "local",
+                      "worktree"
+                    ]
+                  },
+                  "origin": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "value",
+                  "scope",
+                  "origin"
+                ]
+              }
+            }
+          },
+          "required": [
+            "repository",
+            "config_hash",
+            "trust",
+            "changed",
+            "keys"
+          ],
+          "description": "The repository's trust, as repository.inspect answers it."
+        }
+      },
+      "required": [
+        "project",
+        "trust"
+      ],
+      "description": "project.add: result."
+    },
+    "ProjectListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "$ref": "#/$defs/Uuid",
+          "description": "Only this workspace's projects; all when left out."
+        },
+        "include_archived": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also archived projects, after the active ones."
+        }
+      },
+      "description": "project.list: input."
+    },
+    "ProjectListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Project"
+          }
+        }
+      },
+      "required": [
+        "projects"
+      ],
+      "description": "project.list: result."
     },
     "ProjectSettings": {
       "type": "object",

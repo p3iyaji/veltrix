@@ -180,6 +180,22 @@ impl Confirmer for NativeConfirmer {
             });
         rx.await.ok().flatten().and_then(|p| p.into_path().ok())
     }
+
+    async fn choose_folder(&self) -> Option<std::path::PathBuf> {
+        use tauri_plugin_dialog::DialogExt;
+        let window = self.app.get_webview_window("main")?;
+        let _ = window.set_focus();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.app
+            .dialog()
+            .file()
+            .set_title("Choose your project's folder")
+            .set_parent(&window)
+            .pick_folder(move |path| {
+                let _ = tx.send(path);
+            });
+        rx.await.ok().flatten().and_then(|p| p.into_path().ok())
+    }
 }
 
 /// Device authentication through `robius-authentication` (SR-07, spike S8), behind this
@@ -388,6 +404,11 @@ impl Confirmer for TestResponder {
             Ok("approve") => Decision::Approved,
             _ => Decision::Declined("dialog"),
         }
+    }
+
+    async fn choose_folder(&self) -> Option<std::path::PathBuf> {
+        eprintln!("veltrix e2e-confirm: choose a folder");
+        std::env::var_os("VELTRIX_E2E_FOLDER").map(std::path::PathBuf::from)
     }
 
     async fn choose_save_path(&self, file_name: &str) -> Option<std::path::PathBuf> {

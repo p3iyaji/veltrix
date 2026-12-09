@@ -146,6 +146,19 @@ export async function exportAudit(transport: Transport, fileName: string): Promi
   }
 }
 
+/**
+ * Shows the system folder picker (E11-02): the folder the user chose, or `null` if they
+ * cancelled. The core shows it, so the page needs no dialog or file-system permission. Rejects
+ * like an engine call (`CONFIRM_PENDING` while another dialog is open).
+ */
+export async function pickFolder(transport: Transport): Promise<string | null> {
+  try {
+    return (await transport.invoke<{ path: string | null }>(COMMANDS.pickFolder, {})).path;
+  } catch (e) {
+    throw engineError(e);
+  }
+}
+
 /** Whether this device can authenticate the user (Touch ID or password, Windows Hello, polkit). */
 export interface DeviceAuthSupport {
   supported: boolean;

@@ -12,6 +12,7 @@ fn main() {
             "events_unsubscribe",
             "open_external",
             "export_audit",
+            "pick_folder",
             "update_check",
             "update_install",
         ]));

@@ -473,6 +473,92 @@ impl EngineOps {
         workspace_result(crate::workspaces::restore(self.database()?, id).await)
     }
 
+    /// `project.list {workspace_id?, include_archived?}` (E11-02).
+    async fn project_list(&self, call: &Call) -> Result<Value, RpcError> {
+        let workspace = match call.input.get("workspace_id") {
+            None => None,
+            Some(_) => Some(workspace_id(call)?),
+        };
+        let all = call.input.get("include_archived").and_then(Value::as_bool) == Some(true);
+        let projects = crate::projects::list(self.database()?, workspace, all)
+            .await
+            .map_err(db_error)?;
+        Ok(json!({ "projects": projects }))
+    }
+
+    /// `project.add {path, workspace_id, name?, init_git?}` (E11-02; owner decisions
+    /// 2026-12-09): finds the repository's top folder, initialises Git if asked, scans its
+    /// configuration for trust and adds the project.
+    async fn project_add(&self, call: &Call) -> Result<Value, RpcError> {
+        use crate::projects::{self, Problem};
+        let workspace = workspace_id(call)?;
+        let path = call
+            .input
+            .get("path")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let name = match call.input.get("name") {
+            None => None,
+            Some(_) => Some(workspace_name(call)?),
+        };
+        let init_git = call.input.get("init_git").and_then(Value::as_bool) == Some(true);
+        let db = self.database()?;
+        let folder = projects::folder(path).map_err(project_problem)?;
+        let (top, initialised_git) = match projects::find_top(&folder) {
+            Some(top) => (top, false),
+            None => {
+                let at = folder.to_string_lossy().into_owned();
+                projects::check(db, workspace, Some(at), Some(".".into()))
+                    .await
+                    .map_err(db_error)?
+                    .map_err(project_problem)?;
+                if !init_git {
+                    return Err(project_problem(Problem::NotInRepository));
+                }
+                let repo = crate::git::cli::Repo::new(&folder, crate::git::cli::Trust::Full);
+                self.git_cli()?
+                    .command(&repo, "init")
+                    .flag("-q")
+                    .writes()
+                    .run(&crate::cancel::CancelToken::new())
+                    .await?;
+                (folder.clone(), true)
+            }
+        };
+        let root = projects::root_of(&top, &folder).ok_or_else(|| {
+            project_problem(Problem::FolderNotFound(format!(
+                "{path} has a name that isn't valid Unicode"
+            )))
+        })?;
+        let repository = top.to_string_lossy().into_owned();
+        projects::check(db, workspace, Some(repository.clone()), Some(root.clone()))
+            .await
+            .map_err(db_error)?
+            .map_err(project_problem)?;
+        let scan = trust::scan(&self.git_cli()?, &top).await?;
+        let decision = trust::decide(
+            &scan,
+            trust::stored(db, &scan.path_text())
+                .await
+                .map_err(db_error)?
+                .as_ref(),
+        );
+        let new = projects::NewProject {
+            workspace,
+            repository: scan.path_text(),
+            root,
+            name: name.unwrap_or_else(|| projects::default_name(&folder)),
+            undecided: matches!(decision, trust::Decision::Undecided { .. }),
+            initialised_git,
+        };
+        let corr = crate::ipc::secret::parse_uuid(&call.correlation_id);
+        let project = projects::add(db, new, corr)
+            .await
+            .map_err(db_error)?
+            .map_err(project_problem)?;
+        Ok(json!({ "project": project, "trust": trust::inspect_json(&scan, decision) }))
+    }
+
     /// `settings.security.set {device_auth}` (E09-06): confirmed natively with device
     /// authentication before it gets here; audited as `settings.security_changed`.
     async fn settings_security_set(&self, call: &Call) -> Result<Value, RpcError> {
@@ -948,6 +1034,8 @@ impl EngineOps {
             "runtime.guide" => self.runtime_guide().await,
             "settings.get" => self.settings_get(call).await,
             "settings.project.set" => self.settings_project_set(call).await,
+            "project.list" => self.project_list(call).await,
+            "project.add" => self.project_add(call).await,
             "workspace.list" => self.workspace_list(call).await,
             "workspace.create" => self.workspace_create(call).await,
             "workspace.rename" => self.workspace_rename(call).await,
@@ -1000,6 +1088,10 @@ fn project_error(problem: crate::settings::ProjectProblem) -> RpcError {
             RpcError::veltrix("PROJECT_ARCHIVED", "the project is archived", json!({}))
         }
     }
+}
+
+fn project_problem(problem: crate::projects::Problem) -> RpcError {
+    RpcError::veltrix(problem.code(), problem.message(), problem.data())
 }
 
 fn workspace_id(call: &Call) -> Result<[u8; 16], RpcError> {
@@ -1739,6 +1831,145 @@ mod tests {
                 .unwrap_err();
             assert_eq!(e.code, code::INVALID_PARAMS, "{bad}");
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn projects_are_added_from_folders_with_trust_and_git_init() {
+        use crate::git::cli::{Repo, Trust};
+        let t = crate::test_support::TempDir::new("ops-projects");
+        let git = match crate::git::detect(&crate::git::Search::system()).await {
+            crate::git::Detection::Ready(g) => g,
+            other => panic!("tests need Git 2.34+: {other:?}"),
+        };
+        let cli = GitCli::new(git.path.clone(), t.path().join("no-hooks")).unwrap();
+        let state = Arc::new(GitState::new());
+        state.set(crate::git::Detection::Ready(git));
+        state.set_cli(cli.clone());
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::workspaces::ensure_default(&db).await.unwrap();
+        let ops = EngineOps::new(Lifecycle::new())
+            .with_database(db)
+            .with_git(state);
+        let s = session();
+        let code = |e: RpcError| e.data["code"].as_str().unwrap_or_default().to_owned();
+        let ws = ops
+            .dispatch(&s, &req("workspace.list", json!({})))
+            .await
+            .unwrap()["workspaces"][0]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let add = |input: Value| {
+            let mut input = input;
+            input["workspace_id"] = json!(ws);
+            req("project.add", input)
+        };
+
+        // A repository whose configuration can run something, with an app in a subfolder.
+        let repo = t.path().join("shop");
+        let app = repo.join("apps").join("web");
+        std::fs::create_dir_all(&app).unwrap();
+        let full = Repo::new(&repo, Trust::Full);
+        let token = crate::cancel::CancelToken::new();
+        cli.command(&full, "init")
+            .flag("-q")
+            .writes()
+            .run(&token)
+            .await
+            .unwrap();
+        cli.command(&full, "config")
+            .flag("alias.st")
+            .flag("status")
+            .writes()
+            .run(&token)
+            .await
+            .unwrap();
+
+        let got = ops
+            .dispatch(&s, &add(json!({ "path": app.to_string_lossy() })))
+            .await
+            .unwrap();
+        let p = &got["project"];
+        assert_eq!(p["name"], "web");
+        assert_eq!(p["root"], "apps/web");
+        assert_eq!(p["git_trust"], "untrusted");
+        assert_eq!(got["trust"]["trust"], "undecided");
+        assert_eq!(got["trust"]["keys"][0]["key"], "alias.st");
+        let top = got["trust"]["repository"].as_str().unwrap().to_owned();
+        assert_eq!(p["repository"], top);
+
+        // The same folder again is refused; its top folder is another project.
+        let e = ops
+            .dispatch(&s, &add(json!({ "path": app.to_string_lossy() })))
+            .await
+            .unwrap_err();
+        assert_eq!(code(e), "PROJECT_EXISTS");
+        let named = ops
+            .dispatch(
+                &s,
+                &add(json!({ "path": repo.to_string_lossy(), "name": " Shop " })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(named["project"]["name"], "Shop");
+        assert_eq!(named["project"]["root"], ".");
+
+        // Not in a repository: refused, and nothing written, until Git is initialised.
+        let plain = t.path().join("notes");
+        std::fs::create_dir_all(&plain).unwrap();
+        let e = ops
+            .dispatch(&s, &add(json!({ "path": plain.to_string_lossy() })))
+            .await
+            .unwrap_err();
+        assert_eq!(code(e), "PROJECT_NOT_IN_REPOSITORY");
+        assert!(!plain.join(".git").exists());
+        let made = ops
+            .dispatch(
+                &s,
+                &add(json!({ "path": plain.to_string_lossy(), "init_git": true })),
+            )
+            .await
+            .unwrap();
+        assert!(plain.join(".git").is_dir());
+        assert_eq!(made["trust"]["trust"], "none_needed");
+        assert_eq!(made["project"]["git_trust"], "none_needed");
+
+        for (input, expected) in [
+            (
+                json!({ "path": t.path().join("gone").to_string_lossy() }),
+                "PROJECT_FOLDER_NOT_FOUND",
+            ),
+            (
+                json!({ "path": "relative/path" }),
+                "PROJECT_FOLDER_NOT_FOUND",
+            ),
+        ] {
+            let e = ops.dispatch(&s, &add(input)).await.unwrap_err();
+            assert_eq!(code(e), expected);
+        }
+        let e = ops
+            .dispatch(
+                &s,
+                &req(
+                    "project.add",
+                    json!({ "path": repo.to_string_lossy(), "workspace_id": "0190f6a0-0000-7000-8000-000000000999" }),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(code(e), "WORKSPACE_NOT_FOUND");
+
+        let listed = ops
+            .dispatch(&s, &req("project.list", json!({ "workspace_id": ws })))
+            .await
+            .unwrap();
+        let names: Vec<_> = listed["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, ["notes", "Shop", "web"]);
     }
 
     #[tokio::test]

@@ -369,6 +369,22 @@
       "why": "Archived projects keep their history but can't be changed.",
       "fix": "Restore the project first, or choose another one."
     },
+    "PROJECT_EXISTS": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "project.exists",
+      "title": "That folder is already a project",
+      "why": "Each folder can be added once, so its builds, environments and history stay in one place.",
+      "fix": "Open the existing project. If it's archived, restore it instead."
+    },
+    "PROJECT_FOLDER_NOT_FOUND": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "project.folder_not_found",
+      "title": "That folder can't be used",
+      "why": "It may have been moved, renamed or deleted since you chose it, or its name can't be read.",
+      "fix": "Choose the folder again."
+    },
     "PROJECT_NOT_FOUND": {
       "rpc_code": -32000,
       "retryable": false,
@@ -376,6 +392,14 @@
       "title": "That project doesn't exist",
       "why": "It may have been removed.",
       "fix": "Refresh the projects list."
+    },
+    "PROJECT_NOT_IN_REPOSITORY": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "project.not_in_repository",
+      "title": "That folder isn't in a Git repository",
+      "why": "VELTRIX keeps a project's changes, builds and history with Git.",
+      "fix": "Initialise Git to start a repository in this folder, or choose a folder that's already in one."
     },
     "PROTOCOL_FRAME_TOO_LARGE": {
       "rpc_code": -32600,

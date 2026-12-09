@@ -1489,8 +1489,14 @@ pub enum KnownErrorCode {
     LockStale,
     #[serde(rename = "PROJECT_ARCHIVED")]
     ProjectArchived,
+    #[serde(rename = "PROJECT_EXISTS")]
+    ProjectExists,
+    #[serde(rename = "PROJECT_FOLDER_NOT_FOUND")]
+    ProjectFolderNotFound,
     #[serde(rename = "PROJECT_NOT_FOUND")]
     ProjectNotFound,
+    #[serde(rename = "PROJECT_NOT_IN_REPOSITORY")]
+    ProjectNotInRepository,
     #[serde(rename = "PROTOCOL_FRAME_TOO_LARGE")]
     ProtocolFrameTooLarge,
     #[serde(rename = "PROTOCOL_HANDSHAKE_REQUIRED")]
@@ -1621,7 +1627,10 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::LockLost => f.write_str("LOCK_LOST"),
             Self::LockStale => f.write_str("LOCK_STALE"),
             Self::ProjectArchived => f.write_str("PROJECT_ARCHIVED"),
+            Self::ProjectExists => f.write_str("PROJECT_EXISTS"),
+            Self::ProjectFolderNotFound => f.write_str("PROJECT_FOLDER_NOT_FOUND"),
             Self::ProjectNotFound => f.write_str("PROJECT_NOT_FOUND"),
+            Self::ProjectNotInRepository => f.write_str("PROJECT_NOT_IN_REPOSITORY"),
             Self::ProtocolFrameTooLarge => f.write_str("PROTOCOL_FRAME_TOO_LARGE"),
             Self::ProtocolHandshakeRequired => f.write_str("PROTOCOL_HANDSHAKE_REQUIRED"),
             Self::ProtocolIncompatible => f.write_str("PROTOCOL_INCOMPATIBLE"),
@@ -1715,7 +1724,10 @@ impl ::std::str::FromStr for KnownErrorCode {
             "LOCK_LOST" => Ok(Self::LockLost),
             "LOCK_STALE" => Ok(Self::LockStale),
             "PROJECT_ARCHIVED" => Ok(Self::ProjectArchived),
+            "PROJECT_EXISTS" => Ok(Self::ProjectExists),
+            "PROJECT_FOLDER_NOT_FOUND" => Ok(Self::ProjectFolderNotFound),
             "PROJECT_NOT_FOUND" => Ok(Self::ProjectNotFound),
+            "PROJECT_NOT_IN_REPOSITORY" => Ok(Self::ProjectNotInRepository),
             "PROTOCOL_FRAME_TOO_LARGE" => Ok(Self::ProtocolFrameTooLarge),
             "PROTOCOL_HANDSHAKE_REQUIRED" => Ok(Self::ProtocolHandshakeRequired),
             "PROTOCOL_INCOMPATIBLE" => Ok(Self::ProtocolIncompatible),
@@ -2176,6 +2188,484 @@ impl ::std::convert::TryFrom<::std::string::String> for OperationClass {
         value.parse()
     }
 }
+#[doc = "A project (FR-01; E11-02): a folder in a Git repository, in a workspace."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Project {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub archived_at: ::std::option::Option<Timestamp>,
+    pub created_at: Timestamp,
+    #[doc = "Its environments, oldest first; empty until it has some."]
+    pub environments: ::std::vec::Vec<ProjectEnvironmentsItem>,
+    #[doc = "The repository's trust as last recorded: untrusted while it waits for a decision or was declined (reduced trust)."]
+    pub git_trust: ProjectGitTrust,
+    pub name: ::std::string::String,
+    #[doc = "The project's folder (absolute)."]
+    pub path: ::std::string::String,
+    pub project_id: Uuid,
+    #[doc = "The repository's top folder (absolute, canonical)."]
+    pub repository: ::std::string::String,
+    #[doc = "The folder relative to the repository's top folder, with / between names; . when it is the top folder."]
+    pub root: ::std::string::String,
+    #[doc = "Lowercase letters, digits and hyphens; unique among projects."]
+    pub slug: ::std::string::String,
+    pub stack: ProjectStack,
+    pub status: ProjectStatus,
+    pub workspace_id: Uuid,
+}
+#[doc = "project.add: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectAddInput {
+    #[doc = "Run git init in the folder when it isn't in a repository."]
+    #[serde(default)]
+    pub init_git: bool,
+    #[doc = "Shown as written, without leading or trailing spaces; the folder's name when left out."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<ProjectAddInputName>,
+    #[doc = "Absolute path of the folder."]
+    pub path: ProjectAddInputPath,
+    pub workspace_id: Uuid,
+}
+#[doc = "Shown as written, without leading or trailing spaces; the folder's name when left out."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProjectAddInputName(::std::string::String);
+impl ::std::ops::Deref for ProjectAddInputName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProjectAddInputName> for ::std::string::String {
+    fn from(value: ProjectAddInputName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProjectAddInputName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectAddInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 100usize {
+            return Err("longer than 100 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectAddInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProjectAddInputName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Absolute path of the folder."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProjectAddInputPath(::std::string::String);
+impl ::std::ops::Deref for ProjectAddInputPath {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProjectAddInputPath> for ::std::string::String {
+    fn from(value: ProjectAddInputPath) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProjectAddInputPath {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectAddInputPath {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 4096usize {
+            return Err("longer than 4096 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectAddInputPath {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProjectAddInputPath {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "project.add: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectAddResult {
+    pub project: Project,
+    pub trust: ProjectAddResultTrust,
+}
+#[doc = "The repository's trust, as repository.inspect answers it."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectAddResultTrust {
+    #[doc = "A decision exists, but for an earlier configuration."]
+    pub changed: bool,
+    #[doc = "SHA-256 of the executable keys and values; null when there are none."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub config_hash: ::std::option::Option<ProjectAddResultTrustConfigHash>,
+    pub keys: ::std::vec::Vec<ProjectAddResultTrustKeysItem>,
+    #[doc = "The top folder, canonical."]
+    pub repository: ::std::string::String,
+    #[doc = "none_needed: no executable keys; trusted / declined: decided for this hash; undecided: ask the user."]
+    pub trust: ProjectAddResultTrustTrust,
+}
+#[doc = "SHA-256, lowercase hex."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProjectAddResultTrustConfigHash(::std::string::String);
+impl ::std::ops::Deref for ProjectAddResultTrustConfigHash {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProjectAddResultTrustConfigHash> for ::std::string::String {
+    fn from(value: ProjectAddResultTrustConfigHash) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProjectAddResultTrustConfigHash {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectAddResultTrustConfigHash {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 64usize {
+            return Err("shorter than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectAddResultTrustConfigHash {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProjectAddResultTrustConfigHash {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProjectAddResultTrustKeysItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectAddResultTrustKeysItem {
+    pub key: ::std::string::String,
+    pub origin: ::std::string::String,
+    pub scope: ProjectAddResultTrustKeysItemScope,
+    pub value: ::std::string::String,
+}
+#[doc = "`ProjectAddResultTrustKeysItemScope`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectAddResultTrustKeysItemScope {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "worktree")]
+    Worktree,
+}
+impl ::std::fmt::Display for ProjectAddResultTrustKeysItemScope {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Local => f.write_str("local"),
+            Self::Worktree => f.write_str("worktree"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectAddResultTrustKeysItemScope {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local" => Ok(Self::Local),
+            "worktree" => Ok(Self::Worktree),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectAddResultTrustKeysItemScope {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectAddResultTrustKeysItemScope {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "none_needed: no executable keys; trusted / declined: decided for this hash; undecided: ask the user."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectAddResultTrustTrust {
+    #[serde(rename = "none_needed")]
+    NoneNeeded,
+    #[serde(rename = "trusted")]
+    Trusted,
+    #[serde(rename = "declined")]
+    Declined,
+    #[serde(rename = "undecided")]
+    Undecided,
+}
+impl ::std::fmt::Display for ProjectAddResultTrustTrust {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::NoneNeeded => f.write_str("none_needed"),
+            Self::Trusted => f.write_str("trusted"),
+            Self::Declined => f.write_str("declined"),
+            Self::Undecided => f.write_str("undecided"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectAddResultTrustTrust {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "none_needed" => Ok(Self::NoneNeeded),
+            "trusted" => Ok(Self::Trusted),
+            "declined" => Ok(Self::Declined),
+            "undecided" => Ok(Self::Undecided),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectAddResultTrustTrust {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectAddResultTrustTrust {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProjectEnvironmentsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectEnvironmentsItem {
+    pub kind: ProjectEnvironmentsItemKind,
+    pub name: ::std::string::String,
+}
+#[doc = "`ProjectEnvironmentsItemKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectEnvironmentsItemKind {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "development")]
+    Development,
+    #[serde(rename = "testing")]
+    Testing,
+    #[serde(rename = "staging")]
+    Staging,
+    #[serde(rename = "production")]
+    Production,
+}
+impl ::std::fmt::Display for ProjectEnvironmentsItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Local => f.write_str("local"),
+            Self::Development => f.write_str("development"),
+            Self::Testing => f.write_str("testing"),
+            Self::Staging => f.write_str("staging"),
+            Self::Production => f.write_str("production"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectEnvironmentsItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local" => Ok(Self::Local),
+            "development" => Ok(Self::Development),
+            "testing" => Ok(Self::Testing),
+            "staging" => Ok(Self::Staging),
+            "production" => Ok(Self::Production),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectEnvironmentsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectEnvironmentsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "The repository's trust as last recorded: untrusted while it waits for a decision or was declined (reduced trust)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectGitTrust {
+    #[serde(rename = "none_needed")]
+    NoneNeeded,
+    #[serde(rename = "trusted")]
+    Trusted,
+    #[serde(rename = "untrusted")]
+    Untrusted,
+}
+impl ::std::fmt::Display for ProjectGitTrust {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::NoneNeeded => f.write_str("none_needed"),
+            Self::Trusted => f.write_str("trusted"),
+            Self::Untrusted => f.write_str("untrusted"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectGitTrust {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "none_needed" => Ok(Self::NoneNeeded),
+            "trusted" => Ok(Self::Trusted),
+            "untrusted" => Ok(Self::Untrusted),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectGitTrust {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectGitTrust {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "project.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectListInput {
+    #[doc = "Also archived projects, after the active ones."]
+    #[serde(default)]
+    pub include_archived: bool,
+    #[doc = "Only this workspace's projects; all when left out."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspace_id: ::std::option::Option<Uuid>,
+}
+#[doc = "project.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectListResult {
+    pub projects: ::std::vec::Vec<Project>,
+}
 #[doc = "A project's own settings (FR-15 rule 3; E09-07), stored in the project's scope. Each overrides the global setting of the same name; null follows the global one."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2228,6 +2718,174 @@ impl ::std::convert::TryFrom<&str> for ProjectSettingsMode {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for ProjectSettingsMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "What discovery found (E14); null until then."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectStack {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub app_type: ::std::option::Option<ProjectStackAppType>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub framework: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub language: ::std::option::Option<ProjectStackLanguage>,
+}
+#[doc = "`ProjectStackAppType`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectStackAppType {
+    #[serde(rename = "server")]
+    Server,
+    #[serde(rename = "ssr")]
+    Ssr,
+    #[serde(rename = "static")]
+    Static,
+}
+impl ::std::fmt::Display for ProjectStackAppType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Server => f.write_str("server"),
+            Self::Ssr => f.write_str("ssr"),
+            Self::Static => f.write_str("static"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectStackAppType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "server" => Ok(Self::Server),
+            "ssr" => Ok(Self::Ssr),
+            "static" => Ok(Self::Static),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectStackAppType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectStackAppType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProjectStackLanguage`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectStackLanguage {
+    #[serde(rename = "php")]
+    Php,
+    #[serde(rename = "node")]
+    Node,
+}
+impl ::std::fmt::Display for ProjectStackLanguage {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Php => f.write_str("php"),
+            Self::Node => f.write_str("node"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectStackLanguage {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "php" => Ok(Self::Php),
+            "node" => Ok(Self::Node),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectStackLanguage {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectStackLanguage {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProjectStatus`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectStatus {
+    #[serde(rename = "active")]
+    Active,
+    #[serde(rename = "archived")]
+    Archived,
+}
+impl ::std::fmt::Display for ProjectStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Active => f.write_str("active"),
+            Self::Archived => f.write_str("archived"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "active" => Ok(Self::Active),
+            "archived" => Ok(Self::Archived),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectStatus {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,

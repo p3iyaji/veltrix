@@ -67,6 +67,9 @@ describe("Home", () => {
     expect($("[data-home=deployments]")?.textContent).toContain("Your deployments will appear here");
     button(document.body, "Go to Projects")!.click();
     await flushPromises();
+    // The Projects screen is loaded when first opened.
+    await vi.dynamicImportSettled();
+    await flushPromises();
     expect(router.currentRoute.value.name).toBe("projects");
   });
 

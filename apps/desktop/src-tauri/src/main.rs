@@ -177,6 +177,13 @@ async fn export_audit(bridge: State<'_, AppBridge>, file_name: String) -> Result
     Ok(bridge.export_audit(&file_name).await?)
 }
 
+/// Lets the user choose a project folder in the system folder picker (E11-02):
+/// `{"path": null}` if they cancel. The page gets no dialog or file-system permission.
+#[tauri::command]
+async fn pick_folder(bridge: State<'_, AppBridge>) -> Result<Value, CallError> {
+    Ok(bridge.pick_folder().await?)
+}
+
 /// The event that reports an update's install progress to the page.
 const UPDATE_EVENT: &str = "update-progress";
 
@@ -380,6 +387,7 @@ fn main() {
             engine_restart,
             device_auth_status,
             export_audit,
+            pick_folder,
             update_check,
             update_install,
             engine_call,
@@ -464,6 +472,7 @@ mod tests {
         assert!(perms.contains(&"allow-engine-restart"));
         assert!(perms.contains(&"allow-device-auth-status"));
         assert!(perms.contains(&"allow-export-audit"));
+        assert!(perms.contains(&"allow-pick-folder"));
         assert!(perms.contains(&"allow-update-check"));
         assert!(perms.contains(&"allow-update-install"));
         for p in &perms {

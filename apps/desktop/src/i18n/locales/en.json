@@ -680,5 +680,39 @@
     "restore": "Restore",
     "restored": "Workspace \"{name}\" restored",
     "restoreFailed": "The workspace couldn't be restored"
+  },
+  "projects": {
+    "purpose": "The projects in this workspace. Add one from a folder on your computer.",
+    "add": "Add project",
+    "added": "Project \"{name}\" added",
+    "addFailed": "The project couldn't be added",
+    "listLabel": "Projects",
+    "empty": {
+      "title": "No projects yet",
+      "body": "Add a project from a folder with your app's code. If the folder isn't a Git repository yet, VELTRIX can start one."
+    },
+    "untrusted": "Untrusted",
+    "stack": "Stack",
+    "notAnalysed": "Not analysed yet",
+    "environments": "Environments",
+    "noEnvironments": "None yet",
+    "notInRepo": {
+      "title": "This folder isn't a Git repository",
+      "description": "VELTRIX keeps a project's changes, builds and history with Git. Initialise Git to start a repository in this folder; nothing else in it changes.",
+      "init": "Initialise Git"
+    },
+    "trust": {
+      "title": "Trust this repository's Git settings?",
+      "description": "This repository's own Git settings can run programs on your computer when Git is used. Trust them only if you know where they came from.",
+      "changed": "This repository's Git settings changed since you last decided. They can run programs on your computer when Git is used.",
+      "repository": "Repository:",
+      "keysLabel": "Settings that can run programs",
+      "reduced": "If you don't trust them, the project is still added: VELTRIX reads it without running these settings, and can't commit or push until you trust them.",
+      "trust": "Trust…",
+      "decline": "Don't trust",
+      "trusted": "Repository trusted",
+      "review": "Review trust…",
+      "failed": "The repository's trust couldn't be checked"
+    }
   }
 }

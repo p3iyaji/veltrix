@@ -241,8 +241,13 @@ fn scan_token() -> CancelToken {
 
 /// `path` canonicalised, off the async threads. On Windows a `\\?\C:\…` result becomes
 /// `C:\…`: Git and people expect the plain form.
+/// `path` made canonical, without the `\\?\` prefix Windows adds to drive paths.
+pub fn canonical_sync(path: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(path).ok().map(plain)
+}
+
 async fn canonical(path: PathBuf) -> Option<PathBuf> {
-    tokio::task::spawn_blocking(move || std::fs::canonicalize(path).ok().map(plain))
+    tokio::task::spawn_blocking(move || canonical_sync(&path))
         .await
         .ok()
         .flatten()

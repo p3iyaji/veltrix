@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.list.json",
+  "title": "project.list",
+  "description": "Lists projects (E11-02): those in one workspace, or all, by name; active ones only unless include_archived.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "$ref": "common.json#/$defs/Uuid",
+          "description": "Only this workspace's projects; all when left out."
+        },
+        "include_archived": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also archived projects, after the active ones."
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/Project"
+          }
+        }
+      },
+      "required": [
+        "projects"
+      ]
+    }
+  }
+}

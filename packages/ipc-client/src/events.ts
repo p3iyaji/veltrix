@@ -3,6 +3,7 @@ import {
   call,
   deviceAuthStatus,
   exportAudit,
+  pickFolder,
   onUpdateProgress,
   updateCheck,
   updateInstall,
@@ -171,6 +172,8 @@ export interface EngineClient {
   deviceAuthStatus(): Promise<DeviceAuthSupport>;
   /** Exports the audit log where the user chooses ({@link exportAudit}). */
   exportAudit(fileName: string): Promise<AuditExport>;
+  /** Lets the user choose a folder ({@link pickFolder}). */
+  pickFolder(): Promise<string | null>;
   /** Looks for a newer version ({@link updateCheck}). */
   updateCheck(channel: UpdateChannel): Promise<UpdateCheck>;
   /** Installs it and restarts ({@link updateInstall}). */
@@ -188,6 +191,7 @@ export function createClient(transport: Transport): EngineClient {
     restartEngine: () => restartEngine(transport),
     deviceAuthStatus: () => deviceAuthStatus(transport),
     exportAudit: (fileName) => exportAudit(transport, fileName),
+    pickFolder: () => pickFolder(transport),
     updateCheck: (channel) => updateCheck(transport, channel),
     updateInstall: (channel) => updateInstall(transport, channel),
     onUpdateProgress: (handler) => onUpdateProgress(transport, handler),
