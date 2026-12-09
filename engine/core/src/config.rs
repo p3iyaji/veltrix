@@ -6,8 +6,11 @@
 //!   everything (§6; E13-03).
 //! - [`versions`] and [`write`]: schema versions, upgrades, and writing files canonically
 //!   (§3.9, §4; E13-04).
+//! - [`drift`]: the configuration hash, the snapshot cache, and checking the working folder
+//!   (§3.8; Engine Spec §9.2; E13-05).
 //! - [`Finding`]: a problem in a file, in the shape §7 gives for IPC results and the editor.
 
+pub mod drift;
 pub mod rules;
 pub mod schema;
 pub mod strict_json;

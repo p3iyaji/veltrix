@@ -501,6 +501,73 @@ impl ::std::convert::TryFrom<::std::string::String> for ClientKind {
         value.parse()
     }
 }
+#[doc = "A problem in a configuration file (Config Spec §7)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ConfigFinding {
+    pub explanation_id: ::std::string::String,
+    pub file: ::std::string::String,
+    #[doc = "An unambiguous fix, when there is one."]
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub fix: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub message: ::std::string::String,
+    #[doc = "RFC 6901 JSON Pointer to the node."]
+    pub pointer: ::std::string::String,
+    #[doc = "G003, P010, or S:<keyword> for structural problems."]
+    pub rule: ::std::string::String,
+    pub severity: ConfigFindingSeverity,
+}
+#[doc = "`ConfigFindingSeverity`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ConfigFindingSeverity {
+    #[serde(rename = "error")]
+    Error,
+    #[serde(rename = "warning")]
+    Warning,
+}
+impl ::std::fmt::Display for ConfigFindingSeverity {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Error => f.write_str("error"),
+            Self::Warning => f.write_str("warning"),
+        }
+    }
+}
+impl ::std::str::FromStr for ConfigFindingSeverity {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "error" => Ok(Self::Error),
+            "warning" => Ok(Self::Warning),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ConfigFindingSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ConfigFindingSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "engine.debug_logging: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1640,6 +1707,8 @@ pub enum KnownErrorCode {
     UpdateNotConfigured,
     #[serde(rename = "VALIDATION_CONFIG_DRIFT")]
     ValidationConfigDrift,
+    #[serde(rename = "VALIDATION_CONFIG_INVALID")]
+    ValidationConfigInvalid,
     #[serde(rename = "VALIDATION_PIPELINE")]
     ValidationPipeline,
     #[serde(rename = "VALIDATION_SCHEMA")]
@@ -1752,6 +1821,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::UpdateNone => f.write_str("UPDATE_NONE"),
             Self::UpdateNotConfigured => f.write_str("UPDATE_NOT_CONFIGURED"),
             Self::ValidationConfigDrift => f.write_str("VALIDATION_CONFIG_DRIFT"),
+            Self::ValidationConfigInvalid => f.write_str("VALIDATION_CONFIG_INVALID"),
             Self::ValidationPipeline => f.write_str("VALIDATION_PIPELINE"),
             Self::ValidationSchema => f.write_str("VALIDATION_SCHEMA"),
             Self::VaultCorrupt => f.write_str("VAULT_CORRUPT"),
@@ -1855,6 +1925,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "UPDATE_NONE" => Ok(Self::UpdateNone),
             "UPDATE_NOT_CONFIGURED" => Ok(Self::UpdateNotConfigured),
             "VALIDATION_CONFIG_DRIFT" => Ok(Self::ValidationConfigDrift),
+            "VALIDATION_CONFIG_INVALID" => Ok(Self::ValidationConfigInvalid),
             "VALIDATION_PIPELINE" => Ok(Self::ValidationPipeline),
             "VALIDATION_SCHEMA" => Ok(Self::ValidationSchema),
             "VAULT_CORRUPT" => Ok(Self::VaultCorrupt),
@@ -2711,20 +2782,35 @@ pub struct ProjectGetInput {}
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectGetResult {
+    #[doc = "The project's .veltrix/ folder, checked as it is on disk at each call (E13-05; owner decisions 2026-12-09): every file except ui/, committed or not. Edits made outside VELTRIX are seen here; errors block runs until fixed."]
     pub config: ProjectGetResultConfig,
     pub git: ProjectGetResultGit,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub next_action: ::std::option::Option<ProjectGetResultNextAction>,
     pub project: Project,
 }
-#[doc = "`ProjectGetResultConfig`"]
+#[doc = "The project's .veltrix/ folder, checked as it is on disk at each call (E13-05; owner decisions 2026-12-09): every file except ui/, committed or not. Edits made outside VELTRIX are seen here; errors block runs until fixed."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
-pub struct ProjectGetResultConfig {
-    #[doc = "missing: no .veltrix/ folder yet. present: it exists; checking it comes with E13."]
-    pub state: ProjectGetResultConfigState,
+#[serde(untagged, deny_unknown_fields)]
+pub enum ProjectGetResultConfig {
+    Variant0 {
+        #[doc = "No .veltrix/ folder yet."]
+        state: ProjectGetResultConfigVariant0State,
+    },
+    Variant1 {
+        errors: u64,
+        findings: ::std::vec::Vec<ConfigFinding>,
+        #[doc = "The configuration hash (Config Spec §3.8); null if the folder couldn't be read."]
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        hash: ::std::option::Option<::std::string::String>,
+        #[doc = "Rules that weren't run, because what they need (the catalogue, for example) isn't available."]
+        not_checked: ::std::vec::Vec<ProjectGetResultConfigVariant1NotCheckedItem>,
+        #[doc = "invalid: at least one error; runs are blocked."]
+        state: ProjectGetResultConfigVariant1State,
+        warnings: u64,
+    },
 }
-#[doc = "missing: no .veltrix/ folder yet. present: it exists; checking it comes with E13."]
+#[doc = "No .veltrix/ folder yet."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -2737,37 +2823,91 @@ pub struct ProjectGetResultConfig {
     PartialEq,
     PartialOrd,
 )]
-pub enum ProjectGetResultConfigState {
+pub enum ProjectGetResultConfigVariant0State {
     #[serde(rename = "missing")]
     Missing,
-    #[serde(rename = "present")]
-    Present,
 }
-impl ::std::fmt::Display for ProjectGetResultConfigState {
+impl ::std::fmt::Display for ProjectGetResultConfigVariant0State {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Missing => f.write_str("missing"),
-            Self::Present => f.write_str("present"),
         }
     }
 }
-impl ::std::str::FromStr for ProjectGetResultConfigState {
+impl ::std::str::FromStr for ProjectGetResultConfigVariant0State {
     type Err = self::error::ConversionError;
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
             "missing" => Ok(Self::Missing),
-            "present" => Ok(Self::Present),
             _ => Err("invalid value".into()),
         }
     }
 }
-impl ::std::convert::TryFrom<&str> for ProjectGetResultConfigState {
+impl ::std::convert::TryFrom<&str> for ProjectGetResultConfigVariant0State {
     type Error = self::error::ConversionError;
     fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
 }
-impl ::std::convert::TryFrom<::std::string::String> for ProjectGetResultConfigState {
+impl ::std::convert::TryFrom<::std::string::String> for ProjectGetResultConfigVariant0State {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProjectGetResultConfigVariant1NotCheckedItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectGetResultConfigVariant1NotCheckedItem {
+    pub reason: ::std::string::String,
+    pub rule: ::std::string::String,
+}
+#[doc = "invalid: at least one error; runs are blocked."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectGetResultConfigVariant1State {
+    #[serde(rename = "valid")]
+    Valid,
+    #[serde(rename = "invalid")]
+    Invalid,
+}
+impl ::std::fmt::Display for ProjectGetResultConfigVariant1State {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Valid => f.write_str("valid"),
+            Self::Invalid => f.write_str("invalid"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectGetResultConfigVariant1State {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "valid" => Ok(Self::Valid),
+            "invalid" => Ok(Self::Invalid),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectGetResultConfigVariant1State {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectGetResultConfigVariant1State {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,

@@ -113,18 +113,62 @@ describe("the overview", () => {
   it("handles a repository with no commits, a detached head, and Git being unavailable", async () => {
     const a = project("/work/shop");
     fake.gitSummary[a] = { state: "ready", branch: null, commit: null, changes: 0, upstream: null, ahead: 0, behind: 0 };
-    fake.hasConfig.add(a);
+    fake.config[a] = { state: "valid", hash: "a".repeat(64), errors: 0, warnings: 0, findings: [], not_checked: [] };
     await open(`/projects/${a}`);
     expect(text("[data-section=git]")).toContain("No branch (detached)");
     expect(text("[data-section=git]")).toContain("No commits yet");
     expect(text("[data-git=changes]")).toBe("No uncommitted changes");
-    expect(text("[data-section=config]")).toContain("Checking it isn't available yet");
+    expect(text("[data-config=state]")).toBe("Valid");
+    expect($("[data-config=findings]")).toBeNull();
 
     fake.gitSummary[a] = { state: "unavailable", code: "GIT_NOT_INSTALLED", message: "no git" };
     await router.push("/projects");
     await router.push(`/projects/${a}`);
     await settled();
     expect(text("[data-section=git]")).toContain("Git couldn't read this folder");
+  });
+
+  it("shows invalid configuration with its errors first, and says runs are blocked", async () => {
+    const a = project("/work/shop");
+    fake.config[a] = {
+      state: "invalid",
+      hash: "b".repeat(64),
+      errors: 1,
+      warnings: 1,
+      findings: [
+        { file: ".veltrix/pipeline.json", pointer: "/stages/3/network", rule: "P019", severity: "warning", message: "Test stage 'tests' can reach the internet (`network: egress`).", explanation_id: "config.pipeline.test_egress" },
+        { file: ".veltrix/pipeline.json", pointer: "/stages/5/environment", rule: "P012", severity: "error", message: "Deployment 'staging' targets environment 'qa', which has no file in `.veltrix/environments/`.", explanation_id: "config.pipeline.environment_missing" },
+      ],
+      not_checked: [{ rule: "D002", reason: "No catalogue is installed." }],
+    };
+    await open(`/projects/${a}`);
+    expect(text("[data-config=state]")).toBe("Configuration invalid");
+    expect(text("[data-section=config]")).toContain("Runs are blocked until this error is fixed in .veltrix/.");
+    const items = [...document.querySelectorAll("[data-config=findings] li")];
+    expect(items.map((li) => li.getAttribute("data-severity"))).toEqual(["error", "warning"]);
+    expect(items[0]?.textContent).toContain(".veltrix/pipeline.json /stages/5/environment");
+    expect(items[0]?.textContent).toContain("targets environment 'qa'");
+    expect(text("[data-config=not-checked]")).toBe("1 check couldn't run yet, because what they need isn't available.");
+  });
+
+  it("shows warnings on valid configuration without blocking", async () => {
+    const a = project("/work/shop");
+    fake.config[a] = {
+      state: "valid",
+      hash: "c".repeat(64),
+      errors: 0,
+      warnings: 2,
+      findings: [
+        { file: ".veltrix/environments/production.json", pointer: "/policies/tests_not_run", rule: "E013", severity: "warning", message: "This relaxes a production default: `tests_not_run` is `warn`.", explanation_id: "config.environment.production_relaxed" },
+        { file: ".veltrix/environments/production.json", pointer: "/policies/require_approval", rule: "E013", severity: "warning", message: "This relaxes a production default: deployments don't need approval.", explanation_id: "config.environment.production_relaxed" },
+      ],
+      not_checked: [],
+    };
+    await open(`/projects/${a}`);
+    expect(text("[data-config=state]")).toBe("Valid");
+    expect(text("[data-section=config]")).toContain("2 warnings: runs aren't blocked.");
+    expect(document.querySelectorAll("[data-config=findings] li[data-severity=warning]")).toHaveLength(2);
+    expect($("[data-config=not-checked]")).toBeNull();
   });
 
   it("explains a project that doesn't exist", async () => {

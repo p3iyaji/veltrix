@@ -158,6 +158,7 @@ export type KnownErrorCode =
   | "UPDATE_NONE"
   | "UPDATE_NOT_CONFIGURED"
   | "VALIDATION_CONFIG_DRIFT"
+  | "VALIDATION_CONFIG_INVALID"
   | "VALIDATION_PIPELINE"
   | "VALIDATION_SCHEMA"
   | "VAULT_CORRUPT"
@@ -394,6 +395,30 @@ export interface CatalogueGetResult {
      */
     source: "baseline" | "download";
   };
+}
+/**
+ * A problem in a configuration file (Config Spec §7).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ConfigFinding".
+ */
+export interface ConfigFinding {
+  file: string;
+  /**
+   * RFC 6901 JSON Pointer to the node.
+   */
+  pointer: string;
+  /**
+   * G003, P010, or S:<keyword> for structural problems.
+   */
+  rule: string;
+  severity: "error" | "warning";
+  message: string;
+  explanation_id: string;
+  /**
+   * An unambiguous fix, when there is one.
+   */
+  fix?: {};
 }
 /**
  * engine.debug_logging: input.
@@ -1063,12 +1088,36 @@ export interface ProjectGetResult {
         code: string;
         message: string;
       };
-  config: {
-    /**
-     * missing: no .veltrix/ folder yet. present: it exists; checking it comes with E13.
-     */
-    state: "missing" | "present";
-  };
+  /**
+   * The project's .veltrix/ folder, checked as it is on disk at each call (E13-05; owner decisions 2026-12-09): every file except ui/, committed or not. Edits made outside VELTRIX are seen here; errors block runs until fixed.
+   */
+  config:
+    | {
+        /**
+         * No .veltrix/ folder yet.
+         */
+        state: "missing";
+      }
+    | {
+        /**
+         * invalid: at least one error; runs are blocked.
+         */
+        state: "valid" | "invalid";
+        /**
+         * The configuration hash (Config Spec §3.8); null if the folder couldn't be read.
+         */
+        hash: string | null;
+        errors: number;
+        warnings: number;
+        findings: ConfigFinding[];
+        /**
+         * Rules that weren't run, because what they need (the catalogue, for example) isn't available.
+         */
+        not_checked: {
+          rule: string;
+          reason: string;
+        }[];
+      };
   next_action: {
     /**
      * review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it.

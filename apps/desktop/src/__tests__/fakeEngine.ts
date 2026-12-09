@@ -1,7 +1,7 @@
 // A fake engine client and core status for shell and store tests: answers calls from a table,
 // records them, and lets the test send events and change the core's status.
 import { EngineError } from "@veltrix/ipc-client";
-import type { Event } from "@veltrix/ipc-types";
+import type { Event, ProjectGetResult } from "@veltrix/ipc-types";
 import type { EngineStatus } from "../engine";
 
 type Handler = (e: Event) => void;
@@ -110,8 +110,8 @@ export function createFakeEngine() {
   };
   /** project.get's Git summary by project ID, where a test sets one. */
   const gitSummary: Record<string, unknown> = {};
-  /** Projects with a .veltrix/ folder. */
-  const hasConfig = new Set<string>();
+  /** Each project's checked .veltrix/ folder, by project ID (missing when absent). */
+  const config: Record<string, ProjectGetResult["config"]> = {};
   /** Each project's own settings, by project ID; settings.get with meta.project_id reads them. */
   const projects: Record<string, { mode: string | null }> = {};
   let exportTo: string | undefined;
@@ -242,7 +242,7 @@ export function createFakeEngine() {
           ahead: 1,
           behind: 0,
         },
-        config: { state: hasConfig.has(p.project_id) ? "present" : "missing" },
+        config: config[p.project_id] ?? { state: "missing" },
         next_action:
           p.status === "archived"
             ? null
@@ -370,7 +370,7 @@ export function createFakeEngine() {
     projectList,
     folders,
     gitSummary,
-    hasConfig,
+    config,
     trust,
     /** What the folder picker gives (null: the user cancels). */
     setPickTo(path: string | null) {

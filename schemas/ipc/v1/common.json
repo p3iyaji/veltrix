@@ -994,6 +994,48 @@
         "archived_at",
         "git_trust"
       ]
+    },
+    "ConfigFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A problem in a configuration file (Config Spec §7).",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "pointer": {
+          "type": "string",
+          "description": "RFC 6901 JSON Pointer to the node."
+        },
+        "rule": {
+          "type": "string",
+          "description": "G003, P010, or S:<keyword> for structural problems."
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "explanation_id": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "object",
+          "description": "An unambiguous fix, when there is one."
+        }
+      },
+      "required": [
+        "file",
+        "pointer",
+        "rule",
+        "severity",
+        "message",
+        "explanation_id"
+      ]
     }
   }
 }

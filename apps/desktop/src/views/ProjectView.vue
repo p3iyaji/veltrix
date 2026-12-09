@@ -2,10 +2,11 @@
 // Project overview (UX S-06, W-3; E11-03, owner decisions 2026-12-09): the frame the later
 // stories fill in. A header with the project's mode; its one next action (UX P1), without a
 // button when the step isn't available yet; a Git summary; and the sections whose data comes
-// later, each saying so plainly: stack (E14), configuration (E13), environments and readiness
-// (deploys), recent runs (E20). The Settings tab (E11-04) shares the header.
+// later, each saying so plainly: stack (E14), environments and readiness
+// (deploys), recent runs (E20). The configuration card shows the engine's check of .veltrix/
+// (E13-05). The Settings tab (E11-04) shares the header.
 import type { ProjectGetResult } from "@veltrix/ipc-types";
-import { GitBranch, ShieldAlert } from "@lucide/vue";
+import { CircleCheck, CircleX, GitBranch, ShieldAlert } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
@@ -48,6 +49,17 @@ watch(
 
 const project = computed(() => overview.value?.project);
 const git = computed(() => (overview.value?.git.state === "ready" ? overview.value.git : undefined));
+// The configuration check (E13-05): errors first, then warnings, each in the engine's order.
+const config = computed(() => overview.value?.config ?? { state: "missing" as const });
+const sortedFindings = computed(() => {
+  const c = config.value;
+  if (c.state === "missing") return [];
+  return [...c.findings].sort((a, b) => Number(a.severity === "warning") - Number(b.severity === "warning"));
+});
+/** Where a finding is: the file, and the field inside it when there is one. */
+function place(f: { file: string; pointer: string }) {
+  return f.pointer ? `${f.file} ${f.pointer}` : f.file;
+}
 const gitProblem = computed(() => (overview.value?.git.state === "unavailable" ? overview.value.git : undefined));
 
 // The project's mode (FR-15 rule 3): its own, or following Settings › Mode.
@@ -295,9 +307,74 @@ function trustDone() {
             >
               {{ t("project.config.title") }}
             </h2>
-            <p class="text-sm text-fg-secondary">
-              {{ overview.config.state === "present" ? t("project.config.present") : t("project.config.missing") }}
+            <p
+              v-if="config.state === 'missing'"
+              class="text-sm text-fg-secondary"
+            >
+              {{ t("project.config.missing") }}
             </p>
+            <template v-else>
+              <p
+                class="flex items-center gap-2 text-sm"
+                data-config="state"
+              >
+                <CircleCheck
+                  v-if="config.state === 'valid'"
+                  class="size-4 text-success"
+                  aria-hidden="true"
+                />
+                <CircleX
+                  v-else
+                  class="size-4 text-danger"
+                  aria-hidden="true"
+                />
+                <span :class="{ 'font-medium': config.state === 'invalid' }">
+                  {{ config.state === "valid" ? t("project.config.valid") : t("project.config.invalid") }}
+                </span>
+              </p>
+              <p
+                v-if="config.state === 'invalid'"
+                class="text-sm"
+              >
+                {{ t("project.config.blocked", { count: config.errors }) }}
+              </p>
+              <p
+                v-else-if="config.warnings"
+                class="text-sm text-fg-secondary"
+              >
+                {{ t("project.config.warnings", { count: config.warnings }) }}
+              </p>
+              <ul
+                v-if="config.findings.length"
+                class="flex flex-col gap-2 text-sm"
+                data-config="findings"
+              >
+                <li
+                  v-for="(f, i) in sortedFindings"
+                  :key="i"
+                  class="flex flex-col gap-0.5"
+                  :data-severity="f.severity"
+                >
+                  <span class="flex flex-wrap items-baseline gap-x-2">
+                    <span :class="f.severity === 'error' ? 'font-medium text-danger' : 'font-medium text-warning'">
+                      {{ f.severity === "error" ? t("project.config.error") : t("project.config.warning") }}
+                    </span>
+                    <span
+                      class="font-mono text-fg-secondary"
+                      data-user-text
+                    >{{ place(f) }}</span>
+                  </span>
+                  <span data-user-text>{{ f.message }}</span>
+                </li>
+              </ul>
+              <p
+                v-if="config.not_checked.length"
+                class="text-sm text-fg-secondary"
+                data-config="not-checked"
+              >
+                {{ t("project.config.notChecked", { count: config.not_checked.length }) }}
+              </p>
+            </template>
           </section>
 
           <section

@@ -455,6 +455,11 @@
         "why": "Files in .veltrix/ were edited after VELTRIX validated them.",
         "fix": "Review the changes and run the check again."
       },
+      "config_invalid": {
+        "title": "The configuration has errors",
+        "why": "A file in .veltrix/ was changed and no longer passes VELTRIX's checks, so a run could do the wrong thing.",
+        "fix": "Open the project to see each error with its file and field, fix them, then start the run again."
+      },
       "pipeline": {
         "title": "The pipeline isn't valid",
         "why": "A step refers to something that doesn't exist, or the order of steps has a loop.",
