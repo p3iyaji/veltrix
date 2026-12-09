@@ -5123,6 +5123,8 @@ dependencies = [
  "futures-util",
  "keyring-core",
  "libc",
+ "regex",
+ "ring",
  "rusqlite",
  "secrecy",
  "serde",

@@ -375,6 +375,68 @@
         }
       }
     },
+    "CatalogueGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "catalogue.get: input."
+    },
+    "CatalogueGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "head"
+      ],
+      "properties": {
+        "head": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "sequence",
+                "published_at",
+                "expires_at",
+                "expired",
+                "source"
+              ],
+              "properties": {
+                "version": {
+                  "type": "string",
+                  "description": "YYYY.MM.N"
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "published_at": {
+                  "$ref": "#/$defs/Timestamp"
+                },
+                "expires_at": {
+                  "$ref": "#/$defs/Timestamp"
+                },
+                "expired": {
+                  "type": "boolean"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "baseline",
+                    "download"
+                  ],
+                  "description": "baseline: shipped with VELTRIX; download: fetched later."
+                }
+              }
+            }
+          ]
+        }
+      },
+      "description": "catalogue.get: result."
+    },
     "ClientKind": {
       "type": "string",
       "enum": [
@@ -1155,6 +1217,11 @@
         "AUTH_CLIENT_NOT_ALLOWED",
         "AUTH_INVALID_TOKEN",
         "AUTH_PEER_MISMATCH",
+        "CATALOGUE_INVALID",
+        "CATALOGUE_IO",
+        "CATALOGUE_ROLLBACK",
+        "CATALOGUE_TOO_NEW",
+        "CATALOGUE_UNTRUSTED",
         "CONFIRM_COOLDOWN",
         "CONFIRM_DECLINED",
         "CONFIRM_EXPIRED",

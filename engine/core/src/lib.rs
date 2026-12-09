@@ -9,6 +9,7 @@ pub mod artefacts;
 pub mod audit;
 pub mod cancel;
 pub mod canonical;
+pub mod catalogue;
 pub mod client;
 pub mod confirm;
 pub mod db;

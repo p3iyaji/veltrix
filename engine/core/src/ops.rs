@@ -486,6 +486,14 @@ impl EngineOps {
         Ok(json!({ "projects": projects }))
     }
 
+    /// `catalogue.get` (E12-02): the head catalogue, with whether it's out of date.
+    async fn catalogue_get(&self) -> Result<Value, RpcError> {
+        let head = crate::catalogue::head(self.database()?)
+            .await
+            .map_err(db_error)?;
+        Ok(json!({ "head": head.map(|h| h.json(&crate::catalogue::now())) }))
+    }
+
     /// `project.rename {name}`, `project.move {workspace_id}`, `project.archive` and
     /// `project.restore`, for the project in `meta.project_id` (E11-04; owner decisions
     /// 2026-12-09). Each answers `{project}`.
@@ -1152,6 +1160,7 @@ impl EngineOps {
             "runtime.guide" => self.runtime_guide().await,
             "settings.get" => self.settings_get(call).await,
             "settings.project.set" => self.settings_project_set(call).await,
+            "catalogue.get" => self.catalogue_get().await,
             "project.list" => self.project_list(call).await,
             "project.get" => self.project_get(call).await,
             "project.rename" | "project.move" | "project.archive" | "project.restore" => {
@@ -1953,6 +1962,37 @@ mod tests {
                 .unwrap_err();
             assert_eq!(e.code, code::INVALID_PARAMS, "{bad}");
         }
+    }
+
+    #[tokio::test]
+    async fn catalogue_get_reports_the_head_and_whether_it_expired() {
+        let t = crate::test_support::TempDir::new("ops-catalogue");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        let ops = EngineOps::new(Lifecycle::new()).with_database(Arc::clone(&db));
+        let s = session();
+        let got = ops
+            .dispatch(&s, &req("catalogue.get", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(got, json!({ "head": null }));
+        db.write(|tx| {
+            tx.execute_batch(
+                "INSERT INTO catalogue_versions (version, sequence, published_at, expires_at, key_id,
+                   manifest_sha256, local_path, is_head, source, fetched_at)
+                 VALUES ('2020.1.1', 3, '2020-01-01T00:00:00.000Z', '2020-03-31T00:00:00.000Z',
+                   'k', 'x', '/c', 1, 'baseline', '2020-01-01T00:00:00.000Z');",
+            )
+        })
+        .await
+        .unwrap();
+        let got = ops
+            .dispatch(&s, &req("catalogue.get", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(got["head"]["version"], "2020.1.1");
+        assert_eq!(got["head"]["sequence"], 3);
+        assert_eq!(got["head"]["expired"], true);
+        assert_eq!(got["head"]["source"], "baseline");
     }
 
     #[tokio::test(flavor = "multi_thread")]

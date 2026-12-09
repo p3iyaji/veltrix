@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/catalogue.get.json",
+  "title": "catalogue.get",
+  "description": "The head catalogue: the newest verified bundle (Catalogue Spec §6.2; E12-02). null until one is installed. expired: past expires_at, so out of date; it keeps working.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "head"
+      ],
+      "properties": {
+        "head": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "sequence",
+                "published_at",
+                "expires_at",
+                "expired",
+                "source"
+              ],
+              "properties": {
+                "version": {
+                  "type": "string",
+                  "description": "YYYY.MM.N"
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "published_at": {
+                  "$ref": "common.json#/$defs/Timestamp"
+                },
+                "expires_at": {
+                  "$ref": "common.json#/$defs/Timestamp"
+                },
+                "expired": {
+                  "type": "boolean"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "baseline",
+                    "download"
+                  ],
+                  "description": "baseline: shipped with VELTRIX; download: fetched later."
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
