@@ -4,11 +4,15 @@
 //! - [`schema`]: validating it against its schema (§6, §7, §10; E13-02).
 //! - [`rules`]: the semantic rules across a commit's files, and [`rules::check`], which runs
 //!   everything (§6; E13-03).
+//! - [`versions`] and [`write`]: schema versions, upgrades, and writing files canonically
+//!   (§3.9, §4; E13-04).
 //! - [`Finding`]: a problem in a file, in the shape §7 gives for IPC results and the editor.
 
 pub mod rules;
 pub mod schema;
 pub mod strict_json;
+pub mod versions;
+pub mod write;
 /// Types for the configuration files, generated from `schemas/veltrix/v1` by cargo-typify
 /// through a shape-only bundle (`pnpm generate:config`; owner decision 2026-12-09). Don't edit.
 /// They describe the shape only: validation uses the real schemas ([`schema`]).
