@@ -15,6 +15,7 @@ export const COMMANDS = {
   restart: "engine_restart",
   deviceAuth: "device_auth_status",
   exportAudit: "export_audit",
+  pickFolder: "pick_folder",
   updateCheck: "update_check",
   updateInstall: "update_install",
 } as const;

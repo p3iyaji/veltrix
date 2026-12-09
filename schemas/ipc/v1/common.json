@@ -840,6 +840,160 @@
         "archived_at",
         "active_projects"
       ]
+    },
+    "Project": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A project (FR-01; E11-02): a folder in a Git repository, in a workspace.",
+      "properties": {
+        "project_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string",
+          "description": "Lowercase letters, digits and hyphens; unique among projects."
+        },
+        "path": {
+          "type": "string",
+          "description": "The project's folder (absolute)."
+        },
+        "repository": {
+          "type": "string",
+          "description": "The repository's top folder (absolute, canonical)."
+        },
+        "root": {
+          "type": "string",
+          "description": "The folder relative to the repository's top folder, with / between names; . when it is the top folder."
+        },
+        "stack": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What discovery found (E14); null until then.",
+          "properties": {
+            "language": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "php",
+                    "node"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "framework": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "app_type": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "server",
+                    "ssr",
+                    "static"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "language",
+            "framework",
+            "app_type"
+          ]
+        },
+        "environments": {
+          "type": "array",
+          "description": "Its environments, oldest first; empty until it has some.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "development",
+                  "testing",
+                  "staging",
+                  "production"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "kind"
+            ]
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "archived"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "archived_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "git_trust": {
+          "type": "string",
+          "enum": [
+            "none_needed",
+            "trusted",
+            "untrusted"
+          ],
+          "description": "The repository's trust as last recorded: untrusted while it waits for a decision or was declined (reduced trust)."
+        }
+      },
+      "required": [
+        "project_id",
+        "workspace_id",
+        "name",
+        "slug",
+        "path",
+        "repository",
+        "root",
+        "stack",
+        "environments",
+        "status",
+        "created_at",
+        "archived_at",
+        "git_trust"
+      ]
     }
   }
 }

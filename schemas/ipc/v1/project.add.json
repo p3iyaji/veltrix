@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.add.json",
+  "title": "project.add",
+  "description": "Adds a folder in a Git repository to a workspace as a project (E11-02; owner decisions 2026-12-09). The folder can be the repository's top folder or any folder inside it. A folder in no repository gives PROJECT_NOT_IN_REPOSITORY unless init_git is set; a folder that is already a project gives PROJECT_EXISTS. Answers with the repository's trust inspection: when it is undecided, ask the user through repository.trust. Audited as project.add.",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Absolute path of the folder."
+        },
+        "workspace_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Shown as written, without leading or trailing spaces; the folder's name when left out."
+        },
+        "init_git": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run git init in the folder when it isn't in a repository."
+        }
+      },
+      "required": [
+        "path",
+        "workspace_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "common.json#/$defs/Project"
+        },
+        "trust": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": {
+              "type": "string",
+              "description": "The top folder, canonical."
+            },
+            "config_hash": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64,
+                  "description": "SHA-256, lowercase hex."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "SHA-256 of the executable keys and values; null when there are none."
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "none_needed",
+                "trusted",
+                "declined",
+                "undecided"
+              ],
+              "description": "none_needed: no executable keys; trusted / declined: decided for this hash; undecided: ask the user."
+            },
+            "changed": {
+              "type": "boolean",
+              "description": "A decision exists, but for an earlier configuration."
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "local",
+                      "worktree"
+                    ]
+                  },
+                  "origin": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "value",
+                  "scope",
+                  "origin"
+                ]
+              }
+            }
+          },
+          "required": [
+            "repository",
+            "config_hash",
+            "trust",
+            "changed",
+            "keys"
+          ],
+          "description": "The repository's trust, as repository.inspect answers it."
+        }
+      },
+      "required": [
+        "project",
+        "trust"
+      ]
+    }
+  }
+}

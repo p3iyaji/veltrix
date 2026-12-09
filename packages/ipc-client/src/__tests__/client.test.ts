@@ -39,6 +39,16 @@ describe("exportAudit", () => {
   });
 });
 
+describe("pickFolder", () => {
+  it("asks the core to show the folder picker and gives back only the path", async () => {
+    const { commands, client } = core(() => ({ path: "/work/shop" }));
+    expect(await client.pickFolder()).toBe("/work/shop");
+    expect(commands).toEqual([[COMMANDS.pickFolder, {}]]);
+    const cancelled = core(() => ({ path: null }));
+    expect(await cancelled.client.pickFolder()).toBeNull();
+  });
+});
+
 describe("updates", () => {
   it("asks the core to check and install on a channel", async () => {
     const answer = { configured: true, available: true, current: "0.1.0", version: "0.2.0", notes: null, date: null };

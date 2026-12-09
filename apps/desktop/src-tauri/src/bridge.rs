@@ -81,6 +81,10 @@ pub trait Confirmer: Send + Sync {
         &self,
         file_name: &str,
     ) -> impl Future<Output = Option<std::path::PathBuf>> + Send;
+
+    /// Shows the system folder picker; the chosen folder, or `None` if the user cancelled
+    /// (E11-02).
+    fn choose_folder(&self) -> impl Future<Output = Option<std::path::PathBuf>> + Send;
 }
 
 /// The file name the page may suggest for an export: letters, digits, `.`, `-` and `_`, ending
@@ -364,6 +368,16 @@ impl<E: Engine, C: Confirmer> Bridge<E, C> {
         Ok(result)
     }
 
+    /// Lets the user choose a folder in the system folder picker (E11-02; owner decision
+    /// 2026-12-09), so the page needs no file-system or dialog permission: `{"path": null}` when
+    /// they cancel. The picker takes its turn at the gate like a confirmation.
+    pub async fn pick_folder(&self) -> Result<Value, RpcError> {
+        let pending = self.gate.begin()?;
+        let path = self.confirmer.choose_folder().await;
+        drop(pending);
+        Ok(json!({ "path": path.map(|p| p.to_string_lossy().into_owned()) }))
+    }
+
     /// Closes a challenge that won't be confirmed. Best effort: it expires anyway.
     async fn reject(&self, ids: &Value) {
         let _ = self
@@ -492,6 +506,10 @@ mod tests {
 
         async fn choose_save_path(&self, file_name: &str) -> Option<std::path::PathBuf> {
             self.saves.lock().unwrap().push(file_name.to_owned());
+            self.save_to.clone()
+        }
+
+        async fn choose_folder(&self) -> Option<std::path::PathBuf> {
             self.save_to.clone()
         }
     }
@@ -735,6 +753,24 @@ mod tests {
         let (method, _, input) = log.last().unwrap();
         assert_eq!(method, "audit.export");
         assert_eq!(input["path"], "/chosen/audit.jsonl");
+    }
+
+    #[tokio::test]
+    async fn the_page_gets_only_the_folder_the_user_chose() {
+        let engine = Arc::new(FakeEngine::default());
+        let responder = Arc::new(Responder {
+            save_to: Some(std::path::PathBuf::from("/work/shop")),
+            ..Responder::new(Decision::Approved)
+        });
+        let b = Bridge::new(Arc::clone(&engine), Arc::clone(&responder));
+        assert_eq!(
+            b.pick_folder().await.unwrap(),
+            json!({ "path": "/work/shop" })
+        );
+        // Cancelled: no path, and nothing reaches the engine either way.
+        let (b, engine2, _) = bridge(Decision::Approved);
+        assert_eq!(b.pick_folder().await.unwrap(), json!({ "path": null }));
+        assert!(engine.methods().is_empty() && engine2.methods().is_empty());
     }
 
     #[tokio::test]

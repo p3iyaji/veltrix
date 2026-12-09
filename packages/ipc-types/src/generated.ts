@@ -120,7 +120,10 @@ export type KnownErrorCode =
   | "LOCK_LOST"
   | "LOCK_STALE"
   | "PROJECT_ARCHIVED"
+  | "PROJECT_EXISTS"
+  | "PROJECT_FOLDER_NOT_FOUND"
   | "PROJECT_NOT_FOUND"
+  | "PROJECT_NOT_IN_REPOSITORY"
   | "PROTOCOL_FRAME_TOO_LARGE"
   | "PROTOCOL_HANDSHAKE_REQUIRED"
   | "PROTOCOL_INCOMPATIBLE"
@@ -855,6 +858,137 @@ export interface LogsReadResult {
  */
 export interface LogTruncatedData {
   limit_bytes: number;
+}
+/**
+ * A project (FR-01; E11-02): a folder in a Git repository, in a workspace.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "Project".
+ */
+export interface Project {
+  project_id: Uuid;
+  workspace_id: Uuid;
+  name: string;
+  /**
+   * Lowercase letters, digits and hyphens; unique among projects.
+   */
+  slug: string;
+  /**
+   * The project's folder (absolute).
+   */
+  path: string;
+  /**
+   * The repository's top folder (absolute, canonical).
+   */
+  repository: string;
+  /**
+   * The folder relative to the repository's top folder, with / between names; . when it is the top folder.
+   */
+  root: string;
+  /**
+   * What discovery found (E14); null until then.
+   */
+  stack: {
+    language: ("php" | "node") | null;
+    framework: string | null;
+    app_type: ("server" | "ssr" | "static") | null;
+  };
+  /**
+   * Its environments, oldest first; empty until it has some.
+   */
+  environments: {
+    name: string;
+    kind: "local" | "development" | "testing" | "staging" | "production";
+  }[];
+  status: "active" | "archived";
+  created_at: Timestamp;
+  archived_at: Timestamp | null;
+  /**
+   * The repository's trust as last recorded: untrusted while it waits for a decision or was declined (reduced trust).
+   */
+  git_trust: "none_needed" | "trusted" | "untrusted";
+}
+/**
+ * project.add: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectAddInput".
+ */
+export interface ProjectAddInput {
+  /**
+   * Absolute path of the folder.
+   */
+  path: string;
+  workspace_id: Uuid;
+  /**
+   * Shown as written, without leading or trailing spaces; the folder's name when left out.
+   */
+  name?: string;
+  /**
+   * Run git init in the folder when it isn't in a repository.
+   */
+  init_git?: boolean;
+}
+/**
+ * project.add: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectAddResult".
+ */
+export interface ProjectAddResult {
+  project: Project;
+  /**
+   * The repository's trust, as repository.inspect answers it.
+   */
+  trust: {
+    /**
+     * The top folder, canonical.
+     */
+    repository: string;
+    /**
+     * SHA-256 of the executable keys and values; null when there are none.
+     */
+    config_hash: string | null;
+    /**
+     * none_needed: no executable keys; trusted / declined: decided for this hash; undecided: ask the user.
+     */
+    trust: "none_needed" | "trusted" | "declined" | "undecided";
+    /**
+     * A decision exists, but for an earlier configuration.
+     */
+    changed: boolean;
+    keys: {
+      key: string;
+      value: string;
+      scope: "local" | "worktree";
+      origin: string;
+    }[];
+  };
+}
+/**
+ * project.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectListInput".
+ */
+export interface ProjectListInput {
+  /**
+   * A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs).
+   */
+  workspace_id?: string;
+  /**
+   * Also archived projects, after the active ones.
+   */
+  include_archived?: boolean;
+}
+/**
+ * project.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectListResult".
+ */
+export interface ProjectListResult {
+  projects: Project[];
 }
 /**
  * A project's own settings (FR-15 rule 3; E09-07), stored in the project's scope. Each overrides the global setting of the same name; null follows the global one.

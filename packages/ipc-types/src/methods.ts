@@ -32,6 +32,10 @@ import type {
   JobResumeResult,
   LogsReadInput,
   LogsReadResult,
+  ProjectAddInput,
+  ProjectAddResult,
+  ProjectListInput,
+  ProjectListResult,
   RepositoryInspectInput,
   RepositoryInspectResult,
   RepositoryTrustInput,
@@ -86,6 +90,8 @@ export const METHODS = {
   "job.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.resume": {"since":"1.0","class":"local-exec","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
   "logs.read": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "project.add": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "project.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.inspect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.check": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -123,6 +129,8 @@ export interface MethodTypes {
   "job.list": { input: JobListInput; result: JobListResult };
   "job.resume": { input: JobResumeInput; result: JobResumeResult };
   "logs.read": { input: LogsReadInput; result: LogsReadResult };
+  "project.add": { input: ProjectAddInput; result: ProjectAddResult };
+  "project.list": { input: ProjectListInput; result: ProjectListResult };
   "repository.inspect": { input: RepositoryInspectInput; result: RepositoryInspectResult };
   "repository.trust": { input: RepositoryTrustInput; result: RepositoryTrustResult };
   "runtime.check": { input: RuntimeCheckInput; result: RuntimeCheckResult };

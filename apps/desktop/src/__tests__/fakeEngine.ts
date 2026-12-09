@@ -59,9 +59,55 @@ export function createFakeEngine() {
   const findWs = (id: string) => workspaces.find((w) => w.workspace_id === id) ?? fail("WORKSPACE_NOT_FOUND");
   const taken = (name: string, except?: string) =>
     workspaces.some((w) => w.archived_at === null && w.workspace_id !== except && w.name.toLowerCase() === name.trim().toLowerCase());
+  /**
+   * Folders on the "computer" (E11-02): a repository (its executable Git settings, if any), a
+   * folder inside one, or a plain folder. Projects are added from them.
+   */
+  const folders: Record<string, { repository: string; keys?: { key: string; value: string }[] } | "plain"> = {
+    "/work/shop": { repository: "/work/shop" },
+    "/work/mono/apps/web": { repository: "/work/mono" },
+    "/work/hooks": { repository: "/work/hooks", keys: [{ key: "core.fsmonitor", value: "./watch.sh" }] },
+    "/work/notes": "plain",
+  };
+  /** Trust decisions by repository: "trusted" or "declined". */
+  const trust: Record<string, "trusted" | "declined"> = {};
+  const projectList: {
+    project_id: string;
+    workspace_id: string;
+    name: string;
+    slug: string;
+    path: string;
+    repository: string;
+    root: string;
+    stack: { language: string | null; framework: string | null; app_type: string | null };
+    environments: { name: string; kind: string }[];
+    status: string;
+    created_at: string;
+    archived_at: string | null;
+    git_trust: string;
+  }[] = [];
+  const inspection = (repository: string) => {
+    const f = Object.values(folders).find((x) => x !== "plain" && x.repository === repository);
+    const keys = f && f !== "plain" ? (f.keys ?? []) : [];
+    const hash = keys.length ? "a".repeat(64) : null;
+    return {
+      repository,
+      config_hash: hash,
+      trust: hash === null ? "none_needed" : (trust[repository] ?? "undecided"),
+      changed: false,
+      keys: keys.map((k) => ({ ...k, scope: "local", origin: `file:${repository}/.git/config` })),
+    } as const;
+  };
+  const gitTrust = (repository: string) => {
+    const i = inspection(repository);
+    return i.trust === "none_needed" ? "none_needed" : i.trust === "trusted" ? "trusted" : "untrusted";
+  };
+  let pickTo: string | null = null;
   /** Each project's own settings, by project ID; settings.get with meta.project_id reads them. */
   const projects: Record<string, { mode: string | null }> = {};
   let exportTo: string | undefined;
+  /** Whether the native dialog for trusting a repository is confirmed. */
+  let trustConfirmed = true;
   let update: { version: string; notes?: string } | undefined;
   let updateConfigured = true;
   let updateFails = false;
@@ -138,6 +184,46 @@ export function createFakeEngine() {
       w.archived_at = null;
       return { workspace: { ...w } };
     },
+    "project.list": (input: { workspace_id?: string }) => ({
+      projects: projectList
+        .filter((p) => !input.workspace_id || p.workspace_id === input.workspace_id)
+        .map((p) => ({ ...p, git_trust: gitTrust(p.repository) })),
+    }),
+    "project.add": (input: { path: string; workspace_id: string; init_git?: boolean }) => {
+      const ws = findWs(input.workspace_id);
+      let f = folders[input.path] ?? fail("PROJECT_FOLDER_NOT_FOUND");
+      if (f === "plain") {
+        if (!input.init_git) fail("PROJECT_NOT_IN_REPOSITORY");
+        f = folders[input.path] = { repository: input.path };
+      }
+      const root = input.path === f.repository ? "." : input.path.slice(f.repository.length + 1);
+      if (projectList.some((p) => p.repository === f.repository && p.root === root)) fail("PROJECT_EXISTS");
+      const name = input.path.split("/").at(-1)!;
+      const p = {
+        project_id: `0190f6a0-0000-7000-8000-0000000001${String(projectList.length + 1).padStart(2, "0")}`,
+        workspace_id: ws.workspace_id,
+        name,
+        slug: name,
+        path: input.path,
+        repository: f.repository,
+        root,
+        stack: { language: null, framework: null, app_type: null },
+        environments: [],
+        status: "active",
+        created_at: "2026-12-09T09:00:00.000Z",
+        archived_at: null,
+        git_trust: gitTrust(f.repository),
+      };
+      projectList.push(p);
+      ws.active_projects += 1;
+      return { project: { ...p }, trust: inspection(f.repository) };
+    },
+    "repository.inspect": (input: { path: string }) => inspection(input.path),
+    "repository.trust": (input: { path: string; decision: "trust" | "decline" }) => {
+      if (input.decision === "trust" && !trustConfirmed) fail("CONFIRM_DECLINED");
+      trust[input.path] = input.decision === "trust" ? "trusted" : "declined";
+      return { repository: input.path, trust: trust[input.path] };
+    },
     "audit.list": () => ({ records: [], next_after_seq: null, next_before_seq: null }),
     "audit.verify": () => ({ ok: true, checked: 0, last_good_seq: 0, from_checkpoint: null, first_broken: null }),
   };
@@ -187,6 +273,11 @@ export function createFakeEngine() {
         progressHandler = undefined;
       };
     },
+    /** The core's folder picker: `pickTo` is what the user chooses (null: they cancel). */
+    pickFolder: async () => {
+      calls.push({ method: "pick_folder", input: {} });
+      return pickTo;
+    },
     /** The core's Save dialog and audit.export: `exportTo` is what the user picks. */
     exportAudit: async (fileName: string) => {
       calls.push({ method: "export_audit", input: { fileName } });
@@ -204,6 +295,18 @@ export function createFakeEngine() {
     projects,
     /** The workspaces workspace.* answers from. */
     workspaces,
+    /** The projects project.* answers from, the folders they come from, and trust decisions. */
+    projectList,
+    folders,
+    trust,
+    /** What the folder picker gives (null: the user cancels). */
+    setPickTo(path: string | null) {
+      pickTo = path;
+    },
+    /** Whether the native dialog confirming trust is confirmed. */
+    setTrustConfirmed(ok: boolean) {
+      trustConfirmed = ok;
+    },
     /** What the update channel offers, whether this build can update, and whether installing fails. */
     setUpdate(u: typeof update, opts: { configured?: boolean; fails?: boolean } = {}) {
       update = u;

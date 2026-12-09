@@ -15,6 +15,7 @@ import { useEngineStore } from "./stores/engine";
 import { useAttentionStore } from "./stores/attention";
 import { useJobsStore } from "./stores/jobs";
 import { useNotificationsStore } from "./stores/notifications";
+import { useProjectsStore } from "./stores/projects";
 import { useSettingsStore } from "./stores/settings";
 import { useUpdatesStore } from "./stores/updates";
 import { useWorkspacesStore } from "./stores/workspaces";
@@ -26,6 +27,7 @@ const settings = useSettingsStore();
 const attention = useAttentionStore();
 const updates = useUpdatesStore();
 const workspaces = useWorkspacesStore();
+const projects = useProjectsStore();
 const route = useRoute();
 const router = useRouter();
 onMounted(() => {
@@ -35,6 +37,7 @@ onMounted(() => {
   attention.start();
   updates.start();
   workspaces.start();
+  projects.start();
   void engineStore.start();
 });
 watch(

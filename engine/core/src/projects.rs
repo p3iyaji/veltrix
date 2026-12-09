@@ -1,0 +1,578 @@
+//! Projects (FR-01; E11-02): a folder in a Git repository, added to a workspace.
+//!
+//! Owner decisions 2026-12-09:
+//! - **A folder anywhere in a repository.** The repository's top folder is found by looking
+//!   for `.git` in the folder and its parents ([`find_top`]), without running anything from the
+//!   repository; the project's `root` is the folder relative to it (`.` for the top folder).
+//!   Trust is always checked on the top folder (Engine Spec §10.1).
+//! - **Not a repository →** `PROJECT_NOT_IN_REPOSITORY`; the page offers *Initialise Git*, which
+//!   adds again with `init_git` (`git init` in that folder).
+//! - **Trust on add.** `project.add` answers with the repository's inspection (as
+//!   `repository.inspect`); when it is `undecided`, the page asks through `repository.trust`.
+//!   Declining still adds the project: it is used with reduced trust.
+//! - **Stack and environments** come from discovery (E14); until then they are empty.
+//!
+//! Adding a project is audited as `project.add`.
+
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value, json};
+
+use crate::audit::{self, AuditEvent};
+use crate::db::{Database, DbError};
+use crate::idempotency::now_millis;
+use crate::instance::rfc3339_utc_millis;
+use crate::ipc::secret::{uuid_string, uuid_v7_bytes};
+
+/// Why a project couldn't be added.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Problem {
+    /// The folder doesn't exist, isn't a folder or its path isn't usable
+    /// (`PROJECT_FOLDER_NOT_FOUND`).
+    FolderNotFound(String),
+    /// Neither the folder nor a parent has `.git` (`PROJECT_NOT_IN_REPOSITORY`).
+    NotInRepository,
+    /// The folder is already a project (`PROJECT_EXISTS`).
+    Exists { project_id: String, archived: bool },
+    /// The workspace doesn't exist or is archived (`WORKSPACE_NOT_FOUND`).
+    WorkspaceNotFound,
+}
+
+impl Problem {
+    /// The catalogue code.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::FolderNotFound(_) => "PROJECT_FOLDER_NOT_FOUND",
+            Self::NotInRepository => "PROJECT_NOT_IN_REPOSITORY",
+            Self::Exists { .. } => "PROJECT_EXISTS",
+            Self::WorkspaceNotFound => "WORKSPACE_NOT_FOUND",
+        }
+    }
+
+    pub fn message(&self) -> String {
+        match self {
+            Self::FolderNotFound(why) => why.clone(),
+            Self::NotInRepository => "the folder isn't in a Git repository".into(),
+            Self::Exists { archived: true, .. } => {
+                "the folder is already a project, which is archived".into()
+            }
+            Self::Exists { .. } => "the folder is already a project".into(),
+            Self::WorkspaceNotFound => "no active workspace has that ID".into(),
+        }
+    }
+
+    /// The error's data.
+    pub fn data(&self) -> Value {
+        match self {
+            Self::Exists {
+                project_id,
+                archived,
+            } => json!({ "project_id": project_id, "archived": archived }),
+            _ => json!({}),
+        }
+    }
+}
+
+/// The chosen folder, checked: absolute, an existing folder, canonical and valid Unicode.
+pub fn folder(path: &str) -> Result<PathBuf, Problem> {
+    let p = Path::new(path);
+    if !p.is_absolute() {
+        return Err(Problem::FolderNotFound(format!(
+            "{path} isn't an absolute path"
+        )));
+    }
+    let canonical = crate::git::trust::canonical_sync(p)
+        .ok_or_else(|| Problem::FolderNotFound(format!("{path} doesn't exist")))?;
+    if !canonical.is_dir() {
+        return Err(Problem::FolderNotFound(format!("{path} isn't a folder")));
+    }
+    if canonical.to_str().is_none() {
+        return Err(Problem::FolderNotFound(format!(
+            "{path} has a name that isn't valid Unicode"
+        )));
+    }
+    Ok(canonical)
+}
+
+/// The top folder of the repository holding `folder` (canonical): the nearest of it and its
+/// parents with a `.git` entry (a folder, or a file for worktrees and submodules). Nothing
+/// from the repository is run to find it.
+pub fn find_top(folder: &Path) -> Option<PathBuf> {
+    folder
+        .ancestors()
+        .find(|a| std::fs::symlink_metadata(a.join(".git")).is_ok())
+        .map(Path::to_path_buf)
+}
+
+/// `folder` relative to `top`, with `/` between names; `.` when they are the same.
+pub fn root_of(top: &Path, folder: &Path) -> Option<String> {
+    let rel = folder.strip_prefix(top).ok()?;
+    let parts: Option<Vec<&str>> = rel.components().map(|c| c.as_os_str().to_str()).collect();
+    let parts = parts?;
+    Some(if parts.is_empty() {
+        ".".into()
+    } else {
+        parts.join("/")
+    })
+}
+
+/// The project's name when none is given: the folder's own name.
+pub fn default_name(folder: &Path) -> String {
+    folder
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(crate::workspaces::clean_name)
+        .unwrap_or_else(|| "Project".into())
+}
+
+/// A slug for `name`: lowercase ASCII letters, digits and single hyphens, starting with a
+/// letter, at most 40 characters.
+pub fn slug_of(name: &str) -> String {
+    let mut s = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            s.push(c);
+        } else if !s.ends_with('-') {
+            s.push('-');
+        }
+    }
+    let mut s = s.trim_matches('-').to_owned();
+    if !s.starts_with(|c: char| c.is_ascii_lowercase()) {
+        s = if s.is_empty() {
+            "project".into()
+        } else {
+            format!("p-{s}")
+        };
+    }
+    s.truncate(40);
+    s.trim_end_matches('-').to_owned()
+}
+
+/// `slug`, or `slug-2`, `slug-3`… if a project already has it.
+fn unique_slug(c: &Connection, slug: &str) -> rusqlite::Result<String> {
+    let taken = |s: &str| -> rusqlite::Result<bool> {
+        c.query_row("SELECT 1 FROM projects WHERE slug = ?1", [s], |_| Ok(()))
+            .optional()
+            .map(|r| r.is_some())
+    };
+    if !taken(slug)? {
+        return Ok(slug.to_owned());
+    }
+    for n in 2.. {
+        let suffix = format!("-{n}");
+        let mut base = slug.to_owned();
+        base.truncate(40 - suffix.len());
+        let candidate = format!("{}{suffix}", base.trim_end_matches('-'));
+        if !taken(&candidate)? {
+            return Ok(candidate);
+        }
+    }
+    Ok(slug.to_owned())
+}
+
+const SELECT: &str = "SELECT p.id, p.workspace_id, p.name, p.slug, r.path, p.root, p.language,
+       p.framework, p.app_type, p.status, p.created_at, p.archived_at, r.git_config_trust
+     FROM projects p JOIN repositories r ON r.id = p.repository_id";
+
+fn uuid_of(bytes: &[u8]) -> String {
+    let mut b = [0u8; 16];
+    b.copy_from_slice(&bytes[..16.min(bytes.len())]);
+    uuid_string(&b)
+}
+
+/// The project's folder: the repository's top folder joined with its root.
+fn path_of(repository: &str, root: &str) -> String {
+    if root == "." {
+        return repository.to_owned();
+    }
+    let mut p = PathBuf::from(repository);
+    p.extend(root.split('/'));
+    p.to_string_lossy().into_owned()
+}
+
+fn row(c: &Connection, r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
+    let id: Vec<u8> = r.get(0)?;
+    let repository: String = r.get(4)?;
+    let root: String = r.get(5)?;
+    let mut stmt =
+        c.prepare_cached("SELECT name, kind FROM environments WHERE project_id = ?1 AND removed_at IS NULL ORDER BY created_at, name")?;
+    let environments = stmt
+        .query_map([id.as_slice()], |e| {
+            Ok(json!({ "name": e.get::<_, String>(0)?, "kind": e.get::<_, String>(1)? }))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!({
+        "project_id": uuid_of(&id),
+        "workspace_id": uuid_of(&r.get::<_, Vec<u8>>(1)?),
+        "name": r.get::<_, String>(2)?,
+        "slug": r.get::<_, String>(3)?,
+        "path": path_of(&repository, &root),
+        "repository": repository,
+        "root": root,
+        "stack": {
+            "language": r.get::<_, Option<String>>(6)?,
+            "framework": r.get::<_, Option<String>>(7)?,
+            "app_type": r.get::<_, Option<String>>(8)?,
+        },
+        "environments": environments,
+        "status": r.get::<_, String>(9)?,
+        "created_at": r.get::<_, String>(10)?,
+        "archived_at": r.get::<_, Option<String>>(11)?,
+        "git_trust": r.get::<_, String>(12)?,
+    }))
+}
+
+fn get(c: &Connection, id: &[u8]) -> rusqlite::Result<Option<Value>> {
+    let mut stmt = c.prepare(&format!("{SELECT} WHERE p.id = ?1"))?;
+    let mut rows = stmt.query([id])?;
+    match rows.next()? {
+        Some(r) => row(c, r).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Projects, by name: in `workspace` if given, active only unless `include_archived`.
+pub async fn list(
+    database: &Database,
+    workspace: Option<[u8; 16]>,
+    include_archived: bool,
+) -> Result<Vec<Value>, DbError> {
+    database
+        .read(move |c| {
+            let mut sql = format!("{SELECT} WHERE (?1 IS NULL OR p.workspace_id = ?1)");
+            if !include_archived {
+                sql.push_str(" AND p.status = 'active'");
+            }
+            sql.push_str(" ORDER BY p.status, lower(p.name), p.created_at");
+            let mut stmt = c.prepare(&sql)?;
+            let mut rows = stmt.query([workspace.as_ref().map(|w| w.as_slice())])?;
+            let mut out = Vec::new();
+            while let Some(r) = rows.next()? {
+                out.push(row(c, r)?);
+            }
+            Ok(out)
+        })
+        .await
+}
+
+/// What [`add`] stores.
+#[derive(Debug, Clone)]
+pub struct NewProject {
+    pub workspace: [u8; 16],
+    /// The repository's top folder, canonical.
+    pub repository: String,
+    /// The folder relative to it ([`root_of`]).
+    pub root: String,
+    pub name: String,
+    /// The repository's trust as just scanned: `true` when its configuration needs a decision
+    /// that hasn't been made (it is then recorded as `untrusted` until the user decides).
+    pub undecided: bool,
+    /// Git was initialised in the folder for this project.
+    pub initialised_git: bool,
+}
+
+/// The project already at `repository` and `root`, if any: `(id, archived)`.
+async fn existing(
+    database: &Database,
+    repository: String,
+    root: String,
+) -> Result<Option<(String, bool)>, DbError> {
+    database
+        .read(move |c| {
+            c.query_row(
+                "SELECT p.id, p.status FROM projects p JOIN repositories r ON r.id = p.repository_id
+                 WHERE r.path = ?1 AND p.root = ?2",
+                params![repository, root],
+                |r| Ok((uuid_of(&r.get::<_, Vec<u8>>(0)?), r.get::<_, String>(1)? == "archived")),
+            )
+            .optional()
+        })
+        .await
+}
+
+/// Refuses an inactive workspace or a folder that's already a project, before anything is
+/// written to the folder (`git init`).
+pub async fn check(
+    database: &Database,
+    workspace: [u8; 16],
+    repository: Option<String>,
+    root: Option<String>,
+) -> Result<Result<(), Problem>, DbError> {
+    let active: bool = database
+        .read(move |c| {
+            c.query_row(
+                "SELECT 1 FROM workspaces WHERE id = ?1 AND archived_at IS NULL",
+                [workspace.as_slice()],
+                |_| Ok(()),
+            )
+            .optional()
+            .map(|r| r.is_some())
+        })
+        .await?;
+    if !active {
+        return Ok(Err(Problem::WorkspaceNotFound));
+    }
+    if let (Some(repository), Some(root)) = (repository, root)
+        && let Some((project_id, archived)) = existing(database, repository, root).await?
+    {
+        return Ok(Err(Problem::Exists {
+            project_id,
+            archived,
+        }));
+    }
+    Ok(Ok(()))
+}
+
+/// Adds the project, with its repository if it's new, and audits it (`project.add`).
+pub async fn add(
+    database: &Database,
+    new: NewProject,
+    correlation_id: Option<[u8; 16]>,
+) -> Result<Result<Value, Problem>, DbError> {
+    let repo_id = uuid_v7_bytes().map_err(to_sql)?;
+    let project_id = uuid_v7_bytes().map_err(to_sql)?;
+    database
+        .write(move |tx| {
+            let active: Option<()> = tx
+                .query_row(
+                    "SELECT 1 FROM workspaces WHERE id = ?1 AND archived_at IS NULL",
+                    [new.workspace.as_slice()],
+                    |_| Ok(()),
+                )
+                .optional()?;
+            if active.is_none() {
+                return Ok(Err(Problem::WorkspaceNotFound));
+            }
+            let now = rfc3339_utc_millis(now_millis());
+            let repository_id: Vec<u8> = tx.query_row(
+                "INSERT INTO repositories (id, path, git_config_trust, created_at)
+                   VALUES (?1, ?2, 'none_needed', ?3)
+                 ON CONFLICT (path) DO UPDATE SET path = excluded.path
+                 RETURNING id",
+                params![repo_id.as_slice(), new.repository, now],
+                |r| r.get(0),
+            )?;
+            // Until the user decides, the repository is used with reduced trust: say so.
+            if new.undecided {
+                tx.execute(
+                    "UPDATE repositories SET git_config_trust = 'untrusted', trusted_at = NULL
+                     WHERE id = ?1",
+                    [repository_id.as_slice()],
+                )?;
+            }
+            if let Some((id, status)) = tx
+                .query_row(
+                    "SELECT id, status FROM projects WHERE repository_id = ?1 AND root = ?2",
+                    params![repository_id.as_slice(), new.root],
+                    |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?)),
+                )
+                .optional()?
+            {
+                return Ok(Err(Problem::Exists {
+                    project_id: uuid_of(&id),
+                    archived: status == "archived",
+                }));
+            }
+            let slug = unique_slug(tx, &slug_of(&new.name))?;
+            tx.execute(
+                "INSERT INTO projects (id, workspace_id, repository_id, root, name, slug, created_at)
+                   VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    project_id.as_slice(),
+                    new.workspace.as_slice(),
+                    repository_id.as_slice(),
+                    new.root,
+                    new.name,
+                    slug,
+                    now,
+                ],
+            )?;
+            let mut event = AuditEvent::new(
+                "project.add",
+                json!({
+                    "path": path_of(&new.repository, &new.root),
+                    "repository": new.repository,
+                    "root": new.root,
+                    "name": new.name,
+                    "initialised_git": new.initialised_git,
+                }),
+            );
+            event.subject_type = Some("project".into());
+            event.subject_id = Some(project_id);
+            event.project_id = Some(project_id);
+            event.correlation_id = correlation_id;
+            audit::record(tx, &event)?;
+            Ok(get(tx, &project_id)?.ok_or(Problem::WorkspaceNotFound))
+        })
+        .await
+}
+
+fn to_sql(e: std::io::Error) -> rusqlite::Error {
+    rusqlite::Error::ToSqlConversionFailure(Box::new(e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn db() -> (crate::test_support::TempDir, Database) {
+        let t = crate::test_support::TempDir::new("projects");
+        let d = Database::open(t.path()).unwrap();
+        (t, d)
+    }
+
+    async fn workspace(d: &Database) -> [u8; 16] {
+        let w = crate::workspaces::create(d, "W".into())
+            .await
+            .unwrap()
+            .unwrap();
+        crate::ipc::secret::parse_uuid(w["workspace_id"].as_str().unwrap()).unwrap()
+    }
+
+    fn new(workspace: [u8; 16], root: &str, name: &str) -> NewProject {
+        NewProject {
+            workspace,
+            repository: "/work/repo".into(),
+            root: root.into(),
+            name: name.into(),
+            undecided: false,
+            initialised_git: false,
+        }
+    }
+
+    #[test]
+    fn slugs_are_lowercase_words_joined_by_hyphens() {
+        assert_eq!(slug_of("My Shop"), "my-shop");
+        assert_eq!(slug_of("  API (v2) "), "api-v2");
+        assert_eq!(slug_of("2048"), "p-2048");
+        assert_eq!(slug_of("Café"), "caf");
+        assert_eq!(slug_of("日本"), "project");
+        assert_eq!(slug_of(&"a ".repeat(40)).len(), 39);
+        for s in ["my-shop", "p-2048", "project"] {
+            assert!(s.starts_with(|c: char| c.is_ascii_lowercase()));
+        }
+    }
+
+    #[test]
+    fn the_top_folder_is_found_by_its_git_entry() {
+        let t = crate::test_support::TempDir::new("projects-top");
+        let top = t.path().join("repo");
+        let app = top.join("apps").join("web");
+        std::fs::create_dir_all(&app).unwrap();
+        assert_eq!(find_top(&app), None);
+        std::fs::create_dir(top.join(".git")).unwrap();
+        assert_eq!(find_top(&app), Some(top.clone()));
+        assert_eq!(root_of(&top, &app).as_deref(), Some("apps/web"));
+        assert_eq!(root_of(&top, &top).as_deref(), Some("."));
+        // A .git file (worktrees, submodules) counts too.
+        std::fs::write(app.join(".git"), "gitdir: elsewhere").unwrap();
+        assert_eq!(find_top(&app), Some(app.clone()));
+        assert_eq!(default_name(&app), "web");
+        assert!(matches!(
+            folder("relative"),
+            Err(Problem::FolderNotFound(_))
+        ));
+        assert!(matches!(
+            folder(&app.join("missing").to_string_lossy()),
+            Err(Problem::FolderNotFound(_))
+        ));
+        assert!(matches!(
+            folder(&app.join(".git").to_string_lossy()),
+            Err(Problem::FolderNotFound(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn projects_are_added_once_listed_and_audited() {
+        let (_t, d) = db();
+        let w = workspace(&d).await;
+        let a = add(&d, new(w, ".", "Shop"), None).await.unwrap().unwrap();
+        assert_eq!(a["path"], "/work/repo");
+        assert_eq!(a["slug"], "shop");
+        assert_eq!(a["status"], "active");
+        assert_eq!(a["git_trust"], "none_needed");
+        assert_eq!(
+            a["stack"],
+            json!({ "language": null, "framework": null, "app_type": null })
+        );
+        assert_eq!(a["environments"], json!([]));
+        // A subfolder of the same repository is another project; the slug stays unique.
+        let mut b = new(w, "apps/admin", "Shop");
+        b.undecided = true;
+        let b = add(&d, b, None).await.unwrap().unwrap();
+        assert_eq!(b["slug"], "shop-2");
+        assert_eq!(
+            PathBuf::from(b["path"].as_str().unwrap()),
+            PathBuf::from("/work/repo").join("apps").join("admin")
+        );
+        // Undecided: recorded as untrusted, for both (they share the repository).
+        assert_eq!(b["git_trust"], "untrusted");
+        // The same folder again is refused, with the existing project.
+        let again = add(&d, new(w, ".", "Other"), None).await.unwrap();
+        assert_eq!(
+            again,
+            Err(Problem::Exists {
+                project_id: a["project_id"].as_str().unwrap().into(),
+                archived: false
+            })
+        );
+        assert_eq!(
+            check(&d, w, Some("/work/repo".into()), Some("apps/admin".into()))
+                .await
+                .unwrap()
+                .map_err(|p| p.code()),
+            Err("PROJECT_EXISTS")
+        );
+        let names: Vec<_> = list(&d, Some(w), false)
+            .await
+            .unwrap()
+            .iter()
+            .map(|p| {
+                (
+                    p["root"].as_str().unwrap().to_owned(),
+                    p["git_trust"].clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            names,
+            [
+                // Same name: oldest first.
+                (".".to_owned(), json!("untrusted")),
+                ("apps/admin".to_owned(), json!("untrusted"))
+            ]
+        );
+        assert!(list(&d, Some([9; 16]), false).await.unwrap().is_empty());
+        assert_eq!(list(&d, None, false).await.unwrap().len(), 2);
+        // The workspace counts them, so it can't be archived now.
+        assert_eq!(
+            crate::workspaces::list(&d, false).await.unwrap()[0]["active_projects"],
+            2
+        );
+        let audited: i64 = d
+            .read(|c| {
+                c.query_row(
+                    "SELECT count(*) FROM audit_logs WHERE action = 'project.add'",
+                    [],
+                    |r| r.get(0),
+                )
+            })
+            .await
+            .unwrap();
+        assert_eq!(audited, 2);
+    }
+
+    #[tokio::test]
+    async fn only_active_workspaces_take_projects() {
+        let (_t, d) = db();
+        assert_eq!(
+            add(&d, new([9; 16], ".", "X"), None).await.unwrap(),
+            Err(Problem::WorkspaceNotFound)
+        );
+        assert_eq!(
+            check(&d, [9; 16], None, None).await.unwrap(),
+            Err(Problem::WorkspaceNotFound)
+        );
+    }
+}

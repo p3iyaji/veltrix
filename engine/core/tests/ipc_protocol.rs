@@ -21,7 +21,7 @@ async fn requests_get_json_rpc_responses() {
 
     // A well-formed request for an operation that doesn't exist yet.
     c.write_all(&frame(
-        br#"{"jsonrpc":"2.0","id":7,"method":"project.list"}"#,
+        br#"{"jsonrpc":"2.0","id":7,"method":"pipeline.validate"}"#,
     ))
     .await
     .unwrap();
