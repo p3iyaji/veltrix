@@ -486,6 +486,26 @@ impl EngineOps {
         Ok(json!({ "projects": projects }))
     }
 
+    /// `project.rename {name}`, `project.move {workspace_id}`, `project.archive` and
+    /// `project.restore`, for the project in `meta.project_id` (E11-04; owner decisions
+    /// 2026-12-09). Each answers `{project}`.
+    async fn project_change(&self, call: &Call) -> Result<Value, RpcError> {
+        use crate::projects::Change;
+        let id = required_project(call)?;
+        let change = match call.method() {
+            "project.rename" => Change::Rename(workspace_name(call)?),
+            "project.move" => Change::Move(workspace_id(call)?),
+            "project.archive" => Change::Archive,
+            _ => Change::Restore,
+        };
+        let corr = crate::ipc::secret::parse_uuid(&call.correlation_id);
+        let project = crate::projects::change(self.database()?, id, change, corr)
+            .await
+            .map_err(db_error)?
+            .map_err(project_problem)?;
+        Ok(json!({ "project": project }))
+    }
+
     /// `project.get` with `meta.project_id` (E11-03; owner decisions 2026-12-09): the project,
     /// a Git summary, whether it has VELTRIX configuration, and its next action. Archived
     /// projects can be read too.
@@ -1134,6 +1154,9 @@ impl EngineOps {
             "settings.project.set" => self.settings_project_set(call).await,
             "project.list" => self.project_list(call).await,
             "project.get" => self.project_get(call).await,
+            "project.rename" | "project.move" | "project.archive" | "project.restore" => {
+                self.project_change(call).await
+            }
             "project.add" => self.project_add(call).await,
             "workspace.list" => self.workspace_list(call).await,
             "workspace.create" => self.workspace_create(call).await,
@@ -2137,6 +2160,35 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(code(e), "PROJECT_NOT_FOUND");
+
+        // Project settings (E11-04): the project comes from meta.project_id.
+        let with = |method: &str, input: Value| Call {
+            meta: crate::registry::Meta {
+                project_id: Some(shop_id.clone()),
+                ..Default::default()
+            },
+            ..req(method, input)
+        };
+        let r = ops
+            .dispatch(&s, &with("project.rename", json!({ "name": " Store " })))
+            .await
+            .unwrap();
+        assert_eq!(r["project"]["name"], "Store");
+        let r = ops
+            .dispatch(&s, &with("project.archive", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(r["project"]["status"], "archived");
+        let e = ops
+            .dispatch(&s, &with("project.move", json!({ "workspace_id": ws })))
+            .await
+            .unwrap_err();
+        assert_eq!(code(e), "PROJECT_ARCHIVED");
+        let r = ops
+            .dispatch(&s, &with("project.restore", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(r["project"]["status"], "active");
     }
 
     #[tokio::test]

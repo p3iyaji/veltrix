@@ -27,6 +27,7 @@ const SCREENS = [
   "/",
   "/projects",
   `/projects/${PROJECT}`,
+  `/projects/${PROJECT}/settings`,
   "/servers",
   "/approvals",
   "/activity",

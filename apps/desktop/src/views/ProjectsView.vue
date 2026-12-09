@@ -3,7 +3,8 @@
 // projects, and adding one from a folder. The folder is chosen in the system folder picker,
 // which the core shows. A folder in no Git repository can have Git initialised; a repository
 // whose Git configuration can run programs asks for trust (TrustPrompt). Stack and
-// environments are filled in by discovery (E14); until then they say so.
+// environments are filled in by discovery (E14); until then they say so. Archived projects are
+// listed on request, with Restore (E11-04).
 import type { Project } from "@veltrix/ipc-types";
 import { EngineError } from "@veltrix/ipc-client";
 import { FolderOpen, ShieldAlert } from "@lucide/vue";
@@ -13,6 +14,7 @@ import { useI18n } from "vue-i18n";
 import { toast } from "vue-sonner";
 import TrustPrompt from "@/components/projects/TrustPrompt.vue";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { engine } from "@/ipc";
 import { toastError } from "@/lib/errors";
@@ -22,7 +24,7 @@ import { useProjectsStore, type TrustInspection } from "@/stores/projects";
 const { t } = useI18n();
 const engineStore = useEngineStore();
 const store = useProjectsStore();
-const { projects, loaded } = storeToRefs(store);
+const { projects, loaded, showArchived } = storeToRefs(store);
 
 const busy = ref(false);
 /** A chosen folder that isn't in a Git repository, waiting for *Initialise Git*. */
@@ -64,6 +66,18 @@ async function reviewTrust(p: Project) {
     else await store.load();
   } catch (e) {
     toastError(e, t("projects.trust.failed"));
+  }
+}
+
+async function restore(p: Project) {
+  busy.value = true;
+  try {
+    await store.change(p.project_id, "restore");
+    toast.success(t("projectSettings.restored"));
+  } catch (e) {
+    toastError(e, t("projectSettings.restoreFailed"));
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -110,6 +124,17 @@ function trustDone(decision: "trust" | "decline" | undefined) {
       {{ t("settings.page.waiting") }}
     </p>
     <template v-else-if="loaded">
+      <div class="flex items-center gap-3">
+        <Switch
+          id="show-archived"
+          v-model="showArchived"
+          data-projects="show-archived"
+        />
+        <label
+          for="show-archived"
+          class="text-sm"
+        >{{ t("projects.showArchived") }}</label>
+      </div>
       <div
         v-if="projects.length === 0"
         class="flex flex-col items-start gap-2 rounded-lg border border-dashed border-border p-8"
@@ -151,9 +176,24 @@ function trustDone(decision: "trust" | "decline" | undefined) {
                 />
                 {{ t("projects.untrusted") }}
               </span>
+              <span
+                v-if="p.status === 'archived'"
+                class="rounded-full bg-neutral-bg px-2 py-0.5 text-sm text-neutral"
+                data-badge="archived"
+              >{{ t("projects.archived") }}</span>
             </div>
             <Button
-              v-if="p.git_trust === 'untrusted'"
+              v-if="p.status === 'archived'"
+              size="sm"
+              variant="outline"
+              :disabled="busy"
+              data-action="restore"
+              @click="restore(p)"
+            >
+              {{ t("projects.restore") }}
+            </Button>
+            <Button
+              v-else-if="p.git_trust === 'untrusted'"
               size="sm"
               variant="ghost"
               data-action="review-trust"

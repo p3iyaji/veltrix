@@ -30,6 +30,7 @@
     "welcome": "Welcome",
     "job": "Job",
     "project": "Project",
+    "projectSettings": "Project settings",
     "design": "Design system"
   },
   "shell": {
@@ -693,6 +694,9 @@
       "body": "Add a project from a folder with your app's code. If the folder isn't a Git repository yet, VELTRIX can start one."
     },
     "untrusted": "Untrusted",
+    "archived": "Archived",
+    "showArchived": "Show archived projects",
+    "restore": "Restore",
     "stack": "Stack",
     "notAnalysed": "Not analysed yet",
     "environments": "Environments",
@@ -718,6 +722,11 @@
   },
   "project": {
     "archived": "Archived",
+    "tabs": {
+      "label": "Project",
+      "overview": "Overview",
+      "settings": "Settings"
+    },
     "mode": {
       "label": "Mode",
       "follow": "As in Settings",
@@ -764,5 +773,36 @@
       "title": "Recent runs",
       "none": "No runs yet. Runs appear once your pipeline is set up."
     }
+  },
+  "projectSettings": {
+    "archivedNote": "This project is archived: it's hidden from the projects list and can't be changed. Nothing was deleted.",
+    "name": "Name",
+    "rename": "Rename",
+    "nameHelp": "Shown in VELTRIX only. Names used for containers and on servers don't change.",
+    "renamed": "Project renamed",
+    "renameFailed": "The project couldn't be renamed",
+    "workspace": "Workspace",
+    "move": "Move to this workspace",
+    "moved": "Project moved to \"{name}\"",
+    "moveFailed": "The project couldn't be moved",
+    "workspaceGone": "Its workspace is archived. Move it to an active workspace.",
+    "generated": {
+      "title": "Generated files",
+      "none": "Files VELTRIX writes for your project, such as the Dockerfile and pipeline, will be listed here, with whether they were edited by hand, and ways to regenerate, eject and compare them. They come with your project's analysis."
+    },
+    "triggers": {
+      "title": "Triggers and concurrency",
+      "none": "What starts a pipeline run, and how many run at once, come with pipelines."
+    },
+    "danger": "Archive",
+    "archiveHelp": "Archiving hides the project from the list. Nothing is deleted, in VELTRIX or in the folder, and you can restore it.",
+    "archive": "Archive project",
+    "archiveConfirm": "Archive \"{name}\"? It leaves the projects list; you can restore it from there or here.",
+    "archived": "Project archived",
+    "archiveFailed": "The project couldn't be archived",
+    "restoreHelp": "Restoring brings it back to the projects list, in its workspace.",
+    "restore": "Restore project",
+    "restored": "Project restored",
+    "restoreFailed": "The project couldn't be restored"
   }
 }

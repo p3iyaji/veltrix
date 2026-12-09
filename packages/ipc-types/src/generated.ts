@@ -124,6 +124,7 @@ export type KnownErrorCode =
   | "PROJECT_FOLDER_NOT_FOUND"
   | "PROJECT_NOT_FOUND"
   | "PROJECT_NOT_IN_REPOSITORY"
+  | "PROJECT_WORKSPACE_ARCHIVED"
   | "PROTOCOL_FRAME_TOO_LARGE"
   | "PROTOCOL_HANDSHAKE_REQUIRED"
   | "PROTOCOL_INCOMPATIBLE"
@@ -966,6 +967,22 @@ export interface ProjectAddResult {
   };
 }
 /**
+ * project.archive: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectArchiveInput".
+ */
+export interface ProjectArchiveInput {}
+/**
+ * project.archive: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectArchiveResult".
+ */
+export interface ProjectArchiveResult {
+  project: Project;
+}
+/**
  * project.get: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -1053,6 +1070,61 @@ export interface ProjectListInput {
  */
 export interface ProjectListResult {
   projects: Project[];
+}
+/**
+ * project.move: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectMoveInput".
+ */
+export interface ProjectMoveInput {
+  workspace_id: Uuid;
+}
+/**
+ * project.move: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectMoveResult".
+ */
+export interface ProjectMoveResult {
+  project: Project;
+}
+/**
+ * project.rename: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectRenameInput".
+ */
+export interface ProjectRenameInput {
+  /**
+   * Shown as written, without leading or trailing spaces.
+   */
+  name: string;
+}
+/**
+ * project.rename: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectRenameResult".
+ */
+export interface ProjectRenameResult {
+  project: Project;
+}
+/**
+ * project.restore: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectRestoreInput".
+ */
+export interface ProjectRestoreInput {}
+/**
+ * project.restore: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectRestoreResult".
+ */
+export interface ProjectRestoreResult {
+  project: Project;
 }
 /**
  * A project's own settings (FR-15 rule 3; E09-07), stored in the project's scope. Each overrides the global setting of the same name; null follows the global one.
