@@ -40,6 +40,7 @@ pub mod state;
 mod test_support;
 pub mod validate;
 pub mod vault;
+pub mod versions;
 #[cfg(windows)]
 pub mod win_security;
 pub mod workspaces;
