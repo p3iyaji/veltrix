@@ -2594,6 +2594,175 @@ impl ::std::convert::TryFrom<::std::string::String> for ProjectEnvironmentsItemK
         value.parse()
     }
 }
+#[doc = "project.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectGetInput {}
+#[doc = "project.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectGetResult {
+    pub config: ProjectGetResultConfig,
+    pub git: ProjectGetResultGit,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_action: ::std::option::Option<ProjectGetResultNextAction>,
+    pub project: Project,
+}
+#[doc = "`ProjectGetResultConfig`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectGetResultConfig {
+    #[doc = "missing: no .veltrix/ folder yet. present: it exists; checking it comes with E13."]
+    pub state: ProjectGetResultConfigState,
+}
+#[doc = "missing: no .veltrix/ folder yet. present: it exists; checking it comes with E13."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectGetResultConfigState {
+    #[serde(rename = "missing")]
+    Missing,
+    #[serde(rename = "present")]
+    Present,
+}
+impl ::std::fmt::Display for ProjectGetResultConfigState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Missing => f.write_str("missing"),
+            Self::Present => f.write_str("present"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectGetResultConfigState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "missing" => Ok(Self::Missing),
+            "present" => Ok(Self::Present),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectGetResultConfigState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectGetResultConfigState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProjectGetResultGit`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(tag = "state", deny_unknown_fields)]
+pub enum ProjectGetResultGit {
+    #[doc = "Read with the trust the repository has now."]
+    #[serde(rename = "ready")]
+    Ready {
+        ahead: u64,
+        behind: u64,
+        #[doc = "The current branch; null when HEAD is detached."]
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        branch: ::std::option::Option<::std::string::String>,
+        #[doc = "Changed, unmerged and untracked paths in the project's folder."]
+        changes: u64,
+        #[doc = "The newest commit that touches the project's folder; null before the first commit."]
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        commit: ::std::option::Option<ProjectGetResultGitCommit>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        upstream: ::std::option::Option<::std::string::String>,
+    },
+    #[doc = "Git couldn't read the repository (not installed, folder moved…)."]
+    #[serde(rename = "unavailable")]
+    Unavailable {
+        code: ::std::string::String,
+        message: ::std::string::String,
+    },
+}
+#[doc = "`ProjectGetResultGitCommit`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectGetResultGitCommit {
+    pub author: ::std::string::String,
+    #[doc = "The author date, strict ISO 8601."]
+    pub committed_at: ::std::string::String,
+    pub sha: ::std::string::String,
+    pub subject: ::std::string::String,
+}
+#[doc = "The one suggested next step (UX P1)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectGetResultNextAction {
+    #[doc = "false when the story that does it isn't built yet: say what's next without a button."]
+    pub available: bool,
+    #[doc = "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it."]
+    pub id: ProjectGetResultNextActionId,
+}
+#[doc = "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectGetResultNextActionId {
+    #[serde(rename = "review_trust")]
+    ReviewTrust,
+    #[serde(rename = "analyse")]
+    Analyse,
+}
+impl ::std::fmt::Display for ProjectGetResultNextActionId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ReviewTrust => f.write_str("review_trust"),
+            Self::Analyse => f.write_str("analyse"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectGetResultNextActionId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "review_trust" => Ok(Self::ReviewTrust),
+            "analyse" => Ok(Self::Analyse),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectGetResultNextActionId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectGetResultNextActionId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "The repository's trust as last recorded: untrusted while it waits for a decision or was declined (reduced trust)."]
 #[derive(
     :: serde :: Deserialize,

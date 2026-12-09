@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The one suggested next action of a project or environment (UX P1). brand.navy on light,
-// bg.selected on dark (the `next` tokens). Readiness chips and the like go in the slot.
+// bg.selected on dark (the `next` tokens). Readiness chips and the like go in the slot. With no
+// action label it only says what's next, for steps that aren't available yet (E11-03).
 import { useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -8,13 +9,14 @@ import { Button } from "@/components/ui/button";
 withDefaults(
   defineProps<{
     title: string;
-    actionLabel: string;
+    /** The button's label; without one there's no button (the step isn't available yet). */
+    actionLabel?: string;
     description?: string;
     eyebrow?: string;
     /** The action changes production: the orange production button (UX §12.1). */
     production?: boolean;
   }>(),
-  { eyebrow: undefined, description: undefined },
+  { actionLabel: undefined, eyebrow: undefined, description: undefined },
 );
 const { t } = useI18n();
 
@@ -44,6 +46,7 @@ const id = useId();
         </p>
       </div>
       <Button
+        v-if="actionLabel"
         :variant="production ? 'production' : 'default'"
         @click="emit('action')"
       >
