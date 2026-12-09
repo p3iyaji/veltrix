@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/catalogue/v1/php-extensions.schema.json",
+  "title": "Catalogue php-extensions.json",
+  "description": "PHP extensions: how they're installed, where they build, and what implies them (Catalogue Spec §4.5).",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "name",
+      "kind"
+    ],
+    "properties": {
+      "name": {
+        "$ref": "common.schema.json#/$defs/extension"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "bundled",
+          "core_installable",
+          "pecl"
+        ]
+      },
+      "php": {
+        "$ref": "common.schema.json#/$defs/constraint",
+        "description": "PHP versions it builds for (Composer syntax); all when left out."
+      },
+      "implied_by": {
+        "description": "Services or packages that need it, e.g. pdo_mysql ← MySQL.",
+        "type": "array",
+        "items": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "service"
+              ],
+              "properties": {
+                "service": {
+                  "$ref": "common.schema.json#/$defs/serviceId"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "package"
+              ],
+              "properties": {
+                "package": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$",
+                  "description": "A Composer package name."
+                }
+              }
+            }
+          ]
+        }
+      },
+      "system_packages": {
+        "description": "Informational: what the installer pulls in.",
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

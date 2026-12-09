@@ -1,0 +1,75 @@
+{
+  "id": "mysql",
+  "granularity": "minor",
+  "engine_family": "mysql",
+  "versions": [
+    {
+      "version": "8.0",
+      "status": "eol",
+      "eol": "2026-04-30",
+      "recommended": false,
+      "image": "catalogue:mysql-8.0",
+      "client_in_image": true,
+      "backup": {
+        "tool": "mysqldump",
+        "flags": [
+          "--single-transaction",
+          "--routines",
+          "--triggers",
+          "--events"
+        ]
+      },
+      "health": {
+        "command": [
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1"
+        ]
+      },
+      "env": {
+        "database": "MYSQL_DATABASE",
+        "user": "MYSQL_USER",
+        "password": "MYSQL_PASSWORD",
+        "root_password": "MYSQL_ROOT_PASSWORD"
+      },
+      "upgrade_from": [],
+      "licence_note": null
+    },
+    {
+      "version": "8.4",
+      "status": "lts",
+      "eol": "2032-04-30",
+      "recommended": true,
+      "image": "catalogue:mysql-8.4",
+      "client_in_image": true,
+      "backup": {
+        "tool": "mysqldump",
+        "flags": [
+          "--single-transaction",
+          "--routines",
+          "--triggers",
+          "--events"
+        ]
+      },
+      "health": {
+        "command": [
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1"
+        ]
+      },
+      "env": {
+        "database": "MYSQL_DATABASE",
+        "user": "MYSQL_USER",
+        "password": "MYSQL_PASSWORD",
+        "root_password": "MYSQL_ROOT_PASSWORD"
+      },
+      "upgrade_from": [
+        "8.0"
+      ],
+      "licence_note": null
+    }
+  ]
+}

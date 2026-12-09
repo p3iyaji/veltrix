@@ -1,0 +1,13 @@
+[
+  {
+    "digest": "sha256:292c87032bcbf5d232687ef6c4e15ca83c62d5e6a61bdbb95d476a6b50651242",
+    "reason": "Example: upstream image compromised",
+    "severity": "critical",
+    "since": "2026-11-20"
+  },
+  {
+    "catalogue_version": "2026.9.2",
+    "reason": "Example: wrong digest for postgresql-17 arm64",
+    "severity": "high"
+  }
+]

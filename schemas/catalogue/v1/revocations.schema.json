@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/catalogue/v1/revocations.schema.json",
+  "title": "Catalogue revocations.json",
+  "description": "Revoked image digests and catalogue versions, always read from the head (Catalogue Spec §6.4). critical blocks every environment; high blocks production.",
+  "type": "array",
+  "items": {
+    "oneOf": [
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "digest",
+          "reason",
+          "severity"
+        ],
+        "properties": {
+          "digest": {
+            "$ref": "common.schema.json#/$defs/sha256",
+            "description": "An index or platform digest."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high"
+            ]
+          },
+          "since": {
+            "$ref": "common.schema.json#/$defs/date"
+          }
+        }
+      },
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "catalogue_version",
+          "reason",
+          "severity"
+        ],
+        "properties": {
+          "catalogue_version": {
+            "$ref": "common.schema.json#/$defs/catalogueVersion"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high"
+            ]
+          },
+          "since": {
+            "$ref": "common.schema.json#/$defs/date"
+          }
+        }
+      }
+    ]
+  }
+}

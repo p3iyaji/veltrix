@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/catalogue/v1/images.schema.json",
+  "title": "Catalogue images.json",
+  "description": "Every catalogue image's pin, by image ID (Catalogue Spec §5.1; owner decision 2026-12-09: one registry). Runtimes, services and package managers refer to these IDs.",
+  "type": "object",
+  "minProperties": 1,
+  "propertyNames": {
+    "$ref": "common.schema.json#/$defs/imageId"
+  },
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "ref",
+      "index_digest",
+      "platforms",
+      "source",
+      "sbom"
+    ],
+    "properties": {
+      "ref": {
+        "description": "The tag the digest was resolved from, e.g. docker.io/library/php:8.4.15-cli-bookworm.",
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._/-]{0,200}:[A-Za-z0-9._-]{1,128}$"
+      },
+      "index_digest": {
+        "$ref": "common.schema.json#/$defs/sha256",
+        "description": "The OCI index (multi-architecture) digest pulled (CC2)."
+      },
+      "platforms": {
+        "description": "Per-platform digests, checked after pull (T-JOB-8). Both architectures are required (§5.1).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "linux/amd64",
+          "linux/arm64"
+        ],
+        "properties": {
+          "linux/amd64": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          },
+          "linux/arm64": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          }
+        }
+      },
+      "source": {
+        "description": "docker-official-image, or upstream:<project> for reviewed exceptions such as FrankenPHP (§5.1, §7.3).",
+        "type": "string",
+        "pattern": "^(docker-official-image|upstream:[a-z0-9][a-z0-9./-]{0,100})$"
+      },
+      "sbom": {
+        "type": "string",
+        "enum": [
+          "available",
+          "unavailable"
+        ]
+      },
+      "notes": {
+        "$ref": "common.schema.json#/$defs/notes"
+      }
+    }
+  }
+}

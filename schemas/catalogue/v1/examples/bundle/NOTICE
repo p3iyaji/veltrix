@@ -1,0 +1,9 @@
+VELTRIX catalogue bundle: EXAMPLE
+
+This bundle shows the format (Catalogue Spec §3; schemas/catalogue/v1). It is not a
+published catalogue: the image digests, integrity values and revocations are illustrative
+placeholders, and the versions and dates follow the specification's examples.
+
+A published bundle lists its data sources here, with their licences: php.net supported
+versions, the Node.js release schedule, vendor lifecycle pages, endoflife.date, and the
+registries the images come from.

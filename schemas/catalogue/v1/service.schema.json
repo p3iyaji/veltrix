@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/catalogue/v1/service.schema.json",
+  "title": "Catalogue services/*.json",
+  "description": "A backing service's versions, images and operational facts (Catalogue Spec §4.4).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "granularity",
+    "engine_family",
+    "versions"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/serviceId"
+    },
+    "granularity": {
+      "type": "string",
+      "enum": [
+        "minor",
+        "major"
+      ]
+    },
+    "engine_family": {
+      "type": "string",
+      "enum": [
+        "mysql",
+        "postgresql",
+        "redis",
+        "sqlite"
+      ],
+      "description": "MariaDB is in the mysql family."
+    },
+    "versions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "status",
+          "eol",
+          "recommended"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "common.schema.json#/$defs/line"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "lts",
+              "innovation",
+              "eol"
+            ],
+            "description": "§4.3; innovation is not recommended for production."
+          },
+          "released": {
+            "$ref": "common.schema.json#/$defs/date"
+          },
+          "eol": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when the vendor sets no end of life (SQLite)."
+          },
+          "recommended": {
+            "type": "boolean"
+          },
+          "image": {
+            "$ref": "common.schema.json#/$defs/imageId",
+            "description": "The server image; SQLite has none."
+          },
+          "client_in_image": {
+            "type": "boolean",
+            "description": "The image has the client tools backups use."
+          },
+          "backup": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tool"
+            ],
+            "properties": {
+              "tool": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "flags": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^-"
+                }
+              },
+              "image": {
+                "$ref": "common.schema.json#/$defs/imageId"
+              }
+            }
+          },
+          "health": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "command"
+            ],
+            "properties": {
+              "command": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "env": {
+            "description": "The image's environment variables for each role.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "database": {
+                "$ref": "common.schema.json#/$defs/envVarName"
+              },
+              "user": {
+                "$ref": "common.schema.json#/$defs/envVarName"
+              },
+              "password": {
+                "$ref": "common.schema.json#/$defs/envVarName"
+              },
+              "root_password": {
+                "$ref": "common.schema.json#/$defs/envVarName"
+              }
+            }
+          },
+          "upgrade_from": {
+            "description": "Versions whose data directory this image upgrades in place; others need export and import (§4.4).",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "$ref": "common.schema.json#/$defs/line"
+            }
+          },
+          "licence_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "$ref": "common.schema.json#/$defs/notes"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "innovation",
+                    "eol"
+                  ]
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "recommended": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

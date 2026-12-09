@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/catalogue/v1/common.schema.json",
+  "title": "VELTRIX catalogue shared definitions",
+  "description": "Types shared by the catalogue bundle's files (Catalogue Spec §3–§6). Not a file schema on its own.",
+  "$defs": {
+    "sha256": {
+      "description": "A SHA-256 digest: sha256: and 64 lower-case hex digits.",
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "date": {
+      "description": "A calendar date, YYYY-MM-DD (UTC).",
+      "type": "string",
+      "format": "date"
+    },
+    "timestamp": {
+      "description": "An RFC 3339 time in UTC, ending in Z.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "catalogueVersion": {
+      "description": "A bundle version, YYYY.MM.N (CC1).",
+      "type": "string",
+      "pattern": "^[0-9]{4}\\.[0-9]{1,2}\\.[0-9]+$"
+    },
+    "imageId": {
+      "description": "A catalogue image ID, e.g. catalogue:php-8.4-cli. Its pin is in images.json.",
+      "type": "string",
+      "pattern": "^catalogue:[a-z0-9][a-z0-9.-]{0,127}$"
+    },
+    "line": {
+      "description": "A version line at the catalogue's granularity: major (24) or major.minor (8.4).",
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)?$"
+    },
+    "patch": {
+      "description": "A full version, major.minor.patch.",
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "constraint": {
+      "description": "A version constraint in the subject's own syntax (CC7): Composer semver for PHP and Composer packages, npm semver for Node and npm packages; Composer semver for services. Parsed by the engine (E12-04), not by this schema.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "extension": {
+      "description": "A PHP extension name, as install-php-extensions and docker-php-ext-install spell it.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "envVarName": {
+      "description": "An environment variable name.",
+      "type": "string",
+      "pattern": "^[A-Z_][A-Z0-9_]{0,127}$"
+    },
+    "https": {
+      "description": "An https: link.",
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://"
+    },
+    "notes": {
+      "description": "Plain-language notes shown to users.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      }
+    },
+    "serviceId": {
+      "type": "string",
+      "enum": [
+        "mysql",
+        "mariadb",
+        "postgresql",
+        "redis",
+        "sqlite"
+      ]
+    }
+  }
+}

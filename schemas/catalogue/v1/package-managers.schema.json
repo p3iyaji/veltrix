@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/catalogue/v1/package-managers.schema.json",
+  "title": "Catalogue package-managers.json",
+  "description": "Composer, npm, pnpm and Yarn: versions and how each is provisioned (Catalogue Spec §4.6).",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "provision"
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "enum": [
+          "composer",
+          "npm",
+          "pnpm",
+          "yarn"
+        ]
+      },
+      "provision": {
+        "type": "string",
+        "enum": [
+          "image",
+          "bundled_with_node",
+          "corepack_or_global"
+        ],
+        "description": "image: copied from a catalogue image (Composer); bundled_with_node: comes with Node (npm); corepack_or_global: Corepack where the Node image has it, else a pinned global install checked against its integrity."
+      },
+      "image": {
+        "$ref": "common.schema.json#/$defs/imageId"
+      },
+      "versions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "version"
+          ],
+          "properties": {
+            "version": {
+              "$ref": "common.schema.json#/$defs/patch"
+            },
+            "recommended": {
+              "type": "boolean"
+            },
+            "integrity": {
+              "description": "The npm registry tarball's integrity (SRI, sha512).",
+              "type": "string",
+              "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+            }
+          }
+        }
+      }
+    },
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "provision": {
+              "const": "image"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "image"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "provision": {
+              "const": "corepack_or_global"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "versions"
+          ],
+          "properties": {
+            "versions": {
+              "minItems": 1,
+              "items": {
+                "required": [
+                  "version",
+                  "integrity"
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

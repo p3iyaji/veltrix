@@ -1,0 +1,39 @@
+{
+  "id": "mariadb",
+  "granularity": "minor",
+  "engine_family": "mysql",
+  "versions": [
+    {
+      "version": "11.4",
+      "status": "lts",
+      "eol": "2029-05-29",
+      "recommended": true,
+      "image": "catalogue:mariadb-11.4",
+      "client_in_image": true,
+      "backup": {
+        "tool": "mariadb-dump",
+        "flags": [
+          "--single-transaction",
+          "--routines",
+          "--triggers",
+          "--events"
+        ]
+      },
+      "health": {
+        "command": [
+          "healthcheck.sh",
+          "--connect",
+          "--innodb_initialized"
+        ]
+      },
+      "env": {
+        "database": "MARIADB_DATABASE",
+        "user": "MARIADB_USER",
+        "password": "MARIADB_PASSWORD",
+        "root_password": "MARIADB_ROOT_PASSWORD"
+      },
+      "upgrade_from": [],
+      "licence_note": null
+    }
+  ]
+}

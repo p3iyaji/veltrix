@@ -209,6 +209,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Validate .veltrix JSON Schemas, examples and negative cases
         run: pnpm validate:schemas
+      - name: Validate the catalogue bundle schemas, the example bundle and negative cases (E12-01)
+        run: pnpm validate:catalogue
       - name: Load SQLite DDL
         run: python3 tools/check-sqlite-ddl.py schemas/sqlite
 

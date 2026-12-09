@@ -1,0 +1,43 @@
+[
+  {
+    "id": "composer",
+    "provision": "image",
+    "image": "catalogue:composer-2",
+    "versions": [
+      {
+        "version": "2.8.12",
+        "recommended": true
+      }
+    ]
+  },
+  {
+    "id": "npm",
+    "provision": "bundled_with_node"
+  },
+  {
+    "id": "pnpm",
+    "provision": "corepack_or_global",
+    "versions": [
+      {
+        "version": "9.15.9",
+        "integrity": "sha512-j8hEgdfX005AM8izAk5ypTi1vxRsCF1VGFEadNWigki68nhVNARezIq9q0k8RKQXprFUI7OCK9LDpAnVIq4k0g=="
+      },
+      {
+        "version": "10.20.0",
+        "recommended": true,
+        "integrity": "sha512-MbliWWf8okRFw7VnUQuR+JTXivM0/Bo8xkiLqrcSsRtypzYs7hnGCVhZ0+0D573BL/i88bevT8m3tl4QwgYEXA=="
+      }
+    ]
+  },
+  {
+    "id": "yarn",
+    "provision": "corepack_or_global",
+    "versions": [
+      {
+        "version": "4.10.3",
+        "recommended": true,
+        "integrity": "sha512-3SymWRbdVJ33xFcjemwVz8RW1gcqjZPS5u/q44zSnJViUWzD3cny0LJzYc1D/TqWRp5BjE8PNV5lLhDRMCsMsw=="
+      }
+    ]
+  }
+]

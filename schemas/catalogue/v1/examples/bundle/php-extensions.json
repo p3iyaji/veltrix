@@ -1,0 +1,60 @@
+[
+  {
+    "name": "bcmath",
+    "kind": "core_installable"
+  },
+  {
+    "name": "intl",
+    "kind": "core_installable",
+    "system_packages": [
+      "libicu-dev"
+    ]
+  },
+  {
+    "name": "pdo_mysql",
+    "kind": "core_installable",
+    "implied_by": [
+      {
+        "service": "mysql"
+      },
+      {
+        "service": "mariadb"
+      }
+    ]
+  },
+  {
+    "name": "pdo_pgsql",
+    "kind": "core_installable",
+    "implied_by": [
+      {
+        "service": "postgresql"
+      }
+    ],
+    "system_packages": [
+      "libpq-dev"
+    ]
+  },
+  {
+    "name": "redis",
+    "kind": "pecl",
+    "php": ">=7.4",
+    "implied_by": [
+      {
+        "service": "redis"
+      }
+    ]
+  },
+  {
+    "name": "imagick",
+    "kind": "pecl",
+    "php": ">=8.1 <8.5",
+    "implied_by": [
+      {
+        "package": "intervention/image"
+      }
+    ],
+    "system_packages": [
+      "libmagickwand-dev"
+    ]
+  }
+]
