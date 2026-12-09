@@ -270,6 +270,11 @@
         "title": "That folder isn't in a Git repository",
         "why": "VELTRIX keeps a project's changes, builds and history with Git.",
         "fix": "Initialise Git to start a repository in this folder, or choose a folder that's already in one."
+      },
+      "workspace_archived": {
+        "title": "The project's workspace is archived",
+        "why": "A project comes back into its own workspace, which is hidden.",
+        "fix": "Restore the workspace first in Manage workspaces."
       }
     },
     "protocol": {

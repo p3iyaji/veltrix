@@ -37,6 +37,12 @@ pub enum Problem {
     Exists { project_id: String, archived: bool },
     /// The workspace doesn't exist or is archived (`WORKSPACE_NOT_FOUND`).
     WorkspaceNotFound,
+    /// No project has that ID (`PROJECT_NOT_FOUND`).
+    NotFound,
+    /// The project is archived, so it can't be changed (`PROJECT_ARCHIVED`).
+    Archived,
+    /// Restoring needs the project's workspace to be active (`PROJECT_WORKSPACE_ARCHIVED`).
+    WorkspaceArchived,
 }
 
 impl Problem {
@@ -47,6 +53,9 @@ impl Problem {
             Self::NotInRepository => "PROJECT_NOT_IN_REPOSITORY",
             Self::Exists { .. } => "PROJECT_EXISTS",
             Self::WorkspaceNotFound => "WORKSPACE_NOT_FOUND",
+            Self::NotFound => "PROJECT_NOT_FOUND",
+            Self::Archived => "PROJECT_ARCHIVED",
+            Self::WorkspaceArchived => "PROJECT_WORKSPACE_ARCHIVED",
         }
     }
 
@@ -59,6 +68,9 @@ impl Problem {
             }
             Self::Exists { .. } => "the folder is already a project".into(),
             Self::WorkspaceNotFound => "no active workspace has that ID".into(),
+            Self::NotFound => "no project has that ID".into(),
+            Self::Archived => "the project is archived".into(),
+            Self::WorkspaceArchived => "the project's workspace is archived".into(),
         }
     }
 
@@ -241,6 +253,10 @@ pub async fn get_one(database: &Database, id: [u8; 16]) -> Result<Option<Value>,
 /// `(id, available)`. `available` is false when the story that does it isn't built yet, so
 /// the page says what's next without offering a button.
 pub fn next_action(undecided_trust: bool, project: &Value) -> Option<(&'static str, bool)> {
+    // An archived project has nothing to do until it's restored.
+    if project["status"] == "archived" {
+        return None;
+    }
     if undecided_trust {
         return Some(("review_trust", true));
     }
@@ -438,6 +454,127 @@ pub async fn add(
         .await
 }
 
+/// A change to a project from its settings (E11-04; owner decisions 2026-12-09).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// A new name (already cleaned); the slug stays, so names in containers and on servers
+    /// don't change.
+    Rename(String),
+    /// Into another active workspace.
+    Move([u8; 16]),
+    /// Hidden from the list; nothing is deleted. Archiving twice changes nothing.
+    Archive,
+    /// Back in the list, if its workspace is active. Restoring an active project changes
+    /// nothing.
+    Restore,
+}
+
+impl Change {
+    fn action(&self) -> &'static str {
+        match self {
+            Self::Rename(_) => "project.rename",
+            Self::Move(_) => "project.move",
+            Self::Archive => "project.archive",
+            Self::Restore => "project.restore",
+        }
+    }
+}
+
+fn workspace_active(c: &Connection, id: &[u8]) -> rusqlite::Result<bool> {
+    c.query_row(
+        "SELECT 1 FROM workspaces WHERE id = ?1 AND archived_at IS NULL",
+        [id],
+        |_| Ok(()),
+    )
+    .optional()
+    .map(|r| r.is_some())
+}
+
+/// Applies `change` to the project `id` and audits it (`project.rename`, `project.move`,
+/// `project.archive`, `project.restore`) when something changed.
+pub async fn change(
+    database: &Database,
+    id: [u8; 16],
+    change: Change,
+    correlation_id: Option<[u8; 16]>,
+) -> Result<Result<Value, Problem>, DbError> {
+    database
+        .write(move |tx| {
+            let Some(current) = get(tx, &id)? else {
+                return Ok(Err(Problem::NotFound));
+            };
+            let archived = current["status"] == "archived";
+            let data = match &change {
+                Change::Rename(name) => {
+                    if archived {
+                        return Ok(Err(Problem::Archived));
+                    }
+                    if current["name"] == name.as_str() {
+                        return Ok(Ok(current));
+                    }
+                    tx.execute(
+                        "UPDATE projects SET name = ?2 WHERE id = ?1",
+                        params![id.as_slice(), name],
+                    )?;
+                    json!({ "from": current["name"], "to": name })
+                }
+                Change::Move(workspace) => {
+                    if archived {
+                        return Ok(Err(Problem::Archived));
+                    }
+                    if !workspace_active(tx, workspace)? {
+                        return Ok(Err(Problem::WorkspaceNotFound));
+                    }
+                    let to = uuid_string(workspace);
+                    if current["workspace_id"] == to.as_str() {
+                        return Ok(Ok(current));
+                    }
+                    tx.execute(
+                        "UPDATE projects SET workspace_id = ?2 WHERE id = ?1",
+                        params![id.as_slice(), workspace.as_slice()],
+                    )?;
+                    json!({ "from": current["workspace_id"], "to": to })
+                }
+                Change::Archive => {
+                    if archived {
+                        return Ok(Ok(current));
+                    }
+                    tx.execute(
+                        "UPDATE projects SET status = 'archived', archived_at = ?2 WHERE id = ?1",
+                        params![id.as_slice(), rfc3339_utc_millis(now_millis())],
+                    )?;
+                    json!({})
+                }
+                Change::Restore => {
+                    if !archived {
+                        return Ok(Ok(current));
+                    }
+                    let workspace: Vec<u8> = tx.query_row(
+                        "SELECT workspace_id FROM projects WHERE id = ?1",
+                        [id.as_slice()],
+                        |r| r.get(0),
+                    )?;
+                    if !workspace_active(tx, &workspace)? {
+                        return Ok(Err(Problem::WorkspaceArchived));
+                    }
+                    tx.execute(
+                        "UPDATE projects SET status = 'active', archived_at = NULL WHERE id = ?1",
+                        [id.as_slice()],
+                    )?;
+                    json!({})
+                }
+            };
+            let mut event = AuditEvent::new(change.action(), data);
+            event.subject_type = Some("project".into());
+            event.subject_id = Some(id);
+            event.project_id = Some(id);
+            event.correlation_id = correlation_id;
+            audit::record(tx, &event)?;
+            Ok(get(tx, &id)?.ok_or(Problem::NotFound))
+        })
+        .await
+}
+
 fn to_sql(e: std::io::Error) -> rusqlite::Error {
     rusqlite::Error::ToSqlConversionFailure(Box::new(e))
 }
@@ -610,6 +747,99 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(audited, 2);
+    }
+
+    #[tokio::test]
+    async fn projects_are_renamed_moved_archived_and_restored() {
+        let (_t, d) = db();
+        let w = workspace(&d).await;
+        let other = crate::workspaces::create(&d, "Other".into())
+            .await
+            .unwrap()
+            .unwrap();
+        let o = crate::ipc::secret::parse_uuid(other["workspace_id"].as_str().unwrap()).unwrap();
+        let p = add(&d, new(w, ".", "Shop"), None).await.unwrap().unwrap();
+        let id = crate::ipc::secret::parse_uuid(p["project_id"].as_str().unwrap()).unwrap();
+
+        let renamed = change(&d, id, Change::Rename("Store".into()), None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(renamed["name"], "Store");
+        assert_eq!(renamed["slug"], "shop", "the slug stays");
+        let moved = change(&d, id, Change::Move(o), None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(moved["workspace_id"], other["workspace_id"]);
+        assert_eq!(
+            change(&d, id, Change::Move([9; 16]), None).await.unwrap(),
+            Err(Problem::WorkspaceNotFound)
+        );
+        // The old workspace can be archived now; the project's new one can't.
+        assert_eq!(
+            crate::workspaces::archive(&d, o).await.unwrap(),
+            Err(crate::workspaces::Problem::NotEmpty)
+        );
+
+        let archived = change(&d, id, Change::Archive, None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(archived["status"], "archived");
+        assert!(archived["archived_at"].is_string());
+        assert_eq!(
+            change(&d, id, Change::Archive, None)
+                .await
+                .unwrap()
+                .unwrap(),
+            archived
+        );
+        assert!(list(&d, Some(o), false).await.unwrap().is_empty());
+        assert_eq!(list(&d, Some(o), true).await.unwrap().len(), 1);
+        assert_eq!(next_action(true, &archived), None);
+        for c in [Change::Rename("X".into()), Change::Move(w)] {
+            assert_eq!(
+                change(&d, id, c, None).await.unwrap(),
+                Err(Problem::Archived)
+            );
+        }
+        // Its workspace archived meanwhile: restoring waits for the workspace.
+        crate::workspaces::archive(&d, o).await.unwrap().unwrap();
+        assert_eq!(
+            change(&d, id, Change::Restore, None).await.unwrap(),
+            Err(Problem::WorkspaceArchived)
+        );
+        crate::workspaces::restore(&d, o).await.unwrap().unwrap();
+        let back = change(&d, id, Change::Restore, None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(back["status"], "active");
+        assert!(back["archived_at"].is_null());
+        assert_eq!(
+            change(&d, [9; 16], Change::Archive, None).await.unwrap(),
+            Err(Problem::NotFound)
+        );
+        let actions: Vec<String> = d
+            .read(|c| {
+                let mut st = c.prepare(
+                    "SELECT action FROM audit_logs WHERE action LIKE 'project.%' ORDER BY seq",
+                )?;
+                st.query_map([], |r| r.get(0))?.collect()
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            actions,
+            [
+                "project.add",
+                "project.rename",
+                "project.move",
+                "project.archive",
+                "project.restore"
+            ]
+        );
     }
 
     #[tokio::test]

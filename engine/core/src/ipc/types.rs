@@ -1497,6 +1497,8 @@ pub enum KnownErrorCode {
     ProjectNotFound,
     #[serde(rename = "PROJECT_NOT_IN_REPOSITORY")]
     ProjectNotInRepository,
+    #[serde(rename = "PROJECT_WORKSPACE_ARCHIVED")]
+    ProjectWorkspaceArchived,
     #[serde(rename = "PROTOCOL_FRAME_TOO_LARGE")]
     ProtocolFrameTooLarge,
     #[serde(rename = "PROTOCOL_HANDSHAKE_REQUIRED")]
@@ -1631,6 +1633,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::ProjectFolderNotFound => f.write_str("PROJECT_FOLDER_NOT_FOUND"),
             Self::ProjectNotFound => f.write_str("PROJECT_NOT_FOUND"),
             Self::ProjectNotInRepository => f.write_str("PROJECT_NOT_IN_REPOSITORY"),
+            Self::ProjectWorkspaceArchived => f.write_str("PROJECT_WORKSPACE_ARCHIVED"),
             Self::ProtocolFrameTooLarge => f.write_str("PROTOCOL_FRAME_TOO_LARGE"),
             Self::ProtocolHandshakeRequired => f.write_str("PROTOCOL_HANDSHAKE_REQUIRED"),
             Self::ProtocolIncompatible => f.write_str("PROTOCOL_INCOMPATIBLE"),
@@ -1728,6 +1731,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "PROJECT_FOLDER_NOT_FOUND" => Ok(Self::ProjectFolderNotFound),
             "PROJECT_NOT_FOUND" => Ok(Self::ProjectNotFound),
             "PROJECT_NOT_IN_REPOSITORY" => Ok(Self::ProjectNotInRepository),
+            "PROJECT_WORKSPACE_ARCHIVED" => Ok(Self::ProjectWorkspaceArchived),
             "PROTOCOL_FRAME_TOO_LARGE" => Ok(Self::ProtocolFrameTooLarge),
             "PROTOCOL_HANDSHAKE_REQUIRED" => Ok(Self::ProtocolHandshakeRequired),
             "PROTOCOL_INCOMPATIBLE" => Ok(Self::ProtocolIncompatible),
@@ -2524,6 +2528,16 @@ impl ::std::convert::TryFrom<::std::string::String> for ProjectAddResultTrustTru
         value.parse()
     }
 }
+#[doc = "project.archive: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectArchiveInput {}
+#[doc = "project.archive: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectArchiveResult {
+    pub project: Project,
+}
 #[doc = "`ProjectEnvironmentsItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2834,6 +2848,93 @@ pub struct ProjectListInput {
 #[serde(deny_unknown_fields)]
 pub struct ProjectListResult {
     pub projects: ::std::vec::Vec<Project>,
+}
+#[doc = "project.move: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectMoveInput {
+    pub workspace_id: Uuid,
+}
+#[doc = "project.move: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectMoveResult {
+    pub project: Project,
+}
+#[doc = "project.rename: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectRenameInput {
+    #[doc = "Shown as written, without leading or trailing spaces."]
+    pub name: ProjectRenameInputName,
+}
+#[doc = "Shown as written, without leading or trailing spaces."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProjectRenameInputName(::std::string::String);
+impl ::std::ops::Deref for ProjectRenameInputName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProjectRenameInputName> for ::std::string::String {
+    fn from(value: ProjectRenameInputName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProjectRenameInputName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectRenameInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 100usize {
+            return Err("longer than 100 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectRenameInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProjectRenameInputName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "project.rename: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectRenameResult {
+    pub project: Project,
+}
+#[doc = "project.restore: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectRestoreInput {}
+#[doc = "project.restore: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectRestoreResult {
+    pub project: Project,
 }
 #[doc = "A project's own settings (FR-15 rule 3; E09-07), stored in the project's scope. Each overrides the global setting of the same name; null follows the global one."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

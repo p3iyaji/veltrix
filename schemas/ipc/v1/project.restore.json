@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.restore.json",
+  "title": "project.restore",
+  "description": "Restores the archived project in meta.project_id, which is required (E11-04). Its workspace must be active (PROJECT_WORKSPACE_ARCHIVED). Restoring an active project changes nothing. Audited as project.restore.",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "common.json#/$defs/Project"
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.move.json",
+  "title": "project.move",
+  "description": "Moves the project in meta.project_id, which is required, to another active workspace (E11-04). An archived project gives PROJECT_ARCHIVED; an archived or unknown workspace gives WORKSPACE_NOT_FOUND. Audited as project.move.",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "common.json#/$defs/Project"
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  }
+}

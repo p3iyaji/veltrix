@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.rename.json",
+  "title": "project.rename",
+  "description": "Renames the project in meta.project_id, which is required (E11-04). Its slug stays. An archived project gives PROJECT_ARCHIVED. Audited as project.rename.",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Shown as written, without leading or trailing spaces."
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "common.json#/$defs/Project"
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  }
+}

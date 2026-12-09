@@ -19,13 +19,20 @@ export const useProjectsStore = defineStore("projects", () => {
 
   const projects = ref<Project[]>([]);
   const loaded = ref(false);
+  /** Also list archived projects (E11-04). */
+  const showArchived = ref(false);
   const error = ref<unknown>();
 
   async function load(): Promise<void> {
     const workspace = workspaces.current?.workspace_id;
     if (!workspace) return;
     try {
-      projects.value = (await engine.call("project.list", { workspace_id: workspace })).projects;
+      projects.value = (
+        await engine.call("project.list", {
+          workspace_id: workspace,
+          ...(showArchived.value ? { include_archived: true } : {}),
+        })
+      ).projects;
       error.value = undefined;
     } catch (e) {
       error.value = e;
@@ -72,13 +79,34 @@ export const useProjectsStore = defineStore("projects", () => {
     await load();
   }
 
+  /**
+   * Changes a project from its settings (E11-04): rename, move to a workspace, archive or
+   * restore. Reloads the list and the workspaces' project counts; returns the project.
+   */
+  async function change(
+    id: string,
+    what: { rename: string } | { move: string } | "archive" | "restore",
+  ): Promise<Project> {
+    const meta = { project_id: id };
+    const r =
+      what === "archive"
+        ? await engine.call("project.archive", {}, meta)
+        : what === "restore"
+          ? await engine.call("project.restore", {}, meta)
+          : "rename" in what
+            ? await engine.call("project.rename", { name: what.rename }, meta)
+            : await engine.call("project.move", { workspace_id: what.move }, meta);
+    await Promise.all([load(), workspaces.load()]);
+    return r.project;
+  }
+
   let started = false;
   /** Loads on every connection and workspace change; later calls do nothing. */
   function start(): void {
     if (started) return;
     started = true;
     watch(
-      () => [engineStore.connections, workspaces.current?.workspace_id] as const,
+      () => [engineStore.connections, workspaces.current?.workspace_id, showArchived.value] as const,
       ([n, workspace]) => {
         if (n > 0 && workspace) void load();
       },
@@ -86,5 +114,5 @@ export const useProjectsStore = defineStore("projects", () => {
     );
   }
 
-  return { projects, loaded, error, load, add, inspect, decide, start };
+  return { projects, loaded, error, showArchived, load, add, inspect, decide, change, start };
 });

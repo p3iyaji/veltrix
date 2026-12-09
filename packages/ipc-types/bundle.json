@@ -1201,6 +1201,7 @@
         "PROJECT_FOLDER_NOT_FOUND",
         "PROJECT_NOT_FOUND",
         "PROJECT_NOT_IN_REPOSITORY",
+        "PROJECT_WORKSPACE_ARCHIVED",
         "PROTOCOL_FRAME_TOO_LARGE",
         "PROTOCOL_HANDSHAKE_REQUIRED",
         "PROTOCOL_INCOMPATIBLE",
@@ -1720,6 +1721,25 @@
       ],
       "description": "project.add: result."
     },
+    "ProjectArchiveInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "project.archive: input."
+    },
+    "ProjectArchiveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/Project"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "description": "project.archive: result."
+    },
     "ProjectGetInput": {
       "type": "object",
       "additionalProperties": false,
@@ -1931,6 +1951,80 @@
         "projects"
       ],
       "description": "project.list: result."
+    },
+    "ProjectMoveInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "description": "project.move: input."
+    },
+    "ProjectMoveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/Project"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "description": "project.move: result."
+    },
+    "ProjectRenameInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Shown as written, without leading or trailing spaces."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "project.rename: input."
+    },
+    "ProjectRenameResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/Project"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "description": "project.rename: result."
+    },
+    "ProjectRestoreInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "project.restore: input."
+    },
+    "ProjectRestoreResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/Project"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "description": "project.restore: result."
     },
     "ProjectSettings": {
       "type": "object",

@@ -103,6 +103,11 @@ export function createFakeEngine() {
     return i.trust === "none_needed" ? "none_needed" : i.trust === "trusted" ? "trusted" : "untrusted";
   };
   let pickTo: string | null = null;
+  const activeProject = (meta?: { project_id?: string }) => {
+    const p = projectList.find((x) => x.project_id === meta?.project_id) ?? fail("PROJECT_NOT_FOUND");
+    if (p.status === "archived") fail("PROJECT_ARCHIVED");
+    return p;
+  };
   /** project.get's Git summary by project ID, where a test sets one. */
   const gitSummary: Record<string, unknown> = {};
   /** Projects with a .veltrix/ folder. */
@@ -188,9 +193,10 @@ export function createFakeEngine() {
       w.archived_at = null;
       return { workspace: { ...w } };
     },
-    "project.list": (input: { workspace_id?: string }) => ({
+    "project.list": (input: { workspace_id?: string; include_archived?: boolean }) => ({
       projects: projectList
         .filter((p) => !input.workspace_id || p.workspace_id === input.workspace_id)
+        .filter((p) => input.include_archived || p.status === "active")
         .map((p) => ({ ...p, git_trust: gitTrust(p.repository) })),
     }),
     "project.add": (input: { path: string; workspace_id: string; init_git?: boolean }) => {
@@ -238,12 +244,48 @@ export function createFakeEngine() {
         },
         config: { state: hasConfig.has(p.project_id) ? "present" : "missing" },
         next_action:
-          i.trust === "undecided"
+          p.status === "archived"
+            ? null
+            : i.trust === "undecided"
             ? { id: "review_trust", available: true }
             : p.stack.language === null
               ? { id: "analyse", available: false }
               : null,
       };
+    },
+    "project.rename": (input: { name: string }, meta?: { project_id?: string }) => {
+      const p = activeProject(meta);
+      p.name = input.name.trim();
+      return { project: { ...p } };
+    },
+    "project.move": (input: { workspace_id: string }, meta?: { project_id?: string }) => {
+      const p = activeProject(meta);
+      const to = findWs(input.workspace_id);
+      if (to.archived_at !== null) fail("WORKSPACE_NOT_FOUND");
+      findWs(p.workspace_id).active_projects -= 1;
+      to.active_projects += 1;
+      p.workspace_id = to.workspace_id;
+      return { project: { ...p } };
+    },
+    "project.archive": (_input: never, meta?: { project_id?: string }) => {
+      const p = projectList.find((x) => x.project_id === meta?.project_id) ?? fail("PROJECT_NOT_FOUND");
+      if (p.status === "active") {
+        p.status = "archived";
+        p.archived_at = "2026-12-09T12:00:00.000Z";
+        findWs(p.workspace_id).active_projects -= 1;
+      }
+      return { project: { ...p } };
+    },
+    "project.restore": (_input: never, meta?: { project_id?: string }) => {
+      const p = projectList.find((x) => x.project_id === meta?.project_id) ?? fail("PROJECT_NOT_FOUND");
+      if (p.status === "archived") {
+        const ws = findWs(p.workspace_id);
+        if (ws.archived_at !== null) fail("PROJECT_WORKSPACE_ARCHIVED");
+        p.status = "active";
+        p.archived_at = null;
+        ws.active_projects += 1;
+      }
+      return { project: { ...p } };
     },
     "repository.inspect": (input: { path: string }) => inspection(input.path),
     "repository.trust": (input: { path: string; decision: "trust" | "decline" }) => {

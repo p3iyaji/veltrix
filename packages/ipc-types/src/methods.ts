@@ -34,10 +34,18 @@ import type {
   LogsReadResult,
   ProjectAddInput,
   ProjectAddResult,
+  ProjectArchiveInput,
+  ProjectArchiveResult,
   ProjectGetInput,
   ProjectGetResult,
   ProjectListInput,
   ProjectListResult,
+  ProjectMoveInput,
+  ProjectMoveResult,
+  ProjectRenameInput,
+  ProjectRenameResult,
+  ProjectRestoreInput,
+  ProjectRestoreResult,
   RepositoryInspectInput,
   RepositoryInspectResult,
   RepositoryTrustInput,
@@ -93,8 +101,12 @@ export const METHODS = {
   "job.resume": {"since":"1.0","class":"local-exec","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
   "logs.read": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.add": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "project.archive": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "project.move": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "project.rename": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "project.restore": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.inspect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.check": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -133,8 +145,12 @@ export interface MethodTypes {
   "job.resume": { input: JobResumeInput; result: JobResumeResult };
   "logs.read": { input: LogsReadInput; result: LogsReadResult };
   "project.add": { input: ProjectAddInput; result: ProjectAddResult };
+  "project.archive": { input: ProjectArchiveInput; result: ProjectArchiveResult };
   "project.get": { input: ProjectGetInput; result: ProjectGetResult };
   "project.list": { input: ProjectListInput; result: ProjectListResult };
+  "project.move": { input: ProjectMoveInput; result: ProjectMoveResult };
+  "project.rename": { input: ProjectRenameInput; result: ProjectRenameResult };
+  "project.restore": { input: ProjectRestoreInput; result: ProjectRestoreResult };
   "repository.inspect": { input: RepositoryInspectInput; result: RepositoryInspectResult };
   "repository.trust": { input: RepositoryTrustInput; result: RepositoryTrustResult };
   "runtime.check": { input: RuntimeCheckInput; result: RuntimeCheckResult };

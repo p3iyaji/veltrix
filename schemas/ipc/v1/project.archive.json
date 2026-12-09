@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.archive.json",
+  "title": "project.archive",
+  "description": "Archives the project in meta.project_id, which is required (E11-04; owner decision 2026-12-09): it leaves the projects list, nothing is deleted, and it can be restored. Archiving twice changes nothing. Audited as project.archive.",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "common.json#/$defs/Project"
+        }
+      },
+      "required": [
+        "project"
+      ]
+    }
+  }
+}

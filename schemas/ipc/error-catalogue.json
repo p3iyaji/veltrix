@@ -401,6 +401,14 @@
       "why": "VELTRIX keeps a project's changes, builds and history with Git.",
       "fix": "Initialise Git to start a repository in this folder, or choose a folder that's already in one."
     },
+    "PROJECT_WORKSPACE_ARCHIVED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "project.workspace_archived",
+      "title": "The project's workspace is archived",
+      "why": "A project comes back into its own workspace, which is hidden.",
+      "fix": "Restore the workspace first in Manage workspaces."
+    },
     "PROTOCOL_FRAME_TOO_LARGE": {
       "rpc_code": -32600,
       "retryable": false,

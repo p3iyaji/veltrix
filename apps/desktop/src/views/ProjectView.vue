@@ -3,12 +3,13 @@
 // stories fill in. A header with the project's mode; its one next action (UX P1), without a
 // button when the step isn't available yet; a Git summary; and the sections whose data comes
 // later, each saying so plainly: stack (E14), configuration (E13), environments and readiness
-// (deploys), recent runs (E20).
+// (deploys), recent runs (E20). The Settings tab (E11-04) shares the header.
 import type { ProjectGetResult } from "@veltrix/ipc-types";
 import { GitBranch, ShieldAlert } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
+import ProjectSettings from "@/components/projects/ProjectSettings.vue";
 import TrustPrompt from "@/components/projects/TrustPrompt.vue";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import NextActionCard from "@/components/veltrix/NextActionCard.vue";
@@ -58,6 +59,11 @@ const modeChoice = computed({
     change.catch((e: unknown) => toastError(e, t("project.mode.failed")));
   },
 });
+
+const TABS = [
+  { name: "project", get label() { return t("project.tabs.overview"); } },
+  { name: "project-settings", get label() { return t("project.tabs.settings"); } },
+] as const;
 
 const MODES = [
   { value: "follow", get label() { return t("project.mode.follow"); } },
@@ -176,168 +182,192 @@ function trustDone() {
         </div>
       </header>
 
-      <p data-section="stack">
-        <span
-          v-if="project.stack.framework || project.stack.language"
-          class="font-mono"
-        >{{ project.stack.framework ?? project.stack.language }}</span>
-        <span
-          v-else
-          class="text-fg-secondary"
-        >{{ t("project.stack.none") }}</span>
-      </p>
-
-      <NextActionCard
-        v-if="next"
-        :title="next.title"
-        :description="next.description"
-        :action-label="next.action"
-        data-section="next"
-        @action="act"
-      />
-
-      <div class="grid gap-4 md:grid-cols-2">
-        <section
-          class="flex flex-col gap-2 rounded-lg border border-border p-5"
-          aria-labelledby="project-code"
-          data-section="git"
+      <nav
+        :aria-label="t('project.tabs.label')"
+        class="flex gap-1 border-b border-border"
+      >
+        <RouterLink
+          v-for="tab in TABS"
+          :key="tab.name"
+          :to="{ name: tab.name, params: { projectId: id } }"
+          :aria-current="route.name === tab.name ? 'page' : undefined"
+          :class="route.name === tab.name ? 'border-fg font-semibold text-fg' : 'border-transparent text-fg-secondary hover:text-fg'"
+          class="-mb-px border-b-2 px-3 py-2 text-sm"
+          :data-tab="tab.name"
         >
-          <h2
-            id="project-code"
-            class="text-md font-medium"
+          {{ tab.label }}
+        </RouterLink>
+      </nav>
+
+      <template v-if="route.name === 'project'">
+        <p data-section="stack">
+          <span
+            v-if="project.stack.framework || project.stack.language"
+            class="font-mono"
+          >{{ project.stack.framework ?? project.stack.language }}</span>
+          <span
+            v-else
+            class="text-fg-secondary"
+          >{{ t("project.stack.none") }}</span>
+        </p>
+
+        <NextActionCard
+          v-if="next"
+          :title="next.title"
+          :description="next.description"
+          :action-label="next.action"
+          data-section="next"
+          @action="act"
+        />
+
+        <div class="grid gap-4 md:grid-cols-2">
+          <section
+            class="flex flex-col gap-2 rounded-lg border border-border p-5"
+            aria-labelledby="project-code"
+            data-section="git"
           >
-            {{ t("project.git.title") }}
-          </h2>
-          <template v-if="git">
-            <p class="flex items-center gap-2">
-              <GitBranch
-                class="size-4 text-fg-secondary"
-                aria-hidden="true"
-              />
-              <span
-                v-if="git.branch"
-                class="font-mono"
-              >{{ git.branch }}</span>
-              <span v-else>{{ t("project.git.detached") }}</span>
-              <span
-                v-if="git.upstream && (git.ahead || git.behind)"
-                class="text-sm text-fg-secondary"
-              >{{ t("project.git.aheadBehind", { ahead: git.ahead, behind: git.behind }) }}</span>
-            </p>
-            <p
-              v-if="git.commit"
-              class="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm"
+            <h2
+              id="project-code"
+              class="text-md font-medium"
             >
-              <span
-                class="truncate"
-                data-user-text
-              >{{ git.commit.subject }}</span>
-              <span class="font-mono text-fg-secondary">{{ git.commit.sha.slice(0, 7) }}</span>
-              <time
-                :datetime="git.commit.committed_at"
-                :title="fullTime(new Date(git.commit.committed_at))"
-                class="text-fg-secondary"
-              >{{ timeAgo(new Date(git.commit.committed_at)) }}</time>
+              {{ t("project.git.title") }}
+            </h2>
+            <template v-if="git">
+              <p class="flex items-center gap-2">
+                <GitBranch
+                  class="size-4 text-fg-secondary"
+                  aria-hidden="true"
+                />
+                <span
+                  v-if="git.branch"
+                  class="font-mono"
+                >{{ git.branch }}</span>
+                <span v-else>{{ t("project.git.detached") }}</span>
+                <span
+                  v-if="git.upstream && (git.ahead || git.behind)"
+                  class="text-sm text-fg-secondary"
+                >{{ t("project.git.aheadBehind", { ahead: git.ahead, behind: git.behind }) }}</span>
+              </p>
+              <p
+                v-if="git.commit"
+                class="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm"
+              >
+                <span
+                  class="truncate"
+                  data-user-text
+                >{{ git.commit.subject }}</span>
+                <span class="font-mono text-fg-secondary">{{ git.commit.sha.slice(0, 7) }}</span>
+                <time
+                  :datetime="git.commit.committed_at"
+                  :title="fullTime(new Date(git.commit.committed_at))"
+                  class="text-fg-secondary"
+                >{{ timeAgo(new Date(git.commit.committed_at)) }}</time>
+              </p>
+              <p
+                v-else
+                class="text-sm text-fg-secondary"
+              >
+                {{ t("project.git.noCommits") }}
+              </p>
+              <p
+                class="text-sm"
+                data-git="changes"
+              >
+                {{ t("project.git.changes", { count: git.changes }) }}
+              </p>
+            </template>
+            <p
+              v-else-if="gitProblem"
+              class="text-sm text-fg-secondary"
+            >
+              {{ t("project.git.unavailable") }}
             </p>
+          </section>
+
+          <section
+            class="flex flex-col gap-2 rounded-lg border border-border p-5"
+            aria-labelledby="project-config"
+            data-section="config"
+          >
+            <h2
+              id="project-config"
+              class="text-md font-medium"
+            >
+              {{ t("project.config.title") }}
+            </h2>
+            <p class="text-sm text-fg-secondary">
+              {{ overview.config.state === "present" ? t("project.config.present") : t("project.config.missing") }}
+            </p>
+          </section>
+
+          <section
+            class="flex flex-col gap-2 rounded-lg border border-border p-5"
+            aria-labelledby="project-environments"
+            data-section="environments"
+          >
+            <h2
+              id="project-environments"
+              class="text-md font-medium"
+            >
+              {{ t("project.environments.title") }}
+            </h2>
+            <ul
+              v-if="project.environments.length"
+              class="flex flex-wrap gap-2 font-mono text-sm"
+            >
+              <li
+                v-for="e in project.environments"
+                :key="e.name"
+              >
+                {{ e.name }}
+              </li>
+            </ul>
             <p
               v-else
               class="text-sm text-fg-secondary"
             >
-              {{ t("project.git.noCommits") }}
+              {{ t("project.environments.none") }}
             </p>
-            <p
-              class="text-sm"
-              data-git="changes"
+          </section>
+
+          <section
+            class="flex flex-col gap-2 rounded-lg border border-border p-5"
+            aria-labelledby="project-readiness"
+            data-section="readiness"
+          >
+            <h2
+              id="project-readiness"
+              class="text-md font-medium"
             >
-              {{ t("project.git.changes", { count: git.changes }) }}
+              {{ t("project.readiness.title") }}
+            </h2>
+            <p class="text-sm text-fg-secondary">
+              {{ t("project.readiness.none") }}
             </p>
-          </template>
-          <p
-            v-else-if="gitProblem"
-            class="text-sm text-fg-secondary"
-          >
-            {{ t("project.git.unavailable") }}
-          </p>
-        </section>
+          </section>
 
-        <section
-          class="flex flex-col gap-2 rounded-lg border border-border p-5"
-          aria-labelledby="project-config"
-          data-section="config"
-        >
-          <h2
-            id="project-config"
-            class="text-md font-medium"
+          <section
+            class="flex flex-col gap-2 rounded-lg border border-border p-5 md:col-span-2"
+            aria-labelledby="project-runs"
+            data-section="runs"
           >
-            {{ t("project.config.title") }}
-          </h2>
-          <p class="text-sm text-fg-secondary">
-            {{ overview.config.state === "present" ? t("project.config.present") : t("project.config.missing") }}
-          </p>
-        </section>
-
-        <section
-          class="flex flex-col gap-2 rounded-lg border border-border p-5"
-          aria-labelledby="project-environments"
-          data-section="environments"
-        >
-          <h2
-            id="project-environments"
-            class="text-md font-medium"
-          >
-            {{ t("project.environments.title") }}
-          </h2>
-          <ul
-            v-if="project.environments.length"
-            class="flex flex-wrap gap-2 font-mono text-sm"
-          >
-            <li
-              v-for="e in project.environments"
-              :key="e.name"
+            <h2
+              id="project-runs"
+              class="text-md font-medium"
             >
-              {{ e.name }}
-            </li>
-          </ul>
-          <p
-            v-else
-            class="text-sm text-fg-secondary"
-          >
-            {{ t("project.environments.none") }}
-          </p>
-        </section>
-
-        <section
-          class="flex flex-col gap-2 rounded-lg border border-border p-5"
-          aria-labelledby="project-readiness"
-          data-section="readiness"
-        >
-          <h2
-            id="project-readiness"
-            class="text-md font-medium"
-          >
-            {{ t("project.readiness.title") }}
-          </h2>
-          <p class="text-sm text-fg-secondary">
-            {{ t("project.readiness.none") }}
-          </p>
-        </section>
-
-        <section
-          class="flex flex-col gap-2 rounded-lg border border-border p-5 md:col-span-2"
-          aria-labelledby="project-runs"
-          data-section="runs"
-        >
-          <h2
-            id="project-runs"
-            class="text-md font-medium"
-          >
-            {{ t("project.runs.title") }}
-          </h2>
-          <p class="text-sm text-fg-secondary">
-            {{ t("project.runs.none") }}
-          </p>
-        </section>
-      </div>
+              {{ t("project.runs.title") }}
+            </h2>
+            <p class="text-sm text-fg-secondary">
+              {{ t("project.runs.none") }}
+            </p>
+          </section>
+        </div>
+      </template>
+      <ProjectSettings
+        v-else
+        :project="project"
+        @changed="load"
+      />
 
       <TrustPrompt
         :inspection="asking"
