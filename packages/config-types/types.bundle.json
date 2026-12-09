@@ -1,0 +1,1922 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CommonSchemaVersion": {
+      "description": "Version of the schema this file follows. Integer, increases by one for every schema change (see the schemas specification §4).",
+      "type": "integer"
+    },
+    "CommonSchemaRef": {
+      "description": "Optional link to the published schema, for editor autocompletion. Ignored by the engine.",
+      "type": "string"
+    },
+    "CommonIdentifier": {
+      "description": "Lower-case identifier: stage IDs, process names, service names, environment names, target names.",
+      "type": "string"
+    },
+    "CommonEnvVarName": {
+      "description": "Environment variable or secret name.",
+      "type": "string"
+    },
+    "CommonDuration": {
+      "description": "Duration such as 30s, 5m, 1h or 1h30m.",
+      "type": "string"
+    },
+    "CommonImageRef": {
+      "description": "A catalogue image (catalogue:<id>), or an image reference. Production releases require catalogue images or digest-pinned references (semantic rule P020).",
+      "type": "string"
+    },
+    "CommonRelativePath": {
+      "description": "Path relative to the project root, using forward slashes. Must not escape the project (semantic rule G001).",
+      "type": "string"
+    },
+    "CommonGlobPattern": {
+      "description": "Glob such as src/** or *.php, relative to the project root.",
+      "type": "string"
+    },
+    "CommonArgv": {
+      "description": "A command as an argument list. Not run through a shell.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "CommonShellCommand": {
+      "description": "A command run with /bin/sh -ec inside the job container.",
+      "type": "string"
+    },
+    "CommonVersionConstraint": {
+      "description": "A version constraint in the ecosystem's own syntax (Composer or npm semver), e.g. ^8.3, >=20 <23, 8.4.*",
+      "type": "string"
+    },
+    "CommonExactVersion": {
+      "description": "An exact version known to the catalogue, e.g. 8.4, 22, 8.4.2.",
+      "type": "string"
+    },
+    "CommonDescription": {
+      "type": "string"
+    },
+    "CommonHealthCheck": {
+      "description": "HTTP health check for a web process.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "default": "/"
+        },
+        "expected_status": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "default": [
+            200
+          ]
+        },
+        "timeout": {
+          "$ref": "#/$defs/CommonDuration",
+          "default": "5s"
+        },
+        "interval": {
+          "$ref": "#/$defs/CommonDuration",
+          "default": "5s"
+        },
+        "retries": {
+          "type": "integer",
+          "default": 12
+        },
+        "start_period": {
+          "$ref": "#/$defs/CommonDuration",
+          "default": "10s"
+        }
+      }
+    },
+    "ProjectWebProcess": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "port"
+      ],
+      "properties": {
+        "command": {
+          "description": "Overrides the image's default command.",
+          "$ref": "#/$defs/CommonArgv"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "health_check": {
+          "$ref": "#/$defs/CommonHealthCheck"
+        },
+        "zero_downtime": {
+          "description": "Whether the app can run two versions side by side during the switch. If false, VELTRIX states a short restart before approval (PRD §16.3 step 9).",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "ProjectWorker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "command"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "description": {
+          "$ref": "#/$defs/CommonDescription"
+        },
+        "command": {
+          "$ref": "#/$defs/CommonArgv"
+        },
+        "count": {
+          "type": "integer",
+          "default": 1
+        },
+        "queues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "stop_grace": {
+          "description": "How long a worker gets to finish its current job on restart.",
+          "$ref": "#/$defs/CommonDuration",
+          "default": "30s"
+        }
+      }
+    },
+    "ProjectScheduler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "description": "process: a long-running scheduler (e.g. artisan schedule:work); cron: the command runs every minute from a timer.",
+          "enum": [
+            "process",
+            "cron"
+          ]
+        },
+        "command": {
+          "$ref": "#/$defs/CommonArgv"
+        }
+      }
+    },
+    "ProjectReleaseTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "command"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "description": {
+          "$ref": "#/$defs/CommonDescription"
+        },
+        "command": {
+          "$ref": "#/$defs/CommonArgv"
+        },
+        "phase": {
+          "description": "before_activate runs in a one-off container from the new image before traffic switches (PRD §16.3 step 8).",
+          "enum": [
+            "before_activate",
+            "after_activate"
+          ],
+          "default": "before_activate"
+        },
+        "timeout": {
+          "$ref": "#/$defs/CommonDuration",
+          "default": "10m"
+        },
+        "touches_database": {
+          "description": "True for migrations and seeders. Triggers the backup policy.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "Project": {
+      "description": "The confirmed application profile and process model (PRD §13.3, FR-22, FR-27). Values only; detection provenance lives in the engine database.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "app",
+        "name",
+        "processes",
+        "schema_version"
+      ],
+      "properties": {
+        "$schema": {
+          "$ref": "#/$defs/CommonSchemaRef"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/CommonSchemaVersion",
+          "const": 1
+        },
+        "name": {
+          "description": "Display name of the project.",
+          "type": "string"
+        },
+        "slug": {
+          "description": "Used in server paths (/srv/veltrix/<slug>/<environment>/), container and volume names. Defaults to a slug of the name.",
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "root": {
+          "description": "App directory inside the repository, for monorepos. Default: the repository root.",
+          "$ref": "#/$defs/CommonRelativePath",
+          "default": "."
+        },
+        "app": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "framework",
+            "language",
+            "type"
+          ],
+          "properties": {
+            "language": {
+              "enum": [
+                "php",
+                "node"
+              ]
+            },
+            "framework": {
+              "enum": [
+                "laravel",
+                "php-generic",
+                "express",
+                "fastify",
+                "nestjs",
+                "koa",
+                "node-generic",
+                "nextjs",
+                "nuxt",
+                "vite-static",
+                "astro-static",
+                "static-generic"
+              ]
+            },
+            "type": {
+              "description": "server: long-running web process; ssr: framework production server; static: files served by Caddy, no app process (FR-27).",
+              "enum": [
+                "server",
+                "ssr",
+                "static"
+              ]
+            }
+          }
+        },
+        "package_managers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "php": {
+              "enum": [
+                "composer"
+              ]
+            },
+            "node": {
+              "description": "Frozen-lockfile installs are always used. Bun is R2.",
+              "enum": [
+                "npm",
+                "pnpm",
+                "yarn"
+              ]
+            }
+          }
+        },
+        "build": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dockerfile": {
+              "description": "\"generated\" uses the VELTRIX template (recorded in templates.lock). Otherwise a path to the user's own Dockerfile.",
+              "default": "generated",
+              "oneOf": [
+                {
+                  "const": "generated"
+                },
+                {
+                  "$ref": "#/$defs/CommonRelativePath"
+                }
+              ]
+            },
+            "frontend": {
+              "description": "Frontend asset build for server apps (e.g. Laravel + Vite).",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "script"
+              ],
+              "properties": {
+                "script": {
+                  "type": "string",
+                  "default": "build"
+                }
+              }
+            },
+            "script": {
+              "description": "Node build script for ssr and static apps.",
+              "type": "string"
+            },
+            "static_output": {
+              "description": "Build output directory for static apps (e.g. dist, .output/public, out).",
+              "$ref": "#/$defs/CommonRelativePath"
+            }
+          }
+        },
+        "processes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "web": {
+              "$ref": "#/$defs/ProjectWebProcess"
+            },
+            "workers": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ProjectWorker"
+              }
+            },
+            "scheduler": {
+              "$ref": "#/$defs/ProjectScheduler"
+            },
+            "release_tasks": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ProjectReleaseTask"
+              }
+            }
+          }
+        },
+        "migrations": {
+          "description": "Database migration tool. Destructive-change analysis is Laravel-only in the MVP; other tools are 'risk unknown – review required' (FR-27).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool"
+          ],
+          "properties": {
+            "tool": {
+              "enum": [
+                "none",
+                "laravel",
+                "prisma",
+                "typeorm",
+                "knex",
+                "sequelize",
+                "drizzle",
+                "custom"
+              ]
+            },
+            "release_task": {
+              "description": "Name of the release task that runs migrations.",
+              "$ref": "#/$defs/CommonIdentifier"
+            },
+            "paths": {
+              "description": "Where migration files live, for the deployment diff.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CommonRelativePath"
+              }
+            }
+          }
+        }
+      }
+    },
+    "DependenciesRuntime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "selected"
+      ],
+      "properties": {
+        "constraint": {
+          "description": "What the app declares (composer.json require.php, package.json engines.node, .nvmrc).",
+          "$ref": "#/$defs/CommonVersionConstraint"
+        },
+        "constraint_source": {
+          "$ref": "#/$defs/CommonRelativePath"
+        },
+        "selected": {
+          "description": "The version VELTRIX builds and deploys with. Must satisfy the constraint (semantic rule D001).",
+          "$ref": "#/$defs/CommonExactVersion"
+        },
+        "update_policy": {
+          "description": "patch: follow patch releases from catalogue updates automatically; minor: also offer minor updates; manual: never change without the user.",
+          "enum": [
+            "patch",
+            "minor",
+            "manual"
+          ],
+          "default": "patch"
+        }
+      }
+    },
+    "DependenciesService": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "name",
+        "role",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "description": "Service name, also its host name inside the app network (e.g. mysql, redis).",
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "engine": {
+          "enum": [
+            "mysql",
+            "mariadb",
+            "postgresql",
+            "redis",
+            "sqlite"
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/CommonExactVersion"
+        },
+        "role": {
+          "enum": [
+            "primary_database",
+            "database",
+            "cache",
+            "queue",
+            "session"
+          ]
+        },
+        "managed": {
+          "description": "true: VELTRIX runs it as a container next to the app. false: an existing service the user registers per environment (connection details are environment secrets).",
+          "type": "boolean",
+          "default": true
+        },
+        "update_policy": {
+          "enum": [
+            "patch",
+            "manual"
+          ],
+          "default": "manual"
+        }
+      }
+    },
+    "Dependencies": {
+      "description": "Runtimes, extensions and backing services the app needs, resolved against a catalogue version (PRD §13.4).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "catalogue_version",
+        "runtimes"
+      ],
+      "properties": {
+        "$schema": {
+          "$ref": "#/$defs/CommonSchemaRef"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/CommonSchemaVersion",
+          "const": 1
+        },
+        "catalogue_version": {
+          "description": "The catalogue bundle these selections were resolved against, e.g. 2026.11.1.",
+          "type": "string"
+        },
+        "runtimes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "php": {
+              "$ref": "#/$defs/DependenciesRuntime"
+            },
+            "node": {
+              "$ref": "#/$defs/DependenciesRuntime"
+            }
+          }
+        },
+        "php_extensions": {
+          "description": "PHP extensions required beyond the catalogue image's defaults, e.g. from composer.json ext-* requirements.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DependenciesService"
+          }
+        }
+      }
+    },
+    "PipelineRunner": {
+      "description": "local in v1. remote is R2 and needs schema_version 2.",
+      "const": "local"
+    },
+    "PipelineTrigger": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "manual"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "branches"
+          ],
+          "properties": {
+            "type": {
+              "const": "git_poll"
+            },
+            "remote": {
+              "type": "string",
+              "default": "origin"
+            },
+            "branches": {
+              "$ref": "#/$defs/PipelineBranchList"
+            },
+            "interval": {
+              "$ref": "#/$defs/CommonDuration",
+              "default": "5m"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "events"
+          ],
+          "properties": {
+            "type": {
+              "const": "git_hook"
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "post-commit",
+                  "post-merge",
+                  "pre-push"
+                ]
+              }
+            },
+            "branches": {
+              "$ref": "#/$defs/PipelineBranchList"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "cron"
+          ],
+          "properties": {
+            "type": {
+              "const": "schedule"
+            },
+            "cron": {
+              "description": "Five-field cron expression in local time. Best effort: fires only while the computer and engine are running (FR-23).",
+              "type": "string"
+            },
+            "ref": {
+              "type": "string",
+              "default": "HEAD"
+            },
+            "catch_up": {
+              "enum": [
+                "none",
+                "once"
+              ],
+              "default": "none"
+            }
+          }
+        }
+      ]
+    },
+    "PipelineBranchList": {
+      "description": "Branch names or globs (main, release/*).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "PipelineWhen": {
+      "description": "Conditions. All given conditions must hold. Structured, not an expression language, so the visual editor can always show it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "branches": {
+          "$ref": "#/$defs/PipelineBranchList"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "manual",
+              "git_poll",
+              "git_hook",
+              "schedule"
+            ]
+          }
+        },
+        "paths_changed": {
+          "description": "Run only if a file matching one of these globs changed compared with the last successful run of this stage.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonGlobPattern"
+          }
+        },
+        "status": {
+          "description": "on_success (default): all dependencies succeeded. on_failure: at least one failed. always: regardless.",
+          "enum": [
+            "on_success",
+            "on_failure",
+            "always"
+          ],
+          "default": "on_success"
+        }
+      }
+    },
+    "PipelineRetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max"
+      ],
+      "properties": {
+        "max": {
+          "type": "integer"
+        },
+        "on": {
+          "description": "failure: any non-zero exit. infrastructure: only engine/runtime errors marked retryable (image pull, network).",
+          "enum": [
+            "failure",
+            "infrastructure"
+          ],
+          "default": "infrastructure"
+        }
+      }
+    },
+    "PipelineResources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "memory_mb": {
+          "type": "integer"
+        },
+        "cpus": {
+          "type": "number"
+        }
+      }
+    },
+    "PipelineStageSecret": {
+      "description": "A secret name, or an object to mount it as a file.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CommonEnvVarName"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/CommonEnvVarName"
+            },
+            "as": {
+              "enum": [
+                "env",
+                "file"
+              ],
+              "default": "env"
+            }
+          }
+        }
+      ]
+    },
+    "PipelineServiceContainer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "image"
+      ],
+      "properties": {
+        "name": {
+          "description": "Also the host name the stage uses to reach it.",
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "image": {
+          "$ref": "#/$defs/CommonImageRef"
+        },
+        "env": {
+          "$ref": "#/$defs/PipelineEnvMap"
+        }
+      }
+    },
+    "PipelineEnvMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "PipelineArtifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "produces": {
+          "description": "Named artefacts this stage outputs. \"workspace\" means the worktree state after the stage. Others are paths.",
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "const": "workspace"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "path"
+                ],
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/CommonIdentifier"
+                  },
+                  "path": {
+                    "$ref": "#/$defs/CommonRelativePath"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "consumes": {
+          "description": "Artefacts from upstream stages, by name. The producing stage must be an ancestor (semantic rule P008).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "PipelineReports": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "junit": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonGlobPattern"
+          }
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonGlobPattern"
+          }
+        }
+      }
+    },
+    "PipelineStageBase": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "$ref": "#/$defs/CommonDescription"
+        },
+        "type": {
+          "type": "string"
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonIdentifier"
+          }
+        },
+        "when": {
+          "$ref": "#/$defs/PipelineWhen"
+        },
+        "timeout": {
+          "$ref": "#/$defs/CommonDuration"
+        },
+        "allow_failure": {
+          "description": "The run continues and can still succeed if this stage fails. Readiness records it as Warning, never Passed.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "PipelineContainerStageBase": {
+      "description": "Fields shared by stages that run commands in a container.",
+      "type": "object",
+      "properties": {
+        "image": {
+          "$ref": "#/$defs/CommonImageRef"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonShellCommand"
+          }
+        },
+        "workdir": {
+          "$ref": "#/$defs/CommonRelativePath"
+        },
+        "env": {
+          "$ref": "#/$defs/PipelineEnvMap"
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PipelineStageSecret"
+          }
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PipelineServiceContainer"
+          }
+        },
+        "cache": {
+          "description": "Directories persisted between runs in per-project cache volumes (e.g. vendor, node_modules).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonRelativePath"
+          }
+        },
+        "artifacts": {
+          "$ref": "#/$defs/PipelineArtifacts"
+        },
+        "reports": {
+          "$ref": "#/$defs/PipelineReports"
+        },
+        "network": {
+          "description": "none, internal (service containers only) or egress (internet). Defaults per stage type: Engine Service Specification §11.2.",
+          "enum": [
+            "none",
+            "internal",
+            "egress"
+          ]
+        },
+        "resources": {
+          "$ref": "#/$defs/PipelineResources"
+        },
+        "retry": {
+          "$ref": "#/$defs/PipelineRetry"
+        },
+        "runner": {
+          "$ref": "#/$defs/PipelineRunner"
+        }
+      }
+    },
+    "PipelineCommandStage": {
+      "required": [
+        "commands",
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "$ref": "#/$defs/CommonDescription"
+        },
+        "type": {
+          "enum": [
+            "dependency_install",
+            "static_analysis",
+            "test",
+            "vulnerability_audit",
+            "custom"
+          ]
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonIdentifier"
+          }
+        },
+        "when": {
+          "$ref": "#/$defs/PipelineWhen"
+        },
+        "timeout": {
+          "$ref": "#/$defs/CommonDuration"
+        },
+        "allow_failure": {
+          "description": "The run continues and can still succeed if this stage fails. Readiness records it as Warning, never Passed.",
+          "type": "boolean",
+          "default": false
+        },
+        "image": {
+          "$ref": "#/$defs/CommonImageRef"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonShellCommand"
+          }
+        },
+        "workdir": {
+          "$ref": "#/$defs/CommonRelativePath"
+        },
+        "env": {
+          "$ref": "#/$defs/PipelineEnvMap"
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PipelineStageSecret"
+          }
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PipelineServiceContainer"
+          }
+        },
+        "cache": {
+          "description": "Directories persisted between runs in per-project cache volumes (e.g. vendor, node_modules).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonRelativePath"
+          }
+        },
+        "artifacts": {
+          "$ref": "#/$defs/PipelineArtifacts"
+        },
+        "reports": {
+          "$ref": "#/$defs/PipelineReports"
+        },
+        "network": {
+          "description": "none, internal (service containers only) or egress (internet). Defaults per stage type: Engine Service Specification §11.2.",
+          "enum": [
+            "none",
+            "internal",
+            "egress"
+          ]
+        },
+        "resources": {
+          "$ref": "#/$defs/PipelineResources"
+        },
+        "retry": {
+          "$ref": "#/$defs/PipelineRetry"
+        },
+        "runner": {
+          "$ref": "#/$defs/PipelineRunner"
+        }
+      },
+      "type": "object",
+      "additionalProperties": false
+    },
+    "PipelineStaticBuildStage": {
+      "description": "Builds a static site or SPA and records the output as a digest-verified archive (FR-27).",
+      "required": [
+        "commands",
+        "id",
+        "output",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "$ref": "#/$defs/CommonDescription"
+        },
+        "type": {
+          "const": "static_build"
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonIdentifier"
+          }
+        },
+        "when": {
+          "$ref": "#/$defs/PipelineWhen"
+        },
+        "timeout": {
+          "$ref": "#/$defs/CommonDuration"
+        },
+        "allow_failure": {
+          "description": "The run continues and can still succeed if this stage fails. Readiness records it as Warning, never Passed.",
+          "type": "boolean",
+          "default": false
+        },
+        "image": {
+          "$ref": "#/$defs/CommonImageRef"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonShellCommand"
+          }
+        },
+        "workdir": {
+          "$ref": "#/$defs/CommonRelativePath"
+        },
+        "env": {
+          "$ref": "#/$defs/PipelineEnvMap"
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PipelineStageSecret"
+          }
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PipelineServiceContainer"
+          }
+        },
+        "cache": {
+          "description": "Directories persisted between runs in per-project cache volumes (e.g. vendor, node_modules).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonRelativePath"
+          }
+        },
+        "artifacts": {
+          "$ref": "#/$defs/PipelineArtifacts"
+        },
+        "reports": {
+          "$ref": "#/$defs/PipelineReports"
+        },
+        "network": {
+          "description": "none, internal (service containers only) or egress (internet). Defaults per stage type: Engine Service Specification §11.2.",
+          "enum": [
+            "none",
+            "internal",
+            "egress"
+          ]
+        },
+        "resources": {
+          "$ref": "#/$defs/PipelineResources"
+        },
+        "retry": {
+          "$ref": "#/$defs/PipelineRetry"
+        },
+        "runner": {
+          "$ref": "#/$defs/PipelineRunner"
+        },
+        "output": {
+          "$ref": "#/$defs/CommonRelativePath"
+        }
+      },
+      "type": "object",
+      "additionalProperties": false
+    },
+    "PipelineCompatibilityStage": {
+      "required": [
+        "id",
+        "level",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "$ref": "#/$defs/CommonDescription"
+        },
+        "type": {
+          "const": "compatibility_check"
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonIdentifier"
+          }
+        },
+        "when": {
+          "$ref": "#/$defs/PipelineWhen"
+        },
+        "timeout": {
+          "$ref": "#/$defs/CommonDuration"
+        },
+        "allow_failure": {
+          "description": "The run continues and can still succeed if this stage fails. Readiness records it as Warning, never Passed.",
+          "type": "boolean",
+          "default": false
+        },
+        "level": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "targets": {
+          "description": "Versions to test against instead of dependencies.json selections, e.g. {\"php\": \"8.5\"}.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "php": {
+              "$ref": "#/$defs/CommonExactVersion"
+            },
+            "node": {
+              "$ref": "#/$defs/CommonExactVersion"
+            }
+          }
+        },
+        "commands": {
+          "description": "Level 2 only: test commands. Defaults to the pack's test command.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonShellCommand"
+          }
+        },
+        "retry": {
+          "$ref": "#/$defs/PipelineRetry"
+        },
+        "resources": {
+          "$ref": "#/$defs/PipelineResources"
+        }
+      },
+      "type": "object",
+      "additionalProperties": false
+    },
+    "PipelineImageBuildStage": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "$ref": "#/$defs/CommonDescription"
+        },
+        "type": {
+          "const": "image_build"
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonIdentifier"
+          }
+        },
+        "when": {
+          "$ref": "#/$defs/PipelineWhen"
+        },
+        "timeout": {
+          "$ref": "#/$defs/CommonDuration"
+        },
+        "allow_failure": {
+          "description": "The run continues and can still succeed if this stage fails. Readiness records it as Warning, never Passed.",
+          "type": "boolean",
+          "default": false
+        },
+        "dockerfile": {
+          "description": "Default: project.json build.dockerfile.",
+          "oneOf": [
+            {
+              "const": "generated"
+            },
+            {
+              "$ref": "#/$defs/CommonRelativePath"
+            }
+          ]
+        },
+        "context": {
+          "$ref": "#/$defs/CommonRelativePath",
+          "default": "."
+        },
+        "target": {
+          "type": "string"
+        },
+        "build_secrets": {
+          "description": "Pipeline secrets exposed as BuildKit secret mounts. Never build args (PRD §17.3).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonEnvVarName"
+          }
+        },
+        "sbom": {
+          "type": "boolean",
+          "default": true
+        },
+        "retry": {
+          "$ref": "#/$defs/PipelineRetry"
+        },
+        "resources": {
+          "$ref": "#/$defs/PipelineResources"
+        }
+      },
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "PipelineDeploymentStage": {
+      "required": [
+        "environment",
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "$ref": "#/$defs/CommonDescription"
+        },
+        "type": {
+          "const": "deployment"
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonIdentifier"
+          }
+        },
+        "when": {
+          "$ref": "#/$defs/PipelineWhen"
+        },
+        "timeout": {
+          "$ref": "#/$defs/CommonDuration"
+        },
+        "allow_failure": {
+          "description": "The run continues and can still succeed if this stage fails. Readiness records it as Warning, never Passed.",
+          "type": "boolean",
+          "default": false
+        },
+        "environment": {
+          "description": "Name of a file in .veltrix/environments/ (semantic rule P012).",
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "release_from": {
+          "description": "The image_build or static_build stage whose output is deployed. Required only if more than one ancestor builds (semantic rule P013).",
+          "$ref": "#/$defs/CommonIdentifier"
+        }
+      },
+      "type": "object",
+      "additionalProperties": false
+    },
+    "PipelineApprovalStage": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "$ref": "#/$defs/CommonDescription"
+        },
+        "type": {
+          "const": "manual_approval"
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommonIdentifier"
+          }
+        },
+        "when": {
+          "$ref": "#/$defs/PipelineWhen"
+        },
+        "timeout": {
+          "$ref": "#/$defs/CommonDuration"
+        },
+        "allow_failure": {
+          "description": "The run continues and can still succeed if this stage fails. Readiness records it as Warning, never Passed.",
+          "type": "boolean",
+          "default": false
+        },
+        "approval": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "required": {
+              "type": "integer",
+              "default": 1
+            },
+            "self_approval": {
+              "description": "allowed_when_solo: the person who started the run may approve only when they are the project's only member (always true in the MVP).",
+              "enum": [
+                "allowed",
+                "allowed_when_solo",
+                "forbidden"
+              ],
+              "default": "allowed_when_solo"
+            },
+            "instructions": {
+              "$ref": "#/$defs/CommonDescription"
+            }
+          }
+        }
+      },
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "PipelineStage": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "dependency_install",
+            "static_analysis",
+            "test",
+            "vulnerability_audit",
+            "custom",
+            "static_build",
+            "compatibility_check",
+            "image_build",
+            "deployment",
+            "manual_approval"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PipelineCommandStage"
+        },
+        {
+          "$ref": "#/$defs/PipelineStaticBuildStage"
+        },
+        {
+          "$ref": "#/$defs/PipelineCompatibilityStage"
+        },
+        {
+          "$ref": "#/$defs/PipelineImageBuildStage"
+        },
+        {
+          "$ref": "#/$defs/PipelineDeploymentStage"
+        },
+        {
+          "$ref": "#/$defs/PipelineApprovalStage"
+        }
+      ]
+    },
+    "Pipeline": {
+      "description": "Pipeline definition (PRD §15). Read from the commit being built. Stages form a DAG through depends_on. Unknown fields are rejected.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "name",
+        "stages"
+      ],
+      "properties": {
+        "$schema": {
+          "$ref": "#/$defs/CommonSchemaRef"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/CommonSchemaVersion",
+          "const": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "$ref": "#/$defs/CommonDescription"
+        },
+        "triggers": {
+          "description": "Default: manual only.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PipelineTrigger"
+          }
+        },
+        "defaults": {
+          "description": "Values applied to every stage that doesn't set its own.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "image": {
+              "$ref": "#/$defs/CommonImageRef"
+            },
+            "timeout": {
+              "$ref": "#/$defs/CommonDuration"
+            },
+            "runner": {
+              "$ref": "#/$defs/PipelineRunner"
+            },
+            "resources": {
+              "$ref": "#/$defs/PipelineResources"
+            }
+          }
+        },
+        "secrets": {
+          "description": "Pipeline-scoped secrets (vault scope: project pipeline, not an environment). Stages may only use secrets declared here (semantic rule P010).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/CommonEnvVarName"
+              },
+              "description": {
+                "$ref": "#/$defs/CommonDescription"
+              }
+            }
+          }
+        },
+        "concurrency": {
+          "description": "What happens when a run is triggered while another run of this pipeline is active.",
+          "enum": [
+            "queue",
+            "cancel_previous",
+            "skip"
+          ],
+          "default": "queue"
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PipelineStage"
+          }
+        }
+      }
+    },
+    "EnvironmentDomain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host"
+      ],
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "primary": {
+          "type": "boolean",
+          "default": false
+        },
+        "redirect_to_primary": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "EnvironmentSecretDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/CommonEnvVarName"
+        },
+        "description": {
+          "$ref": "#/$defs/CommonDescription"
+        },
+        "required": {
+          "description": "A required secret without a value in the vault fails readiness.",
+          "type": "boolean",
+          "default": true
+        },
+        "as": {
+          "description": "env: environment variable in the app's .env. file: a file mounted at /run/secrets/<NAME>.",
+          "enum": [
+            "env",
+            "file"
+          ],
+          "default": "env"
+        }
+      }
+    },
+    "EnvironmentBackupPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "before_migrations": {
+          "type": "boolean"
+        },
+        "keep": {
+          "type": "integer",
+          "default": 7
+        },
+        "verify": {
+          "enum": [
+            "basic",
+            "test_restore"
+          ],
+          "default": "basic"
+        },
+        "offsite": {
+          "description": "Optional copy to S3-compatible storage. Credentials are secrets referenced by name.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "bucket",
+            "credentials_secret"
+          ],
+          "properties": {
+            "endpoint_secret": {
+              "$ref": "#/$defs/CommonEnvVarName"
+            },
+            "bucket": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "credentials_secret": {
+              "$ref": "#/$defs/CommonEnvVarName"
+            }
+          }
+        }
+      }
+    },
+    "EnvironmentCheckPolicy": {
+      "description": "What a readiness result does to the deployment.",
+      "enum": [
+        "block",
+        "warn",
+        "ignore"
+      ]
+    },
+    "EnvironmentPolicies": {
+      "description": "Readiness and approval policies (FR-16). Omitted values take the defaults for the environment kind.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "require_approval": {
+          "type": "boolean"
+        },
+        "approval_expires": {
+          "$ref": "#/$defs/CommonDuration"
+        },
+        "tests_not_run": {
+          "$ref": "#/$defs/EnvironmentCheckPolicy"
+        },
+        "tests_failed": {
+          "$ref": "#/$defs/EnvironmentCheckPolicy"
+        },
+        "vulnerabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "block_at": {
+              "enum": [
+                "critical",
+                "high",
+                "moderate",
+                "low",
+                "never"
+              ]
+            }
+          }
+        },
+        "audit_not_run": {
+          "$ref": "#/$defs/EnvironmentCheckPolicy"
+        },
+        "missing_secrets": {
+          "$ref": "#/$defs/EnvironmentCheckPolicy"
+        },
+        "key_drift_against": {
+          "description": "Compare variable and secret NAMES with this environment and apply key_drift (Scenario K).",
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "key_drift": {
+          "$ref": "#/$defs/EnvironmentCheckPolicy"
+        },
+        "destructive_migrations": {
+          "enum": [
+            "block",
+            "require_approval_and_backup",
+            "warn"
+          ]
+        },
+        "unknown_risk_migrations": {
+          "enum": [
+            "require_approval",
+            "warn"
+          ]
+        },
+        "unpinned_images": {
+          "$ref": "#/$defs/EnvironmentCheckPolicy"
+        },
+        "downtime_restart": {
+          "description": "What to do when activation needs a short restart (no zero-downtime switch).",
+          "enum": [
+            "require_approval",
+            "warn",
+            "ignore"
+          ]
+        }
+      }
+    },
+    "Environment": {
+      "description": "One deployment environment (FR-07, FR-16, FR-20, FR-21). Non-secret values, secret NAMES and a deploy-target NAME only. Never server addresses, credentials or secret values (PRD §13.8 rule 5).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "deploy",
+        "kind",
+        "name",
+        "schema_version",
+        "target"
+      ],
+      "properties": {
+        "$schema": {
+          "$ref": "#/$defs/CommonSchemaRef"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/CommonSchemaVersion",
+          "const": 1
+        },
+        "name": {
+          "description": "Must equal the file name without .json (semantic rule E001).",
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "kind": {
+          "description": "Sets the default policies (schemas specification §6.4).",
+          "enum": [
+            "local",
+            "development",
+            "testing",
+            "staging",
+            "production"
+          ]
+        },
+        "target": {
+          "description": "Name of a registered server in the engine database, or \"local\" for this computer. Resolved per machine; never an address.",
+          "$ref": "#/$defs/CommonIdentifier"
+        },
+        "deploy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method"
+          ],
+          "properties": {
+            "method": {
+              "description": "compose: Docker Compose by digest (primary). release_directory: Laravel without containers. static: archive served by Caddy.",
+              "enum": [
+                "compose",
+                "release_directory",
+                "static"
+              ]
+            },
+            "app_root": {
+              "description": "Absolute path on the server. Default /srv/veltrix/<slug>/<environment> (compose, static) or /var/www/<slug> (release_directory).",
+              "type": "string"
+            },
+            "promote_from": {
+              "description": "Only releases already deployed successfully to this environment may be deployed here, by the same digest (ADR-019).",
+              "$ref": "#/$defs/CommonIdentifier"
+            },
+            "keep_releases": {
+              "type": "integer",
+              "default": 5
+            }
+          }
+        },
+        "domains": {
+          "description": "Public domain names of the app in this environment. Allowed: these describe the app, not a server.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EnvironmentDomain"
+          }
+        },
+        "proxy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "engine": {
+              "enum": [
+                "caddy",
+                "nginx"
+              ],
+              "default": "caddy"
+            },
+            "tls": {
+              "description": "acme_http01 (MVP). acme_dns01 is R2. none for local or internal environments only (semantic rule E010).",
+              "enum": [
+                "acme_http01",
+                "none"
+              ],
+              "default": "acme_http01"
+            },
+            "acme_email_secret": {
+              "description": "Secret name holding the ACME account e-mail address, if one is used.",
+              "$ref": "#/$defs/CommonEnvVarName"
+            }
+          }
+        },
+        "variables": {
+          "description": "Non-secret environment variables. A name must not also appear in secrets (semantic rule E003).",
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "secrets": {
+          "description": "Names of secrets whose values live in the vault for this environment.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EnvironmentSecretDeclaration"
+          }
+        },
+        "processes": {
+          "description": "Per-environment overrides of project.json processes.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "workers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "count": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "scheduler": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "health_check": {
+              "$ref": "#/$defs/CommonHealthCheck"
+            },
+            "resources": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "memory_mb": {
+                  "type": "integer"
+                },
+                "cpus": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "services": {
+          "description": "Per-environment settings for services in dependencies.json.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "connection_secret": {
+                "description": "For unmanaged services: name of the secret holding the connection URL.",
+                "$ref": "#/$defs/CommonEnvVarName"
+              },
+              "backup": {
+                "$ref": "#/$defs/EnvironmentBackupPolicy"
+              }
+            }
+          }
+        },
+        "policies": {
+          "$ref": "#/$defs/EnvironmentPolicies"
+        }
+      }
+    },
+    "TemplatesLockTemplateEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "files"
+      ],
+      "properties": {
+        "id": {
+          "description": "Template ID from a pack, e.g. laravel/dockerfile, node/compose, caddy/site.",
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "inputs_hash": {
+          "description": "SHA-256 of the canonical template inputs (profile, dependency and environment values used).",
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/CommonRelativePath"
+              },
+              "sha256": {
+                "description": "Hash of the file as generated. A different hash on disk means it was edited by hand.",
+                "type": "string"
+              },
+              "status": {
+                "description": "generated: managed by VELTRIX. ejected: the user took ownership; VELTRIX never overwrites it and offers upgrades as a suggestion only.",
+                "enum": [
+                  "generated",
+                  "ejected"
+                ],
+                "default": "generated"
+              }
+            }
+          }
+        }
+      }
+    },
+    "TemplatesLock": {
+      "description": "Which template versions generated which files, so upgrades can be offered as a diff and hand edits detected (FR-25). JSON despite the .lock extension. Written only by the engine.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "templates"
+      ],
+      "properties": {
+        "$schema": {
+          "$ref": "#/$defs/CommonSchemaRef"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/CommonSchemaVersion",
+          "const": 1
+        },
+        "templates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TemplatesLockTemplateEntry"
+          }
+        }
+      }
+    }
+  }
+}

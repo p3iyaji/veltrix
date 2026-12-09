@@ -1,9 +1,25 @@
 //! `.veltrix/` configuration files (Configuration Schemas Specification; E13).
 //!
 //! - [`strict_json`]: reading a file strictly (§3.1; E13-01).
+//! - [`schema`]: validating it against its schema (§6, §7, §10; E13-02).
 //! - [`Finding`]: a problem in a file, in the shape §7 gives for IPC results and the editor.
 
+pub mod schema;
 pub mod strict_json;
+/// Types for the configuration files, generated from `schemas/veltrix/v1` by cargo-typify
+/// through a shape-only bundle (`pnpm generate:config`; owner decision 2026-12-09). Don't edit.
+/// They describe the shape only: validation uses the real schemas ([`schema`]).
+#[rustfmt::skip]
+#[allow(
+    missing_docs,
+    missing_debug_implementations,
+    unused,
+    clippy::all,
+    clippy::pedantic,
+    clippy::unwrap_used,
+    clippy::expect_used
+)]
+pub mod types;
 
 use serde_json::{Value, json};
 

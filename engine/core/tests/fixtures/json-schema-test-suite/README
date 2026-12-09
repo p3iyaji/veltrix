@@ -1,3 +1,3 @@
 JSON-Schema-Test-Suite, validation/tests at commit e2a68a15cd490750fd6b95e604e4054d7d978d1f (cases for draft 2020-12 are selected by their `compatibility` field).
-Only the files for the keywords the engine's validator supports (engine/core/src/validate.rs); pattern, uniqueItems, minProperties, propertyNames, oneOf, allOf and if-then-else were added from the same commit for the catalogue (E12-02).
+Only the files for the keywords the engine's validator supports (engine/core/src/validate.rs); pattern, uniqueItems, minProperties, propertyNames, oneOf, allOf and if-then-else were added from the same commit for the catalogue (E12-02); unevaluatedProperties and not for the .veltrix schemas (E13-02), whose exclusiveMinimum and exclusiveMaximum cases are in minimum.json and maximum.json.
 Licence: MIT (LICENSE).

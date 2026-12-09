@@ -315,6 +315,15 @@ importers:
         specifier: 3.3.14
         version: 3.3.14(typescript@6.0.3)
 
+  packages/config-types:
+    devDependencies:
+      json-schema-to-typescript:
+        specifier: 16.0.0
+        version: 16.0.0
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
   packages/ipc-client:
     dependencies:
       '@veltrix/ipc-types':
