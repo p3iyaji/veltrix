@@ -84,6 +84,12 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       meta: { get title() { return t("nav.projectSettings"); } },
     },
     {
+      path: "/projects/:projectId/config-review",
+      name: "config-review",
+      component: () => import("./views/ConfigReviewView.vue"),
+      meta: { get title() { return t("nav.configReview"); } },
+    },
+    {
       path: "/activity/jobs/:id",
       name: "job",
       component: () => import("./views/JobView.vue"),

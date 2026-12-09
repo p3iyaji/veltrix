@@ -113,7 +113,7 @@ describe("the overview", () => {
   it("handles a repository with no commits, a detached head, and Git being unavailable", async () => {
     const a = project("/work/shop");
     fake.gitSummary[a] = { state: "ready", branch: null, commit: null, changes: 0, upstream: null, ahead: 0, behind: 0 };
-    fake.config[a] = { state: "valid", hash: "a".repeat(64), errors: 0, warnings: 0, findings: [], not_checked: [] };
+    fake.config[a] = { state: "valid", hash: "a".repeat(64), errors: 0, warnings: 0, findings: [], not_checked: [], review: { needed: false, first: false, changes: 0 } };
     await open(`/projects/${a}`);
     expect(text("[data-section=git]")).toContain("No branch (detached)");
     expect(text("[data-section=git]")).toContain("No commits yet");
@@ -140,6 +140,7 @@ describe("the overview", () => {
         { file: ".veltrix/pipeline.json", pointer: "/stages/5/environment", rule: "P012", severity: "error", message: "Deployment 'staging' targets environment 'qa', which has no file in `.veltrix/environments/`.", explanation_id: "config.pipeline.environment_missing" },
       ],
       not_checked: [{ rule: "D002", reason: "No catalogue is installed." }],
+      review: null,
     };
     await open(`/projects/${a}`);
     expect(text("[data-config=state]")).toBe("Configuration invalid");
@@ -163,6 +164,7 @@ describe("the overview", () => {
         { file: ".veltrix/environments/production.json", pointer: "/policies/require_approval", rule: "E013", severity: "warning", message: "This relaxes a production default: deployments don't need approval.", explanation_id: "config.environment.production_relaxed" },
       ],
       not_checked: [],
+      review: { needed: false, first: false, changes: 0 },
     };
     await open(`/projects/${a}`);
     expect(text("[data-config=state]")).toBe("Valid");

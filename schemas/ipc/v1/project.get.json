@@ -207,6 +207,36 @@
                       "reason"
                     ]
                   }
+                },
+                "review": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "needed": {
+                          "type": "boolean",
+                          "description": "Sensitive changes wait for approval: runs that use this configuration are held."
+                        },
+                        "first": {
+                          "type": "boolean"
+                        },
+                        "changes": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "needed",
+                        "first",
+                        "changes"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Against the last approved configuration (E13-06); null when the files can't all be read."
                 }
               },
               "required": [
@@ -215,7 +245,8 @@
                 "errors",
                 "warnings",
                 "findings",
-                "not_checked"
+                "not_checked",
+                "review"
               ]
             }
           ]

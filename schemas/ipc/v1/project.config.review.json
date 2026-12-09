@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.config.review.json",
+  "title": "project.config.review",
+  "description": "The sensitive changes between the configuration in the project's .veltrix/ folder (meta.project_id, required) and the last one approved (E13-06; Engine Spec §6.5, SR-02; owner decisions 2026-12-09). For the S-25 screen. Configuration with errors gives VALIDATION_CONFIG_INVALID; a project without .veltrix/ gives VALIDATION_SCHEMA.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_hash": {
+          "type": "string",
+          "description": "The configuration under review: 64 lowercase hex digits (Config Spec §3.8)."
+        },
+        "approved_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last approved configuration hash; null before the first approval."
+        },
+        "first": {
+          "type": "boolean",
+          "description": "No approval yet: compared with an empty configuration, so every sensitive part is listed."
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/SensitiveChange"
+          }
+        }
+      },
+      "required": [
+        "config_hash",
+        "approved_hash",
+        "first",
+        "changes"
+      ]
+    }
+  }
+}

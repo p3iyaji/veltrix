@@ -8,11 +8,13 @@
 //!   (§3.9, §4; E13-04).
 //! - [`drift`]: the configuration hash, the snapshot cache, and checking the working folder
 //!   (§3.8; Engine Spec §9.2; E13-05).
+//! - [`sensitive`]: the security-sensitive configuration gate (Engine Spec §6.5; E13-06).
 //! - [`Finding`]: a problem in a file, in the shape §7 gives for IPC results and the editor.
 
 pub mod drift;
 pub mod rules;
 pub mod schema;
+pub mod sensitive;
 pub mod strict_json;
 pub mod versions;
 pub mod write;

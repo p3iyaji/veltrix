@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.config.approve.json",
+  "title": "project.config.approve",
+  "description": "Approves the configuration now in the project's .veltrix/ folder (meta.project_id, required), bound to the hash project.config.review returned: runs may then use it (E13-06; Engine Spec §6.5, SR-02). When it has sensitive changes the core confirms them in a native dialog the engine writes; without any, it's recorded with no dialog. A different hash on disk gives VALIDATION_CONFIG_DRIFT; errors give VALIDATION_CONFIG_INVALID.",
+  "since": "1.0",
+  "class": "high-risk",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "description": "SHA-256, lowercase hex, from project.config.review."
+        }
+      },
+      "required": [
+        "config_hash"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "approved_hash": {
+          "type": "string"
+        },
+        "changes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many sensitive changes were approved."
+        }
+      },
+      "required": [
+        "approved_hash",
+        "changes"
+      ]
+    }
+  }
+}

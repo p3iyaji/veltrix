@@ -1850,6 +1850,85 @@
       ],
       "description": "project.archive: result."
     },
+    "ProjectConfigApproveInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "description": "SHA-256, lowercase hex, from project.config.review."
+        }
+      },
+      "required": [
+        "config_hash"
+      ],
+      "description": "project.config.approve: input."
+    },
+    "ProjectConfigApproveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "approved_hash": {
+          "type": "string"
+        },
+        "changes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many sensitive changes were approved."
+        }
+      },
+      "required": [
+        "approved_hash",
+        "changes"
+      ],
+      "description": "project.config.approve: result."
+    },
+    "ProjectConfigReviewInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "project.config.review: input."
+    },
+    "ProjectConfigReviewResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_hash": {
+          "type": "string",
+          "description": "The configuration under review: 64 lowercase hex digits (Config Spec §3.8)."
+        },
+        "approved_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last approved configuration hash; null before the first approval."
+        },
+        "first": {
+          "type": "boolean",
+          "description": "No approval yet: compared with an empty configuration, so every sensitive part is listed."
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SensitiveChange"
+          }
+        }
+      },
+      "required": [
+        "config_hash",
+        "approved_hash",
+        "first",
+        "changes"
+      ],
+      "description": "project.config.review: result."
+    },
     "ProjectGetInput": {
       "type": "object",
       "additionalProperties": false,
@@ -2046,6 +2125,36 @@
                       "reason"
                     ]
                   }
+                },
+                "review": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "needed": {
+                          "type": "boolean",
+                          "description": "Sensitive changes wait for approval: runs that use this configuration are held."
+                        },
+                        "first": {
+                          "type": "boolean"
+                        },
+                        "changes": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "needed",
+                        "first",
+                        "changes"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Against the last approved configuration (E13-06); null when the files can't all be read."
                 }
               },
               "required": [
@@ -2054,7 +2163,8 @@
                 "errors",
                 "warnings",
                 "findings",
-                "not_checked"
+                "not_checked",
+                "review"
               ]
             }
           ]
@@ -3057,6 +3167,44 @@
           "type": "string"
         }
       }
+    },
+    "SensitiveChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A security-sensitive configuration change (Engine Spec §6.5).",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "stage_secret_added",
+            "secret_exposure_widened",
+            "egress_with_secrets",
+            "image_outside_catalogue",
+            "commands_with_egress",
+            "environment_target",
+            "environment_promote_from",
+            "environment_domains",
+            "production_policy_relaxed",
+            "pipeline_secret_added"
+          ]
+        },
+        "file": {
+          "type": "string"
+        },
+        "pointer": {
+          "type": "string",
+          "description": "RFC 6901 JSON Pointer in the new configuration."
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "file",
+        "pointer",
+        "message"
+      ]
     },
     "Settings": {
       "type": "object",

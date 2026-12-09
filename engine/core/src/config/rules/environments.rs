@@ -272,7 +272,7 @@ fn promotion_cycle(envs: &BTreeMap<&str, &Value>, name: &str) -> Option<Vec<Stri
 }
 
 /// The production defaults an environment relaxes (§5.3.1): (pointer, what).
-fn relaxed(env: &Value) -> Vec<(String, String)> {
+pub(crate) fn relaxed(env: &Value) -> Vec<(String, String)> {
     let p = &env["policies"];
     let mut out = Vec::new();
     let mut check = |key: &str, weaker: &[&str], what: &str| {

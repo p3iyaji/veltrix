@@ -2704,6 +2704,90 @@ pub struct ProjectArchiveInput {}
 pub struct ProjectArchiveResult {
     pub project: Project,
 }
+#[doc = "project.config.approve: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectConfigApproveInput {
+    #[doc = "SHA-256, lowercase hex, from project.config.review."]
+    pub config_hash: ProjectConfigApproveInputConfigHash,
+}
+#[doc = "SHA-256, lowercase hex, from project.config.review."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProjectConfigApproveInputConfigHash(::std::string::String);
+impl ::std::ops::Deref for ProjectConfigApproveInputConfigHash {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProjectConfigApproveInputConfigHash> for ::std::string::String {
+    fn from(value: ProjectConfigApproveInputConfigHash) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProjectConfigApproveInputConfigHash {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectConfigApproveInputConfigHash {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 64usize {
+            return Err("shorter than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectConfigApproveInputConfigHash {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProjectConfigApproveInputConfigHash {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "project.config.approve: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectConfigApproveResult {
+    pub approved_hash: ::std::string::String,
+    #[doc = "How many sensitive changes were approved."]
+    pub changes: u64,
+}
+#[doc = "project.config.review: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectConfigReviewInput {}
+#[doc = "project.config.review: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectConfigReviewResult {
+    #[doc = "The last approved configuration hash; null before the first approval."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub approved_hash: ::std::option::Option<::std::string::String>,
+    pub changes: ::std::vec::Vec<SensitiveChange>,
+    #[doc = "The configuration under review: 64 lowercase hex digits (Config Spec §3.8)."]
+    pub config_hash: ::std::string::String,
+    #[doc = "No approval yet: compared with an empty configuration, so every sensitive part is listed."]
+    pub first: bool,
+}
 #[doc = "`ProjectEnvironmentsItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2805,6 +2889,9 @@ pub enum ProjectGetResultConfig {
         hash: ::std::option::Option<::std::string::String>,
         #[doc = "Rules that weren't run, because what they need (the catalogue, for example) isn't available."]
         not_checked: ::std::vec::Vec<ProjectGetResultConfigVariant1NotCheckedItem>,
+        #[doc = "Against the last approved configuration (E13-06); null when the files can't all be read."]
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        review: ::std::option::Option<ProjectGetResultConfigVariant1Review>,
         #[doc = "invalid: at least one error; runs are blocked."]
         state: ProjectGetResultConfigVariant1State,
         warnings: u64,
@@ -2863,6 +2950,15 @@ impl ::std::convert::TryFrom<::std::string::String> for ProjectGetResultConfigVa
 pub struct ProjectGetResultConfigVariant1NotCheckedItem {
     pub reason: ::std::string::String,
     pub rule: ::std::string::String,
+}
+#[doc = "`ProjectGetResultConfigVariant1Review`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectGetResultConfigVariant1Review {
+    pub changes: u64,
+    pub first: bool,
+    #[doc = "Sensitive changes wait for approval: runs that use this configuration are held."]
+    pub needed: bool,
 }
 #[doc = "invalid: at least one error; runs are blocked."]
 #[derive(
@@ -4988,6 +5084,99 @@ impl ::std::convert::TryFrom<&str> for RuntimeStatusState {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for RuntimeStatusState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "A security-sensitive configuration change (Engine Spec §6.5)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SensitiveChange {
+    pub file: ::std::string::String,
+    pub kind: SensitiveChangeKind,
+    pub message: ::std::string::String,
+    #[doc = "RFC 6901 JSON Pointer in the new configuration."]
+    pub pointer: ::std::string::String,
+}
+#[doc = "`SensitiveChangeKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SensitiveChangeKind {
+    #[serde(rename = "stage_secret_added")]
+    StageSecretAdded,
+    #[serde(rename = "secret_exposure_widened")]
+    SecretExposureWidened,
+    #[serde(rename = "egress_with_secrets")]
+    EgressWithSecrets,
+    #[serde(rename = "image_outside_catalogue")]
+    ImageOutsideCatalogue,
+    #[serde(rename = "commands_with_egress")]
+    CommandsWithEgress,
+    #[serde(rename = "environment_target")]
+    EnvironmentTarget,
+    #[serde(rename = "environment_promote_from")]
+    EnvironmentPromoteFrom,
+    #[serde(rename = "environment_domains")]
+    EnvironmentDomains,
+    #[serde(rename = "production_policy_relaxed")]
+    ProductionPolicyRelaxed,
+    #[serde(rename = "pipeline_secret_added")]
+    PipelineSecretAdded,
+}
+impl ::std::fmt::Display for SensitiveChangeKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::StageSecretAdded => f.write_str("stage_secret_added"),
+            Self::SecretExposureWidened => f.write_str("secret_exposure_widened"),
+            Self::EgressWithSecrets => f.write_str("egress_with_secrets"),
+            Self::ImageOutsideCatalogue => f.write_str("image_outside_catalogue"),
+            Self::CommandsWithEgress => f.write_str("commands_with_egress"),
+            Self::EnvironmentTarget => f.write_str("environment_target"),
+            Self::EnvironmentPromoteFrom => f.write_str("environment_promote_from"),
+            Self::EnvironmentDomains => f.write_str("environment_domains"),
+            Self::ProductionPolicyRelaxed => f.write_str("production_policy_relaxed"),
+            Self::PipelineSecretAdded => f.write_str("pipeline_secret_added"),
+        }
+    }
+}
+impl ::std::str::FromStr for SensitiveChangeKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "stage_secret_added" => Ok(Self::StageSecretAdded),
+            "secret_exposure_widened" => Ok(Self::SecretExposureWidened),
+            "egress_with_secrets" => Ok(Self::EgressWithSecrets),
+            "image_outside_catalogue" => Ok(Self::ImageOutsideCatalogue),
+            "commands_with_egress" => Ok(Self::CommandsWithEgress),
+            "environment_target" => Ok(Self::EnvironmentTarget),
+            "environment_promote_from" => Ok(Self::EnvironmentPromoteFrom),
+            "environment_domains" => Ok(Self::EnvironmentDomains),
+            "production_policy_relaxed" => Ok(Self::ProductionPolicyRelaxed),
+            "pipeline_secret_added" => Ok(Self::PipelineSecretAdded),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SensitiveChangeKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SensitiveChangeKind {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,

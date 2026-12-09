@@ -1,7 +1,7 @@
 // A fake engine client and core status for shell and store tests: answers calls from a table,
 // records them, and lets the test send events and change the core's status.
 import { EngineError } from "@veltrix/ipc-client";
-import type { Event, ProjectGetResult } from "@veltrix/ipc-types";
+import type { Event, ProjectConfigReviewResult, ProjectGetResult } from "@veltrix/ipc-types";
 import type { EngineStatus } from "../engine";
 
 type Handler = (e: Event) => void;
@@ -112,6 +112,10 @@ export function createFakeEngine() {
   const gitSummary: Record<string, unknown> = {};
   /** Each project's checked .veltrix/ folder, by project ID (missing when absent). */
   const config: Record<string, ProjectGetResult["config"]> = {};
+  /** Each project's review against its last approval (E13-06), by project ID. */
+  const reviews: Record<string, ProjectConfigReviewResult> = {};
+  /** Whether the native dialog confirming a configuration approval is confirmed. */
+  let approvalConfirmed = true;
   /** Each project's own settings, by project ID; settings.get with meta.project_id reads them. */
   const projects: Record<string, { mode: string | null }> = {};
   let exportTo: string | undefined;
@@ -293,6 +297,18 @@ export function createFakeEngine() {
       trust[input.path] = input.decision === "trust" ? "trusted" : "declined";
       return { repository: input.path, trust: trust[input.path] };
     },
+    "project.config.review": (_input: never, meta?: { project_id?: string }) =>
+      reviews[meta?.project_id ?? ""] ?? fail("VALIDATION_SCHEMA"),
+    "project.config.approve": (input: { config_hash: string }, meta?: { project_id?: string }) => {
+      const r = reviews[meta?.project_id ?? ""] ?? fail("VALIDATION_SCHEMA");
+      if (input.config_hash !== r.config_hash) fail("VALIDATION_CONFIG_DRIFT");
+      if (r.changes.length && !approvalConfirmed) fail("CONFIRM_DECLINED");
+      const n = r.changes.length;
+      reviews[meta?.project_id ?? ""] = { ...r, approved_hash: r.config_hash, first: false, changes: [] };
+      const c = config[meta?.project_id ?? ""];
+      if (c && c.state !== "missing") c.review = { needed: false, first: false, changes: 0 };
+      return { approved_hash: r.config_hash, changes: n };
+    },
     /** The head catalogue (E12-02): none until a test sets one. */
     "catalogue.get": () => ({ head: null }),
     "audit.list": () => ({ records: [], next_after_seq: null, next_before_seq: null }),
@@ -371,10 +387,15 @@ export function createFakeEngine() {
     folders,
     gitSummary,
     config,
+    reviews,
     trust,
     /** What the folder picker gives (null: the user cancels). */
     setPickTo(path: string | null) {
       pickTo = path;
+    },
+    /** Whether the native dialog confirming a configuration approval is confirmed. */
+    setApprovalConfirmed(ok: boolean) {
+      approvalConfirmed = ok;
     },
     /** Whether the native dialog confirming trust is confirmed. */
     setTrustConfirmed(ok: boolean) {

@@ -555,7 +555,8 @@ impl EngineOps {
     }
 
     /// Checks the project's `.veltrix/` folder as it is on disk (Engine Spec §9.2; E13-05) and
-    /// records the result: `{state: "missing"}`, or `valid` / `invalid` with the findings.
+    /// records the result: `{state: "missing"}`, or `valid` / `invalid` with the findings and
+    /// where it stands against the last approval (E13-06).
     async fn config_status(
         &self,
         id: [u8; 16],
@@ -563,14 +564,38 @@ impl EngineOps {
         path: &std::path::Path,
         branches: Option<&[String]>,
     ) -> Result<Value, RpcError> {
+        let status = match self.check_config(id, project, path, branches).await? {
+            Ok(status) => status,
+            Err(shown) => return Ok(shown),
+        };
+        let review = crate::config::sensitive::review(self.database()?, id, &status)
+            .await
+            .map_err(db_error)?;
+        let mut out = status.json();
+        out["review"] = review.map_or(
+            Value::Null,
+            |r| json!({ "needed": r.needed(), "first": r.first, "changes": r.changes.len() }),
+        );
+        Ok(out)
+    }
+
+    /// Checks and records the project's `.veltrix/` folder: its status, or (as `Err`) what to
+    /// show when there's no folder or it can't be read.
+    async fn check_config(
+        &self,
+        id: [u8; 16],
+        project: &Value,
+        path: &std::path::Path,
+        branches: Option<&[String]>,
+    ) -> Result<Result<crate::config::drift::Status, Value>, RpcError> {
         use crate::config::drift;
         use crate::config::rules::{Bundle, Catalogue, Context, DirRepo};
         let db = self.database()?;
         let folder = match drift::read_folder(path) {
             Ok(Some(folder)) => folder,
-            Ok(None) => return Ok(json!({ "state": "missing" })),
+            Ok(None) => return Ok(Err(json!({ "state": "missing" }))),
             Err(e) => {
-                return Ok(json!({
+                return Ok(Err(json!({
                     "state": "invalid",
                     "hash": null,
                     "errors": 1,
@@ -583,7 +608,8 @@ impl EngineOps {
                         format!("`.veltrix/` couldn't be read: {e}."),
                     ).json()],
                     "not_checked": [],
-                }));
+                    "review": null,
+                })));
             }
         };
         // The catalogue: the newest this engine has, and the one dependencies.json names.
@@ -634,7 +660,101 @@ impl EngineOps {
         drift::record(db, id, &status, crate::catalogue::now())
             .await
             .map_err(db_error)?;
-        Ok(status.json())
+        Ok(Ok(status))
+    }
+
+    /// The project in `meta.project_id`, its configuration checked and valid, and its review
+    /// against the last approval (E13-06).
+    async fn config_review_of(
+        &self,
+        call: &Call,
+    ) -> Result<(Value, crate::config::sensitive::Review), RpcError> {
+        use crate::config::{drift, sensitive};
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let project = crate::projects::get_one(db, id)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
+        let path = std::path::PathBuf::from(project["path"].as_str().unwrap_or_default());
+        let status = match self.check_config(id, &project, &path, None).await? {
+            Ok(status) => status,
+            Err(_) => {
+                return Err(RpcError::veltrix(
+                    "VALIDATION_SCHEMA",
+                    "the project has no readable .veltrix/ folder",
+                    json!({}),
+                ));
+            }
+        };
+        drift::require_valid(&status)?;
+        let review = sensitive::review(db, id, &status)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| {
+                RpcError::veltrix(
+                    "VALIDATION_SCHEMA",
+                    "the configuration files couldn't all be read",
+                    json!({}),
+                )
+            })?;
+        Ok((project, review))
+    }
+
+    /// `project.config.review` (E13-06): the sensitive changes since the last approval.
+    async fn project_config_review(&self, call: &Call) -> Result<Value, RpcError> {
+        Ok(self.config_review_of(call).await?.1.json())
+    }
+
+    /// The approval's review, if the configuration on disk is still the one named in the call.
+    async fn config_approve_review(
+        &self,
+        call: &Call,
+    ) -> Result<(Value, crate::config::sensitive::Review), RpcError> {
+        let (project, review) = self.config_review_of(call).await?;
+        let wanted = call.input.get("config_hash").and_then(Value::as_str);
+        if wanted != Some(review.config_hash.as_str()) {
+            return Err(RpcError::veltrix(
+                "VALIDATION_CONFIG_DRIFT",
+                "the configuration changed since it was reviewed",
+                json!({ "config_hash": review.config_hash }),
+            ));
+        }
+        Ok((project, review))
+    }
+
+    /// What approving needs confirmed: the sensitive changes, in a native dialog the engine
+    /// writes (§6.5 step 4). Nothing when there are none.
+    async fn config_approve_requirement(
+        &self,
+        call: &Call,
+    ) -> Result<Option<Requirement>, RpcError> {
+        let (project, review) = self.config_approve_review(call).await?;
+        if !review.needed() {
+            return Ok(None);
+        }
+        let name = project["name"].as_str().unwrap_or("this project");
+        Ok(Some(
+            Requirement::new(crate::config::sensitive::dialog(name, &review))
+                .bind("project_id", json!(call.meta.project_id))
+                .bind("config_hash", json!(review.config_hash)),
+        ))
+    }
+
+    /// `project.config.approve {config_hash}` (E13-06).
+    async fn project_config_approve(&self, call: &Call) -> Result<Value, RpcError> {
+        let (_, review) = self.config_approve_review(call).await?;
+        let id = required_project(call)?;
+        crate::config::sensitive::approve(
+            self.database()?,
+            id,
+            &review,
+            crate::ipc::secret::parse_uuid(&call.correlation_id),
+            crate::catalogue::now(),
+        )
+        .await
+        .map_err(db_error)?;
+        Ok(json!({ "approved_hash": review.config_hash, "changes": review.changes.len() }))
     }
 
     /// The branch, the last commit in the project's folder, and how many paths in it changed,
@@ -1130,6 +1250,7 @@ impl EngineOps {
     async fn requirement(&self, call: &Call) -> Result<Option<Requirement>, RpcError> {
         let req = match call.method() {
             "repository.trust" => self.repository_trust_requirement(call).await?,
+            "project.config.approve" => self.config_approve_requirement(call).await?,
             "settings.security.set" => Some(Self::security_requirement(call)),
             m => match call.operation.class {
                 OperationClass::HighRisk if !m.starts_with("approval.") => {
@@ -1271,6 +1392,8 @@ impl EngineOps {
                 self.project_change(call).await
             }
             "project.add" => self.project_add(call).await,
+            "project.config.review" => self.project_config_review(call).await,
+            "project.config.approve" => self.project_config_approve(call).await,
             "workspace.list" => self.workspace_list(call).await,
             "workspace.create" => self.workspace_create(call).await,
             "workspace.rename" => self.workspace_rename(call).await,
@@ -2222,6 +2345,180 @@ mod tests {
         let fixed = ops.dispatch(&s, &get()).await.unwrap();
         assert_eq!(fixed["config"]["state"], "valid");
         assert_eq!(fixed["config"]["hash"], hash.as_str());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn sensitive_configuration_is_reviewed_and_approved_natively() {
+        use crate::git::cli::{Repo, Trust};
+        let t = crate::test_support::TempDir::new("ops-config-review");
+        let git = match crate::git::detect(&crate::git::Search::system()).await {
+            crate::git::Detection::Ready(g) => g,
+            other => panic!("tests need Git 2.34+: {other:?}"),
+        };
+        let cli = GitCli::new(git.path.clone(), t.path().join("no-hooks")).unwrap();
+        let state = Arc::new(GitState::new());
+        state.set(crate::git::Detection::Ready(git));
+        state.set_cli(cli.clone());
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::workspaces::ensure_default(&db).await.unwrap();
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l).with_database(db).with_git(state);
+        let ws = ops
+            .handle(&session(), &req("workspace.list", json!({})))
+            .await
+            .unwrap()["workspaces"][0]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let repo = t.path().join("shop");
+        std::fs::create_dir_all(&repo).unwrap();
+        cli.command(&Repo::new(&repo, Trust::Full), "init")
+            .flag("-q")
+            .writes()
+            .run(&crate::cancel::CancelToken::new())
+            .await
+            .unwrap();
+        let added = ops
+            .handle(
+                &session(),
+                &req(
+                    "project.add",
+                    json!({ "path": repo.to_string_lossy(), "workspace_id": ws }),
+                ),
+            )
+            .await
+            .unwrap();
+        let id = added["project"]["project_id"].as_str().unwrap().to_owned();
+        let call = |method: &str, input: Value, token: Option<&str>| Call {
+            meta: crate::registry::Meta {
+                project_id: Some(id.clone()),
+                confirmation_token: token.map(str::to_owned),
+                ..Default::default()
+            },
+            ..req(method, input)
+        };
+        let code = |e: &RpcError| e.data["code"].as_str().unwrap_or_default().to_owned();
+
+        // No configuration yet: nothing to review.
+        let e = ops
+            .handle(&session(), &call("project.config.review", json!({}), None))
+            .await
+            .unwrap_err();
+        assert_eq!(code(&e), "VALIDATION_SCHEMA");
+
+        let examples = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schemas/veltrix/v1/examples/laravel");
+        std::fs::create_dir_all(repo.join(".veltrix/environments")).unwrap();
+        for f in ["project.json", "dependencies.json", "pipeline.json"] {
+            std::fs::copy(examples.join(f), repo.join(".veltrix").join(f)).unwrap();
+        }
+        for f in ["staging.json", "production.json"] {
+            let to = repo.join(".veltrix/environments").join(f);
+            std::fs::copy(examples.join("environments").join(f), to).unwrap();
+        }
+
+        // The first review lists the sensitive parts; project.get says a review is needed.
+        let got = ops
+            .handle(&session(), &call("project.get", json!({}), None))
+            .await
+            .unwrap();
+        assert_eq!(got["config"]["review"]["needed"], true);
+        assert_eq!(got["config"]["review"]["first"], true);
+        assert!(crate::validate::validate_ipc("ProjectGetResult", &got).is_empty());
+        let review = ops
+            .handle(&session(), &call("project.config.review", json!({}), None))
+            .await
+            .unwrap();
+        assert!(crate::validate::validate_ipc("ProjectConfigReviewResult", &review).is_empty());
+        assert_eq!(review["first"], true);
+        assert_eq!(review["approved_hash"], Value::Null);
+        let hash = review["config_hash"].as_str().unwrap().to_owned();
+        let n = review["changes"].as_array().unwrap().len();
+        assert!(n > 0);
+
+        // Approving needs a native confirmation whose text the engine writes.
+        let approve_input = json!({ "config_hash": hash });
+        let e = ops
+            .handle(
+                &session(),
+                &call("project.config.approve", approve_input.clone(), None),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(code(&e), "CONFIRM_REQUIRED", "{e:?}");
+        let summary = e.data["details"]["summary"].as_str().unwrap();
+        assert!(
+            summary.starts_with("Approve the configuration of shop?"),
+            "{summary}"
+        );
+        assert!(summary.contains("• Stage 'tests' now receives secret TEST_API_KEY."));
+        assert_eq!(e.data["details"]["binds"]["config_hash"], hash.as_str());
+        let challenge = e.data["details"]["challenge_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let token =
+            approve(&ops, "approval.confirm", &challenge).await.unwrap()["confirmation_token"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+
+        // Edited in between: the token is for the reviewed hash, which is no longer on disk.
+        let pipeline = repo.join(".veltrix/pipeline.json");
+        let original = std::fs::read(&pipeline).unwrap();
+        let mut edited: Value = serde_json::from_slice(&original).unwrap();
+        edited["stages"][3]["network"] = json!("egress");
+        std::fs::write(&pipeline, serde_json::to_vec_pretty(&edited).unwrap()).unwrap();
+        let e = ops
+            .handle(
+                &session(),
+                &call(
+                    "project.config.approve",
+                    approve_input.clone(),
+                    Some(&token),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(code(&e), "VALIDATION_CONFIG_DRIFT");
+        std::fs::write(&pipeline, &original).unwrap();
+        let approved = ops
+            .handle(
+                &session(),
+                &call("project.config.approve", approve_input, Some(&token)),
+            )
+            .await
+            .unwrap();
+        assert_eq!(approved, json!({ "approved_hash": hash, "changes": n }));
+        let got = ops
+            .handle(&session(), &call("project.get", json!({}), None))
+            .await
+            .unwrap();
+        assert_eq!(
+            got["config"]["review"],
+            json!({ "needed": false, "first": false, "changes": 0 })
+        );
+
+        // A sensitive edit needs review again, listing only what changed.
+        std::fs::write(&pipeline, serde_json::to_vec_pretty(&edited).unwrap()).unwrap();
+        let review = ops
+            .handle(&session(), &call("project.config.review", json!({}), None))
+            .await
+            .unwrap();
+        assert_eq!(review["first"], false);
+        assert_eq!(review["approved_hash"], hash.as_str());
+        assert_eq!(review["changes"][0]["kind"], "egress_with_secrets");
+        assert_eq!(review["changes"].as_array().unwrap().len(), 1);
+
+        // Configuration with errors can't be approved.
+        edited["stages"][5]["environment"] = json!("qa");
+        std::fs::write(&pipeline, serde_json::to_vec_pretty(&edited).unwrap()).unwrap();
+        let e = ops
+            .handle(&session(), &call("project.config.review", json!({}), None))
+            .await
+            .unwrap_err();
+        assert_eq!(code(&e), "VALIDATION_CONFIG_INVALID");
     }
 
     #[tokio::test(flavor = "multi_thread")]
