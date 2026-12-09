@@ -1,0 +1,23 @@
+{
+  "id": "redis",
+  "granularity": "minor",
+  "engine_family": "redis",
+  "versions": [
+    {
+      "version": "7.4",
+      "status": "supported",
+      "eol": "2026-11-30",
+      "recommended": true,
+      "image": "catalogue:redis-7.4",
+      "client_in_image": true,
+      "health": {
+        "command": [
+          "redis-cli",
+          "ping"
+        ]
+      },
+      "upgrade_from": [],
+      "licence_note": "Redis 7.4 is licensed under RSALv2 or SSPLv1, not an open-source licence. Valkey (BSD) is a compatible alternative."
+    }
+  ]
+}

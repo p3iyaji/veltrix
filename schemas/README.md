@@ -3,6 +3,7 @@
 | Path | Contents | Checked by |
 |---|---|---|
 | `veltrix/v1/` | JSON Schemas (draft 2020-12) for `.veltrix/` files, plus examples | `pnpm validate:schemas` |
+| `catalogue/v1/` | JSON Schemas (draft 2020-12) for the catalogue bundle's files (Catalogue Spec §3–§6), plus an example bundle with its manifest | `pnpm validate:catalogue` |
 | `sqlite/engine/`, `sqlite/vault/` | SQLite DDL migrations (`V<n>__<name>.sql`) | `python3 tools/check-sqlite-ddl.py` |
 | `ipc/v1/` | Engine IPC: one file per operation (`$defs.Params`, `$defs.Result`, `since`), plus `common.json`, `errors.json`, `events.json`. Rust and TypeScript types are generated from them (`pnpm generate:ipc`) | CI job *IPC contract* (generated types up to date) and the engine's contract tests (`engine/core/tests/ipc_contract.rs`) |
 

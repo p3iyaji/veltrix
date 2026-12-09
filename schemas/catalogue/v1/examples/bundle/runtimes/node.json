@@ -1,0 +1,33 @@
+{
+  "id": "node",
+  "granularity": "major",
+  "constraint_syntax": "npm",
+  "versions": [
+    {
+      "version": "22",
+      "latest_patch": "22.21.1",
+      "codename": "Jod",
+      "status": "maintenance_lts",
+      "released": "2024-04-24",
+      "eol": "2027-04-30",
+      "recommended": false,
+      "images": {
+        "runtime": "catalogue:node-22"
+      },
+      "corepack": true
+    },
+    {
+      "version": "24",
+      "latest_patch": "24.11.1",
+      "codename": "Krypton",
+      "status": "active_lts",
+      "released": "2025-05-06",
+      "eol": "2028-04-30",
+      "recommended": true,
+      "images": {
+        "runtime": "catalogue:node-24"
+      },
+      "corepack": true
+    }
+  ]
+}

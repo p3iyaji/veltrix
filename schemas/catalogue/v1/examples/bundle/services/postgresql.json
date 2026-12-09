@@ -1,0 +1,66 @@
+{
+  "id": "postgresql",
+  "granularity": "major",
+  "engine_family": "postgresql",
+  "versions": [
+    {
+      "version": "16",
+      "status": "supported",
+      "eol": "2028-11-09",
+      "recommended": false,
+      "image": "catalogue:postgresql-16",
+      "client_in_image": true,
+      "backup": {
+        "tool": "pg_dump",
+        "flags": [
+          "--format=custom"
+        ]
+      },
+      "health": {
+        "command": [
+          "pg_isready",
+          "-h",
+          "127.0.0.1"
+        ]
+      },
+      "env": {
+        "database": "POSTGRES_DB",
+        "user": "POSTGRES_USER",
+        "password": "POSTGRES_PASSWORD"
+      },
+      "upgrade_from": [],
+      "licence_note": null
+    },
+    {
+      "version": "17",
+      "status": "supported",
+      "eol": "2029-11-08",
+      "recommended": true,
+      "image": "catalogue:postgresql-17",
+      "client_in_image": true,
+      "backup": {
+        "tool": "pg_dump",
+        "flags": [
+          "--format=custom"
+        ]
+      },
+      "health": {
+        "command": [
+          "pg_isready",
+          "-h",
+          "127.0.0.1"
+        ]
+      },
+      "env": {
+        "database": "POSTGRES_DB",
+        "user": "POSTGRES_USER",
+        "password": "POSTGRES_PASSWORD"
+      },
+      "upgrade_from": [],
+      "licence_note": null,
+      "notes": [
+        "A major upgrade needs export and import."
+      ]
+    }
+  ]
+}

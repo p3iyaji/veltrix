@@ -1,0 +1,69 @@
+{
+  "id": "php",
+  "granularity": "minor",
+  "constraint_syntax": "composer",
+  "versions": [
+    {
+      "version": "8.3",
+      "latest_patch": "8.3.28",
+      "status": "security",
+      "released": "2023-11-23",
+      "active_until": "2025-12-31",
+      "eol": "2027-12-31",
+      "recommended": false,
+      "images": {
+        "cli": "catalogue:php-8.3-cli",
+        "fpm": "catalogue:php-8.3-fpm",
+        "frankenphp": "catalogue:frankenphp-1-php8.3",
+        "apache": "catalogue:php-8.3-apache"
+      },
+      "bundled_extensions": [
+        "ctype",
+        "curl",
+        "dom",
+        "fileinfo",
+        "filter",
+        "mbstring",
+        "openssl",
+        "pdo",
+        "pdo_sqlite",
+        "session",
+        "tokenizer",
+        "xml"
+      ],
+      "notes": [
+        "Security fixes only."
+      ]
+    },
+    {
+      "version": "8.4",
+      "latest_patch": "8.4.15",
+      "status": "active",
+      "released": "2024-11-21",
+      "active_until": "2026-12-31",
+      "eol": "2028-12-31",
+      "recommended": true,
+      "images": {
+        "cli": "catalogue:php-8.4-cli",
+        "fpm": "catalogue:php-8.4-fpm",
+        "frankenphp": "catalogue:frankenphp-1-php8.4",
+        "apache": "catalogue:php-8.4-apache"
+      },
+      "bundled_extensions": [
+        "ctype",
+        "curl",
+        "dom",
+        "fileinfo",
+        "filter",
+        "mbstring",
+        "openssl",
+        "pdo",
+        "pdo_sqlite",
+        "session",
+        "tokenizer",
+        "xml"
+      ],
+      "notes": []
+    }
+  ]
+}

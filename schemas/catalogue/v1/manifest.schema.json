@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/catalogue/v1/manifest.schema.json",
+  "title": "Catalogue manifest.json",
+  "description": "The bundle's manifest (Catalogue Spec §3, CC1): its version and sequence, dates, the signing key's ID, and the SHA-256 of every other file. manifest.json.sig is an Ed25519 signature over this file's bytes (§6.1).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "version",
+    "sequence",
+    "published_at",
+    "expires_at",
+    "min_engine",
+    "key_id",
+    "files"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "The bundle format's version. The engine reads every version it knows and refuses newer ones (Config Spec §4).",
+      "type": "integer",
+      "const": 1
+    },
+    "version": {
+      "$ref": "common.schema.json#/$defs/catalogueVersion"
+    },
+    "sequence": {
+      "description": "Increases with every published bundle; the head only moves to a higher sequence (§6.2, SR-16).",
+      "type": "integer",
+      "minimum": 1
+    },
+    "published_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "expires_at": {
+      "$ref": "common.schema.json#/$defs/timestamp",
+      "description": "90 days after publication (CC10). Past it, the head is out of date (§6.2)."
+    },
+    "min_engine": {
+      "description": "The oldest engine version that can use this bundle (semver).",
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "key_id": {
+      "description": "The catalogue key that signed manifest.json; the engine embeds the trusted keys by ID (§6.1).",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "files": {
+      "description": "Every other file in the bundle and its SHA-256. A bundle with a file missing, extra or changed is refused (§6.1).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "images.json",
+        "runtimes/php.json",
+        "runtimes/node.json",
+        "services/mysql.json",
+        "services/mariadb.json",
+        "services/postgresql.json",
+        "services/redis.json",
+        "services/sqlite.json",
+        "php-extensions.json",
+        "package-managers.json",
+        "known-issues.json",
+        "revocations.json",
+        "NOTICE"
+      ],
+      "properties": {
+        "images.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "runtimes/php.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "runtimes/node.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "services/mysql.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "services/mariadb.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "services/postgresql.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "services/redis.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "services/sqlite.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "php-extensions.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "package-managers.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "known-issues.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "revocations.json": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "NOTICE": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        }
+      }
+    }
+  }
+}

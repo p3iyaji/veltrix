@@ -1,0 +1,58 @@
+[
+  {
+    "id": "L1-101",
+    "title": "MySQL 8.4 disables mysql_native_password by default",
+    "when": {
+      "all": [
+        {
+          "service": {
+            "engine": "mysql",
+            "version": ">=8.4"
+          }
+        },
+        {
+          "any": [
+            {
+              "upgrade_from": "8.0"
+            },
+            {
+              "env_example": {
+                "name": "DB_AUTH_PLUGIN",
+                "equals": "mysql_native_password"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "severity": "warning",
+    "message": "Users created with mysql_native_password on MySQL 8.0 can't log in after upgrading to 8.4 unless the plugin is re-enabled or the users are migrated.",
+    "explanation_id": "compat.mysql84.native_password",
+    "links": [
+      "https://dev.mysql.com/doc/refman/8.4/en/native-pluggable-authentication.html"
+    ]
+  },
+  {
+    "id": "L1-102",
+    "title": "Laravel 10 doesn't support PHP 8.4",
+    "when": {
+      "all": [
+        {
+          "framework": {
+            "name": "laravel",
+            "version": "^10.0"
+          }
+        },
+        {
+          "runtime": {
+            "id": "php",
+            "version": ">=8.4"
+          }
+        }
+      ]
+    },
+    "severity": "error",
+    "message": "Laravel 10 supports PHP 8.1 to 8.3. Upgrade Laravel, or choose PHP 8.3.",
+    "explanation_id": "compat.laravel10.php84"
+  }
+]

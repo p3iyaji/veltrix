@@ -1,0 +1,231 @@
+{
+  "catalogue:php-8.3-cli": {
+    "ref": "docker.io/library/php:8.3.28-cli-bookworm",
+    "index_digest": "sha256:591d5ca02fef2dcfb67a52e06310341bd1ea3a475926b6fe1d021e77b6e4e552",
+    "platforms": {
+      "linux/amd64": "sha256:de02f357a56d16354b25dc8a88d1dad5ee9e2348d56ab6cae71e5c3e178dfde0",
+      "linux/arm64": "sha256:0bd61232a9efc4a18ef63fda816931e41831332cfcab5fda090d72346b64956d"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:php-8.3-fpm": {
+    "ref": "docker.io/library/php:8.3.28-fpm-bookworm",
+    "index_digest": "sha256:f42bbb27dc7a5c2c0fc3319cece34cb765792c23a603907f357940645ef84f87",
+    "platforms": {
+      "linux/amd64": "sha256:fa8b9dab3b7e0c06dd8f373ff84bee872241fd5e0839675002e03f21b31ebf2c",
+      "linux/arm64": "sha256:73a63b03817f50899e8820edb86743cd8fc9f2e30fbe387d7e9062e64977da17"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:php-8.3-apache": {
+    "ref": "docker.io/library/php:8.3.28-apache-bookworm",
+    "index_digest": "sha256:5ebba7fc3f3a21ec0cf6e78830997136f75c0c9caba5ad6d05d0ab8ac531885f",
+    "platforms": {
+      "linux/amd64": "sha256:91c9aac45993759990a9b2aac9bb1ed04d8345b0c254f7cd88925b7a746a99c2",
+      "linux/arm64": "sha256:0fc1910bc8fe64bdd1819544bf6af10883cd408a8b9b00c4e76a8e7a469dd24a"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:frankenphp-1-php8.3": {
+    "ref": "docker.io/dunglas/frankenphp:1-php8.3-bookworm",
+    "index_digest": "sha256:147761d4ffc599269e6b8c2e3b66c7c3160bf6bb8db5bc39efc5b7849bc1104c",
+    "platforms": {
+      "linux/amd64": "sha256:c1d7a0ebbb89e03bcb4600019aba95354d3a1536558af85b12d032517bca26ca",
+      "linux/arm64": "sha256:843997ae90a27d20865787e2589dad6327ee0ed7a8bb0eb84a5d52e7089d0341"
+    },
+    "source": "upstream:frankenphp",
+    "sbom": "available",
+    "notes": [
+      "Reviewed with extra care: not a Docker Official Image (§7.3)."
+    ]
+  },
+  "catalogue:php-8.4-cli": {
+    "ref": "docker.io/library/php:8.4.15-cli-bookworm",
+    "index_digest": "sha256:54e9b247124b03071acbe64d131c6661deeb2e30d51a2a1894c0270d228d08a0",
+    "platforms": {
+      "linux/amd64": "sha256:77f01ab8d0c67f6c70f7c7b95716e6d15ed4b2f70ba6c19f7b5299ac6391b834",
+      "linux/arm64": "sha256:c112421e78e160c6326436199839b1ea0d72551579ca8833a35cf74dbbf25561"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:php-8.4-fpm": {
+    "ref": "docker.io/library/php:8.4.15-fpm-bookworm",
+    "index_digest": "sha256:e58e77d01bec1d8e77ed9f82283b358bb8aae2005d444a19dfb6d3c8666731e0",
+    "platforms": {
+      "linux/amd64": "sha256:bd94a12b5c4ae427af772a4fd2c8f4da9f2babf51ca6036f470bd0601f4a241b",
+      "linux/arm64": "sha256:3408a00ed2235f310e0a9aeee4707e8cda3b880bed193a7b017cdd7f951b7555"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:php-8.4-apache": {
+    "ref": "docker.io/library/php:8.4.15-apache-bookworm",
+    "index_digest": "sha256:45575790513af22cb8658b3945a778e97df167f198945ddb257d031c234c96bc",
+    "platforms": {
+      "linux/amd64": "sha256:92c2931e0b8cb848625d5f75692b469d081ec8530adc61a7fcbd8b0ac59043d7",
+      "linux/arm64": "sha256:f99e1a0074f330e1f7ab4601654451138b124e66110f2e16961b315d419500a2"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:frankenphp-1-php8.4": {
+    "ref": "docker.io/dunglas/frankenphp:1-php8.4-bookworm",
+    "index_digest": "sha256:0961977de2bd5eec3893203cbc4ed9c82fe1397c102389f36056809b249566bd",
+    "platforms": {
+      "linux/amd64": "sha256:9a616f43d4d9758764e8630787058cf315c34d617238f750814d4a46b29643e2",
+      "linux/arm64": "sha256:b4fb0aa7c9c9ada07d6a6d4aa6310a8b1a6f400714b224e9e25bf978a6402d57"
+    },
+    "source": "upstream:frankenphp",
+    "sbom": "available",
+    "notes": [
+      "Reviewed with extra care: not a Docker Official Image (§7.3)."
+    ]
+  },
+  "catalogue:node-22": {
+    "ref": "docker.io/library/node:22.21.1-bookworm-slim",
+    "index_digest": "sha256:2413241bb9d164c7725829e164115df0b02e443c1ca4596d7bc75740edf6d55b",
+    "platforms": {
+      "linux/amd64": "sha256:d9327a1923376e498a4be8abcbf5b892e990e196847ff496a74e42d1da424eae",
+      "linux/arm64": "sha256:47a4227f69bc26ac27a60b8046b9ac6f2ec8af991827a9a421b80e7b03b218f2"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:node-24": {
+    "ref": "docker.io/library/node:24.11.1-bookworm-slim",
+    "index_digest": "sha256:e1414e24c2d2d96e919195b9c1e1ed41ea897daa7c26e59ba9ef07ef656b3824",
+    "platforms": {
+      "linux/amd64": "sha256:eab678d5a401b7a579c5833685c507f1bc90ff2fe32eb20226125375608992fa",
+      "linux/arm64": "sha256:91376b7f4ab0394fba3bc8d2c3bb9fd9a5f0de64de16986a852981f096272896"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:mysql-8.0": {
+    "ref": "docker.io/library/mysql:8.0.44",
+    "index_digest": "sha256:3e61d9aea24309758a9a2f2cc67e52a30ca3f10db842961aefd052543922a621",
+    "platforms": {
+      "linux/amd64": "sha256:c3fb3c5463ebdfacf72769e66179501c51f213fb868fc4d8ee2955241c375b26",
+      "linux/arm64": "sha256:f932c0215b169417622d7d319f0f0caec299e57b1d5dccfc2d57066c4ca821a9"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:mysql-8.4": {
+    "ref": "docker.io/library/mysql:8.4.7",
+    "index_digest": "sha256:e9deda12804b3714afba80bfb9632f17b90c31030fdbc94db7bca5385191d64e",
+    "platforms": {
+      "linux/amd64": "sha256:994aa5d9f60ebe1a5c0eec3c55ac0d8fe9cba6484b459f078f8e33fbda032ed3",
+      "linux/arm64": "sha256:bb5340f97c20a4eb90c4030cd7f34efdb582e6ba8edc8b5e537753231acec012"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:mariadb-11.4": {
+    "ref": "docker.io/library/mariadb:11.4.8",
+    "index_digest": "sha256:cdea486e4181da389df7c314743a185bc4f509968b2340f231aa35b7432da42c",
+    "platforms": {
+      "linux/amd64": "sha256:784fe6e5acedcfd5a7192825fd5e5a908b6475390e35704a2d0c4b3e094e9586",
+      "linux/arm64": "sha256:eea1f089f3e342eac168924ee147d32375c4f14eb8234d9911e948ae99483dec"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:postgresql-16": {
+    "ref": "docker.io/library/postgres:16.11-bookworm",
+    "index_digest": "sha256:dba9c4fcf65127d1d7645ceaaa9c5607f772d508bd286b89709de539ec466934",
+    "platforms": {
+      "linux/amd64": "sha256:c7f648b344caee08d74b861116a23335003c6c85e546021350428d457b18a809",
+      "linux/arm64": "sha256:7ac23d06ba6753d690dd2c3267f3192566d477a3f0e84d7de96b0c881b1d8c38"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:postgresql-17": {
+    "ref": "docker.io/library/postgres:17.7-bookworm",
+    "index_digest": "sha256:b13ef956151a3b3f273d128673fec64e14af3ef1b92562d5c7c4653ee0f22745",
+    "platforms": {
+      "linux/amd64": "sha256:b6c52f6c6969d1c5cdc70ee8b69be61f68302a947c879193d6885a4f170b1518",
+      "linux/arm64": "sha256:8152e4dda4755e1aa19d408b211c7ae6fec5a7eab3dc9b04dc920eb5c70ce610"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:redis-7.4": {
+    "ref": "docker.io/library/redis:7.4.7-bookworm",
+    "index_digest": "sha256:68b89aec2add0cd0d7ec0aef5042546cbfd2e82f10d7939050d6f94d2e680e7c",
+    "platforms": {
+      "linux/amd64": "sha256:d875f4a6b1858f1ff5ec908ddf8aac651133272efd736b90e2fda175a38f0188",
+      "linux/arm64": "sha256:2292f204d6e32cb10ec4612193a83b2c2fea8417813fee21609a9308836b796e"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:sqlite-tools": {
+    "ref": "docker.io/library/alpine:3.22",
+    "index_digest": "sha256:320f9848871c21497de4d22e544d1b0235cfac0b24b6183d083bd9bfd1f9c3a3",
+    "platforms": {
+      "linux/amd64": "sha256:96eea1be3a42994c86dfa34cb04b0e829bd58f7662089c598b5c6ff28031bed3",
+      "linux/arm64": "sha256:ee63c5ab013bd2d9ff574f02a954296391694b29f1292ca64890d317ea800c8b"
+    },
+    "source": "docker-official-image",
+    "sbom": "available",
+    "notes": [
+      "SQLite backups run sqlite3 from this image."
+    ]
+  },
+  "catalogue:composer-2": {
+    "ref": "docker.io/library/composer:2.8.12",
+    "index_digest": "sha256:6949e9c3ff1f49d9530244ab93a0987fbfbe67ff86de65587777a4eb91cc2bae",
+    "platforms": {
+      "linux/amd64": "sha256:c59249d366df3adc606ca1e8e5daed3a36e15d0987084c19def60b2518d2a41d",
+      "linux/arm64": "sha256:219c5b3475116f722f4aca60094ca3bd3c359e01dfddad2096dcccf8af9515ef"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:caddy-2": {
+    "ref": "docker.io/library/caddy:2.10.2",
+    "index_digest": "sha256:e97bf056074a08ee74ed7491d76f8bc50f635d155c35830a981eb4fb191f6ada",
+    "platforms": {
+      "linux/amd64": "sha256:d0c136ab3560b9c843b86bde6e1f54d2e669d7cde012d0e5e5b67b389165988f",
+      "linux/arm64": "sha256:da1e76bc092c99c247b9390f87b6d6315d41990c0c80c2ba0d7c5035576c8041"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  },
+  "catalogue:rclone-1": {
+    "ref": "docker.io/rclone/rclone:1.71.2",
+    "index_digest": "sha256:c333322bca0aea2ae26130460f17144875763f7a7649d6b2935d387bbd06f905",
+    "platforms": {
+      "linux/amd64": "sha256:f3a0613d9393b5a18e2a843cab6f022771ec4bda4634cc70b442ecc697e9e51a",
+      "linux/arm64": "sha256:36cd5d731d8379957ddc4331ef3de2ca39e9228b9fb92d2c016423df0d4c21a0"
+    },
+    "source": "upstream:rclone",
+    "sbom": "available"
+  },
+  "catalogue:php-extension-installer-2": {
+    "ref": "docker.io/mlocati/php-extension-installer:2.9.14",
+    "index_digest": "sha256:0e3e5b1bc42a02bfb064665a8ad5b8f9f27faa65d59c5c12c1bf5fec3e539207",
+    "platforms": {
+      "linux/amd64": "sha256:0826bedfcfe1264d705287d370a2245a653c4a3c1086d3689046f67580b9291e",
+      "linux/arm64": "sha256:556617d16e3315b5fbf8277630ff53310ef16e8bf30f9af0c58eae077e3f4df9"
+    },
+    "source": "upstream:mlocati/php-extension-installer",
+    "sbom": "unavailable"
+  },
+  "catalogue:busybox": {
+    "ref": "docker.io/library/busybox:1.37.0",
+    "index_digest": "sha256:c9d01143ea491709d14e1ab6a199a511429501572ec9f6210d21872d9fde381f",
+    "platforms": {
+      "linux/amd64": "sha256:8dd09f0b63fce1225a004563bee0e6f454776a84b8c5c22a2a1607ff2420bad4",
+      "linux/arm64": "sha256:5442079d490ce5eae385b9a867f0aae54b5c9a7eaf80214c97659189237d5341"
+    },
+    "source": "docker-official-image",
+    "sbom": "available"
+  }
+}

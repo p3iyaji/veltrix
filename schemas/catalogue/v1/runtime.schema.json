@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/catalogue/v1/runtime.schema.json",
+  "title": "Catalogue runtimes/php.json and runtimes/node.json",
+  "description": "A runtime's versions, statuses, dates and images (Catalogue Spec §4.1–§4.3).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "granularity",
+    "constraint_syntax",
+    "versions"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "enum": [
+        "php",
+        "node"
+      ]
+    },
+    "granularity": {
+      "type": "string",
+      "enum": [
+        "minor",
+        "major"
+      ]
+    },
+    "constraint_syntax": {
+      "type": "string",
+      "enum": [
+        "composer",
+        "npm"
+      ]
+    },
+    "versions": {
+      "type": "array",
+      "minItems": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "id": {
+            "const": "php"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "granularity": {
+            "const": "minor"
+          },
+          "constraint_syntax": {
+            "const": "composer"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/$defs/phpVersion"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "id": {
+            "const": "node"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "granularity": {
+            "const": "major"
+          },
+          "constraint_syntax": {
+            "const": "npm"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/$defs/nodeVersion"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "phpVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "latest_patch",
+        "status",
+        "eol",
+        "recommended",
+        "images",
+        "bundled_extensions"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+$"
+        },
+        "latest_patch": {
+          "$ref": "common.schema.json#/$defs/patch"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "preview",
+            "active",
+            "security",
+            "eol"
+          ],
+          "description": "§4.3: active → security → eol; preview until every catalogue extension builds for it."
+        },
+        "released": {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        "active_until": {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        "eol": {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        "recommended": {
+          "type": "boolean"
+        },
+        "images": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cli",
+            "fpm"
+          ],
+          "properties": {
+            "cli": {
+              "$ref": "common.schema.json#/$defs/imageId"
+            },
+            "fpm": {
+              "$ref": "common.schema.json#/$defs/imageId"
+            },
+            "frankenphp": {
+              "$ref": "common.schema.json#/$defs/imageId"
+            },
+            "apache": {
+              "$ref": "common.schema.json#/$defs/imageId"
+            }
+          }
+        },
+        "bundled_extensions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/extension"
+          }
+        },
+        "notes": {
+          "$ref": "common.schema.json#/$defs/notes"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "preview",
+                  "eol"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "recommended": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "nodeVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "latest_patch",
+        "status",
+        "eol",
+        "recommended",
+        "images",
+        "corepack"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "latest_patch": {
+          "$ref": "common.schema.json#/$defs/patch"
+        },
+        "codename": {
+          "type": "string",
+          "pattern": "^[A-Z][a-z]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active_lts",
+            "maintenance_lts",
+            "current",
+            "eol"
+          ],
+          "description": "§4.3; current (non-LTS) is never recommended."
+        },
+        "released": {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        "eol": {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        "recommended": {
+          "type": "boolean"
+        },
+        "images": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "runtime"
+          ],
+          "properties": {
+            "runtime": {
+              "$ref": "common.schema.json#/$defs/imageId"
+            }
+          }
+        },
+        "corepack": {
+          "type": "boolean",
+          "description": "Whether the image bundles Corepack (§4.6)."
+        },
+        "notes": {
+          "$ref": "common.schema.json#/$defs/notes"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "current",
+                  "eol"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "recommended": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
