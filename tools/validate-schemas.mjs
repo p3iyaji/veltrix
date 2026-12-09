@@ -72,6 +72,13 @@ const negative = [
   ["invalid domain", "environment.schema.json", "laravel/environments/production.json", (p) => { p.domains[0].host = "Not A Host"; }],
   ["python runtime in MVP", "dependencies.schema.json", "laravel/dependencies.json", (p) => { p.runtimes.python = { selected: "3.12" }; }],
   ["future schema_version", "project.schema.json", "laravel/project.json", (p) => { p.schema_version = 2; }],
+  // The lookahead-free patterns (E13-02) refuse what the old lookaheads refused.
+  ["absolute dockerfile path", "project.schema.json", "laravel/project.json", (p) => { p.build.dockerfile = "/etc/Dockerfile"; }],
+  ["backslash dockerfile path", "project.schema.json", "laravel/project.json", (p) => { p.build.dockerfile = "\\server\\Dockerfile"; }],
+  ["drive-letter dockerfile path", "project.schema.json", "laravel/project.json", (p) => { p.build.dockerfile = "C:Dockerfile"; }],
+  ["duration without a number", "pipeline.schema.json", "laravel/pipeline.json", (p) => { p.stages[3].timeout = "h"; }],
+  ["duration units twice", "pipeline.schema.json", "laravel/pipeline.json", (p) => { p.stages[3].timeout = "1h1h"; }],
+  ["domain over 253 characters", "environment.schema.json", "laravel/environments/production.json", (p) => { p.domains[0].host = ("a".repeat(63) + ".").repeat(3) + "a".repeat(62) + ".com"; }],
 ];
 console.log("Negative cases (must be rejected):");
 for (const [name, schema, file, mutate] of negative) {

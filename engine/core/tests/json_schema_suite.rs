@@ -1,5 +1,5 @@
 //! The engine's JSON Schema validator against the official JSON-Schema-Test-Suite (draft
-//! 2020-12) for the keywords it supports (backlog E04-05; the catalogue's keywords from E12-02). Cases whose schema uses a keyword
+//! 2020-12) for the keywords it supports (backlog E04-05; the catalogue's keywords from E12-02, the .veltrix schemas' from E13-02). Cases whose schema uses a keyword
 //! the validator doesn't support are skipped and counted; the IPC schemas can't use those
 //! keywords (the generator refuses them).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -96,6 +96,14 @@ const FILES: &[(&str, &str)] = &[
         "if-then-else",
         include_str!("fixtures/json-schema-test-suite/if-then-else.json"),
     ),
+    (
+        "unevaluatedProperties",
+        include_str!("fixtures/json-schema-test-suite/unevaluatedProperties.json"),
+    ),
+    (
+        "not",
+        include_str!("fixtures/json-schema-test-suite/not.json"),
+    ),
 ];
 
 const SUPPORTED: &[&str] = &[
@@ -124,6 +132,9 @@ const SUPPORTED: &[&str] = &[
     "if",
     "then",
     "else",
+    "unevaluatedProperties",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
     "$ref",
     "$defs",
     "description",
@@ -170,7 +181,8 @@ fn supported(schema: &Value) -> bool {
                 | "not"
                 | "if"
                 | "then"
-                | "else" => supported(v),
+                | "else"
+                | "unevaluatedProperties" => supported(v),
                 "anyOf" | "allOf" | "oneOf" => {
                     v.as_array().is_some_and(|a| a.iter().all(supported))
                 }
@@ -217,7 +229,7 @@ fn official_test_suite_for_the_supported_keywords() {
         failures.join("\n")
     );
     // Most of the suite for these keywords must actually run.
-    assert!(run >= 450, "only {run} cases ran ({skipped} skipped)");
+    assert!(run >= 530, "only {run} cases ran ({skipped} skipped)");
     eprintln!(
         "JSON-Schema-Test-Suite: {run} cases passed, {skipped} skipped (unsupported keywords)"
     );

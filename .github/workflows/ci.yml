@@ -185,13 +185,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Regenerate Rust and TypeScript types from schemas/ipc/v1
         run: pnpm generate:ipc
+      - name: Regenerate Rust and TypeScript types from schemas/veltrix/v1 (E13-02)
+        run: pnpm generate:config
       - name: Fail if the committed types are out of date (E04-04)
         run: |
           git diff --exit-code -- packages/ipc-types engine/core/src/ipc/types.rs engine/core/src/ipc/operations.rs || {
             echo "::error::Generated IPC types are stale: run 'pnpm generate:ipc' and commit the result."
             exit 1
           }
+          git diff --exit-code -- packages/config-types engine/core/src/config/types.rs || {
+            echo "::error::Generated configuration types are stale: run 'pnpm generate:config' and commit the result."
+            exit 1
+          }
       - run: pnpm --filter @veltrix/ipc-types typecheck
+      - run: pnpm --filter @veltrix/config-types typecheck
 
   schemas:
     name: Schemas and DDL

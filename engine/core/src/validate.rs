@@ -15,6 +15,12 @@
 //! `propertyNames`, `allOf`, `oneOf`, `not`, `if` / `then` / `else`, and `$ref` to another
 //! schema document by name (`common.schema.json#/$defs/<name>`, see [`validate_in`]).
 //!
+//! For the `.veltrix/` schemas (E13-02; owner decision 2026-12-09) it also supports
+//! `unevaluatedProperties` (each check returns the properties it evaluated: `properties`,
+//! `additionalProperties`, `allOf`, the matching `anyOf` / `oneOf` branches, `if` / `then` /
+//! `else` and `$ref`), and `exclusiveMinimum` / `exclusiveMaximum`. Each violation names its
+//! keyword, and an unknown field lists the names allowed there.
+//!
 //! Tested against the official JSON-Schema-Test-Suite for these keywords
 //! (`tests/json_schema_suite.rs`).
 
@@ -29,7 +35,14 @@ pub struct Violation {
     pub path: String,
     /// What's wrong, in one sentence.
     pub message: String,
+    /// The keyword that failed (`additionalProperties`, `pattern`…).
+    pub keyword: String,
+    /// For an unknown field: the field names the schema allows there, to suggest one.
+    pub allowed: Vec<String>,
 }
+
+/// Property names a schema evaluated at one instance location (for `unevaluatedProperties`).
+type Evaluated = std::collections::BTreeSet<String>;
 
 const ANNOTATIONS: &[&str] = &[
     "description",
@@ -87,6 +100,8 @@ fn add(out: &mut Vec<Violation>, path: &str, message: String) {
     out.push(Violation {
         path: path.to_owned(),
         message,
+        keyword: String::new(),
+        allowed: Vec::new(),
     });
 }
 
@@ -197,6 +212,8 @@ fn whole(kw: &Value) -> Option<u64> {
     })
 }
 
+/// Checks `v` against `schema`, adding violations to `out`; returns the property names of `v`
+/// the schema evaluated (JSON Schema's annotations, which `unevaluatedProperties` reads).
 fn check(
     ctx: &Ctx<'_>,
     schema: &Value,
@@ -204,18 +221,26 @@ fn check(
     path: &str,
     depth: usize,
     out: &mut Vec<Violation>,
-) {
+) -> Evaluated {
+    let mut evaluated = Evaluated::new();
     if depth > MAX_DEPTH {
         add(out, path, "the schema nests too deeply".into());
-        return;
+        return evaluated;
     }
     let schema = match schema {
-        Value::Bool(true) => return,
-        Value::Bool(false) => return add(out, path, "no value is allowed here".into()),
+        Value::Bool(true) => return evaluated,
+        Value::Bool(false) => {
+            add(out, path, "no value is allowed here".into());
+            return evaluated;
+        }
         Value::Object(s) => s,
-        _ => return add(out, path, "invalid schema".into()),
+        _ => {
+            add(out, path, "invalid schema".into());
+            return evaluated;
+        }
     };
     for (key, kw) in schema {
+        let start = out.len();
         match key.as_str() {
             "$ref" => match kw.as_str().and_then(|r| resolve(ctx, r)) {
                 Some((target, doc)) => {
@@ -223,7 +248,7 @@ fn check(
                         root: doc,
                         docs: ctx.docs,
                     };
-                    check(&inner, target, v, path, depth + 1, out)
+                    evaluated.extend(check(&inner, target, v, path, depth + 1, out));
                 }
                 None => add(out, path, format!("schema error: unresolvable $ref {kw}")),
             },
@@ -258,6 +283,7 @@ fn check(
                     for (name, sub) in props {
                         if let Some(item) = obj.get(name) {
                             check(ctx, sub, item, &pointer(path, name), depth + 1, out);
+                            evaluated.insert(name.clone());
                         }
                     }
                 }
@@ -283,11 +309,19 @@ fn check(
                         if known.is_some_and(|k| k.contains_key(name)) {
                             continue;
                         }
+                        evaluated.insert(name.clone());
                         match kw {
                             Value::Bool(false) => {
-                                add(out, &pointer(path, name), "isn't an allowed field".into())
+                                add(out, &pointer(path, name), "isn't an allowed field".into());
+                                if let Some(last) = out.last_mut() {
+                                    last.allowed = known
+                                        .map(|k| k.keys().cloned().collect())
+                                        .unwrap_or_default();
+                                }
                             }
-                            other => check(ctx, other, item, &pointer(path, name), depth + 1, out),
+                            other => {
+                                check(ctx, other, item, &pointer(path, name), depth + 1, out);
+                            }
                         }
                     }
                 }
@@ -316,6 +350,19 @@ fn check(
                     }
                 }
             }
+            "exclusiveMinimum" | "exclusiveMaximum" => {
+                if let (Value::Number(n), Some(bound)) = (v, kw.as_number()) {
+                    let ord = compare(n, bound);
+                    let (bad, word) = if key == "exclusiveMinimum" {
+                        (ord != Some(1), "more than")
+                    } else {
+                        (ord != Some(-1), "less than")
+                    };
+                    if bad {
+                        add(out, path, format!("must be {word} {bound}"));
+                    }
+                }
+            }
             "minLength" | "maxLength" => {
                 if let (Value::String(s), Some(limit)) = (v, whole(kw)) {
                     // Length in Unicode code points, as JSON Schema defines it.
@@ -339,13 +386,17 @@ fn check(
             }
             "anyOf" => {
                 let options = kw.as_array().map(Vec::as_slice).unwrap_or_default();
-                let any = options.iter().any(|sub| {
-                    let mut tmp = Vec::new();
-                    check(ctx, sub, v, path, depth + 1, &mut tmp);
-                    tmp.is_empty()
-                });
+                // Every branch is tried: each one that matches contributes its annotations.
+                let mut any = false;
+                for sub in options {
+                    let (ok, ev) = attempt(ctx, sub, v, path, depth);
+                    if ok {
+                        any = true;
+                        evaluated.extend(ev);
+                    }
+                }
                 if !any {
-                    add(out, path, "doesn't match any of the allowed forms".into());
+                    no_form_matched(ctx, options, v, path, depth, out);
                 }
             }
             "pattern" => {
@@ -414,18 +465,20 @@ fn check(
             }
             "allOf" => {
                 for sub in kw.as_array().map(Vec::as_slice).unwrap_or_default() {
-                    check(ctx, sub, v, path, depth + 1, out);
+                    evaluated.extend(check(ctx, sub, v, path, depth + 1, out));
                 }
             }
             "oneOf" => {
                 let options = kw.as_array().map(Vec::as_slice).unwrap_or_default();
-                let matching = options
+                let matching: Vec<Evaluated> = options
                     .iter()
-                    .filter(|sub| passes(ctx, sub, v, path, depth))
-                    .count();
-                match matching {
-                    1 => {}
-                    0 => add(out, path, "doesn't match any of the allowed forms".into()),
+                    .map(|sub| attempt(ctx, sub, v, path, depth))
+                    .filter(|(ok, _)| *ok)
+                    .map(|(_, ev)| ev)
+                    .collect();
+                match matching.len() {
+                    1 => evaluated.extend(matching.into_iter().flatten()),
+                    0 => no_form_matched(ctx, options, v, path, depth, out),
                     _ => add(
                         out,
                         path,
@@ -439,15 +492,19 @@ fn check(
                 }
             }
             "if" => {
-                let branch = if passes(ctx, kw, v, path, depth) {
+                let (ok, ev) = attempt(ctx, kw, v, path, depth);
+                let branch = if ok {
+                    evaluated.extend(ev);
                     schema.get("then")
                 } else {
                     schema.get("else")
                 };
                 if let Some(b) = branch {
-                    check(ctx, b, v, path, depth + 1, out);
+                    evaluated.extend(check(ctx, b, v, path, depth + 1, out));
                 }
             }
+            // After every other keyword of this schema (below).
+            "unevaluatedProperties" => {}
             // Applied through `if`; on their own they do nothing.
             "then" | "else" => {}
             "$defs" => {}
@@ -458,7 +515,115 @@ fn check(
                 format!("schema error: unsupported keyword {other}"),
             ),
         }
+        for violation in &mut out[start..] {
+            if violation.keyword.is_empty() {
+                violation.keyword.clone_from(key);
+            }
+        }
     }
+    if let (Some(kw), Value::Object(obj)) = (schema.get("unevaluatedProperties"), v) {
+        let start = out.len();
+        for (name, item) in obj {
+            if evaluated.contains(name) {
+                continue;
+            }
+            match kw {
+                Value::Bool(false) => {
+                    add(out, &pointer(path, name), "isn't an allowed field".into());
+                    if let Some(last) = out.last_mut() {
+                        let mut names = Evaluated::new();
+                        declared(ctx, &Value::Object(schema.clone()), depth, &mut names);
+                        last.allowed = names.into_iter().collect();
+                    }
+                }
+                other => {
+                    check(ctx, other, item, &pointer(path, name), depth + 1, out);
+                }
+            }
+        }
+        for violation in &mut out[start..] {
+            if violation.keyword.is_empty() {
+                violation.keyword = "unevaluatedProperties".into();
+            }
+        }
+        evaluated.extend(obj.keys().cloned());
+    }
+    evaluated
+}
+
+/// The property names `schema` declares for an object, through `$ref`, `allOf`, `anyOf`,
+/// `oneOf` and `if` / `then` / `else` (for suggesting a field name).
+fn declared(ctx: &Ctx<'_>, schema: &Value, depth: usize, names: &mut Evaluated) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    let Some(s) = schema.as_object() else {
+        return;
+    };
+    if let Some(props) = s.get("properties").and_then(Value::as_object) {
+        names.extend(props.keys().cloned());
+    }
+    if let Some((target, doc)) = s
+        .get("$ref")
+        .and_then(Value::as_str)
+        .and_then(|r| resolve(ctx, r))
+    {
+        let inner = Ctx {
+            root: doc,
+            docs: ctx.docs,
+        };
+        declared(&inner, target, depth + 1, names);
+    }
+    for k in ["allOf", "anyOf", "oneOf"] {
+        for sub in s.get(k).and_then(Value::as_array).into_iter().flatten() {
+            declared(ctx, sub, depth + 1, names);
+        }
+    }
+    for k in ["if", "then", "else"] {
+        if let Some(sub) = s.get(k) {
+            declared(ctx, sub, depth + 1, names);
+        }
+    }
+}
+
+/// Reports a value that matches none of `options`: the problems of the one option it came
+/// closest to (fewest problems), which says what to fix; or, when several are equally close,
+/// that it matches none of them.
+fn no_form_matched(
+    ctx: &Ctx<'_>,
+    options: &[Value],
+    v: &Value,
+    path: &str,
+    depth: usize,
+    out: &mut Vec<Violation>,
+) {
+    let tries: Vec<Vec<Violation>> = options
+        .iter()
+        .map(|sub| {
+            let mut tmp = Vec::new();
+            check(ctx, sub, v, path, depth + 1, &mut tmp);
+            tmp
+        })
+        .collect();
+    let best = tries.iter().map(Vec::len).min().unwrap_or(0);
+    let closest: Vec<&Vec<Violation>> = tries.iter().filter(|t| t.len() == best).collect();
+    match closest.as_slice() {
+        [only] if best > 0 => out.extend(only.iter().cloned()),
+        _ => add(out, path, "doesn't match any of the allowed forms".into()),
+    }
+}
+
+/// Whether `v` matches `schema`, and the properties it evaluated if so.
+fn attempt(
+    ctx: &Ctx<'_>,
+    schema: &Value,
+    v: &Value,
+    path: &str,
+    depth: usize,
+) -> (bool, Evaluated) {
+    let mut tmp = Vec::new();
+    let ev = check(ctx, schema, v, path, depth + 1, &mut tmp);
+    (tmp.is_empty(), ev)
 }
 
 /// Whether `v` matches `schema` (no violations).
