@@ -33,6 +33,7 @@ pub mod reconcile;
 pub mod registry;
 pub mod runtime;
 pub mod secure_fs;
+pub mod selection;
 pub mod serve;
 pub mod settings;
 pub mod state;
