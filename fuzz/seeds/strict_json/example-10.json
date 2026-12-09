@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "name": "Next.js CI/CD",
+  "triggers": [{ "type": "manual" }, { "type": "git_hook", "events": ["post-commit"], "branches": ["main"] }],
+  "defaults": { "image": "catalogue:node-22" },
+  "stages": [
+    {
+      "id": "install",
+      "type": "dependency_install",
+      "cache": ["node_modules", ".pnpm-store"],
+      "commands": ["pnpm install --frozen-lockfile"],
+      "artifacts": { "produces": ["workspace"] }
+    },
+    { "id": "lint", "type": "static_analysis", "depends_on": ["install"], "commands": ["pnpm lint", "pnpm exec tsc --noEmit"] },
+    {
+      "id": "tests",
+      "type": "test",
+      "depends_on": ["install"],
+      "services": [{ "name": "postgres", "image": "catalogue:postgresql-17", "env": { "POSTGRES_PASSWORD": "test" } }],
+      "env": { "DATABASE_URL": "postgresql://postgres:test@postgres:5432/postgres" },
+      "commands": ["pnpm exec prisma migrate deploy", "pnpm test -- --reporter=junit --outputFile=reports/junit.xml"],
+      "reports": { "junit": ["reports/junit.xml"] }
+    },
+    { "id": "build", "type": "image_build", "depends_on": ["lint", "tests"] },
+    { "id": "staging", "type": "deployment", "depends_on": ["build"], "environment": "staging" },
+    { "id": "approve", "type": "manual_approval", "depends_on": ["staging"] },
+    { "id": "production", "type": "deployment", "depends_on": ["approve"], "environment": "production" }
+  ]
+}

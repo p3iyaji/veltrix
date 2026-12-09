@@ -11,6 +11,7 @@ pub mod cancel;
 pub mod canonical;
 pub mod catalogue;
 pub mod client;
+pub mod config;
 pub mod confirm;
 pub mod db;
 pub mod events;

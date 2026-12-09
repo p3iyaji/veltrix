@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "name": "staging",
+  "kind": "staging",
+  "target": "web-1",
+  "deploy": { "method": "compose" },
+  "domains": [{ "host": "staging.shop.example.com", "primary": true }],
+  "variables": { "NODE_ENV": "production" },
+  "secrets": [{ "name": "DATABASE_URL" }, { "name": "NEXTAUTH_SECRET" }, { "name": "REDIS_URL" }]
+}

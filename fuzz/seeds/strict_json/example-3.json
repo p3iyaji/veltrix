@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "name": "staging",
+  "kind": "staging",
+  "target": "staging-vps",
+  "deploy": { "method": "compose" },
+  "domains": [{ "host": "staging.example.com", "primary": true }],
+  "proxy": { "engine": "caddy", "tls": "acme_http01" },
+  "variables": { "APP_ENV": "staging", "APP_DEBUG": false, "LOG_CHANNEL": "stderr", "QUEUE_CONNECTION": "redis" },
+  "secrets": [
+    { "name": "APP_KEY" },
+    { "name": "DB_PASSWORD" },
+    { "name": "MAIL_PASSWORD", "required": false }
+  ]
+}
