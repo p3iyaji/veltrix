@@ -1,0 +1,20 @@
+{
+  "rule": "S:not",
+  "file": ".veltrix/project.json",
+  "pointer": "/processes",
+  "description": "A static app has no processes.",
+  "base": "vite-spa",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "replace",
+        "path": "/processes",
+        "value": {
+          "web": {
+            "port": 80
+          }
+        }
+      }
+    ]
+  }
+}

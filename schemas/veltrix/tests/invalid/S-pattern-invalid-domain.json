@@ -1,0 +1,16 @@
+{
+  "rule": "S:pattern",
+  "file": ".veltrix/environments/production.json",
+  "pointer": "/domains/0/host",
+  "description": "A domain that isn't a host name.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "replace",
+        "path": "/domains/0/host",
+        "value": "Not A Host"
+      }
+    ]
+  }
+}

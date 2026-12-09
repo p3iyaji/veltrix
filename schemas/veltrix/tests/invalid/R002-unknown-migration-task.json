@@ -1,0 +1,14 @@
+{
+  "rule": "R002",
+  "description": "Migrations name a release task that doesn't exist.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "replace",
+        "path": "/migrations/release_task",
+        "value": "migrate-db"
+      }
+    ]
+  }
+}

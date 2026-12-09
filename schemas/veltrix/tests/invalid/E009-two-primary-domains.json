@@ -1,0 +1,14 @@
+{
+  "rule": "E009",
+  "description": "Two primary domains.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "add",
+        "path": "/domains/1/primary",
+        "value": true
+      }
+    ]
+  }
+}

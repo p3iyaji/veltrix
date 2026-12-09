@@ -1,0 +1,19 @@
+{
+  "rule": "P004",
+  "description": "No image, no default, and no runtime to infer one from.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "remove",
+        "path": "/defaults"
+      }
+    ],
+    ".veltrix/dependencies.json": [
+      {
+        "op": "remove",
+        "path": "/runtimes/php"
+      }
+    ]
+  }
+}

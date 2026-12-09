@@ -1,0 +1,14 @@
+{
+  "rule": "D001",
+  "description": "An exact version below the constraint.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/dependencies.json": [
+      {
+        "op": "replace",
+        "path": "/runtimes/php/selected",
+        "value": "8.2.9"
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "rule": "E013",
+  "description": "Production approvals last longer than 24h.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "add",
+        "path": "/policies/approval_expires",
+        "value": "48h"
+      }
+    ]
+  }
+}

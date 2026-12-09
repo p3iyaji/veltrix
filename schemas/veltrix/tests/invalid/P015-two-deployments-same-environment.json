@@ -1,0 +1,14 @@
+{
+  "rule": "P015",
+  "description": "Two deployments to one environment.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/stages/7/environment",
+        "value": "staging"
+      }
+    ]
+  }
+}

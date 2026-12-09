@@ -1,0 +1,14 @@
+{
+  "rule": "R006",
+  "description": "The Dockerfile isn't in the commit.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "replace",
+        "path": "/build/dockerfile",
+        "value": "docker/Dockerfile"
+      }
+    ]
+  }
+}

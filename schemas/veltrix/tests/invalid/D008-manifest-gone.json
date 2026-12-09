@@ -1,0 +1,10 @@
+{
+  "rule": "D008",
+  "description": ".nvmrc no longer exists.",
+  "base": "vite-spa",
+  "context": {
+    "repo": {
+      ".nvmrc": null
+    }
+  }
+}

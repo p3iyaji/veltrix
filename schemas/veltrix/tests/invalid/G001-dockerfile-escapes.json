@@ -1,0 +1,14 @@
+{
+  "rule": "G001",
+  "description": "A path that climbs out of the repository.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "replace",
+        "path": "/build/dockerfile",
+        "value": "../other/Dockerfile"
+      }
+    ]
+  }
+}

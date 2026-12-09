@@ -1,0 +1,14 @@
+{
+  "rule": "E006",
+  "description": "Settings for a service dependencies.json doesn't have.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "add",
+        "path": "/services/postgres",
+        "value": {}
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "rule": "P008",
+  "description": "Consuming an artefact nothing produces.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/stages/1/artifacts/consumes",
+        "value": [
+          "coverage"
+        ]
+      }
+    ]
+  }
+}

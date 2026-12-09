@@ -1,0 +1,20 @@
+{
+  "rule": "P016",
+  "description": "A static app builds no image.",
+  "base": "vite-spa",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/stages/-",
+        "value": {
+          "id": "image",
+          "type": "image_build",
+          "depends_on": [
+            "install"
+          ]
+        }
+      }
+    ]
+  }
+}

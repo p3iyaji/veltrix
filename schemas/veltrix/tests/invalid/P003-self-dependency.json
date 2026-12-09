@@ -1,0 +1,16 @@
+{
+  "rule": "P003",
+  "description": "A stage depends on itself.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/stages/0/depends_on",
+        "value": [
+          "install"
+        ]
+      }
+    ]
+  }
+}

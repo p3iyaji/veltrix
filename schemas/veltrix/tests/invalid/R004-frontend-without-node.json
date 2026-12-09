@@ -1,0 +1,13 @@
+{
+  "rule": "R004",
+  "description": "A frontend build needs a Node.js package manager.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "remove",
+        "path": "/package_managers/node"
+      }
+    ]
+  }
+}

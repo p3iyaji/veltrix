@@ -1,0 +1,26 @@
+{
+  "rule": "P008",
+  "description": "Consuming an artefact a sibling, not an ancestor, produces.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/stages/2/artifacts/produces",
+        "value": [
+          {
+            "name": "audit",
+            "path": "audit.json"
+          }
+        ]
+      },
+      {
+        "op": "replace",
+        "path": "/stages/3/artifacts/consumes",
+        "value": [
+          "audit"
+        ]
+      }
+    ]
+  }
+}

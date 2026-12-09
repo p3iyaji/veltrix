@@ -1,0 +1,14 @@
+{
+  "rule": "D002",
+  "description": "A Node.js line the catalogue doesn't have.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/dependencies.json": [
+      {
+        "op": "replace",
+        "path": "/runtimes/node/selected",
+        "value": "20"
+      }
+    ]
+  }
+}

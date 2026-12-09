@@ -1,0 +1,21 @@
+{
+  "rule": "G001",
+  "description": "A path through a symbolic link that leads outside.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "replace",
+        "path": "/migrations/paths",
+        "value": [
+          "shared/migrations"
+        ]
+      }
+    ]
+  },
+  "context": {
+    "links_out": [
+      "shared"
+    ]
+  }
+}

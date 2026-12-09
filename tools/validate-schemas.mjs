@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Validates the .veltrix JSON Schemas (draft 2020-12), checks every example against its
-// schema, and checks that known-bad documents are rejected.
+// schema, and checks that the negative suite's structural cases are rejected.
 // Usage: node tools/validate-schemas.mjs [schemas/veltrix/v1]
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
@@ -44,6 +44,7 @@ const check = (schema, doc) => {
   return validate(doc) ? [] : validate.errors;
 };
 
+const ex = (p) => load(join(examplesDir, p));
 console.log("Examples (must pass):");
 const examplesDir = join(base, "examples");
 for (const f of walk(examplesDir)) {
@@ -53,41 +54,66 @@ for (const f of walk(examplesDir)) {
   if (errors.length) problems++;
 }
 
-// Negative cases: each mutation of a valid example must be rejected.
-const ex = (p) => load(join(examplesDir, p));
-const negative = [
-  ["unknown stage field", "pipeline.schema.json", "laravel/pipeline.json", (p) => { p.stages[0].bogus = 1; }],
-  ["commands on image_build", "pipeline.schema.json", "laravel/pipeline.json", (p) => { p.stages[4].commands = ["x"]; }],
-  ["bad duration", "pipeline.schema.json", "laravel/pipeline.json", (p) => { p.stages[3].timeout = "20 minutes"; }],
-  ["remote runner in v1", "pipeline.schema.json", "laravel/pipeline.json", (p) => { p.defaults.runner = "remote"; }],
-  ["unknown stage type", "pipeline.schema.json", "laravel/pipeline.json", (p) => { p.stages[1].type = "teleport"; }],
-  ["bad cron", "pipeline.schema.json", "laravel/pipeline.json", (p) => { p.triggers.push({ type: "schedule", cron: "every day" }); }],
-  ["laravel app typed static", "project.schema.json", "laravel/project.json", (p) => { p.app.type = "static"; }],
-  ["server app without web process", "project.schema.json", "laravel/project.json", (p) => { delete p.processes.web; }],
-  ["static app with web process", "project.schema.json", "vite-spa/project.json", (p) => { p.processes = { web: { port: 80 } }; }],
-  ["command as a string, not argv", "project.schema.json", "laravel/project.json", (p) => { p.processes.workers[0].command = "php artisan queue:work"; }],
-  ["production targeting local", "environment.schema.json", "laravel/environments/production.json", (p) => { p.target = "local"; }],
-  ["lowercase variable name", "environment.schema.json", "laravel/environments/production.json", (p) => { p.variables.db_host = "x"; }],
-  ["secret value in config", "environment.schema.json", "laravel/environments/production.json", (p) => { p.secrets[0].value = "s3cret"; }],
-  ["invalid domain", "environment.schema.json", "laravel/environments/production.json", (p) => { p.domains[0].host = "Not A Host"; }],
-  ["python runtime in MVP", "dependencies.schema.json", "laravel/dependencies.json", (p) => { p.runtimes.python = { selected: "3.12" }; }],
-  ["future schema_version", "project.schema.json", "laravel/project.json", (p) => { p.schema_version = 2; }],
-  // The lookahead-free patterns (E13-02) refuse what the old lookaheads refused.
-  ["absolute dockerfile path", "project.schema.json", "laravel/project.json", (p) => { p.build.dockerfile = "/etc/Dockerfile"; }],
-  ["backslash dockerfile path", "project.schema.json", "laravel/project.json", (p) => { p.build.dockerfile = "\\server\\Dockerfile"; }],
-  ["drive-letter dockerfile path", "project.schema.json", "laravel/project.json", (p) => { p.build.dockerfile = "C:Dockerfile"; }],
-  ["duration without a number", "pipeline.schema.json", "laravel/pipeline.json", (p) => { p.stages[3].timeout = "h"; }],
-  ["duration units twice", "pipeline.schema.json", "laravel/pipeline.json", (p) => { p.stages[3].timeout = "1h1h"; }],
-  ["domain over 253 characters", "environment.schema.json", "laravel/environments/production.json", (p) => { p.domains[0].host = ("a".repeat(63) + ".").repeat(3) + "a".repeat(62) + ".com"; }],
-];
-console.log("Negative cases (must be rejected):");
-for (const [name, schema, file, mutate] of negative) {
-  const doc = ex(file);
-  mutate(doc);
-  const rejected = check(schema, doc).length > 0;
+// The negative suite (Config Spec §10.3; E13-07): schemas/veltrix/tests/invalid/*.json, each an
+// example plus RFC 6902 patches, tagged with the rule or schema keyword it must fail on. The
+// engine checks every case gives its rule (engine/core/src/config/rules/tests.rs); Ajv checks
+// here that the structural ones (S:<keyword>, and G002's newer schema_version) are rejected by
+// the schemas themselves. Cases with raw bytes are about strict reading, which Ajv doesn't do.
+const suiteDir = join(base, "..", "tests", "invalid");
+const patchDoc = (doc, ops, where) => {
+  for (const op of ops) {
+    const parts = op.path.split("/").slice(1).map((t) => t.replaceAll("~1", "/").replaceAll("~0", "~"));
+    const last = parts.pop();
+    let parent = doc;
+    for (const t of parts) {
+      parent = parent?.[Array.isArray(parent) ? Number(t) : t];
+      if (parent === undefined) throw new Error(`${where}: no ${op.path}`);
+    }
+    if (Array.isArray(parent)) {
+      const i = last === "-" ? parent.length : Number(last);
+      if (op.op === "add") parent.splice(i, 0, op.value);
+      else if (op.op === "replace") parent[i] = op.value;
+      else if (op.op === "remove") parent.splice(i, 1);
+      else throw new Error(`${where}: unsupported ${op.op}`);
+    } else {
+      if (op.op !== "add" && !(last in parent)) throw new Error(`${where}: ${op.op} of missing ${op.path}`);
+      if (op.op === "remove") delete parent[last];
+      else if (op.op === "add" || op.op === "replace") parent[last] = op.value;
+      else throw new Error(`${where}: unsupported ${op.op}`);
+    }
+  }
+};
+console.log("Negative suite (structural cases must be rejected by the schemas):");
+const cases = readdirSync(suiteDir).filter((f) => f.endsWith(".json")).sort();
+let structural = 0;
+for (const name of cases) {
+  const c = load(join(suiteDir, name));
+  const tag = `${c.rule}-`.replace(":", "-");
+  if (!name.startsWith(tag) || !c.description || !c.base) {
+    console.log(`  FAIL ${name}: needs a rule matching its name, a description and a base`);
+    problems++;
+    continue;
+  }
+  // Every patch must apply to its example, whatever the rule.
+  const docs = {};
+  try {
+    for (const [file, ops] of Object.entries(c.patch ?? {})) {
+      const doc = ex(`${c.base}/${file.replace(/^\.veltrix\//, "")}`);
+      patchDoc(doc, ops, name);
+      docs[file] = doc;
+    }
+  } catch (e) {
+    console.log(`  FAIL ${name}: ${e.message}`);
+    problems++;
+    continue;
+  }
+  if (!(c.rule.startsWith("S:") || c.rule === "G002") || c.raw) continue;
+  structural++;
+  const rejected = Object.entries(docs).some(([file, doc]) => check(kindOf(file), doc).length > 0);
   console.log(`  ${rejected ? "ok  " : "FAIL"} ${name}${rejected ? "" : " (was accepted)"}`);
   if (!rejected) problems++;
 }
+console.log(`  ${cases.length} cases, ${structural} checked by the schemas`);
 
 console.log(problems ? `\n${problems} problem(s)` : "\nAll schema checks passed");
 process.exit(problems ? 1 : 0);

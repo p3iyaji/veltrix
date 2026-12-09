@@ -1,0 +1,16 @@
+{
+  "rule": "S:anyOf",
+  "file": ".veltrix/project.json",
+  "pointer": "/build/dockerfile",
+  "description": "Paths are relative to the project.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "replace",
+        "path": "/build/dockerfile",
+        "value": "/etc/Dockerfile"
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "rule": "P005",
+  "description": "Two service containers with one name.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/stages/3/services/-",
+        "value": {
+          "name": "mysql",
+          "image": "catalogue:mysql-8.4"
+        }
+      }
+    ]
+  }
+}

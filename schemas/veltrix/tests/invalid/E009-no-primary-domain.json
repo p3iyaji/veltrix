@@ -1,0 +1,14 @@
+{
+  "rule": "E009",
+  "description": "No primary domain.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "replace",
+        "path": "/domains/0/primary",
+        "value": false
+      }
+    ]
+  }
+}

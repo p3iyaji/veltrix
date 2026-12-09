@@ -1,0 +1,8 @@
+{
+  "rule": "D003",
+  "description": "The selected line is past end of life.",
+  "base": "nextjs",
+  "context": {
+    "today": "2027-05-01"
+  }
+}

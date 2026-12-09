@@ -1,0 +1,14 @@
+{
+  "rule": "P009",
+  "description": "release_from names a stage that isn't a build.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/stages/5/release_from",
+        "value": "tests"
+      }
+    ]
+  }
+}

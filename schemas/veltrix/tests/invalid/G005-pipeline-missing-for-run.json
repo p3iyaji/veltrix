@@ -1,0 +1,8 @@
+{
+  "rule": "G005",
+  "description": "pipeline.json is required to start a run.",
+  "base": "laravel",
+  "delete": [
+    ".veltrix/pipeline.json"
+  ]
+}

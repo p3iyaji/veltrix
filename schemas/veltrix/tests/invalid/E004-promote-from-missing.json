@@ -1,0 +1,14 @@
+{
+  "rule": "E004",
+  "description": "Promotion from an environment with no file.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "replace",
+        "path": "/deploy/promote_from",
+        "value": "qa"
+      }
+    ]
+  }
+}

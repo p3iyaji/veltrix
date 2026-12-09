@@ -1,0 +1,8 @@
+{
+  "rule": "G003",
+  "description": "A key twice in one object.",
+  "base": "laravel",
+  "raw": {
+    ".veltrix/project.json": "{\"schema_version\":1,\"name\":\"a\",\"name\":\"b\"}"
+  }
+}

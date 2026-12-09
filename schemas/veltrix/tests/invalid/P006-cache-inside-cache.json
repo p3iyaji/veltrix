@@ -1,0 +1,17 @@
+{
+  "rule": "P006",
+  "description": "One cache path inside another.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/stages/0/cache",
+        "value": [
+          "vendor",
+          "vendor/bin"
+        ]
+      }
+    ]
+  }
+}

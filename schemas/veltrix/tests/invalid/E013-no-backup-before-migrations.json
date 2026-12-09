@@ -1,0 +1,14 @@
+{
+  "rule": "E013",
+  "description": "Production skips the backup before migrations.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "replace",
+        "path": "/services/mysql/backup/before_migrations",
+        "value": false
+      }
+    ]
+  }
+}

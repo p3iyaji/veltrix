@@ -1,0 +1,16 @@
+{
+  "rule": "P011",
+  "description": "A deployment with no build before it.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/stages/5/depends_on",
+        "value": [
+          "tests"
+        ]
+      }
+    ]
+  }
+}

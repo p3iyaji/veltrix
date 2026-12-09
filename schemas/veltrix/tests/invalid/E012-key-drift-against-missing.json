@@ -1,0 +1,14 @@
+{
+  "rule": "E012",
+  "description": "Key drift against an environment with no file.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "replace",
+        "path": "/policies/key_drift_against",
+        "value": "qa"
+      }
+    ]
+  }
+}

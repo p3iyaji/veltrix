@@ -1,0 +1,14 @@
+{
+  "rule": "E004",
+  "description": "An environment promoting from itself.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/staging.json": [
+      {
+        "op": "add",
+        "path": "/deploy/promote_from",
+        "value": "staging"
+      }
+    ]
+  }
+}

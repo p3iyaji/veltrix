@@ -1,0 +1,11 @@
+{
+  "rule": "G004",
+  "description": "A file over 1 MiB.",
+  "base": "laravel",
+  "raw": {
+    ".veltrix/pipeline.json": {
+      "repeat": " ",
+      "times": 1048577
+    }
+  }
+}

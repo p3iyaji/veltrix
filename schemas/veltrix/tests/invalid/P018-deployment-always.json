@@ -1,0 +1,16 @@
+{
+  "rule": "P018",
+  "description": "A deployment that runs even after failures.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/stages/7/when",
+        "value": {
+          "status": "always"
+        }
+      }
+    ]
+  }
+}

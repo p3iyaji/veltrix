@@ -1,0 +1,13 @@
+{
+  "rule": "R003",
+  "description": "A PHP app needs its package manager.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "remove",
+        "path": "/package_managers/php"
+      }
+    ]
+  }
+}

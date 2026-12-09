@@ -1,0 +1,14 @@
+{
+  "rule": "G002",
+  "description": "A project file from a newer VELTRIX.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "replace",
+        "path": "/schema_version",
+        "value": 2
+      }
+    ]
+  }
+}

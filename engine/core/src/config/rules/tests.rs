@@ -45,28 +45,13 @@ impl Case {
                 }
             }
         }
-        let mut repo = BTreeMap::new();
-        match name {
-            "laravel" => {
-                repo.insert(
-                    "composer.json".into(),
-                    br#"{"require":{"php":"^8.3"}}"#.to_vec(),
-                );
-                repo.insert(
-                    "package.json".into(),
-                    br#"{"engines":{"node":">=20"}}"#.to_vec(),
-                );
-            }
-            "nextjs" => {
-                repo.insert(
-                    "package.json".into(),
-                    br#"{"engines":{"node":">=20 <25"}}"#.to_vec(),
-                );
-            }
-            _ => {
-                repo.insert(".nvmrc".into(), b"22\n".to_vec());
-            }
-        }
+        // The repository each example passes in (schemas/veltrix/tests/bases.json).
+        let repo = bases()["repos"][name]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(p, v)| (p.clone(), v.as_str().unwrap().as_bytes().to_vec()))
+            .collect();
         Self {
             files,
             raw: BTreeMap::new(),
@@ -176,313 +161,6 @@ fn examples_pass_with_only_their_intended_warnings() {
 }
 
 type Edit = fn(&mut Case);
-
-/// For each rule, a change to an example that breaks it.
-const BREAKS: &[(&str, &str, Edit)] = &[
-    ("G001", "laravel", |c| {
-        c.file("project.json")["build"]["dockerfile"] = json!("../other/Dockerfile")
-    }),
-    ("G001", "laravel", |c| {
-        c.file("project.json")["migrations"]["paths"] = json!(["shared/migrations"]);
-        c.links_out.push("shared".into());
-    }),
-    ("G002", "laravel", |c| {
-        c.file("pipeline.json")["schema_version"] = json!(2)
-    }),
-    ("G003", "laravel", |c| {
-        c.raw.insert(
-            ".veltrix/project.json".into(),
-            br#"{"schema_version":1,"name":"a","name":"b"}"#.to_vec(),
-        );
-    }),
-    ("G004", "laravel", |c| {
-        c.raw
-            .insert(".veltrix/pipeline.json".into(), vec![b' '; 1024 * 1024 + 1]);
-    }),
-    ("G005", "laravel", |c| {
-        c.files.remove(".veltrix/dependencies.json");
-    }),
-    ("G005", "laravel", |c| {
-        c.files.remove(".veltrix/pipeline.json");
-    }),
-    ("R001", "laravel", |c| {
-        let w = c.file("project.json")["processes"]["workers"][0].clone();
-        c.file("project.json")["processes"]["workers"]
-            .as_array_mut()
-            .unwrap()
-            .push(w);
-    }),
-    ("R002", "laravel", |c| {
-        c.file("project.json")["migrations"]["release_task"] = json!("migrate-db")
-    }),
-    ("R002", "laravel", |c| {
-        c.file("project.json")["processes"]["release_tasks"][0]["touches_database"] = json!(false)
-    }),
-    ("R003", "laravel", |c| {
-        c.file("project.json")["package_managers"]
-            .as_object_mut()
-            .unwrap()
-            .remove("php");
-    }),
-    ("R003", "nextjs", |c| {
-        c.file("project.json")["package_managers"] = json!({})
-    }),
-    ("R004", "laravel", |c| {
-        c.file("project.json")["package_managers"]
-            .as_object_mut()
-            .unwrap()
-            .remove("node");
-    }),
-    ("R005", "nextjs", |c| {
-        c.file("project.json")["build"]
-            .as_object_mut()
-            .unwrap()
-            .remove("script");
-    }),
-    ("R006", "laravel", |c| {
-        c.file("project.json")["build"]["dockerfile"] = json!("docker/Dockerfile")
-    }),
-    ("R007", "laravel", |c| {
-        c.file("project.json")["migrations"]
-            .as_object_mut()
-            .unwrap()
-            .remove("release_task");
-    }),
-    ("D001", "laravel", |c| {
-        c.file("dependencies.json")["runtimes"]["php"]["selected"] = json!("8.2")
-    }),
-    ("D001", "nextjs", |c| {
-        c.file("dependencies.json")["runtimes"]["node"]["selected"] = json!("25")
-    }),
-    ("D001", "laravel", |c| {
-        c.file("dependencies.json")["runtimes"]["php"]["selected"] = json!("8.2.9")
-    }),
-    ("D002", "laravel", |c| {
-        c.file("dependencies.json")["runtimes"]["node"]["selected"] = json!("20")
-    }),
-    ("D002", "laravel", |c| {
-        c.file("dependencies.json")["runtimes"]["php"]["selected"] = json!("8.4.99")
-    }),
-    ("D003", "nextjs", |c| c.today = "2027-05-01".into()),
-    ("D004", "laravel", |c| {
-        c.file("dependencies.json")["catalogue_version"] = json!("2027.1.1")
-    }),
-    ("D005", "laravel", |c| {
-        c.file("dependencies.json")["services"][1]["role"] = json!("primary_database")
-    }),
-    ("D005", "laravel", |c| {
-        c.file("dependencies.json")["services"][1]["name"] = json!("mysql")
-    }),
-    ("D006", "laravel", |c| {
-        c.file("dependencies.json")["runtimes"]
-            .as_object_mut()
-            .unwrap()
-            .remove("php");
-    }),
-    ("D007", "laravel", |c| {
-        c.file("dependencies.json")["php_extensions"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!("made_up"));
-    }),
-    ("D008", "laravel", |c| {
-        c.repo.insert(
-            "composer.json".into(),
-            br#"{"require":{"php":"^8.4"}}"#.to_vec(),
-        );
-    }),
-    ("D008", "vite-spa", |c| {
-        c.repo.remove(".nvmrc");
-    }),
-    ("E001", "laravel", |c| {
-        c.file("environments/production.json")["name"] = json!("prod")
-    }),
-    ("E002", "laravel", |c| {
-        c.file("environments/production.json")["secrets"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({ "name": "APP_KEY" }));
-    }),
-    ("E003", "laravel", |c| {
-        c.file("environments/production.json")["variables"]["APP_KEY"] = json!("x")
-    }),
-    ("E004", "laravel", |c| {
-        c.file("environments/staging.json")["deploy"]["promote_from"] = json!("production")
-    }),
-    ("E004", "laravel", |c| {
-        c.file("environments/production.json")["deploy"]["promote_from"] = json!("qa")
-    }),
-    ("E004", "laravel", |c| {
-        c.file("environments/staging.json")["deploy"]["promote_from"] = json!("staging")
-    }),
-    ("E005", "laravel", |c| {
-        c.file("environments/production.json")["processes"]["workers"]["mailer"] =
-            json!({ "count": 1 })
-    }),
-    ("E006", "laravel", |c| {
-        c.file("environments/production.json")["services"]["postgres"] = json!({})
-    }),
-    ("E007", "laravel", |c| {
-        let env = c.file("environments/production.json");
-        env["services"]["mysql"]["connection_secret"] = json!("MAIL_PASSWORD");
-    }),
-    ("E008", "laravel", |c| {
-        c.file("environments/production.json")["deploy"]["method"] = json!("static")
-    }),
-    ("E008", "nextjs", |c| {
-        c.file("environments/production.json")["deploy"]["method"] = json!("release_directory")
-    }),
-    ("E008", "vite-spa", |c| {
-        c.file("environments/production.json")["deploy"]["method"] = json!("compose")
-    }),
-    ("E009", "laravel", |c| {
-        c.file("environments/production.json")["domains"][1]["primary"] = json!(true)
-    }),
-    ("E009", "laravel", |c| {
-        c.file("environments/production.json")["domains"][0]["primary"] = json!(false)
-    }),
-    ("E010", "laravel", |c| {
-        c.file("environments/staging.json")["proxy"]["tls"] = json!("none")
-    }),
-    ("E011", "laravel", |c| {
-        c.file("environments/production.json")["secrets"]
-            .as_array_mut()
-            .unwrap()
-            .pop();
-    }),
-    ("E011", "laravel", |c| {
-        c.file("environments/staging.json")["proxy"]["acme_email_secret"] = json!("ACME_EMAIL")
-    }),
-    ("E012", "laravel", |c| {
-        c.file("environments/production.json")["policies"]["key_drift_against"] = json!("qa")
-    }),
-    ("E013", "laravel", |c| {
-        c.file("environments/production.json")["policies"]["tests_failed"] = json!("warn")
-    }),
-    ("E013", "laravel", |c| {
-        c.file("environments/production.json")["services"]["mysql"]["backup"]["before_migrations"] =
-            json!(false)
-    }),
-    ("E013", "laravel", |c| {
-        c.file("environments/production.json")["policies"]["approval_expires"] = json!("48h")
-    }),
-    ("E014", "laravel", |c| {
-        c.file("environments/staging.json")["variables"]["SMTP_PASSWORD"] = json!("hunter2")
-    }),
-    ("E014", "laravel", |c| {
-        c.file("environments/staging.json")["variables"]["STRIPE_LIVE"] =
-            json!("sk9Qz4Lm2Xv7Rb1Tn8Wc3Ye6Hf5Jg0Kd");
-    }),
-    ("E014", "laravel", |c| {
-        c.file("environments/staging.json")["variables"]["SIGNING"] =
-            json!("9f86d081884c7d659a2feaa0c55ad015");
-    }),
-    ("P001", "laravel", |c| {
-        c.file("pipeline.json")["stages"][2]["id"] = json!("static-analysis")
-    }),
-    ("P002", "laravel", |c| {
-        c.file("pipeline.json")["stages"][1]["depends_on"] = json!(["setup"])
-    }),
-    ("P003", "laravel", |c| {
-        c.file("pipeline.json")["stages"][0]["depends_on"] = json!(["tests"])
-    }),
-    ("P003", "laravel", |c| {
-        c.file("pipeline.json")["stages"][0]["depends_on"] = json!(["install"])
-    }),
-    ("P004", "laravel", |c| {
-        c.file("pipeline.json")
-            .as_object_mut()
-            .unwrap()
-            .remove("defaults");
-        c.file("dependencies.json")["runtimes"]
-            .as_object_mut()
-            .unwrap()
-            .remove("php");
-    }),
-    ("P005", "laravel", |c| {
-        let s = c.file("pipeline.json")["stages"][3]["services"][0].clone();
-        c.file("pipeline.json")["stages"][3]["services"]
-            .as_array_mut()
-            .unwrap()
-            .push(s);
-    }),
-    ("P006", "laravel", |c| {
-        c.file("pipeline.json")["stages"][0]["cache"] = json!(["vendor", "vendor/bin"])
-    }),
-    ("P006", "laravel", |c| {
-        c.file("pipeline.json")["stages"][0]["cache"] = json!(["vendor", "./vendor/"])
-    }),
-    ("P007", "laravel", |c| {
-        c.file("pipeline.json")["stages"][3]["env"]["TEST_API_KEY"] = json!("x")
-    }),
-    ("P008", "laravel", |c| {
-        c.file("pipeline.json")["stages"][1]["artifacts"]["consumes"] = json!(["coverage"])
-    }),
-    ("P008", "laravel", |c| {
-        // A sibling's artefact isn't an ancestor's.
-        c.file("pipeline.json")["stages"][2]["artifacts"]["produces"] =
-            json!([{ "name": "audit", "path": "audit.json" }]);
-        c.file("pipeline.json")["stages"][3]["artifacts"]["consumes"] = json!(["audit"]);
-    }),
-    ("P009", "laravel", |c| {
-        c.file("pipeline.json")["stages"][5]["release_from"] = json!("tests")
-    }),
-    ("P010", "laravel", |c| {
-        c.file("pipeline.json")["stages"][3]["secrets"] =
-            json!(["TEST_API_KEY", { "name": "OTHER_KEY" }])
-    }),
-    ("P010", "nextjs", |c| {
-        c.file("pipeline.json")["stages"][3]["build_secrets"] = json!(["NPM_TOKEN"])
-    }),
-    ("P011", "laravel", |c| {
-        c.file("pipeline.json")["stages"][5]["depends_on"] = json!(["tests"])
-    }),
-    ("P012", "laravel", |c| {
-        c.file("pipeline.json")["stages"][5]["environment"] = json!("qa")
-    }),
-    ("P013", "laravel", |c| {
-        let pl = c.file("pipeline.json");
-        pl["stages"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({ "id": "build-2", "type": "image_build", "depends_on": ["tests"] }));
-        pl["stages"][5]["depends_on"] = json!(["build", "build-2"]);
-    }),
-    ("P014", "laravel", |c| {
-        c.file("pipeline.json")["stages"][7]["depends_on"] = json!(["build"])
-    }),
-    ("P015", "laravel", |c| {
-        c.file("pipeline.json")["stages"][7]["environment"] = json!("staging")
-    }),
-    ("P016", "vite-spa", |c| {
-        c.file("pipeline.json")["stages"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({ "id": "image", "type": "image_build", "depends_on": ["install"] }));
-    }),
-    ("P016", "laravel", |c| {
-        c.file("pipeline.json")["stages"][4] = json!({ "id": "build", "type": "static_build", "depends_on": ["tests"], "commands": ["npm run build"], "output": "public" });
-    }),
-    ("P017", "laravel", |c| {
-        c.file("pipeline.json")["stages"][6]["approval"]["required"] = json!(2)
-    }),
-    ("P018", "laravel", |c| {
-        c.file("pipeline.json")["stages"][7]["when"] = json!({ "status": "always" })
-    }),
-    ("P019", "laravel", |c| {
-        c.file("pipeline.json")["stages"][3]["network"] = json!("egress")
-    }),
-    ("P020", "laravel", |c| {
-        c.file("pipeline.json")["defaults"]["image"] = json!("php:8.4-cli")
-    }),
-    ("P020", "laravel", |c| {
-        c.file("pipeline.json")["stages"][3]["services"][0]["image"] = json!("mysql:8.4")
-    }),
-    ("P021", "laravel", |c| c.branches = vec!["develop".into()]),
-    ("P022", "laravel", |c| {
-        c.file("pipeline.json")["stages"].as_array_mut().unwrap().push(json!({ "id": "compat", "type": "compatibility_check", "level": 2, "targets": { "php": "8.5" } }));
-    }),
-];
 
 /// For each rule, a near miss: a change that looks like a break but isn't.
 const NEAR_MISSES: &[(&str, &str, Edit)] = &[
@@ -677,12 +355,115 @@ const NEAR_MISSES: &[(&str, &str, Edit)] = &[
     }),
 ];
 
+/// `schemas/veltrix/tests/bases.json`.
+fn bases() -> Value {
+    serde_json::from_slice(&std::fs::read(schemas_dir().join("veltrix/tests/bases.json")).unwrap())
+        .unwrap()
+}
+
+/// Applies RFC 6902 `add`, `remove` and `replace` operations (all the suite uses).
+fn patch(doc: &mut Value, ops: &[Value]) {
+    for op in ops {
+        let path = op["path"].as_str().unwrap();
+        let (parent, last) = path.rsplit_once('/').unwrap();
+        let last = last.replace("~1", "/").replace("~0", "~");
+        let target = doc
+            .pointer_mut(parent)
+            .unwrap_or_else(|| panic!("no {parent}"));
+        let value = op.get("value").cloned();
+        match (op["op"].as_str().unwrap(), target) {
+            ("add", Value::Array(a)) if last == "-" => a.push(value.unwrap()),
+            ("add", Value::Array(a)) => a.insert(last.parse().unwrap(), value.unwrap()),
+            ("replace", Value::Array(a)) => a[last.parse::<usize>().unwrap()] = value.unwrap(),
+            ("remove", Value::Array(a)) => {
+                a.remove(last.parse().unwrap());
+            }
+            ("add" | "replace", Value::Object(o)) => {
+                if op["op"] == "replace" {
+                    assert!(o.contains_key(&last), "replace of missing {path}");
+                }
+                o.insert(last, value.unwrap());
+            }
+            ("remove", Value::Object(o)) => {
+                assert!(o.remove(&last).is_some(), "remove of missing {path}");
+            }
+            (op, _) => panic!("unsupported {op} at {path}"),
+        }
+    }
+}
+
+impl Case {
+    /// A case of the negative suite (`schemas/veltrix/tests/invalid/*.json`, Config Spec §10.3).
+    fn from_suite(spec: &Value) -> Self {
+        let mut c = Self::example(spec["base"].as_str().unwrap());
+        if let Some(files) = spec["patch"].as_object() {
+            for (path, ops) in files {
+                patch(c.files.get_mut(path).unwrap(), ops.as_array().unwrap());
+            }
+        }
+        for path in spec["delete"].as_array().into_iter().flatten() {
+            c.files.remove(path.as_str().unwrap()).unwrap();
+        }
+        if let Some(raw) = spec["raw"].as_object() {
+            for (path, text) in raw {
+                let bytes = match text {
+                    Value::String(t) => t.as_bytes().to_vec(),
+                    r => r["repeat"]
+                        .as_str()
+                        .unwrap()
+                        .repeat(r["times"].as_u64().unwrap() as usize)
+                        .into_bytes(),
+                };
+                c.files.remove(path);
+                c.raw.insert(path.clone(), bytes);
+            }
+        }
+        let ctx = &spec["context"];
+        if let Some(repo) = ctx["repo"].as_object() {
+            for (path, text) in repo {
+                match text.as_str() {
+                    Some(t) => c.repo.insert(path.clone(), t.as_bytes().to_vec()),
+                    None => c.repo.remove(path),
+                };
+            }
+        }
+        for l in ctx["links_out"].as_array().into_iter().flatten() {
+            c.links_out.push(l.as_str().unwrap().to_owned());
+        }
+        if let Some(b) = ctx["branches"].as_array() {
+            c.branches = b.iter().map(|b| b.as_str().unwrap().to_owned()).collect();
+        }
+        if let Some(t) = ctx["today"].as_str() {
+            c.today = t.to_owned();
+        }
+        c
+    }
+}
+
+/// The negative suite: (file name, case).
+fn suite() -> Vec<(String, Value)> {
+    let dir = schemas_dir().join("veltrix/tests/invalid");
+    let mut out: Vec<(String, Value)> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| {
+            let p = e.unwrap().path();
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            let v: Value = serde_json::from_slice(&std::fs::read(&p).unwrap())
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            (name, v)
+        })
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
 #[test]
-fn every_rule_has_a_break_and_a_near_miss() {
+fn every_rule_has_a_negative_case_and_a_near_miss() {
+    let suite = suite();
     for r in RULES {
         assert!(
-            BREAKS.iter().any(|(id, _, _)| *id == r.id),
-            "no break for {}",
+            suite.iter().any(|(_, c)| c["rule"] == r.id),
+            "no negative case for {} in schemas/veltrix/tests/invalid",
             r.id
         );
         assert!(
@@ -701,23 +482,40 @@ fn every_rule_has_a_break_and_a_near_miss() {
 }
 
 #[test]
-fn each_break_is_found() {
-    for (i, (id, example, edit)) in BREAKS.iter().enumerate() {
-        let mut c = Case::example(example);
-        edit(&mut c);
-        let r = c.run();
-        let hits: Vec<&Finding> = r.findings.iter().filter(|f| f.rule == *id).collect();
+fn every_negative_case_fails_on_its_rule() {
+    let suite = suite();
+    assert!(suite.len() >= 100, "{} cases", suite.len());
+    for (name, spec) in &suite {
+        let id = spec["rule"].as_str().unwrap();
+        // File names start with the rule: `P010-…`, `S-additionalProperties-…`.
+        assert!(
+            name.starts_with(&format!("{}-", id.replace(':', "-"))),
+            "{name} is tagged {id}"
+        );
+        assert!(
+            spec["description"].as_str().is_some_and(|d| !d.is_empty()),
+            "{name}"
+        );
+        let r = Case::from_suite(spec).run();
+        // `file` and `pointer`, when given, say exactly where.
+        let hits: Vec<&Finding> = r
+            .findings
+            .iter()
+            .filter(|f| f.rule == id)
+            .filter(|f| spec["file"].as_str().is_none_or(|x| f.file == x))
+            .filter(|f| spec["pointer"].as_str().is_none_or(|x| f.pointer == x))
+            .collect();
         assert!(
             !hits.is_empty(),
-            "break {i} ({id}, {example}) not found:\n{}",
+            "{name}: no {id} finding there:\n{}",
             show(&r)
         );
-        let rule = find(id).unwrap();
+        let severity = find(id).map_or(Severity::Error, |r| r.severity);
         for f in hits {
-            assert_eq!(f.severity, rule.severity, "{id}");
+            assert_eq!(f.severity, severity, "{name}");
             assert!(
                 !f.message.is_empty() && f.message.ends_with(['.', '?']),
-                "{id}: {}",
+                "{name}: {}",
                 f.message
             );
         }

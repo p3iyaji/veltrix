@@ -1,0 +1,14 @@
+{
+  "rule": "E010",
+  "description": "No TLS on a staging environment with domains.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/staging.json": [
+      {
+        "op": "replace",
+        "path": "/proxy/tls",
+        "value": "none"
+      }
+    ]
+  }
+}

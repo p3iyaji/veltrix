@@ -1,0 +1,18 @@
+{
+  "rule": "S:oneOf",
+  "file": ".veltrix/pipeline.json",
+  "pointer": "/stages/4",
+  "description": "`commands` on an image_build stage.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/stages/4/commands",
+        "value": [
+          "x"
+        ]
+      }
+    ]
+  }
+}

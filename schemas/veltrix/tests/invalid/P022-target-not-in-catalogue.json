@@ -1,0 +1,21 @@
+{
+  "rule": "P022",
+  "description": "A level 2 target the catalogue doesn't have.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/stages/-",
+        "value": {
+          "id": "compat",
+          "type": "compatibility_check",
+          "level": 2,
+          "targets": {
+            "php": "8.5"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "rule": "D004",
+  "description": "A catalogue newer than this computer has.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/dependencies.json": [
+      {
+        "op": "replace",
+        "path": "/catalogue_version",
+        "value": "2027.1.1"
+      }
+    ]
+  }
+}

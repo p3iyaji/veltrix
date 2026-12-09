@@ -1,0 +1,14 @@
+{
+  "rule": "P017",
+  "description": "More than one approval in the MVP.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/stages/6/approval/required",
+        "value": 2
+      }
+    ]
+  }
+}

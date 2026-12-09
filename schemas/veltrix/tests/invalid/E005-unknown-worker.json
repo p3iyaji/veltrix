@@ -1,0 +1,16 @@
+{
+  "rule": "E005",
+  "description": "A worker override for a worker the project doesn't have.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "add",
+        "path": "/processes/workers/mailer",
+        "value": {
+          "count": 1
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "rule": "D002",
+  "description": "A patch newer than the catalogue's.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/dependencies.json": [
+      {
+        "op": "replace",
+        "path": "/runtimes/php/selected",
+        "value": "8.4.99"
+      }
+    ]
+  }
+}

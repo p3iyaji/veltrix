@@ -1,0 +1,14 @@
+{
+  "rule": "E014",
+  "description": "A variable holding a hex digest.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/environments/staging.json": [
+      {
+        "op": "add",
+        "path": "/variables/SIGNING",
+        "value": "9f86d081884c7d659a2feaa0c55ad015"
+      }
+    ]
+  }
+}

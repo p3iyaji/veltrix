@@ -1,0 +1,14 @@
+{
+  "rule": "E008",
+  "description": "release_directory is for Laravel only.",
+  "base": "nextjs",
+  "patch": {
+    ".veltrix/environments/production.json": [
+      {
+        "op": "replace",
+        "path": "/deploy/method",
+        "value": "release_directory"
+      }
+    ]
+  }
+}

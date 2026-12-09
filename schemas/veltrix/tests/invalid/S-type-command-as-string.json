@@ -1,0 +1,16 @@
+{
+  "rule": "S:type",
+  "file": ".veltrix/project.json",
+  "pointer": "/processes/workers/0/command",
+  "description": "Process commands are argv arrays, not strings.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/project.json": [
+      {
+        "op": "replace",
+        "path": "/processes/workers/0/command",
+        "value": "php artisan queue:work"
+      }
+    ]
+  }
+}

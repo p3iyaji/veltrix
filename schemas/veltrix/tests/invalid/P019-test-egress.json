@@ -1,0 +1,14 @@
+{
+  "rule": "P019",
+  "description": "A test stage that can reach the internet.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/stages/3/network",
+        "value": "egress"
+      }
+    ]
+  }
+}

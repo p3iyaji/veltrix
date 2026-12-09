@@ -1,0 +1,16 @@
+{
+  "rule": "P014",
+  "description": "Production promotes from staging, but staging isn't deployed first.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "replace",
+        "path": "/stages/7/depends_on",
+        "value": [
+          "build"
+        ]
+      }
+    ]
+  }
+}

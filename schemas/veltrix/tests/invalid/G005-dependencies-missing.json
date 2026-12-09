@@ -1,0 +1,8 @@
+{
+  "rule": "G005",
+  "description": "dependencies.json is required.",
+  "base": "laravel",
+  "delete": [
+    ".veltrix/dependencies.json"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "rule": "D005",
+  "description": "Two services with one name.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/dependencies.json": [
+      {
+        "op": "replace",
+        "path": "/services/1/name",
+        "value": "mysql"
+      }
+    ]
+  }
+}

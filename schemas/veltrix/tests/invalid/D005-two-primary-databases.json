@@ -1,0 +1,14 @@
+{
+  "rule": "D005",
+  "description": "Two primary databases.",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/dependencies.json": [
+      {
+        "op": "replace",
+        "path": "/services/1/role",
+        "value": "primary_database"
+      }
+    ]
+  }
+}
