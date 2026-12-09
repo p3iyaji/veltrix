@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// All JSON lines of the newest log file, once one matching `pred` has been written.
 fn wait_for_line(home: &Home, pred: impl Fn(&Value) -> bool) -> Vec<Value> {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + common::PATIENCE;
     loop {
         let lines: Vec<Value> = veltrix_core::logging::newest_log(&home.logs())
             .and_then(|p| std::fs::read_to_string(p).ok())

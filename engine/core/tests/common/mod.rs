@@ -7,6 +7,13 @@ use std::time::{Duration, Instant};
 
 pub const ENGINE: &str = env!("CARGO_BIN_EXE_veltrix-engine");
 
+/// How long tests wait for an engine to start, stop or write something. Generous: GitHub's
+/// Windows runners, starting several freshly built engines at once (each scanned before it
+/// runs), have taken more than 10 s (#88, #92, #98). A healthy engine answers in well under a
+/// second, so the wait only matters when something is slow.
+#[allow(dead_code)]
+pub const PATIENCE: Duration = Duration::from_secs(60);
+
 pub struct Home(pub PathBuf);
 
 impl Home {
@@ -107,7 +114,8 @@ impl Drop for Engine {
 }
 
 pub fn wait_for_info(path: &Path, pid: u32) -> String {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let started = Instant::now();
+    let deadline = started + PATIENCE;
     loop {
         if let Ok(text) = std::fs::read_to_string(path)
             && text.contains(&format!("\"pid\": {pid},"))
@@ -116,14 +124,15 @@ pub fn wait_for_info(path: &Path, pid: u32) -> String {
         }
         assert!(
             Instant::now() < deadline,
-            "engine.json for PID {pid} did not appear"
+            "engine.json for PID {pid} did not appear within {:?}",
+            started.elapsed()
         );
         std::thread::sleep(Duration::from_millis(50));
     }
 }
 
 pub fn wait_exit(mut child: Child) -> (i32, String) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + PATIENCE;
     loop {
         if let Some(status) = child.try_wait().unwrap() {
             let mut err = String::new();

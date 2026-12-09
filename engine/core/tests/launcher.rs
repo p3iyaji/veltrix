@@ -16,6 +16,8 @@ use veltrix_core::launcher::{Launcher, Status};
 fn launcher(home: &Home) -> Launcher {
     let mut l = Launcher::new(PathBuf::from(ENGINE), "test");
     l.env = Some(home.env());
+    // The product waits 5 s (START_TIMEOUT); tests allow for slow CI runners.
+    l.start_timeout = common::PATIENCE;
     l
 }
 
@@ -43,7 +45,7 @@ fn kill(pid: u32) {
 
 fn wait_gone(home: &Home, pid: u32) {
     // A killed engine leaves engine.json; wait until its endpoint stops answering instead.
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + common::PATIENCE;
     while Instant::now() < deadline {
         let alive = if cfg!(windows) {
             std::process::Command::new("tasklist")
@@ -78,7 +80,7 @@ async fn spawns_when_none_runs_then_reuses_it() {
         first.child.is_some(),
         "no engine was running, so one was started"
     );
-    assert!(start.elapsed() < Duration::from_secs(5));
+    assert!(start.elapsed() < common::PATIENCE);
     assert_eq!(first.client.hello.state, "ready");
     assert_eq!(first.client.hello.protocol, "1.0");
 
