@@ -81,7 +81,7 @@ mod tests {
             "AUDIT_",
             "DISCOVERY_",
         ];
-        // Git's own environment variables share the GIT_ prefix but aren't error codes.
+        // Environment variables can share a code prefix (GIT_, DB_, SSH_) but aren't error codes.
         let not_codes = [
             "GIT_ASKPASS",
             "GIT_CEILING_DIRECTORIES",
@@ -92,6 +92,12 @@ mod tests {
             "GIT_PROXY_COMMAND",
             "GIT_SSH_COMMAND",
             "GIT_TERMINAL_PROMPT",
+            // Application environment variables that discovery classifies (E15-03).
+            "DB_DATABASE",
+            "DB_HOST",
+            "DB_PASSWORD",
+            "DB_PORT",
+            "SSH_PRIVATE_KEY",
         ];
         let mut missing = Vec::new();
         while let Some(dir) = stack.pop() {
