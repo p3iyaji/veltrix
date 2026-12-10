@@ -1,0 +1,62 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "core.php-runtime",
+  "version": "1.0.0",
+  "pack": "core",
+  "description": "The PHP version a project asks for: composer.json's require.php and config.platform.php, and .php-version / .tool-versions.",
+  "applies_when": {
+    "any": [
+      {
+        "file": "composer.json"
+      },
+      {
+        "file": ".php-version"
+      },
+      {
+        "file": ".tool-versions"
+      }
+    ]
+  },
+  "facts": [
+    {
+      "fact": "runtime.php.constraint",
+      "from": {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/require/php"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "runtime.php.platform",
+      "from": {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/config/platform/php"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "runtime.php.version_file",
+      "from": {
+        "text": {
+          "file": ".php-version",
+          "pattern": "^\\s*([0-9][0-9.]*)"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "runtime.php.version_file",
+      "from": {
+        "text": {
+          "file": ".tool-versions",
+          "pattern": "(?m)^php\\s+([0-9][0-9.]*)"
+        }
+      },
+      "confidence": "high"
+    }
+  ]
+}

@@ -5,5 +5,11 @@
 //! reads secret values (SR-04, Discovery Spec §4).
 //!
 //! - [`index`]: the bounded, safe walk that classifies the project's files (§5; E14-01).
+//! - [`detectors`]: declarative detectors that turn files into facts (§6; E14-02), with the
+//!   safe readers they use: [`formats`] (JSON, TOML), [`yaml`] and [`env`].
 
+pub mod detectors;
+pub mod env;
+pub mod formats;
 pub mod index;
+pub mod yaml;

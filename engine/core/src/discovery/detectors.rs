@@ -1,0 +1,709 @@
+//! Declarative detectors (Discovery Spec §6; E14-02, owner decisions 2026-12-10).
+//!
+//! Packs describe what to look for as JSON (`packs/<pack>/detectors/*.json`), embedded in the
+//! engine at compile time and checked against `schemas/discovery/v1/detector.schema.json` and
+//! by [`Detector::parse`] (patterns anchored and bounded, globs and pointers valid). A detector
+//! applies when its `applies_when` holds, then emits facts: a fixed `value` when its `when`
+//! holds, or a value read `from` a file.
+//!
+//! **Matchers** read only files in the [`Index`], within its limits:
+//! - `file`: a path or glob exists;
+//! - `json` / `toml` / `yaml`: the value at a JSON Pointer exists, equals a value, or (a
+//!   string) matches a pattern; as `from`, that value;
+//! - `text`: an anchored pattern matches in the first 1 MiB of a file; as `from`, the first
+//!   capture;
+//! - `lock`: a lock-file parser (E14-03) finds a package; as `from`, its resolved version;
+//! - `env_example`: a variable is named in an env example file; as `from`, its example value;
+//! - `any` / `all` / `not`.
+//!
+//! Each fact records where it came from (file, pointer, line), the detector, and the
+//! confidence. A detector that runs past its time, or a file that can't be read, adds a note
+//! rather than stopping discovery.
+
+use std::collections::{BTreeMap, HashMap};
+use std::time::{Duration, Instant};
+
+use globset::GlobBuilder;
+use regex::{Regex, RegexBuilder};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::index::{Category, Index};
+use super::{env, formats, yaml};
+
+/// The detector schema.
+pub const SCHEMA: &str = include_str!("../../../../schemas/discovery/v1/detector.schema.json");
+
+/// Every detector shipped with the engine: (path, JSON).
+pub const BUILT_IN: &[(&str, &str)] = &[
+    (
+        "packs/core/detectors/node-runtime.json",
+        include_str!("../../../../packs/core/detectors/node-runtime.json"),
+    ),
+    (
+        "packs/core/detectors/php-runtime.json",
+        include_str!("../../../../packs/core/detectors/php-runtime.json"),
+    ),
+];
+
+/// How long one detector may take (§4).
+pub const DETECTOR_TIME: Duration = Duration::from_secs(10);
+/// How much of a file the `text` matcher reads (§6.1).
+pub const TEXT_LIMIT: usize = 1 << 20;
+/// Longest pattern a detector may use.
+pub const MAX_PATTERN: usize = 500;
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Detector {
+    /// For editors; ignored.
+    #[serde(default, rename = "$schema")]
+    pub schema: Option<String>,
+    pub id: String,
+    pub version: String,
+    pub pack: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub applies_when: Option<Matcher>,
+    pub facts: Vec<FactRule>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FactRule {
+    pub fact: String,
+    #[serde(default)]
+    pub value: Option<Value>,
+    #[serde(default)]
+    pub from: Option<Matcher>,
+    #[serde(default)]
+    pub when: Option<Matcher>,
+    pub confidence: Confidence,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Confidence {
+    High,
+    Medium,
+    Low,
+}
+
+impl Confidence {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ValueAt {
+    pub file: String,
+    pub pointer: String,
+    #[serde(default)]
+    pub exists: Option<bool>,
+    #[serde(default)]
+    pub equals: Option<Value>,
+    #[serde(default)]
+    pub matches: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextMatch {
+    pub file: String,
+    pub pattern: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LockQuery {
+    pub parser: String,
+    pub package: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnvQuery {
+    pub name: String,
+    /// One file; by default every env example file in the index.
+    #[serde(default)]
+    pub file: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Matcher {
+    File(String),
+    Json(ValueAt),
+    Toml(ValueAt),
+    Yaml(ValueAt),
+    Text(TextMatch),
+    Lock(LockQuery),
+    EnvExample(EnvQuery),
+    Any(Vec<Matcher>),
+    All(Vec<Matcher>),
+    Not(Box<Matcher>),
+}
+
+/// What a lock-file parser found (E14-03).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LockHit {
+    pub version: String,
+    pub file: String,
+    pub line: Option<usize>,
+}
+
+/// Lock-file parsers, by name (`composer_lock`, `npm_lock`, …).
+pub trait LockParsers {
+    /// Whether this parser exists.
+    fn has(&self, parser: &str) -> bool;
+    /// `package` as the lock files in `index` resolve it.
+    fn query(&self, index: &Index, parser: &str, package: &str) -> Option<LockHit>;
+}
+
+/// No lock-file parsers: every `lock` query finds nothing, and the run notes it (until E14-03).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoLockParsers;
+
+impl LockParsers for NoLockParsers {
+    fn has(&self, _: &str) -> bool {
+        false
+    }
+    fn query(&self, _: &Index, _: &str, _: &str) -> Option<LockHit> {
+        None
+    }
+}
+
+/// A fact (§6.3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fact {
+    pub fact: String,
+    pub value: Value,
+    pub file: Option<String>,
+    pub pointer: Option<String>,
+    pub line: Option<usize>,
+    /// `id@version`.
+    pub detector: String,
+    pub confidence: Confidence,
+}
+
+impl Fact {
+    pub fn json(&self) -> Value {
+        let source = self.file.as_ref().map(|f| {
+            let mut s = json!({ "file": f });
+            if let Some(p) = &self.pointer {
+                s["pointer"] = json!(p);
+            }
+            if let Some(l) = self.line {
+                s["line"] = json!(l);
+            }
+            s
+        });
+        json!({
+            "fact": self.fact,
+            "value": self.value,
+            "source": source,
+            "detector": self.detector,
+            "confidence": self.confidence.as_str(),
+        })
+    }
+}
+
+/// Something a run couldn't do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Note {
+    pub detector: String,
+    pub message: String,
+}
+
+/// What the detectors found.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Found {
+    pub facts: Vec<Fact>,
+    pub notes: Vec<Note>,
+}
+
+fn valid_pointer(p: &str) -> bool {
+    p.is_empty()
+        || (p.starts_with('/') && !p.contains("~2") && {
+            let mut ok = true;
+            let b = p.as_bytes();
+            for (i, c) in b.iter().enumerate() {
+                if *c == b'~' && !matches!(b.get(i + 1), Some(b'0' | b'1')) {
+                    ok = false;
+                }
+            }
+            ok
+        })
+}
+
+/// A pattern as a detector may use it: anchored (`^…`, optionally after inline flags such as
+/// `(?m)`), at most [`MAX_PATTERN`] characters, compiled with a size limit. Rust's `regex`
+/// is linear-time, so no pattern can backtrack catastrophically.
+pub fn pattern(p: &str) -> Result<Regex, String> {
+    if p.len() > MAX_PATTERN {
+        return Err(format!(
+            "the pattern is longer than {MAX_PATTERN} characters"
+        ));
+    }
+    let mut rest = p;
+    while let Some(r) = rest.strip_prefix("(?") {
+        let Some(end) = r.find(')') else { break };
+        if !r[..end]
+            .chars()
+            .all(|c| matches!(c, 'i' | 'm' | 's' | 'x' | 'U' | '-'))
+        {
+            break;
+        }
+        rest = &r[end + 1..];
+    }
+    if !rest.starts_with('^') {
+        return Err(format!("the pattern `{p}` must be anchored with ^"));
+    }
+    RegexBuilder::new(p)
+        .size_limit(1 << 20)
+        .dfa_size_limit(1 << 20)
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+fn check(m: &Matcher, errs: &mut Vec<String>, at: &str) {
+    let path_ok =
+        |f: &str| !f.is_empty() && !f.starts_with('/') && !f.split('/').any(|p| p == "..");
+    match m {
+        Matcher::File(f) => {
+            if !path_ok(f) {
+                errs.push(format!(
+                    "{at}: `{f}` must be a relative path inside the project"
+                ));
+            } else if let Err(e) = GlobBuilder::new(f).literal_separator(true).build() {
+                errs.push(format!("{at}: `{f}`: {e}"));
+            }
+        }
+        Matcher::Json(v) | Matcher::Toml(v) | Matcher::Yaml(v) => {
+            if !path_ok(&v.file) {
+                errs.push(format!(
+                    "{at}: `{}` must be a relative path inside the project",
+                    v.file
+                ));
+            }
+            if !valid_pointer(&v.pointer) {
+                errs.push(format!("{at}: `{}` isn't a JSON Pointer", v.pointer));
+            }
+            if let Some(p) = &v.matches
+                && let Err(e) = pattern(p)
+            {
+                errs.push(format!("{at}: {e}"));
+            }
+        }
+        Matcher::Text(t) => {
+            if !path_ok(&t.file) {
+                errs.push(format!(
+                    "{at}: `{}` must be a relative path inside the project",
+                    t.file
+                ));
+            }
+            if let Err(e) = pattern(&t.pattern) {
+                errs.push(format!("{at}: {e}"));
+            }
+        }
+        Matcher::Lock(_) | Matcher::EnvExample(_) => {}
+        Matcher::Any(ms) | Matcher::All(ms) => {
+            if ms.is_empty() {
+                errs.push(format!("{at}: an empty combinator"));
+            }
+            for (i, m) in ms.iter().enumerate() {
+                check(m, errs, &format!("{at}/{i}"));
+            }
+        }
+        Matcher::Not(m) => check(m, errs, &format!("{at}/not")),
+    }
+}
+
+impl Detector {
+    /// Reads and checks a detector: its schema, then what the schema can't say.
+    pub fn parse(text: &str) -> Result<Self, Vec<String>> {
+        let raw: Value = serde_json::from_str(text).map_err(|e| vec![e.to_string()])?;
+        let schema: Value = serde_json::from_str(SCHEMA).map_err(|e| vec![e.to_string()])?;
+        let problems: Vec<String> = crate::validate::validate(&schema, &schema, &raw)
+            .into_iter()
+            .map(|v| {
+                format!(
+                    "{} {}",
+                    if v.path.is_empty() { "/" } else { &v.path },
+                    v.message
+                )
+            })
+            .collect();
+        if !problems.is_empty() {
+            return Err(problems);
+        }
+        let d: Self = serde_json::from_value(raw).map_err(|e| vec![e.to_string()])?;
+        let mut errs = Vec::new();
+        if !d.id.starts_with(&format!("{}.", d.pack)) {
+            errs.push(format!(
+                "the id `{}` must start with the pack, `{}.`",
+                d.id, d.pack
+            ));
+        }
+        if let Some(m) = &d.applies_when {
+            check(m, &mut errs, "/applies_when");
+        }
+        for (i, f) in d.facts.iter().enumerate() {
+            let at = format!("/facts/{i}");
+            if f.value.is_some() == f.from.is_some() {
+                errs.push(format!("{at}: give exactly one of `value` and `from`"));
+            }
+            if f.value.is_some() && f.when.is_none() {
+                errs.push(format!("{at}: a fixed `value` needs a `when`"));
+            }
+            if let Some(m) = &f.from {
+                if matches!(
+                    m,
+                    Matcher::Any(_) | Matcher::All(_) | Matcher::Not(_) | Matcher::File(_)
+                ) {
+                    errs.push(format!("{at}/from: reads a value only from json, toml, yaml, text, lock or env_example"));
+                }
+                check(m, &mut errs, &format!("{at}/from"));
+            }
+            if let Some(m) = &f.when {
+                check(m, &mut errs, &format!("{at}/when"));
+            }
+        }
+        if errs.is_empty() { Ok(d) } else { Err(errs) }
+    }
+
+    /// `id@version`.
+    pub fn name(&self) -> String {
+        format!("{}@{}", self.id, self.version)
+    }
+}
+
+/// The built-in detectors, read and checked.
+pub fn built_in() -> Result<Vec<Detector>, String> {
+    BUILT_IN
+        .iter()
+        .map(|(path, text)| Detector::parse(text).map_err(|e| format!("{path}: {}", e.join("; "))))
+        .collect()
+}
+
+/// A parsed file, as a matcher sees it.
+#[derive(Debug, Clone)]
+enum Doc {
+    Value {
+        value: Value,
+        lines: Option<BTreeMap<String, usize>>,
+    },
+    Text(String),
+}
+
+/// Where a matcher matched, and the value it read.
+#[derive(Debug, Clone, PartialEq)]
+struct Hit {
+    file: Option<String>,
+    pointer: Option<String>,
+    line: Option<usize>,
+    value: Value,
+}
+
+impl Hit {
+    fn bare() -> Self {
+        Self {
+            file: None,
+            pointer: None,
+            line: None,
+            value: Value::Null,
+        }
+    }
+}
+
+/// One run of the detectors over an index.
+struct Run<'a> {
+    index: &'a Index,
+    locks: &'a dyn LockParsers,
+    /// Parsed files by (format, path); `Err` notes why a file couldn't be read.
+    docs: HashMap<(&'static str, String), Result<Doc, String>>,
+    notes: Vec<Note>,
+    detector: String,
+    deadline: Instant,
+}
+
+impl Run<'_> {
+    fn note(&mut self, message: String) {
+        let n = Note {
+            detector: self.detector.clone(),
+            message,
+        };
+        if !self.notes.contains(&n) {
+            self.notes.push(n);
+        }
+    }
+
+    fn doc(&mut self, format: &'static str, path: &str) -> Option<Doc> {
+        let key = (format, path.to_owned());
+        if !self.docs.contains_key(&key) {
+            let parsed = match self.index.get(path) {
+                None => Err(String::new()),
+                Some(e) if e.too_large => Err(format!("`{path}` is too large to read")),
+                Some(_) => match self.index.read(path) {
+                    None => Err(format!("`{path}` couldn't be read")),
+                    Some(bytes) => parse(format, &bytes)
+                        .map_err(|e| format!("`{path}` couldn't be read as {format}: {e}")),
+                },
+            };
+            self.docs.insert(key.clone(), parsed);
+        }
+        match self.docs.get(&key) {
+            Some(Ok(d)) => Some(d.clone()),
+            Some(Err(e)) if !e.is_empty() => {
+                let e = e.clone();
+                self.note(e);
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// Evaluates `m`: where it matched, or `None`.
+    fn eval(&mut self, m: &Matcher) -> Option<Hit> {
+        if Instant::now() >= self.deadline {
+            return None;
+        }
+        match m {
+            Matcher::File(f) => {
+                if self.index.get(f).is_some() {
+                    return Some(Hit {
+                        file: Some(f.clone()),
+                        ..Hit::bare()
+                    });
+                }
+                let glob = GlobBuilder::new(f)
+                    .literal_separator(true)
+                    .build()
+                    .ok()?
+                    .compile_matcher();
+                self.index
+                    .entries
+                    .iter()
+                    .find(|e| glob.is_match(&e.path))
+                    .map(|e| Hit {
+                        file: Some(e.path.clone()),
+                        ..Hit::bare()
+                    })
+            }
+            Matcher::Json(v) => self.value_at("json", v),
+            Matcher::Toml(v) => self.value_at("toml", v),
+            Matcher::Yaml(v) => self.value_at("yaml", v),
+            Matcher::Text(t) => {
+                let Some(Doc::Text(text)) = self.doc("text", &t.file) else {
+                    return None;
+                };
+                let re = pattern(&t.pattern).ok()?;
+                let caps = re.captures(&text)?;
+                let m = caps.get(1).or_else(|| caps.get(0))?;
+                let line = text[..m.start()].matches('\n').count() + 1;
+                Some(Hit {
+                    file: Some(t.file.clone()),
+                    pointer: None,
+                    line: Some(line),
+                    value: Value::String(m.as_str().to_owned()),
+                })
+            }
+            Matcher::Lock(q) => {
+                if !self.locks.has(&q.parser) {
+                    self.note(format!(
+                        "the {} lock-file parser isn't available yet",
+                        q.parser
+                    ));
+                    return None;
+                }
+                self.locks
+                    .query(self.index, &q.parser, &q.package)
+                    .map(|h| Hit {
+                        file: Some(h.file),
+                        pointer: None,
+                        line: h.line,
+                        value: Value::String(h.version),
+                    })
+            }
+            Matcher::EnvExample(q) => {
+                let files: Vec<String> = match &q.file {
+                    Some(f) => vec![f.clone()],
+                    None => self
+                        .index
+                        .entries
+                        .iter()
+                        .filter(|e| e.category == Category::EnvExample)
+                        .map(|e| e.path.clone())
+                        .collect(),
+                };
+                for f in files {
+                    // Only example files: a real `.env` keeps its values to itself.
+                    if self
+                        .index
+                        .get(&f)
+                        .is_none_or(|e| e.category != Category::EnvExample)
+                    {
+                        continue;
+                    }
+                    let Some(Doc::Text(text)) = self.doc("text", &f) else {
+                        continue;
+                    };
+                    if let Some(v) = env::parse(&text, false)
+                        .into_iter()
+                        .find(|v| v.name == q.name)
+                    {
+                        return Some(Hit {
+                            file: Some(f),
+                            pointer: None,
+                            line: Some(v.line),
+                            value: Value::String(v.value.unwrap_or_default()),
+                        });
+                    }
+                }
+                None
+            }
+            Matcher::Any(ms) => ms.iter().find_map(|m| self.eval(m)),
+            Matcher::All(ms) => {
+                let mut first = None;
+                for m in ms {
+                    let h = self.eval(m)?;
+                    first.get_or_insert(h);
+                }
+                first
+            }
+            Matcher::Not(m) => match self.eval(m) {
+                Some(_) => None,
+                None => Some(Hit::bare()),
+            },
+        }
+    }
+
+    fn value_at(&mut self, format: &'static str, v: &ValueAt) -> Option<Hit> {
+        let Some(Doc::Value { value, lines }) = self.doc(format, &v.file) else {
+            return None;
+        };
+        let found = value.pointer(&v.pointer);
+        let ok = match (found, v.exists, &v.equals, &v.matches) {
+            (None, Some(false), _, _) => true,
+            (None, _, _, _) => false,
+            (Some(_), Some(false), _, _) => false,
+            (Some(x), _, Some(want), _) => x == want,
+            (Some(x), _, _, Some(p)) => x
+                .as_str()
+                .is_some_and(|s| pattern(p).is_ok_and(|re| re.is_match(s))),
+            (Some(_), _, _, _) => true,
+        };
+        if !ok {
+            return None;
+        }
+        let line = match (format, &lines) {
+            ("yaml", Some(l)) => l.get(&v.pointer).copied(),
+            ("json", _) => self
+                .index
+                .read(&v.file)
+                .and_then(|b| formats::json_line(&b, &v.pointer)),
+            _ => None,
+        };
+        Some(Hit {
+            file: Some(v.file.clone()),
+            pointer: Some(v.pointer.clone()),
+            line,
+            value: found.cloned().unwrap_or(Value::Null),
+        })
+    }
+}
+
+fn parse(format: &str, bytes: &[u8]) -> Result<Doc, String> {
+    match format {
+        "json" => formats::json(bytes).map(|value| Doc::Value { value, lines: None }),
+        "toml" => {
+            let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+            formats::toml(text).map(|value| Doc::Value { value, lines: None })
+        }
+        "yaml" => {
+            let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+            yaml::parse(text).map(|p| Doc::Value {
+                value: p.value,
+                lines: Some(p.lines),
+            })
+        }
+        _ => {
+            let cut = &bytes[..bytes.len().min(TEXT_LIMIT)];
+            Ok(Doc::Text(String::from_utf8_lossy(cut).into_owned()))
+        }
+    }
+}
+
+/// Runs `detectors` over `index`, each within [`DETECTOR_TIME`] (`time` in tests).
+pub fn run(
+    index: &Index,
+    detectors: &[Detector],
+    locks: &dyn LockParsers,
+    time: Duration,
+) -> Found {
+    let mut r = Run {
+        index,
+        locks,
+        docs: HashMap::new(),
+        notes: Vec::new(),
+        detector: String::new(),
+        deadline: Instant::now(),
+    };
+    let mut facts = Vec::new();
+    for d in detectors {
+        r.detector = d.name();
+        r.deadline = Instant::now() + time;
+        if let Some(gate) = &d.applies_when
+            && r.eval(gate).is_none()
+        {
+            continue;
+        }
+        for rule in &d.facts {
+            if Instant::now() >= r.deadline {
+                r.note(format!(
+                    "stopped after {} s; its remaining facts are missing",
+                    time.as_secs()
+                ));
+                break;
+            }
+            let when = match &rule.when {
+                None => Some(Hit::bare()),
+                Some(m) => r.eval(m),
+            };
+            let Some(when) = when else { continue };
+            let hit = match (&rule.value, &rule.from) {
+                (Some(v), _) => Some(Hit {
+                    value: v.clone(),
+                    ..when
+                }),
+                (None, Some(m)) => r.eval(m),
+                (None, None) => None,
+            };
+            if let Some(h) = hit {
+                facts.push(Fact {
+                    fact: rule.fact.clone(),
+                    value: h.value,
+                    file: h.file,
+                    pointer: h.pointer,
+                    line: h.line,
+                    detector: d.name(),
+                    confidence: rule.confidence,
+                });
+            }
+        }
+    }
+    Found {
+        facts,
+        notes: r.notes,
+    }
+}
+
+#[cfg(test)]
+mod tests;
