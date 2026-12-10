@@ -12,6 +12,8 @@ RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
 # 2. PHP dependencies, from composer.lock only, on the runtime base so platform checks are real.
 FROM base AS vendor
 COPY --from={{composer_image}} /usr/bin/composer /usr/local/bin/composer
+# Composer unpacks its downloads with zip; only this build stage gets it.
+RUN install-php-extensions zip
 WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --prefer-dist --no-progress --no-scripts --no-autoloader
