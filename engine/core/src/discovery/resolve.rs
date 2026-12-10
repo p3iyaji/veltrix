@@ -695,6 +695,8 @@ pub fn resolve(input: &Input<'_>) -> Profile {
     if p.fields.get("framework").and_then(|f| f.value.as_ref()) == Some(&json!("laravel")) {
         super::laravel::propose(&mut p);
     }
+    // Environment variables and secrets (E15-03).
+    super::envvars::propose(input.index, &mut p);
     p
 }
 

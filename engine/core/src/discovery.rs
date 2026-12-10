@@ -11,6 +11,8 @@
 //!   detectors' `lock` matcher.
 //! - [`resolve`]: facts into a proposed profile, with provenance, confidence, candidates and
 //!   what needs confirming (§7, §8; E14-04).
+//! - [`envvars`]: environment variables and secrets for the environment skeletons (§12;
+//!   E15-03).
 //! - [`laravel`]: the Laravel pack's resolver: processes and services (§9.2–§9.3; E15-02).
 //! - [`monorepo`]: workspaces and their app candidates (§8.4; E14-06).
 //! - [`hostile`]: the hostile fixtures discovery is tested against (§19.2; E14-08).
@@ -19,6 +21,7 @@
 
 pub mod detectors;
 pub mod env;
+pub mod envvars;
 pub mod formats;
 pub mod hostile;
 pub mod index;
