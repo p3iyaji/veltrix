@@ -35,6 +35,7 @@
     "framework": "laravel",
     "framework.version_constraint": "^12.0",
     "framework.version_locked": "12.74.0",
+    "http.trust_proxies": true,
     "migrations": {
       "paths": [
         "database/migrations"
@@ -144,5 +145,6 @@
     "services.redis"
   ],
   "warnings": [],
+  "code_changes": [],
   "known_wrong": {}
 }

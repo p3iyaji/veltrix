@@ -148,6 +148,8 @@ pub struct Profile {
     pub notes: Vec<String>,
     /// Warnings with their catalogue codes, from packs (`DISCOVERY_OCTANE_UNSUPPORTED`).
     pub warnings: Vec<(String, String)>,
+    /// Proposed changes to the app's own files (trusted proxies, E15-08).
+    pub code_changes: Vec<super::proxies::CodeChange>,
 }
 
 impl Profile {
@@ -694,6 +696,8 @@ pub fn resolve(input: &Input<'_>) -> Profile {
     // The framework's pack proposes processes and services (E15-02).
     if p.fields.get("framework").and_then(|f| f.value.as_ref()) == Some(&json!("laravel")) {
         super::laravel::propose(&mut p);
+        // Trusted proxies and the CSRF rename (E15-08).
+        super::proxies::propose(input.index, &mut p);
     }
     // Environment variables and secrets (E15-03).
     super::envvars::propose(input.index, &mut p);

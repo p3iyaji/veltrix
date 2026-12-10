@@ -99,6 +99,14 @@
     "services",
     "services.primary_database"
   ],
-  "warnings": [],
+  "warnings": [
+    "DISCOVERY_TRUST_PROXIES_MISSING"
+  ],
+  "code_changes": [
+    {
+      "id": "laravel.trust_proxies",
+      "file": "app/Http/Middleware/TrustProxies.php"
+    }
+  ],
   "known_wrong": {}
 }

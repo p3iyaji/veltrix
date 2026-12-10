@@ -39,6 +39,7 @@
     "framework": "laravel",
     "framework.version_constraint": "^13.0",
     "framework.version_locked": "13.44.0",
+    "http.csrf.validate_csrf_token": true,
     "migrations": {
       "paths": [
         "database/migrations"
@@ -146,6 +147,15 @@
     "services.primary_database",
     "services.redis"
   ],
-  "warnings": [],
+  "warnings": [
+    "DISCOVERY_CSRF_RENAMED",
+    "DISCOVERY_TRUST_PROXIES_MISSING"
+  ],
+  "code_changes": [
+    {
+      "id": "laravel.trust_proxies",
+      "file": "bootstrap/app.php"
+    }
+  ],
   "known_wrong": {}
 }

@@ -99,11 +99,13 @@ export type KnownErrorCode =
   | "DEPLOY_HEALTH_FAILED"
   | "DEPLOY_POLICY_BLOCKED"
   | "DEPLOY_RECOVERY_FAILED"
+  | "DISCOVERY_CSRF_RENAMED"
   | "DISCOVERY_NOTE"
   | "DISCOVERY_NOT_RUN"
   | "DISCOVERY_NO_GIT"
   | "DISCOVERY_OCTANE_UNSUPPORTED"
   | "DISCOVERY_PARTIAL"
+  | "DISCOVERY_TRUST_PROXIES_MISSING"
   | "ENGINE_DRAINING"
   | "ENGINE_INTERNAL"
   | "ENGINE_LOG_UNAVAILABLE"
@@ -532,6 +534,17 @@ export interface DiscoveryProfileGetResult {
   };
   requires_confirmation: string[];
   proposal: {};
+  /**
+   * Proposed changes to the app's own files (Discovery Spec §9.2a): written only after the user confirms, and only if the file still has base_sha256.
+   */
+  code_changes: {
+    id: string;
+    file: string;
+    base_sha256: string;
+    description: string;
+    diff: string;
+    content: string;
+  }[];
   warnings: {
     code: string;
     explanation_id: string;

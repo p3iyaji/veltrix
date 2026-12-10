@@ -450,6 +450,7 @@ pub fn result(
         "fields": o.profile.fields.iter().map(|(k, f)| (k.clone(), f.json())).collect::<Map<_, _>>(),
         "requires_confirmation": o.profile.requires_confirmation(),
         "proposal": {},
+        "code_changes": o.profile.code_changes.iter().map(super::proxies::CodeChange::json).collect::<Vec<_>>(),
         "warnings": warnings,
         "skipped": skipped,
         "index": o.index.summary(),
@@ -535,7 +536,12 @@ pub async fn latest(
                     )
                     .optional()?,
             };
-            Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
+            let mut v: Option<Value> = text.and_then(|t| serde_json::from_str(&t).ok());
+            // Runs stored before E15-08 have no code changes.
+            if let Some(Value::Object(m)) = v.as_mut() {
+                m.entry("code_changes").or_insert_with(|| json!([]));
+            }
+            Ok(v)
         })
         .await
 }
