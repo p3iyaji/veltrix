@@ -1,0 +1,15 @@
+{
+  "engine": "mariadb",
+  "port": 3306,
+  "data_path": "/var/lib/mysql",
+  "healthcheck": ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"],
+  "start_period": "60s",
+  "cap_add": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"],
+  "credentials": {
+    "MARIADB_DATABASE": "DB_DATABASE",
+    "MARIADB_USER": "DB_USERNAME",
+    "MARIADB_PASSWORD": "DB_PASSWORD",
+    "MARIADB_ROOT_PASSWORD": "DB_ROOT_PASSWORD"
+  },
+  "laravel_env": { "DB_HOST": "host", "DB_PORT": "port" }
+}

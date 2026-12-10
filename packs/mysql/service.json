@@ -1,0 +1,15 @@
+{
+  "engine": "mysql",
+  "port": 3306,
+  "data_path": "/var/lib/mysql",
+  "healthcheck": ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"],
+  "start_period": "60s",
+  "cap_add": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"],
+  "credentials": {
+    "MYSQL_DATABASE": "DB_DATABASE",
+    "MYSQL_USER": "DB_USERNAME",
+    "MYSQL_PASSWORD": "DB_PASSWORD",
+    "MYSQL_ROOT_PASSWORD": "DB_ROOT_PASSWORD"
+  },
+  "laravel_env": { "DB_HOST": "host", "DB_PORT": "port" }
+}
