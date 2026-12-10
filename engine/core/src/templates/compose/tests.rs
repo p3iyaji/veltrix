@@ -1,0 +1,451 @@
+use serde_json::{Value, json};
+
+use super::*;
+use crate::discovery::yaml;
+use crate::templates::yaml::{Map, Yaml, document, strs};
+
+fn images() -> Value {
+    serde_json::from_str(include_str!(
+        "../../../../../schemas/catalogue/v1/examples/bundle/images.json"
+    ))
+    .unwrap()
+}
+
+fn read(g: &Generated) -> Value {
+    assert_eq!(g.files.len(), 1);
+    yaml::parse(&g.files[0].contents)
+        .unwrap_or_else(|e| panic!("{e}:\n{}", g.files[0].contents))
+        .value
+}
+
+fn rid() -> &'static str {
+    "20261125-091200-3f2a91c0"
+}
+
+fn full_release() -> ReleaseInputs {
+    ReleaseInputs {
+        workers: vec![Worker {
+            name: "queue".into(),
+            command: [
+                "php",
+                "artisan",
+                "queue:work",
+                "--queue=default",
+                "--tries=3",
+            ]
+            .map(String::from)
+            .to_vec(),
+            count: 2,
+            stop_grace: "30s".into(),
+        }],
+        scheduler: Some(Scheduler {
+            mode: SchedulerMode::Process,
+            command: ["php", "artisan", "schedule:work"]
+                .map(String::from)
+                .to_vec(),
+        }),
+        services: vec![
+            AppService {
+                name: "mysql".into(),
+                engine: "mysql".into(),
+                managed: true,
+            },
+            AppService {
+                name: "redis".into(),
+                engine: "redis".into(),
+                managed: true,
+            },
+        ],
+        memory_mb: Some(512),
+        ..ReleaseInputs::new("shop", "production", rid())
+    }
+}
+
+#[test]
+fn the_yaml_writer_quotes_every_string_and_keeps_order() {
+    let doc = Map::new()
+        .with("name", "a: b # not a comment")
+        .with("zeta", Yaml::Int(1))
+        .with("alpha", Yaml::Bool(true))
+        .with("true", "a key that looks like a bool")
+        .with("list", strs(&["$HOME", "line\nbreak", "\"quoted\""]))
+        .with(
+            "items",
+            Yaml::List(vec![
+                Map::new().with("x", "1").with("y", Map::new()).into(),
+                Yaml::List(vec![]),
+            ]),
+        )
+        .with("empty", Map::new());
+    let text = document(&["generated"], &doc.into());
+    assert!(text.starts_with(
+        "# generated\nname: \"a: b # not a comment\"\nzeta: 1\nalpha: true\n\"true\": "
+    ));
+    let v = yaml::parse(&text).unwrap().value;
+    assert_eq!(
+        v,
+        json!({
+            "name": "a: b # not a comment",
+            "zeta": 1,
+            "alpha": true,
+            "true": "a key that looks like a bool",
+            // Compose reads $$ as a literal $.
+            "list": ["$$HOME", "line\nbreak", "\"quoted\""],
+            "items": [{"x": "1", "y": {}}, []],
+            "empty": {}
+        })
+    );
+}
+
+#[test]
+fn every_engine_but_sqlite_has_a_strict_service_pack() {
+    for engine in ["mysql", "mariadb", "postgresql", "redis"] {
+        let d = service_def(engine).unwrap_or_else(|| panic!("{engine}"));
+        assert!(d.port > 0 && d.data_path.starts_with('/'), "{engine}");
+        assert!(duration(&d.start_period), "{engine}");
+        assert!(
+            ["CMD", "CMD-SHELL"].contains(&d.healthcheck[0].as_str()),
+            "{engine}"
+        );
+    }
+    assert!(service_def("sqlite").is_none());
+    // Every pack parses: a typo'd key would make one vanish.
+    for s in SERVICE_PACKS {
+        serde_json::from_str::<ServiceDef>(s).unwrap();
+    }
+    let typo = r#"{"engine":"x","port":1,"data_path":"/d","healthcheck":["CMD"],"start_period":"1s","cap_add":[],"credentials":{},"laravel_env":{},"helthcheck":[]}"#;
+    assert!(serde_json::from_str::<ServiceDef>(typo).is_err());
+    assert_eq!(
+        credentials("postgresql"),
+        [
+            ("POSTGRES_DB".to_owned(), "DB_DATABASE".to_owned()),
+            ("POSTGRES_PASSWORD".to_owned(), "DB_PASSWORD".to_owned()),
+            ("POSTGRES_USER".to_owned(), "DB_USERNAME".to_owned()),
+        ]
+    );
+    assert!(credentials("redis").is_empty());
+}
+
+#[test]
+fn the_services_project_runs_each_managed_service_on_its_volume() {
+    let images = images();
+    let i = ServicesInputs {
+        project: "shop".into(),
+        environment: "production".into(),
+        services: vec![
+            Service {
+                name: "mysql".into(),
+                engine: "mysql".into(),
+                image: Image::from_catalogue(&images, "catalogue:mysql-8.4").unwrap(),
+            },
+            Service {
+                name: "redis".into(),
+                engine: "redis".into(),
+                image: Image::from_catalogue(&images, "catalogue:redis-7.4").unwrap(),
+            },
+        ],
+    };
+    let g = services(&i).unwrap();
+    assert_eq!(g.files[0].path, "services/compose.yaml");
+    assert!(
+        g.files[0]
+            .contents
+            .starts_with("# generated by VELTRIX: docker/services 1.0.0: do not edit\n")
+    );
+    let v = read(&g);
+    assert_eq!(v["name"], "shop-production-svc");
+    let mysql = &v["services"]["mysql"];
+    assert!(mysql["image"].as_str().unwrap().contains("@sha256:"));
+    assert_eq!(mysql["env_file"], json!(["../env/services.env"]));
+    assert_eq!(
+        mysql["volumes"],
+        json!(["shop-production-mysql-data:/var/lib/mysql"])
+    );
+    assert_eq!(mysql["networks"], json!({"app": {}}));
+    assert_eq!(mysql["healthcheck"]["test"][1], "mysqladmin");
+    assert_eq!(mysql["security_opt"], json!(["no-new-privileges:true"]));
+    assert_eq!(mysql["cap_drop"], json!(["ALL"]));
+    assert_eq!(mysql["labels"]["dev.veltrix.service"], "mysql");
+    // No credentials in the file itself.
+    assert!(mysql.get("environment").is_none());
+    let redis = &v["services"]["redis"];
+    assert!(
+        redis.get("env_file").is_none(),
+        "Redis takes no credentials"
+    );
+    assert_eq!(
+        redis["command"],
+        json!(["redis-server", "--appendonly", "yes"])
+    );
+    assert_eq!(
+        v["networks"]["app"],
+        json!({"name": "shop-production", "external": true})
+    );
+    assert_eq!(
+        v["volumes"],
+        json!({"shop-production-mysql-data": {"external": true}, "shop-production-redis-data": {"external": true}})
+    );
+
+    let bad = ServicesInputs {
+        services: vec![Service {
+            name: "db".into(),
+            engine: "sqlite".into(),
+            image: i.services[0].image.clone(),
+        }],
+        ..i.clone()
+    };
+    assert!(matches!(
+        services(&bad),
+        Err(Error::Input {
+            input: "services.engine",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_release_runs_web_workers_and_the_scheduler_from_its_image() {
+    let g = laravel_release(&full_release()).unwrap();
+    assert_eq!(g.files[0].path, format!("releases/{}/compose.yaml", rid()));
+    let v = read(&g);
+    assert_eq!(v["name"], "shop-production-3f2a91c0");
+    let web = &v["services"]["web"];
+    assert_eq!(web["image"], format!("veltrix.local/shop:{}", rid()));
+    assert_eq!(web["env_file"], json!([format!("../../env/{}.env", rid())]));
+    assert_eq!(
+        web["networks"],
+        json!({"app": {}, "veltrix-edge": {"aliases": ["shop-production-3f2a91c0-web"]}})
+    );
+    assert!(web.get("ports").is_none(), "nothing published on servers");
+    assert_eq!(
+        web["volumes"],
+        json!(["shop-production-storage:/app/storage"])
+    );
+    assert_eq!(
+        web["environment"],
+        json!({"DB_HOST": "mysql", "DB_PORT": "3306", "REDIS_HOST": "redis", "REDIS_PORT": "6379"})
+    );
+    assert_eq!(
+        web["healthcheck"]["test"].as_array().unwrap()[..3],
+        json!(["CMD", "php", "-r"]).as_array().unwrap()[..]
+    );
+    assert!(
+        web["healthcheck"]["test"][3]
+            .as_str()
+            .unwrap()
+            .contains("http://127.0.0.1:8080/up")
+    );
+    assert_eq!(web["healthcheck"]["retries"], 12);
+    assert_eq!(web["cap_drop"], json!(["ALL"]));
+    assert_eq!(
+        web["deploy"],
+        json!({"resources": {"limits": {"memory": "512M"}}})
+    );
+    assert_eq!(web["labels"]["dev.veltrix.process"], "web");
+    assert_eq!(web["labels"]["dev.veltrix.release"], rid());
+    assert!(web.get("profiles").is_none() && web.get("command").is_none());
+
+    let w = &v["services"]["worker-queue"];
+    assert_eq!(w["command"][2], "queue:work");
+    assert_eq!(w["profiles"], json!(["workers"]));
+    assert_eq!(w["stop_grace_period"], "30s");
+    assert_eq!(w["healthcheck"], json!({"disable": true}));
+    assert_eq!(
+        w["deploy"],
+        json!({"replicas": 2, "resources": {"limits": {"memory": "512M"}}})
+    );
+    assert_eq!(w["networks"], json!({"app": {}}));
+    assert_eq!(w["environment"], web["environment"]);
+    let s = &v["services"]["scheduler"];
+    assert_eq!(s["command"], json!(["php", "artisan", "schedule:work"]));
+    assert_eq!(s["profiles"], json!(["workers"]));
+    assert!(s["deploy"].get("replicas").is_none());
+
+    assert_eq!(
+        v["networks"],
+        json!({"app": {"name": "shop-production", "external": true}, "veltrix-edge": {"external": true}})
+    );
+    assert_eq!(
+        v["volumes"],
+        json!({"shop-production-storage": {"external": true}})
+    );
+}
+
+#[test]
+fn sqlite_local_and_cron_releases() {
+    let i = ReleaseInputs {
+        sqlite: true,
+        local_port: Some(20417),
+        scheduler: Some(Scheduler {
+            mode: SchedulerMode::Cron,
+            command: ["php", "artisan", "schedule:run"]
+                .map(String::from)
+                .to_vec(),
+        }),
+        services: vec![AppService {
+            name: "db".into(),
+            engine: "sqlite".into(),
+            managed: false,
+        }],
+        ..ReleaseInputs::new("shop", "local", rid())
+    };
+    let g = laravel_release(&i).unwrap();
+    let v = read(&g);
+    let web = &v["services"]["web"];
+    assert_eq!(web["ports"], json!(["127.0.0.1:20417:8080"]));
+    assert_eq!(web["networks"], json!({"app": {}}));
+    assert!(v["networks"].get("veltrix-edge").is_none());
+    assert_eq!(
+        web["volumes"],
+        json!([
+            "shop-local-storage:/app/storage",
+            "shop-local-sqlite:/app/database/data"
+        ])
+    );
+    assert_eq!(
+        web["environment"],
+        json!({"DB_DATABASE": "/app/database/data/database.sqlite"})
+    );
+    assert!(web.get("deploy").is_none(), "no limits, no deploy");
+    assert_eq!(v["volumes"]["shop-local-sqlite"], json!({"external": true}));
+    // Compose reads $$ as $, so the shell gets "$@".
+    let cmd = &v["services"]["scheduler"]["command"];
+    assert_eq!(cmd[2], "while :; do \"$$@\" & sleep 60; done");
+    assert_eq!(
+        cmd.as_array().unwrap()[4..],
+        json!(["php", "artisan", "schedule:run"])
+            .as_array()
+            .unwrap()[..]
+    );
+}
+
+#[test]
+fn unsafe_release_inputs_are_refused() {
+    let base = || ReleaseInputs::new("shop", "production", rid());
+    let cases: Vec<(&str, ReleaseInputs)> = vec![
+        (
+            "project",
+            ReleaseInputs {
+                project: "Shop".into(),
+                ..base()
+            },
+        ),
+        (
+            "environment",
+            ReleaseInputs {
+                environment: "prod/../x".into(),
+                ..base()
+            },
+        ),
+        (
+            "rid",
+            ReleaseInputs {
+                rid: "latest".into(),
+                ..base()
+            },
+        ),
+        (
+            "rid",
+            ReleaseInputs {
+                rid: "20261125-091200-XYZ".into(),
+                ..base()
+            },
+        ),
+        (
+            "web_command",
+            ReleaseInputs {
+                web_command: Some(vec![]),
+                ..base()
+            },
+        ),
+        (
+            "health.path",
+            ReleaseInputs {
+                health: Health {
+                    path: "/up') || system('id".into(),
+                    ..Health::default()
+                },
+                ..base()
+            },
+        ),
+        (
+            "health",
+            ReleaseInputs {
+                health: Health {
+                    interval: "5 seconds".into(),
+                    ..Health::default()
+                },
+                ..base()
+            },
+        ),
+        (
+            "workers.name",
+            ReleaseInputs {
+                workers: vec![Worker {
+                    name: "Queue".into(),
+                    command: vec!["php".into()],
+                    count: 1,
+                    stop_grace: "30s".into(),
+                }],
+                ..base()
+            },
+        ),
+        (
+            "workers.stop_grace",
+            ReleaseInputs {
+                workers: vec![Worker {
+                    name: "queue".into(),
+                    command: vec!["php".into()],
+                    count: 1,
+                    stop_grace: "s30".into(),
+                }],
+                ..base()
+            },
+        ),
+        (
+            "cpus",
+            ReleaseInputs {
+                cpus: Some(0.0),
+                ..base()
+            },
+        ),
+    ];
+    for (input, i) in cases {
+        match laravel_release(&i) {
+            Err(Error::Input { input: got, .. }) => assert_eq!(got, input),
+            other => panic!("{input}: {other:?}"),
+        }
+    }
+    for ok in ["5s", "1m30s", "1h", "1h30m", "2h5m10s"] {
+        assert!(duration(ok), "{ok}");
+    }
+    for bad in ["", "5", "s", "5x", "30s5m", "5s5s"] {
+        assert!(!duration(bad), "{bad}");
+    }
+}
+
+#[test]
+fn values_with_dollars_and_quotes_stay_literal() {
+    let i = ReleaseInputs {
+        workers: vec![Worker {
+            name: "mail".into(),
+            command: [
+                "php",
+                "artisan",
+                "queue:work",
+                "--queue=${EVIL}",
+                "a\"b: c\n- d",
+            ]
+            .map(String::from)
+            .to_vec(),
+            count: 1,
+            stop_grace: "1m".into(),
+        }],
+        ..ReleaseInputs::new("shop", "production", rid())
+    };
+    let v = read(&laravel_release(&i).unwrap());
+    let c = &v["services"]["worker-mail"]["command"];
+    assert_eq!(c[3], "--queue=$${EVIL}");
+    assert_eq!(c[4], "a\"b: c\n- d");
+    assert_eq!(v["services"].as_object().unwrap().len(), 2);
+}

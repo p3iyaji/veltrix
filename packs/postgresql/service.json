@@ -1,0 +1,14 @@
+{
+  "engine": "postgresql",
+  "port": 5432,
+  "data_path": "/var/lib/postgresql/data",
+  "healthcheck": ["CMD", "pg_isready", "-h", "127.0.0.1"],
+  "start_period": "60s",
+  "cap_add": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"],
+  "credentials": {
+    "POSTGRES_DB": "DB_DATABASE",
+    "POSTGRES_USER": "DB_USERNAME",
+    "POSTGRES_PASSWORD": "DB_PASSWORD"
+  },
+  "laravel_env": { "DB_HOST": "host", "DB_PORT": "port" }
+}

@@ -21,7 +21,7 @@ use serde::Serialize;
 use super::{Error, File, Generated, Image, Var, Vars, render};
 
 pub const TEMPLATE: &str = "laravel/dockerfile";
-pub const VERSION: &str = "1.0.0";
+pub const VERSION: &str = "1.0.1";
 const DOCKERFILE: &str = include_str!("../../../../packs/laravel/templates/dockerfile.tmpl");
 const DOCKERIGNORE: &str = include_str!("../../../../packs/laravel/templates/dockerignore.tmpl");
 

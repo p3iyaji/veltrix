@@ -40,6 +40,9 @@ LABEL org.opencontainers.image.revision="$VELTRIX_REVISION" \
       dev.veltrix.project="{{project}}"
 ENV SERVER_NAME=:8080
 WORKDIR /app
+# FrankenPHP ships with a file capability to bind low ports. It listens on 8080, and Compose
+# drops every capability, so remove it or the binary can't start.
+RUN setcap -r /usr/local/bin/frankenphp
 RUN useradd --uid 10001 --user-group --no-create-home --home-dir /app --shell /usr/sbin/nologin app
 COPY --from=vendor /app /app
 {{#if frontend}}

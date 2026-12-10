@@ -97,6 +97,7 @@ mod tests {
             "DB_HOST",
             "DB_PASSWORD",
             "DB_PORT",
+            "DB_USERNAME",
             "SSH_PRIVATE_KEY",
         ];
         let mut missing = Vec::new();
