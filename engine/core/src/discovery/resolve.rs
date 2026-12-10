@@ -81,8 +81,12 @@ pub struct Source {
 }
 
 impl Source {
+    /// As §17's `because` gives it.
     fn json(&self) -> Value {
-        json!({ "file": self.file, "pointer": self.pointer, "line": self.line, "detector": self.detector })
+        json!({
+            "source": { "file": self.file, "pointer": self.pointer, "line": self.line },
+            "detector": self.detector,
+        })
     }
 }
 
@@ -124,12 +128,12 @@ impl Field {
             "value": self.value,
             "provenance": self.provenance.as_str(),
             "confidence": confidence_str(self.confidence),
-            "sources": self.sources.iter().map(Source::json).collect::<Vec<_>>(),
+            "because": self.sources.iter().map(Source::json).collect::<Vec<_>>(),
             "candidates": self.candidates.iter().map(|c| json!({
                 "value": c.value,
                 "provenance": c.provenance.as_str(),
                 "confidence": confidence_str(c.confidence),
-                "sources": c.sources.iter().map(Source::json).collect::<Vec<_>>(),
+                "because": c.sources.iter().map(Source::json).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
             "requires_confirmation": self.requires_confirmation,
             "reasons": self.reasons,

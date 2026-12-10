@@ -12,6 +12,10 @@ import type {
   AuditVerifyResult,
   CatalogueGetInput,
   CatalogueGetResult,
+  DiscoveryProfileGetInput,
+  DiscoveryProfileGetResult,
+  DiscoveryRunInput,
+  DiscoveryRunResult,
   EngineDebugLoggingInput,
   EngineDebugLoggingResult,
   EngineHelloInput,
@@ -96,6 +100,8 @@ export const METHODS = {
   "audit.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "audit.verify": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "catalogue.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "discovery.profile.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "discovery.run": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
   "engine.debug_logging": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "engine.hello": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop","git-credential","trigger"],"envelope":false},
   "engine.shutdown": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -143,6 +149,8 @@ export interface MethodTypes {
   "audit.list": { input: AuditListInput; result: AuditListResult };
   "audit.verify": { input: AuditVerifyInput; result: AuditVerifyResult };
   "catalogue.get": { input: CatalogueGetInput; result: CatalogueGetResult };
+  "discovery.profile.get": { input: DiscoveryProfileGetInput; result: DiscoveryProfileGetResult };
+  "discovery.run": { input: DiscoveryRunInput; result: DiscoveryRunResult };
   "engine.debug_logging": { input: EngineDebugLoggingInput; result: EngineDebugLoggingResult };
   "engine.hello": { input: EngineHelloInput; result: EngineHelloResult };
   "engine.shutdown": { input: EngineShutdownInput; result: EngineShutdownResult };

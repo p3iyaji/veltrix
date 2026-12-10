@@ -488,6 +488,382 @@
         "explanation_id"
       ]
     },
+    "DiscoveryField": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A proposed profile field (Discovery Spec §7, §17).",
+      "properties": {
+        "value": {
+          "description": "null when candidates conflict or nothing decides it."
+        },
+        "provenance": {
+          "enum": [
+            "detected",
+            "inferred",
+            "default",
+            "user"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "because": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "pointer": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "line": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "file",
+                  "pointer",
+                  "line"
+                ]
+              },
+              "detector": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "source",
+              "detector"
+            ]
+          }
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "value": {},
+              "provenance": {
+                "enum": [
+                  "detected",
+                  "inferred",
+                  "default",
+                  "user"
+                ]
+              },
+              "confidence": {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "because": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "source": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "file": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pointer": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "line": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "file",
+                        "pointer",
+                        "line"
+                      ]
+                    },
+                    "detector": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "detector"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "value",
+              "provenance",
+              "confidence",
+              "because"
+            ]
+          }
+        },
+        "requires_confirmation": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "value",
+        "provenance",
+        "confidence",
+        "because",
+        "candidates",
+        "requires_confirmation",
+        "reasons"
+      ]
+    },
+    "DiscoveryProfileGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "description": "discovery.profile.get: input."
+    },
+    "DiscoveryProfileGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "head": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The commit, or null if it couldn't be read (see warnings)."
+        },
+        "dirty": {
+          "type": "boolean",
+          "description": "Whether the project folder had uncommitted changes."
+        },
+        "versions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "engine": {
+              "type": "string"
+            },
+            "packs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "catalogue": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "engine",
+            "packs",
+            "catalogue"
+          ]
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "language": {},
+            "framework": {},
+            "framework_version": {},
+            "app_type": {}
+          },
+          "required": [
+            "language",
+            "framework",
+            "framework_version",
+            "app_type"
+          ]
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/DiscoveryField"
+          }
+        },
+        "requires_confirmation": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "proposal": {
+          "type": "object"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "explanation_id": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "detector": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "explanation_id",
+              "message"
+            ]
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "reason": {
+                "enum": [
+                  "size_limit",
+                  "link_outside"
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "reason"
+            ]
+          }
+        },
+        "index": {
+          "type": "object",
+          "description": "The file index summary (Discovery Spec §5.3)."
+        }
+      },
+      "required": [
+        "run_id",
+        "head",
+        "dirty",
+        "versions",
+        "summary",
+        "fields",
+        "requires_confirmation",
+        "proposal",
+        "warnings",
+        "skipped",
+        "index"
+      ],
+      "description": "discovery.profile.get: result."
+    },
+    "DiscoveryRunInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "discovery.run: input."
+    },
+    "DiscoveryRunResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "discovery.run: result.",
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "state",
+        "stream"
+      ]
+    },
     "EngineDebugLoggingInput": {
       "type": "object",
       "additionalProperties": false,
@@ -1280,6 +1656,10 @@
         "DEPLOY_HEALTH_FAILED",
         "DEPLOY_POLICY_BLOCKED",
         "DEPLOY_RECOVERY_FAILED",
+        "DISCOVERY_NOTE",
+        "DISCOVERY_NOT_RUN",
+        "DISCOVERY_NO_GIT",
+        "DISCOVERY_PARTIAL",
         "ENGINE_DRAINING",
         "ENGINE_INTERNAL",
         "ENGINE_LOG_UNAVAILABLE",

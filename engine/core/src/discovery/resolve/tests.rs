@@ -441,7 +441,7 @@ fn other_fact_keys_become_fields_and_the_profile_serialises() {
     assert_eq!(j["fields"]["services.db.engine"]["value"], "mysql");
     assert_eq!(j["fields"]["services.db.engine"]["provenance"], "inferred");
     assert_eq!(
-        j["fields"]["services.db.engine"]["sources"][0]["file"],
+        j["fields"]["services.db.engine"]["because"][0]["source"]["file"],
         "compose.yaml"
     );
     assert!(

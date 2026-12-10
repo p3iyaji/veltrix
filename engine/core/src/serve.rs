@@ -259,14 +259,22 @@ async fn serve(
     let install = crate::runtime::sweep::install_label(&database)
         .await
         .map_err(|e| failed(format!("can't read the install ID: {e}")))?;
+    // Git (§10.1, E07-01): detected in the background below; discovery reads through it.
+    let git = Arc::new(GitState::new());
     // Jobs (§6, E06-01). Job kinds register their runners in their own stories.
-    let runners: Vec<Arc<dyn crate::jobs::JobRunner>> =
-        vec![Arc::new(crate::runtime::check::CheckRunner {
+    let runners: Vec<Arc<dyn crate::jobs::JobRunner>> = vec![
+        Arc::new(crate::runtime::check::CheckRunner {
             runtime: Arc::clone(&runtime),
             database: Arc::clone(&database),
             data: started.paths.data.clone(),
             install: install.clone(),
-        })];
+        }),
+        // Discovery (E14-05).
+        Arc::new(crate::discovery::run::DiscoveryRunner {
+            database: Arc::clone(&database),
+            git: Arc::clone(&git),
+        }),
+    ];
     // A new install starts with one workspace (E11-01).
     match crate::workspaces::ensure_default(&database).await {
         Ok(true) => tracing::info!("created the default workspace"),
@@ -303,7 +311,6 @@ async fn serve(
     // `engine.status` says "checking" until it's done; a `git` event on the `engine` topic
     // announces the result. Then run worktrees no run needs are swept now and every hour
     // (§6.4, E07-07); the task lives until shutdown.
-    let git = Arc::new(GitState::new());
     let git_detection = {
         let (git, bus, db) = (Arc::clone(&git), Arc::clone(&bus), Arc::clone(&database));
         let worktrees = crate::git::worktree::Worktrees::new(&started.paths.data);

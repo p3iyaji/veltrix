@@ -11,6 +11,8 @@
 //!   detectors' `lock` matcher.
 //! - [`resolve`]: facts into a proposed profile, with provenance, confidence, candidates and
 //!   what needs confirming (§7, §8; E14-04).
+//! - [`run`]: the `discovery.run` job, its result (§17) and the stored profile versions
+//!   (E14-05).
 
 pub mod detectors;
 pub mod env;
@@ -18,4 +20,5 @@ pub mod formats;
 pub mod index;
 pub mod parsers;
 pub mod resolve;
+pub mod run;
 pub mod yaml;

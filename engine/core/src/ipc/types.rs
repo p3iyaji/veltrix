@@ -568,6 +568,417 @@ impl ::std::convert::TryFrom<::std::string::String> for ConfigFindingSeverity {
         value.parse()
     }
 }
+#[doc = "A proposed profile field (Discovery Spec §7, §17)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryField {
+    pub because: ::std::vec::Vec<DiscoveryFieldBecauseItem>,
+    pub candidates: ::std::vec::Vec<DiscoveryFieldCandidatesItem>,
+    pub confidence: DiscoveryFieldConfidence,
+    pub provenance: DiscoveryFieldProvenance,
+    pub reasons: ::std::vec::Vec<::std::string::String>,
+    pub requires_confirmation: bool,
+    #[doc = "null when candidates conflict or nothing decides it."]
+    pub value: ::serde_json::Value,
+}
+#[doc = "`DiscoveryFieldBecauseItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryFieldBecauseItem {
+    pub detector: ::std::string::String,
+    pub source: DiscoveryFieldBecauseItemSource,
+}
+#[doc = "`DiscoveryFieldBecauseItemSource`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryFieldBecauseItemSource {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub file: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub line: ::std::option::Option<i64>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pointer: ::std::option::Option<::std::string::String>,
+}
+#[doc = "`DiscoveryFieldCandidatesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryFieldCandidatesItem {
+    pub because: ::std::vec::Vec<DiscoveryFieldCandidatesItemBecauseItem>,
+    pub confidence: DiscoveryFieldCandidatesItemConfidence,
+    pub provenance: DiscoveryFieldCandidatesItemProvenance,
+    pub value: ::serde_json::Value,
+}
+#[doc = "`DiscoveryFieldCandidatesItemBecauseItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryFieldCandidatesItemBecauseItem {
+    pub detector: ::std::string::String,
+    pub source: DiscoveryFieldCandidatesItemBecauseItemSource,
+}
+#[doc = "`DiscoveryFieldCandidatesItemBecauseItemSource`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryFieldCandidatesItemBecauseItemSource {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub file: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub line: ::std::option::Option<i64>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pointer: ::std::option::Option<::std::string::String>,
+}
+#[doc = "`DiscoveryFieldCandidatesItemConfidence`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DiscoveryFieldCandidatesItemConfidence {
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "low")]
+    Low,
+}
+impl ::std::fmt::Display for DiscoveryFieldCandidatesItemConfidence {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::High => f.write_str("high"),
+            Self::Medium => f.write_str("medium"),
+            Self::Low => f.write_str("low"),
+        }
+    }
+}
+impl ::std::str::FromStr for DiscoveryFieldCandidatesItemConfidence {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "high" => Ok(Self::High),
+            "medium" => Ok(Self::Medium),
+            "low" => Ok(Self::Low),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiscoveryFieldCandidatesItemConfidence {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiscoveryFieldCandidatesItemConfidence {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`DiscoveryFieldCandidatesItemProvenance`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DiscoveryFieldCandidatesItemProvenance {
+    #[serde(rename = "detected")]
+    Detected,
+    #[serde(rename = "inferred")]
+    Inferred,
+    #[serde(rename = "default")]
+    Default,
+    #[serde(rename = "user")]
+    User,
+}
+impl ::std::fmt::Display for DiscoveryFieldCandidatesItemProvenance {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Detected => f.write_str("detected"),
+            Self::Inferred => f.write_str("inferred"),
+            Self::Default => f.write_str("default"),
+            Self::User => f.write_str("user"),
+        }
+    }
+}
+impl ::std::str::FromStr for DiscoveryFieldCandidatesItemProvenance {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "detected" => Ok(Self::Detected),
+            "inferred" => Ok(Self::Inferred),
+            "default" => Ok(Self::Default),
+            "user" => Ok(Self::User),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiscoveryFieldCandidatesItemProvenance {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiscoveryFieldCandidatesItemProvenance {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`DiscoveryFieldConfidence`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DiscoveryFieldConfidence {
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "low")]
+    Low,
+}
+impl ::std::fmt::Display for DiscoveryFieldConfidence {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::High => f.write_str("high"),
+            Self::Medium => f.write_str("medium"),
+            Self::Low => f.write_str("low"),
+        }
+    }
+}
+impl ::std::str::FromStr for DiscoveryFieldConfidence {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "high" => Ok(Self::High),
+            "medium" => Ok(Self::Medium),
+            "low" => Ok(Self::Low),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiscoveryFieldConfidence {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiscoveryFieldConfidence {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`DiscoveryFieldProvenance`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DiscoveryFieldProvenance {
+    #[serde(rename = "detected")]
+    Detected,
+    #[serde(rename = "inferred")]
+    Inferred,
+    #[serde(rename = "default")]
+    Default,
+    #[serde(rename = "user")]
+    User,
+}
+impl ::std::fmt::Display for DiscoveryFieldProvenance {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Detected => f.write_str("detected"),
+            Self::Inferred => f.write_str("inferred"),
+            Self::Default => f.write_str("default"),
+            Self::User => f.write_str("user"),
+        }
+    }
+}
+impl ::std::str::FromStr for DiscoveryFieldProvenance {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "detected" => Ok(Self::Detected),
+            "inferred" => Ok(Self::Inferred),
+            "default" => Ok(Self::Default),
+            "user" => Ok(Self::User),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiscoveryFieldProvenance {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiscoveryFieldProvenance {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "discovery.profile.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryProfileGetInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub run_id: ::std::option::Option<Uuid>,
+}
+#[doc = "discovery.profile.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryProfileGetResult {
+    #[doc = "Whether the project folder had uncommitted changes."]
+    pub dirty: bool,
+    pub fields: ::std::collections::HashMap<::std::string::String, DiscoveryField>,
+    #[doc = "The commit, or null if it couldn't be read (see warnings)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub head: ::std::option::Option<::std::string::String>,
+    #[doc = "The file index summary (Discovery Spec §5.3)."]
+    pub index: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub proposal: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub requires_confirmation: ::std::vec::Vec<::std::string::String>,
+    pub run_id: ::std::string::String,
+    pub skipped: ::std::vec::Vec<DiscoveryProfileGetResultSkippedItem>,
+    pub summary: DiscoveryProfileGetResultSummary,
+    pub versions: DiscoveryProfileGetResultVersions,
+    pub warnings: ::std::vec::Vec<DiscoveryProfileGetResultWarningsItem>,
+}
+#[doc = "`DiscoveryProfileGetResultSkippedItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryProfileGetResultSkippedItem {
+    pub path: ::std::string::String,
+    pub reason: DiscoveryProfileGetResultSkippedItemReason,
+}
+#[doc = "`DiscoveryProfileGetResultSkippedItemReason`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DiscoveryProfileGetResultSkippedItemReason {
+    #[serde(rename = "size_limit")]
+    SizeLimit,
+    #[serde(rename = "link_outside")]
+    LinkOutside,
+}
+impl ::std::fmt::Display for DiscoveryProfileGetResultSkippedItemReason {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::SizeLimit => f.write_str("size_limit"),
+            Self::LinkOutside => f.write_str("link_outside"),
+        }
+    }
+}
+impl ::std::str::FromStr for DiscoveryProfileGetResultSkippedItemReason {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "size_limit" => Ok(Self::SizeLimit),
+            "link_outside" => Ok(Self::LinkOutside),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiscoveryProfileGetResultSkippedItemReason {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiscoveryProfileGetResultSkippedItemReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`DiscoveryProfileGetResultSummary`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryProfileGetResultSummary {
+    pub app_type: ::serde_json::Value,
+    pub framework: ::serde_json::Value,
+    pub framework_version: ::serde_json::Value,
+    pub language: ::serde_json::Value,
+}
+#[doc = "`DiscoveryProfileGetResultVersions`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryProfileGetResultVersions {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub catalogue: ::std::option::Option<::std::string::String>,
+    pub engine: ::std::string::String,
+    pub packs: ::std::collections::HashMap<::std::string::String, ::std::string::String>,
+}
+#[doc = "`DiscoveryProfileGetResultWarningsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryProfileGetResultWarningsItem {
+    pub code: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub detector: ::std::option::Option<::std::string::String>,
+    pub explanation_id: ::std::string::String,
+    pub message: ::std::string::String,
+}
+#[doc = "discovery.run: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryRunInput {}
+#[doc = "discovery.run: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryRunResult {
+    pub job_id: Uuid,
+    pub state: JobState,
+    pub stream: ::std::string::String,
+}
 #[doc = "engine.debug_logging: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1589,6 +2000,14 @@ pub enum KnownErrorCode {
     DeployPolicyBlocked,
     #[serde(rename = "DEPLOY_RECOVERY_FAILED")]
     DeployRecoveryFailed,
+    #[serde(rename = "DISCOVERY_NOTE")]
+    DiscoveryNote,
+    #[serde(rename = "DISCOVERY_NOT_RUN")]
+    DiscoveryNotRun,
+    #[serde(rename = "DISCOVERY_NO_GIT")]
+    DiscoveryNoGit,
+    #[serde(rename = "DISCOVERY_PARTIAL")]
+    DiscoveryPartial,
     #[serde(rename = "ENGINE_DRAINING")]
     EngineDraining,
     #[serde(rename = "ENGINE_INTERNAL")]
@@ -1762,6 +2181,10 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DeployHealthFailed => f.write_str("DEPLOY_HEALTH_FAILED"),
             Self::DeployPolicyBlocked => f.write_str("DEPLOY_POLICY_BLOCKED"),
             Self::DeployRecoveryFailed => f.write_str("DEPLOY_RECOVERY_FAILED"),
+            Self::DiscoveryNote => f.write_str("DISCOVERY_NOTE"),
+            Self::DiscoveryNotRun => f.write_str("DISCOVERY_NOT_RUN"),
+            Self::DiscoveryNoGit => f.write_str("DISCOVERY_NO_GIT"),
+            Self::DiscoveryPartial => f.write_str("DISCOVERY_PARTIAL"),
             Self::EngineDraining => f.write_str("ENGINE_DRAINING"),
             Self::EngineInternal => f.write_str("ENGINE_INTERNAL"),
             Self::EngineLogUnavailable => f.write_str("ENGINE_LOG_UNAVAILABLE"),
@@ -1866,6 +2289,10 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DEPLOY_HEALTH_FAILED" => Ok(Self::DeployHealthFailed),
             "DEPLOY_POLICY_BLOCKED" => Ok(Self::DeployPolicyBlocked),
             "DEPLOY_RECOVERY_FAILED" => Ok(Self::DeployRecoveryFailed),
+            "DISCOVERY_NOTE" => Ok(Self::DiscoveryNote),
+            "DISCOVERY_NOT_RUN" => Ok(Self::DiscoveryNotRun),
+            "DISCOVERY_NO_GIT" => Ok(Self::DiscoveryNoGit),
+            "DISCOVERY_PARTIAL" => Ok(Self::DiscoveryPartial),
             "ENGINE_DRAINING" => Ok(Self::EngineDraining),
             "ENGINE_INTERNAL" => Ok(Self::EngineInternal),
             "ENGINE_LOG_UNAVAILABLE" => Ok(Self::EngineLogUnavailable),

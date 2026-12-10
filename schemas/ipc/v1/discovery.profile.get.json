@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/discovery.profile.get.json",
+  "title": "discovery.profile.get",
+  "description": "The latest discovery result of the project in meta.project_id (required), or the run named by run_id, in Discovery Spec §17's format (E14-05; owner decisions 2026-12-10): fields with provenance, confidence, evidence and candidates; what needs confirming; warnings and skipped files. `proposal` is empty until the packs build the files. No run yet gives DISCOVERY_NOT_RUN.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "head": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The commit, or null if it couldn't be read (see warnings)."
+        },
+        "dirty": {
+          "type": "boolean",
+          "description": "Whether the project folder had uncommitted changes."
+        },
+        "versions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "engine": {
+              "type": "string"
+            },
+            "packs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "catalogue": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "engine",
+            "packs",
+            "catalogue"
+          ]
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "language": {},
+            "framework": {},
+            "framework_version": {},
+            "app_type": {}
+          },
+          "required": [
+            "language",
+            "framework",
+            "framework_version",
+            "app_type"
+          ]
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "common.json#/$defs/DiscoveryField"
+          }
+        },
+        "requires_confirmation": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "proposal": {
+          "type": "object"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "explanation_id": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "detector": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "explanation_id",
+              "message"
+            ]
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "reason": {
+                "enum": [
+                  "size_limit",
+                  "link_outside"
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "reason"
+            ]
+          }
+        },
+        "index": {
+          "type": "object",
+          "description": "The file index summary (Discovery Spec §5.3)."
+        }
+      },
+      "required": [
+        "run_id",
+        "head",
+        "dirty",
+        "versions",
+        "summary",
+        "fields",
+        "requires_confirmation",
+        "proposal",
+        "warnings",
+        "skipped",
+        "index"
+      ]
+    }
+  }
+}

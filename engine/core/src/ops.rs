@@ -369,6 +369,51 @@ impl EngineOps {
         Ok(json!({ "job_id": job_id, "state": state, "stream": format!("job/{job_id}") }))
     }
 
+    /// `discovery.run` (Discovery Spec §3; E14-05): a discovery job for the project in
+    /// `meta.project_id`.
+    async fn discovery_run(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        crate::projects::get_one(self.database()?, project)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
+        let mut submission = crate::discovery::run::submission(project)?;
+        if let Some(id) = call
+            .meta
+            .operation_id
+            .as_deref()
+            .and_then(crate::ipc::secret::parse_uuid)
+        {
+            submission.id = id;
+            submission.correlation_id = id;
+        }
+        let (job_id, state) = self.jobs()?.submit(submission).await?;
+        Ok(json!({ "job_id": job_id, "state": state, "stream": format!("job/{job_id}") }))
+    }
+
+    /// `discovery.profile.get {run_id?}` (Discovery Spec §17; E14-05): the project's latest
+    /// discovery result, or the run named.
+    async fn discovery_profile_get(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let run = match call.input.get("run_id").and_then(Value::as_str) {
+            Some(r) => Some(
+                crate::ipc::secret::parse_uuid(r)
+                    .ok_or_else(|| invalid_params("run_id must be a UUID"))?,
+            ),
+            None => None,
+        };
+        crate::discovery::run::latest(self.database()?, project, run)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| {
+                RpcError::veltrix(
+                    "DISCOVERY_NOT_RUN",
+                    "discovery hasn't run for this project yet",
+                    json!({}),
+                )
+            })
+    }
+
     /// `runtime.select {endpoint}` (§10.2, E08-01): a local endpoint that answers, or `null`
     /// for automatic detection.
     async fn runtime_select(&self, call: &Call) -> Result<Value, RpcError> {
@@ -1392,6 +1437,8 @@ impl EngineOps {
                 self.project_change(call).await
             }
             "project.add" => self.project_add(call).await,
+            "discovery.run" => self.discovery_run(call).await,
+            "discovery.profile.get" => self.discovery_profile_get(call).await,
             "project.config.review" => self.project_config_review(call).await,
             "project.config.approve" => self.project_config_approve(call).await,
             "workspace.list" => self.workspace_list(call).await,
@@ -2345,6 +2392,22 @@ mod tests {
         let fixed = ops.dispatch(&s, &get()).await.unwrap();
         assert_eq!(fixed["config"]["state"], "valid");
         assert_eq!(fixed["config"]["hash"], hash.as_str());
+
+        // Discovery hasn't run for it yet (E14-05).
+        let e = ops
+            .dispatch(
+                &s,
+                &Call {
+                    meta: crate::registry::Meta {
+                        project_id: Some(id.clone()),
+                        ..Default::default()
+                    },
+                    ..req("discovery.profile.get", json!({}))
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "DISCOVERY_NOT_RUN");
     }
 
     #[tokio::test(flavor = "multi_thread")]

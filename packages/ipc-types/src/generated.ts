@@ -29,6 +29,24 @@ export type Hash32 = string;
  */
 export type ClientKind = "desktop" | "git-credential" | "trigger";
 /**
+ * Job state (Engine Spec §7.2).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "JobState".
+ */
+export type JobState =
+  | "queued"
+  | "preparing"
+  | "running"
+  | "waiting_approval"
+  | "cancelling"
+  | "succeeded"
+  | "failed"
+  | "timed_out"
+  | "cancelled"
+  | "skipped"
+  | "interrupted";
+/**
  * major.minor, e.g. "1.0".
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -49,24 +67,6 @@ export type LifecycleState = "starting" | "ready" | "draining" | "stopping";
  * via the `definition` "Topic".
  */
 export type Topic = string;
-/**
- * Job state (Engine Spec §7.2).
- *
- * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "JobState".
- */
-export type JobState =
-  | "queued"
-  | "preparing"
-  | "running"
-  | "waiting_approval"
-  | "cancelling"
-  | "succeeded"
-  | "failed"
-  | "timed_out"
-  | "cancelled"
-  | "skipped"
-  | "interrupted";
 /**
  * Every code in schemas/ipc/error-catalogue.json. New codes may appear in a minor version.
  *
@@ -99,6 +99,10 @@ export type KnownErrorCode =
   | "DEPLOY_HEALTH_FAILED"
   | "DEPLOY_POLICY_BLOCKED"
   | "DEPLOY_RECOVERY_FAILED"
+  | "DISCOVERY_NOTE"
+  | "DISCOVERY_NOT_RUN"
+  | "DISCOVERY_NO_GIT"
+  | "DISCOVERY_PARTIAL"
   | "ENGINE_DRAINING"
   | "ENGINE_INTERNAL"
   | "ENGINE_LOG_UNAVAILABLE"
@@ -419,6 +423,121 @@ export interface ConfigFinding {
    * An unambiguous fix, when there is one.
    */
   fix?: {};
+}
+/**
+ * A proposed profile field (Discovery Spec §7, §17).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DiscoveryField".
+ */
+export interface DiscoveryField {
+  /**
+   * null when candidates conflict or nothing decides it.
+   */
+  value: {
+    [k: string]: unknown | undefined;
+  };
+  provenance: "detected" | "inferred" | "default" | "user";
+  confidence: "high" | "medium" | "low";
+  because: {
+    source: {
+      file: string | null;
+      pointer: string | null;
+      line: number | null;
+    };
+    detector: string;
+  }[];
+  candidates: {
+    value: unknown;
+    provenance: "detected" | "inferred" | "default" | "user";
+    confidence: "high" | "medium" | "low";
+    because: {
+      source: {
+        file: string | null;
+        pointer: string | null;
+        line: number | null;
+      };
+      detector: string;
+    }[];
+  }[];
+  requires_confirmation: boolean;
+  reasons: string[];
+}
+/**
+ * discovery.profile.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DiscoveryProfileGetInput".
+ */
+export interface DiscoveryProfileGetInput {
+  run_id?: Uuid;
+}
+/**
+ * discovery.profile.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DiscoveryProfileGetResult".
+ */
+export interface DiscoveryProfileGetResult {
+  run_id: string;
+  /**
+   * The commit, or null if it couldn't be read (see warnings).
+   */
+  head: string | null;
+  /**
+   * Whether the project folder had uncommitted changes.
+   */
+  dirty: boolean;
+  versions: {
+    engine: string;
+    packs: {
+      [k: string]: string | undefined;
+    };
+    catalogue: string | null;
+  };
+  summary: {
+    language: unknown;
+    framework: unknown;
+    framework_version: unknown;
+    app_type: unknown;
+  };
+  fields: {
+    [k: string]: DiscoveryField | undefined;
+  };
+  requires_confirmation: string[];
+  proposal: {};
+  warnings: {
+    code: string;
+    explanation_id: string;
+    message: string;
+    detector?: string;
+  }[];
+  skipped: {
+    path: string;
+    reason: "size_limit" | "link_outside";
+  }[];
+  /**
+   * The file index summary (Discovery Spec §5.3).
+   */
+  index: {};
+}
+/**
+ * discovery.run: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DiscoveryRunInput".
+ */
+export interface DiscoveryRunInput {}
+/**
+ * discovery.run: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DiscoveryRunResult".
+ */
+export interface DiscoveryRunResult {
+  job_id: Uuid;
+  state: JobState;
+  stream: string;
 }
 /**
  * engine.debug_logging: input.

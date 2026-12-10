@@ -1074,6 +1074,194 @@
         "pointer",
         "message"
       ]
+    },
+    "DiscoveryField": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A proposed profile field (Discovery Spec §7, §17).",
+      "properties": {
+        "value": {
+          "description": "null when candidates conflict or nothing decides it."
+        },
+        "provenance": {
+          "enum": [
+            "detected",
+            "inferred",
+            "default",
+            "user"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "because": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "pointer": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "line": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "file",
+                  "pointer",
+                  "line"
+                ]
+              },
+              "detector": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "source",
+              "detector"
+            ]
+          }
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "value": {},
+              "provenance": {
+                "enum": [
+                  "detected",
+                  "inferred",
+                  "default",
+                  "user"
+                ]
+              },
+              "confidence": {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "because": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "source": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "file": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "pointer": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "line": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "file",
+                        "pointer",
+                        "line"
+                      ]
+                    },
+                    "detector": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "detector"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "value",
+              "provenance",
+              "confidence",
+              "because"
+            ]
+          }
+        },
+        "requires_confirmation": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "value",
+        "provenance",
+        "confidence",
+        "because",
+        "candidates",
+        "requires_confirmation",
+        "reasons"
+      ]
     }
   }
 }

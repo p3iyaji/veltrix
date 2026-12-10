@@ -79,6 +79,7 @@ mod tests {
             "JOB_",
             "ENGINE_",
             "AUDIT_",
+            "DISCOVERY_",
         ];
         // Git's own environment variables share the GIT_ prefix but aren't error codes.
         let not_codes = [
