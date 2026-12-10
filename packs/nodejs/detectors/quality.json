@@ -1,0 +1,191 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "nodejs.quality",
+  "version": "1.0.0",
+  "pack": "nodejs",
+  "description": "Signals for Node.js tests and quality tools (Discovery Spec \u00a710.7; E16-06): the test script, Vitest, Jest or Mocha, Playwright or Cypress, a lint script, and TypeScript with its tsconfig.json or a typecheck script.",
+  "applies_when": {
+    "file": "package.json"
+  },
+  "facts": [
+    {
+      "fact": "signal.node.test_script",
+      "from": {
+        "json": {
+          "file": "package.json",
+          "pointer": "/scripts/test"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.test_runner",
+      "value": "vitest",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/vitest",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/vitest",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.test_runner",
+      "value": "jest",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/jest",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/jest",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.test_runner",
+      "value": "mocha",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/mocha",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/mocha",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.e2e",
+      "value": "@playwright/test",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/@playwright~1test",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/@playwright~1test",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.e2e",
+      "value": "cypress",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/cypress",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/cypress",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.lint_script",
+      "value": true,
+      "when": {
+        "json": {
+          "file": "package.json",
+          "pointer": "/scripts/lint",
+          "exists": true
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.typecheck_script",
+      "value": true,
+      "when": {
+        "json": {
+          "file": "package.json",
+          "pointer": "/scripts/typecheck",
+          "exists": true
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.typescript",
+      "value": true,
+      "when": {
+        "all": [
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/typescript",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/typescript",
+                  "exists": true
+                }
+              }
+            ]
+          },
+          {
+            "file": "tsconfig.json"
+          }
+        ]
+      },
+      "confidence": "high"
+    }
+  ]
+}

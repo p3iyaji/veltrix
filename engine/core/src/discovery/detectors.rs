@@ -88,6 +88,10 @@ pub const BUILT_IN: &[(&str, &str)] = &[
         "packs/nodejs/detectors/framework.json",
         include_str!("../../../../packs/nodejs/detectors/framework.json"),
     ),
+    (
+        "packs/nodejs/detectors/quality.json",
+        include_str!("../../../../packs/nodejs/detectors/quality.json"),
+    ),
 ];
 
 /// How long one detector may take (§4).
