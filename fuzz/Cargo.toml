@@ -2,6 +2,8 @@
 # engine's dependency graph. Run from fuzz/ (new inputs go to corpus/, which is gitignored):
 #   cargo +nightly fuzz run ipc_frames corpus/ipc_frames seeds/ipc_frames
 #   cargo +nightly fuzz run strict_json corpus/strict_json seeds/strict_json
+# The discovery parsers (E14-03) the same way: composer_lock, npm_lock, pnpm_lock, yarn_lock,
+# env_file, compose_file, dockerfile, yaml.
 [package]
 name = "veltrix-fuzz"
 version = "0.0.0"
@@ -31,6 +33,62 @@ bench = false
 [[bin]]
 name = "strict_json"
 path = "fuzz_targets/strict_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "composer_lock"
+path = "fuzz_targets/composer_lock.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "npm_lock"
+path = "fuzz_targets/npm_lock.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pnpm_lock"
+path = "fuzz_targets/pnpm_lock.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "yarn_lock"
+path = "fuzz_targets/yarn_lock.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "env_file"
+path = "fuzz_targets/env_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "compose_file"
+path = "fuzz_targets/compose_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dockerfile"
+path = "fuzz_targets/dockerfile.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "yaml"
+path = "fuzz_targets/yaml.rs"
 test = false
 doc = false
 bench = false

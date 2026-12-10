@@ -163,8 +163,9 @@ pub struct LockHit {
 pub trait LockParsers {
     /// Whether this parser exists.
     fn has(&self, parser: &str) -> bool;
-    /// `package` as the lock files in `index` resolve it.
-    fn query(&self, index: &Index, parser: &str, package: &str) -> Option<LockHit>;
+    /// `package` as the lock files in `index` resolve it: `Ok(None)` if they don't have it,
+    /// `Err` if a lock file couldn't be read (the run notes it).
+    fn query(&self, index: &Index, parser: &str, package: &str) -> Result<Option<LockHit>, String>;
 }
 
 /// No lock-file parsers: every `lock` query finds nothing, and the run notes it (until E14-03).
@@ -175,8 +176,8 @@ impl LockParsers for NoLockParsers {
     fn has(&self, _: &str) -> bool {
         false
     }
-    fn query(&self, _: &Index, _: &str, _: &str) -> Option<LockHit> {
-        None
+    fn query(&self, _: &Index, _: &str, _: &str) -> Result<Option<LockHit>, String> {
+        Ok(None)
     }
 }
 
@@ -523,14 +524,18 @@ impl Run<'_> {
                     ));
                     return None;
                 }
-                self.locks
-                    .query(self.index, &q.parser, &q.package)
-                    .map(|h| Hit {
+                match self.locks.query(self.index, &q.parser, &q.package) {
+                    Ok(found) => found.map(|h| Hit {
                         file: Some(h.file),
                         pointer: None,
                         line: h.line,
                         value: Value::String(h.version),
-                    })
+                    }),
+                    Err(e) => {
+                        self.note(e);
+                        None
+                    }
+                }
             }
             Matcher::EnvExample(q) => {
                 let files: Vec<String> = match &q.file {

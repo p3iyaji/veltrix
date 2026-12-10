@@ -38,6 +38,10 @@ enum Frame {
         items: Vec<Value>,
         ptr: String,
         anchor: usize,
+        /// The index of the next item (items left out still count).
+        next: usize,
+        /// Whether anything in it is kept.
+        kept: bool,
     },
     Map {
         map: Map<String, Value>,
@@ -47,6 +51,10 @@ enum Frame {
         anchor: usize,
         /// Values of `<<` merge keys, applied at the end.
         merges: Vec<Value>,
+        kept: bool,
+        /// The line of the key read: a value's line, so a nested mapping or sequence is
+        /// placed where its name is.
+        key_line: usize,
     },
 }
 
@@ -137,6 +145,14 @@ fn scalar(text: &str, style: ScalarStyle, tag: Option<&str>) -> Result<Value, St
 
 /// Parses the first document of `text`.
 pub fn parse(text: &str) -> Result<Parsed, String> {
+    parse_kept(text, &|_| true)
+}
+
+/// Parses the first document of `text`, keeping only the values whose JSON Pointer `keep`
+/// accepts, and the mappings and sequences on the way to them. Everything else is read and
+/// dropped as it goes, so a large file costs memory only for what is kept (Discovery Spec §4:
+/// lock files are parsed streaming; E14-03). The limits apply to the whole document.
+pub fn parse_kept(text: &str, keep: &dyn Fn(&str) -> bool) -> Result<Parsed, String> {
     let mut stack: Vec<Frame> = Vec::new();
     let mut anchors: HashMap<usize, Value> = HashMap::new();
     let mut alias_nodes = 0usize;
@@ -148,7 +164,7 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
     let next_ptr = |stack: &[Frame]| -> Result<String, String> {
         Ok(match stack.last() {
             None => String::new(),
-            Some(Frame::Seq { items, ptr, .. }) => format!("{ptr}/{}", items.len()),
+            Some(Frame::Seq { ptr, next, .. }) => format!("{ptr}/{next}"),
             Some(Frame::Map {
                 key: Some(k), ptr, ..
             }) => format!("{ptr}/{}", token(k)),
@@ -160,9 +176,17 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
 
     for event in Parser::new_from_str(text) {
         let (event, span) = event.map_err(|e| e.to_string())?;
-        let line = span.start.line();
-        // A finished value, to place into its parent.
-        let finished: Option<(Value, usize)> = match event {
+        // A value in a mapping is placed on its key's line.
+        let line = match stack.last() {
+            Some(Frame::Map {
+                key: Some(_),
+                key_line,
+                ..
+            }) if *key_line > 0 => *key_line,
+            _ => span.start.line(),
+        };
+        // A finished value, to place into its parent: (value, anchor, pointer, has kept parts).
+        let finished: Option<(Value, usize, String, bool)> = match event {
             Event::StreamStart | Event::Nothing => None,
             Event::StreamEnd => break,
             Event::DocumentStart(_) => {
@@ -193,10 +217,16 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
                         }
                         other => other.to_string(),
                     });
+                    if let Some(Frame::Map { key_line, .. }) = stack.last_mut() {
+                        *key_line = span.start.line();
+                    }
                     continue;
                 }
-                lines.insert(next_ptr(&stack)?, line);
-                Some((v, 0))
+                let ptr = next_ptr(&stack)?;
+                if keep(&ptr) {
+                    lines.insert(ptr.clone(), line);
+                }
+                Some((v, 0, ptr, false))
             }
             Event::Scalar(text, style, anchor, tag) => {
                 let t = core_tag(tag.as_deref())?;
@@ -206,21 +236,31 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
                         anchors.insert(anchor, Value::String(text.to_string()));
                     }
                     *k = Some(text.into_owned());
+                    if let Some(Frame::Map { key_line, .. }) = stack.last_mut() {
+                        *key_line = span.start.line();
+                    }
                     continue;
                 }
-                lines.insert(next_ptr(&stack)?, line);
-                Some((scalar(&text, style, t)?, anchor))
+                let ptr = next_ptr(&stack)?;
+                if keep(&ptr) {
+                    lines.insert(ptr.clone(), line);
+                }
+                Some((scalar(&text, style, t)?, anchor, ptr, false))
             }
             Event::SequenceStart(anchor, tag) => {
                 if !matches!(core_tag(tag.as_deref())?, None | Some("seq")) {
                     return Err("a sequence has the wrong tag".into());
                 }
                 let ptr = next_ptr(&stack)?;
-                lines.insert(ptr.clone(), line);
+                if keep(&ptr) {
+                    lines.insert(ptr.clone(), line);
+                }
                 stack.push(Frame::Seq {
                     items: Vec::new(),
                     ptr,
                     anchor,
+                    next: 0,
+                    kept: false,
                 });
                 if stack.len() > MAX_DEPTH {
                     return Err(format!("nested deeper than {MAX_DEPTH}"));
@@ -232,13 +272,17 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
                     return Err("a mapping has the wrong tag".into());
                 }
                 let ptr = next_ptr(&stack)?;
-                lines.insert(ptr.clone(), line);
+                if keep(&ptr) {
+                    lines.insert(ptr.clone(), line);
+                }
                 stack.push(Frame::Map {
                     map: Map::new(),
                     key: None,
                     ptr,
                     anchor,
                     merges: Vec::new(),
+                    kept: false,
+                    key_line: 0,
                 });
                 if stack.len() > MAX_DEPTH {
                     return Err(format!("nested deeper than {MAX_DEPTH}"));
@@ -246,7 +290,13 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
                 None
             }
             Event::SequenceEnd => match stack.pop() {
-                Some(Frame::Seq { items, anchor, .. }) => Some((Value::Array(items), anchor)),
+                Some(Frame::Seq {
+                    items,
+                    anchor,
+                    ptr,
+                    kept,
+                    ..
+                }) => Some((Value::Array(items), anchor, ptr, kept)),
                 _ => return Err("unbalanced sequence".into()),
             },
             Event::MappingEnd => match stack.pop() {
@@ -254,6 +304,8 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
                     mut map,
                     anchor,
                     merges,
+                    ptr,
+                    kept,
                     ..
                 }) => {
                     for m in merges {
@@ -270,32 +322,49 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
                             }
                         }
                     }
-                    Some((Value::Object(map), anchor))
+                    Some((Value::Object(map), anchor, ptr, kept))
                 }
                 _ => return Err("unbalanced mapping".into()),
             },
         };
-        let Some((value, anchor)) = finished else {
+        let Some((value, anchor, ptr, has_kept)) = finished else {
             continue;
         };
         if anchor != 0 {
             anchors.insert(anchor, value.clone());
         }
+        // Kept if wanted itself, or on the way to something wanted.
+        let take = has_kept || keep(&ptr);
         match stack.last_mut() {
             None => {
                 done = Some(value);
             }
-            Some(Frame::Seq { items, .. }) => items.push(value),
+            Some(Frame::Seq {
+                items, next, kept, ..
+            }) => {
+                *next += 1;
+                if take {
+                    items.push(value);
+                    *kept = true;
+                }
+            }
             Some(Frame::Map {
-                map, key, merges, ..
+                map,
+                key,
+                merges,
+                kept,
+                ..
             }) => {
                 let k = key
                     .take()
                     .ok_or_else(|| "a mapping key is missing".to_owned())?;
-                if k == "<<" {
-                    merges.push(value);
-                } else {
-                    map.insert(k, value);
+                if take {
+                    *kept = true;
+                    if k == "<<" {
+                        merges.push(value);
+                    } else {
+                        map.insert(k, value);
+                    }
                 }
             }
         }

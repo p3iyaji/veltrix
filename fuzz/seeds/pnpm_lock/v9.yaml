@@ -1,0 +1,10 @@
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      next:
+        specifier: ^15.0.0
+        version: 15.0.3(react@19.0.0)
+packages:
+  next@15.0.3:
+    resolution: {integrity: sha512-x}
