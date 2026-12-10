@@ -1,0 +1,31 @@
+{
+  "_comment": "Images for the Laravel build-and-boot CI job (E15-07, owner decision 2026-12-10), in the shape of the catalogue's images.json (ref and index_digest). Digests looked up 2026-12-10; update by hand until the real catalogue exists (E12-07).",
+  "catalogue:frankenphp-1-php8.4": {
+    "ref": "docker.io/dunglas/frankenphp:1-php8.4-bookworm",
+    "index_digest": "sha256:c5f78847952eddfc79cb9bad26068f0a8c10fa2064e87e3fd301c07689b8c22e"
+  },
+  "catalogue:composer-2": {
+    "ref": "docker.io/library/composer:2.9",
+    "index_digest": "sha256:b09bccd91a78fe8a9ab4b33d707b862e8fe54fec17782e32683ad2a69c46867d"
+  },
+  "catalogue:node-24": {
+    "ref": "docker.io/library/node:24-bookworm-slim",
+    "index_digest": "sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8"
+  },
+  "catalogue:php-extension-installer-2": {
+    "ref": "docker.io/mlocati/php-extension-installer:2",
+    "index_digest": "sha256:584fcc217b94a10187367552f6571cd8680ee4bf22bd752f1087a7d55e35e7de"
+  },
+  "catalogue:mysql-8.4": {
+    "ref": "docker.io/library/mysql:8.4",
+    "index_digest": "sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378"
+  },
+  "catalogue:postgresql-17": {
+    "ref": "docker.io/library/postgres:17-bookworm",
+    "index_digest": "sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7"
+  },
+  "catalogue:redis-7.4": {
+    "ref": "docker.io/library/redis:7.4-bookworm",
+    "index_digest": "sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738"
+  }
+}

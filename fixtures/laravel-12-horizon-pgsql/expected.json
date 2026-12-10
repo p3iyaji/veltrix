@@ -1,0 +1,148 @@
+{
+  "description": "Laravel 12, Horizon, PostgreSQL, Larastan, Pint, PHPUnit, Vite (npm) (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "php",
+    "app.type": "server",
+    "build.frontend.script": "build",
+    "build.frontend.tool": "vite",
+    "build.frontend_tooling": "node",
+    "build.storage_link": true,
+    "env.managed": [
+      "DB_HOST",
+      "DB_PORT",
+      "REDIS_HOST",
+      "REDIS_PORT"
+    ],
+    "env.secrets": [
+      "APP_KEY",
+      "DB_PASSWORD"
+    ],
+    "env.variables": {
+      "APP_DEBUG": "false",
+      "APP_ENV": "production",
+      "APP_NAME": "",
+      "APP_URL": "",
+      "CACHE_STORE": "",
+      "DB_CONNECTION": "",
+      "DB_DATABASE": "",
+      "DB_USERNAME": "",
+      "LOG_CHANNEL": "stderr",
+      "LOG_LEVEL": "",
+      "QUEUE_CONNECTION": "",
+      "REDIS_CLIENT": "",
+      "SESSION_DRIVER": ""
+    },
+    "framework": "laravel",
+    "framework.version_constraint": "^12.0",
+    "framework.version_locked": "12.74.0",
+    "migrations": {
+      "paths": [
+        "database/migrations"
+      ],
+      "release_task": "migrate",
+      "tool": "laravel"
+    },
+    "migrations.tool": "laravel",
+    "package_managers.php": "composer",
+    "php.extensions.implied": [
+      "pdo_pgsql"
+    ],
+    "php.extensions.locked": [
+      "json",
+      "mbstring",
+      "openssl",
+      "pcntl",
+      "pdo_pgsql",
+      "posix"
+    ],
+    "php.extensions.redis": [
+      "redis"
+    ],
+    "php.extensions.required": [
+      "pdo_pgsql"
+    ],
+    "php_extensions": [
+      "json",
+      "mbstring",
+      "openssl",
+      "pcntl",
+      "pdo_pgsql",
+      "posix",
+      "redis"
+    ],
+    "processes.release_tasks": [
+      {
+        "command": [
+          "php",
+          "artisan",
+          "migrate",
+          "--force"
+        ],
+        "name": "migrate",
+        "touches_database": true
+      }
+    ],
+    "processes.scheduler": {
+      "command": [
+        "php",
+        "artisan",
+        "schedule:work"
+      ],
+      "mode": "process"
+    },
+    "processes.web": {
+      "health_check": {
+        "path": "/up"
+      },
+      "port": 8080
+    },
+    "processes.workers": [
+      {
+        "command": [
+          "php",
+          "artisan",
+          "horizon"
+        ],
+        "count": 1,
+        "name": "horizon"
+      }
+    ],
+    "queue.connection": "redis",
+    "runtime.php.constraint": "^8.2",
+    "services": [
+      {
+        "engine": "postgresql",
+        "managed": true,
+        "name": "postgres",
+        "role": "primary_database"
+      },
+      {
+        "engine": "redis",
+        "managed": true,
+        "name": "redis",
+        "role": "queue"
+      }
+    ],
+    "services.primary_database": "pgsql",
+    "services.redis": true,
+    "tests.framework": "phpunit",
+    "tools.larastan": true,
+    "tools.pint": true,
+    "web.health_path": "/up"
+  },
+  "ambiguous": [
+    "env.secrets",
+    "env.variables",
+    "php.extensions.implied",
+    "php.extensions.redis",
+    "processes.release_tasks",
+    "processes.scheduler",
+    "processes.workers",
+    "queue.connection",
+    "services",
+    "services.primary_database",
+    "services.redis"
+  ],
+  "warnings": [],
+  "known_wrong": {}
+}

@@ -1,0 +1,68 @@
+{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+        "This file is @generated automatically"
+    ],
+    "content-hash": "00000000000000000000000000000000",
+    "packages": [
+        {
+            "name": "laravel/framework",
+            "version": "v12.74.0",
+            "type": "library",
+            "require": {
+                "php": "^8.2",
+                "ext-mbstring": "*",
+                "ext-openssl": "*"
+            }
+        },
+        {
+            "name": "laravel/horizon",
+            "version": "v5.33.1",
+            "type": "library",
+            "require": {
+                "php": "^8.0",
+                "ext-json": "*",
+                "ext-pcntl": "*",
+                "ext-posix": "*"
+            }
+        }
+    ],
+    "packages-dev": [
+        {
+            "name": "larastan/larastan",
+            "version": "v3.6.0",
+            "type": "library",
+            "require": {
+                "php": "^8.2"
+            }
+        },
+        {
+            "name": "laravel/pint",
+            "version": "v1.24.0",
+            "type": "library",
+            "require": {
+                "php": "^8.2"
+            }
+        },
+        {
+            "name": "phpunit/phpunit",
+            "version": "11.5.27",
+            "type": "library",
+            "require": {
+                "php": ">=8.2"
+            }
+        }
+    ],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": true,
+    "prefer-lowest": false,
+    "platform": {
+        "php": "^8.2",
+        "ext-pdo_pgsql": "*"
+    },
+    "platform-dev": {},
+    "plugin-api-version": "2.6.0"
+}

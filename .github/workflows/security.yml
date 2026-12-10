@@ -69,3 +69,7 @@ jobs:
           # expression for engine crates.
           #   r-efi: "MIT OR Apache-2.0 OR LGPL-2.1-or-later", reached only from fuzz/ (getrandom).
           allow-dependencies-licenses: pkg:cargo/r-efi
+          # Advisories in discovery fixtures only (owner decision 2026-12-10): the out-of-support
+          # Laravel 10 fixture locks laravel/framework 10.48.29 on purpose, and nothing installs
+          # it; there's no fixed 10.x. The repository has no PHP dependencies of its own.
+          allow-ghsas: GHSA-f9x3-7vq9-cph6, GHSA-c25c-x5r7-2v5m, GHSA-8h64-cpq2-9h2g, GHSA-5vg9-5847-vvmq

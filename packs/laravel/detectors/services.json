@@ -1,9 +1,9 @@
 {
   "$schema": "../../../schemas/discovery/v1/detector.schema.json",
   "id": "laravel.services",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "pack": "laravel",
-  "description": "The database and Redis, from .env.example and config/database.php (\u00a79.1). Example files describe development, not production: medium at best.",
+  "description": "The database and Redis, from .env.example and config/database.php (§9.1). Example files describe development, not production: medium at best. config/database.php's env() fallback counts only when .env.example doesn't set DB_CONNECTION.",
   "applies_when": {
     "all": [
       {
@@ -36,7 +36,14 @@
           "pattern": "(?m)^\\s*'default'\\s*=>\\s*env\\('DB_CONNECTION',\\s*'([a-z]+)'\\)"
         }
       },
-      "confidence": "low"
+      "confidence": "low",
+      "when": {
+        "not": {
+          "env_example": {
+            "name": "DB_CONNECTION"
+          }
+        }
+      }
     },
     {
       "fact": "services.redis",

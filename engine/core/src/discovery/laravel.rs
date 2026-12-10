@@ -16,7 +16,8 @@
 //! - `services`: the database (managed MySQL, MariaDB or PostgreSQL; SQLite unmanaged, on a
 //!   volume) and Redis (its role from the queue connection); always confirmed. Versions come
 //!   from the catalogue.
-//! - `php_extensions`: every extension required, locked or implied.
+//! - `php_extensions`: every extension required, locked or implied (the database's driver, and
+//!   `redis` for phpredis).
 //! - **Octane** gives a warning: the MVP templates serve Laravel with PHP-FPM.
 //! - **`php artisan optimize`** isn't a release task: the generated image runs it at each
 //!   process's start (spike S10; Catalogue Spec §17.1, E15-04), because a one-off container
@@ -217,6 +218,7 @@ pub fn propose(p: &mut Profile) {
         "php.extensions.required",
         "php.extensions.locked",
         "php.extensions.implied",
+        "php.extensions.redis",
     ] {
         for e in value(p, k).and_then(Value::as_array).into_iter().flatten() {
             if let Some(e) = e.as_str() {
@@ -231,6 +233,7 @@ pub fn propose(p: &mut Profile) {
                 "php.extensions.required",
                 "php.extensions.locked",
                 "php.extensions.implied",
+                "php.extensions.redis",
             ],
         );
         p.fields

@@ -157,9 +157,14 @@ fn a_modern_laravel_app_gives_every_fact_with_its_source() {
             from("composer.lock")
         )
     );
+    // The database's driver, and phpredis (Laravel's default Redis client) for the Redis cache.
     assert_eq!(
         one("php.extensions.implied"),
         (json!(["pdo_sqlite"]), from(".env.example"))
+    );
+    assert_eq!(
+        one("php.extensions.redis"),
+        (json!(["redis"]), from(".env.example"))
     );
     assert_eq!(
         one("build.frontend.tool"),
@@ -181,14 +186,23 @@ fn a_modern_laravel_app_gives_every_fact_with_its_source() {
         !f.contains_key("tools.phpstan"),
         "phpstan.neon alone isn't PHPStan"
     );
+    // config/database.php's env() fallback only counts when .env.example doesn't say.
     assert_eq!(
         f["services.primary_database"],
-        [
-            (json!("sqlite"), from(".env.example")),
-            (json!("sqlite"), from("config/database.php"))
-        ]
+        [(json!("sqlite"), from(".env.example"))]
     );
     assert_eq!(one("services.redis").0, json!(true));
+    write(&r, ".env.example", "APP_NAME=Laravel\nCACHE_STORE=file\n");
+    let without = by_key(&facts(&r));
+    assert_eq!(
+        without["services.primary_database"],
+        [(json!("sqlite"), from("config/database.php"))]
+    );
+    assert!(
+        !without.contains_key("php.extensions.implied")
+            && !without.contains_key("php.extensions.redis"),
+        "no database driver or Redis to imply"
+    );
     assert_eq!(
         one("queue.connection"),
         (json!("database"), from(".env.example"))
@@ -263,7 +277,11 @@ fn a_laravel_10_app_reads_its_kernel_mix_and_horizon() {
     assert_eq!(v("tests.framework"), Some(json!("phpunit")));
     assert_eq!(v("tools.phpstan"), Some(json!(true)));
     assert_eq!(v("build.frontend.tool"), Some(json!("mix")));
-    assert_eq!(v("build.frontend.script"), None, "no build script");
+    assert_eq!(
+        v("build.frontend.script"),
+        Some(json!("production")),
+        "Mix builds with its production script"
+    );
     assert_eq!(v("processes.workers.horizon"), Some(json!(true)));
     assert_eq!(
         v("processes.workers.queue"),
@@ -429,16 +447,23 @@ fn a_modern_app_gets_processes_and_services_proposed() {
         f["migrations"]["value"],
         json!({ "tool": "laravel", "release_task": "migrate", "paths": ["database/migrations"] })
     );
-    // .env.example says pgsql, config/database.php sqlite: the database is asked, and no
-    // service is proposed for it until it's chosen.
-    assert_eq!(f["services.primary_database"]["value"], Value::Null);
+    // .env.example says pgsql; config/database.php's sqlite is only env()'s fallback, so it
+    // doesn't compete. The database is still confirmed.
+    assert_eq!(f["services.primary_database"]["value"], "pgsql");
+    assert_eq!(
+        f["services.primary_database"]["requires_confirmation"],
+        true
+    );
     assert_eq!(
         f["services"]["value"],
-        json!([{ "name": "redis", "engine": "redis", "role": "queue", "managed": true }])
+        json!([
+            { "name": "postgres", "engine": "postgresql", "role": "primary_database", "managed": true },
+            { "name": "redis", "engine": "redis", "role": "queue", "managed": true }
+        ])
     );
     assert_eq!(
         f["php_extensions"]["value"],
-        json!(["intl", "mbstring", "openssl", "pdo_pgsql"])
+        json!(["intl", "mbstring", "openssl", "pdo_pgsql", "redis"])
     );
     // The raw facts are replaced by the proposals.
     assert!(

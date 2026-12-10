@@ -6,7 +6,7 @@
 //! - **Triggers:** manual only. Git hooks and polling are opt-in (PRD FR-23).
 //! - **install** (`dependency_install`, the PHP CLI image): `composer install`, caching `vendor`.
 //! - **assets** (only with a frontend; the Node image): the package manager's frozen install and
-//!   `run build` on the same workspace, caching `node_modules`. The PHP image has no Node, so the
+//!   its build script on the same workspace, caching `node_modules`. The PHP image has no Node, so the
 //!   frontend gets its own stage until derived PHP+Node job images exist (owner decision
 //!   2026-12-10). pnpm and Yarn run through `corepack <pm>`, which needs no global install.
 //! - **static-analysis** (only if a tool is detected): PHPStan (or Larastan), Psalm, `pint --test`.
@@ -29,6 +29,8 @@ pub struct Frontend {
     pub manager: PackageManager,
     /// For `catalogue:node-<major>`.
     pub node_major: u32,
+    /// The build script (`build.frontend.script`): `build`, or `production` for Laravel Mix.
+    pub script: String,
 }
 
 /// The database the tests run against.
@@ -78,29 +80,23 @@ fn version(v: &str) -> bool {
             .all(|p| !p.is_empty() && p.len() <= 4 && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// (install, build, audit) commands for the frontend, §14.3.
-fn frontend_commands(pm: PackageManager) -> ([&'static str; 2], &'static str) {
+/// (install, the runner for a script, audit) for the frontend, §14.3.
+fn frontend_commands(pm: PackageManager) -> (&'static str, &'static str, &'static str) {
     match pm {
-        PackageManager::Npm => (["npm ci", "npm run build"], "npm audit --omit=dev"),
+        PackageManager::Npm => ("npm ci", "npm run", "npm audit --omit=dev"),
         PackageManager::Pnpm => (
-            [
-                "corepack pnpm install --frozen-lockfile",
-                "corepack pnpm run build",
-            ],
+            "corepack pnpm install --frozen-lockfile",
+            "corepack pnpm run",
             "corepack pnpm audit --prod",
         ),
         PackageManager::Yarn => (
-            [
-                "corepack yarn install --frozen-lockfile",
-                "corepack yarn run build",
-            ],
+            "corepack yarn install --frozen-lockfile",
+            "corepack yarn run",
             "corepack yarn audit --groups dependencies",
         ),
         PackageManager::YarnBerry => (
-            [
-                "corepack yarn install --immutable",
-                "corepack yarn run build",
-            ],
+            "corepack yarn install --immutable",
+            "corepack yarn run",
             "corepack yarn npm audit --environment production",
         ),
     }
@@ -198,7 +194,13 @@ pub fn laravel_pipeline(i: &PipelineInputs) -> Result<Value, Error> {
             "frontend.node_major",
             "a Node.js major version",
         )?;
-        let (commands, _) = frontend_commands(f.manager);
+        check(
+            super::laravel::script_ok(&f.script),
+            "frontend.script",
+            "a script name of letters, digits and ':_.-'",
+        )?;
+        let (install, run, _) = frontend_commands(f.manager);
+        let commands = [install.to_owned(), format!("{run} {}", f.script)];
         stages.push(json!({
             "id": "assets",
             "type": "dependency_install",
@@ -242,7 +244,7 @@ pub fn laravel_pipeline(i: &PipelineInputs) -> Result<Value, Error> {
     }));
     checks.push("audit");
     if let Some(f) = &i.frontend {
-        let (_, audit) = frontend_commands(f.manager);
+        let (_, _, audit) = frontend_commands(f.manager);
         stages.push(json!({
             "id": "audit-frontend",
             "type": "vulnerability_audit",
