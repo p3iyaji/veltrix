@@ -97,6 +97,12 @@ user-id = 24879 # Niel Drummond (fussybeaver)
 start = "2020-06-11"
 end = "2027-11-30"
 
+[[trusted.bstr]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2019-04-02"
+end = "2027-11-30"
+
 [[trusted.bytes]]
 criteria = "safe-to-deploy"
 user-id = 6741 # Alice Ryhl (Darksonn)
@@ -152,6 +158,18 @@ user-id = 267 # Tony Arcieri (tarcieri)
 start = "2021-04-26"
 end = "2027-11-30"
 
+[[trusted.crossbeam-deque]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2020-10-12"
+end = "2027-11-30"
+
+[[trusted.crossbeam-epoch]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2020-10-12"
+end = "2027-11-30"
+
 [[trusted.crypto-common]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:RustCrypto/traits"
@@ -200,6 +218,12 @@ trusted-publisher = "github:rust-lang/cc-rs"
 start = "2025-09-05"
 end = "2027-11-30"
 
+[[trusted.globset]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2019-04-15"
+end = "2027-11-30"
+
 [[trusted.hashbrown]]
 criteria = "safe-to-deploy"
 user-id = 2915 # Amanieu d'Antras (Amanieu)
@@ -234,6 +258,12 @@ end = "2027-11-30"
 criteria = "safe-to-deploy"
 user-id = 2751 # Joe Birr-Pixton (ctz)
 start = "2019-03-16"
+end = "2027-11-30"
+
+[[trusted.ignore]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2019-04-15"
 end = "2027-11-30"
 
 [[trusted.inout]]

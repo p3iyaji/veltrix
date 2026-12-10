@@ -51,6 +51,11 @@ tar = { version = "0.4", default-features = false }
 # Schema validator (BurntSushi, trusted; already in the tree), and Ed25519 signature checks with
 # ring (ctz, trusted; already in the tree through rustls).
 regex = { version = "1", default-features = false, features = ["std", "unicode"] }
+# .gitignore rules for discovery's file index (Discovery Spec §5; E14-01, owner decision
+# 2026-12-09): only its matcher, VELTRIX walks the tree itself. Pinned to the newest release
+# BurntSushi published himself (0.4.35 was published without a named publisher), so cargo-vet's
+# trust in him covers it.
+ignore = "=0.4.34"
 ring = { version = "0.17", default-features = false }
 
 tracing = { version = "0.1", default-features = false, features = ["std"] }
