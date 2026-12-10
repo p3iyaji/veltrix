@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/discovery.change.dismiss.json",
+  "title": "discovery.change.dismiss",
+  "description": "Dismisses a proposed change of the project in meta.project_id (required): proposing `value` for `field` on the evidence `evidence_hash` (both from discovery.profile.get's changes). It isn't proposed again until the evidence changes (Discovery Spec §16; E14-07).",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "value": {
+          "description": "The proposed value (`to`)."
+        },
+        "evidence_hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "field",
+        "value",
+        "evidence_hash"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dismissed": {
+          "const": true
+        }
+      },
+      "required": [
+        "dismissed"
+      ]
+    }
+  }
+}

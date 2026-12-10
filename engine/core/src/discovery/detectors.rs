@@ -20,7 +20,7 @@
 //! confidence. A detector that runs past its time, or a file that can't be read, adds a note
 //! rather than stopping discovery.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
 use globset::GlobBuilder;
@@ -166,6 +166,11 @@ pub trait LockParsers {
     /// `package` as the lock files in `index` resolve it: `Ok(None)` if they don't have it,
     /// `Err` if a lock file couldn't be read (the run notes it).
     fn query(&self, index: &Index, parser: &str, package: &str) -> Result<Option<LockHit>, String>;
+    /// What a re-run compares to know whether `parser`'s input changed (E14-07): a hash of
+    /// the lock file and manifest it would read. Empty when there's nothing to compare.
+    fn fingerprint(&self, _index: &Index, _parser: &str) -> String {
+        String::new()
+    }
 }
 
 /// No lock-file parsers: every `lock` query finds nothing, and the run notes it (until E14-03).
@@ -195,6 +200,26 @@ pub struct Fact {
 }
 
 impl Fact {
+    /// A fact as [`Fact::json`] wrote it.
+    pub fn from_json(v: &Value) -> Option<Self> {
+        let confidence = match v["confidence"].as_str()? {
+            "high" => Confidence::High,
+            "medium" => Confidence::Medium,
+            "low" => Confidence::Low,
+            _ => return None,
+        };
+        let src = &v["source"];
+        Some(Self {
+            fact: v["fact"].as_str()?.to_owned(),
+            value: v["value"].clone(),
+            file: src["file"].as_str().map(str::to_owned),
+            pointer: src["pointer"].as_str().map(str::to_owned),
+            line: src["line"].as_u64().map(|l| l as usize),
+            detector: v["detector"].as_str()?.to_owned(),
+            confidence,
+        })
+    }
+
     pub fn json(&self) -> Value {
         let source = self.file.as_ref().map(|f| {
             let mut s = json!({ "file": f });
@@ -653,6 +678,142 @@ pub fn run(
     locks: &dyn LockParsers,
     time: Duration,
 ) -> Found {
+    run_incremental(index, detectors, locks, time, &BTreeMap::new()).0
+}
+
+/// What a detector found in one run, and what its input was (E14-07).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cached {
+    /// A hash of every file the detector reads (and of lock parsers' inputs).
+    pub fingerprint: String,
+    pub facts: Vec<Fact>,
+    pub notes: Vec<String>,
+}
+
+impl Cached {
+    pub fn json(&self) -> Value {
+        json!({
+            "fingerprint": self.fingerprint,
+            "facts": self.facts.iter().map(Fact::json).collect::<Vec<_>>(),
+            "notes": self.notes,
+        })
+    }
+
+    pub fn from_json(v: &Value) -> Option<Self> {
+        Some(Self {
+            fingerprint: v["fingerprint"].as_str()?.to_owned(),
+            facts: v["facts"]
+                .as_array()?
+                .iter()
+                .map(Fact::from_json)
+                .collect::<Option<_>>()?,
+            notes: v["notes"]
+                .as_array()?
+                .iter()
+                .filter_map(|n| n.as_str().map(str::to_owned))
+                .collect(),
+        })
+    }
+}
+
+/// The files `m` reads (paths and globs expanded against `index`), and the lock parsers it asks.
+fn inputs(
+    m: &Matcher,
+    index: &Index,
+    files: &mut BTreeSet<String>,
+    parsers: &mut BTreeSet<String>,
+) {
+    match m {
+        Matcher::File(f) => {
+            files.insert(f.clone());
+            if let Ok(g) = GlobBuilder::new(f).literal_separator(true).build() {
+                let g = g.compile_matcher();
+                files.extend(
+                    index
+                        .entries
+                        .iter()
+                        .filter(|e| g.is_match(&e.path))
+                        .map(|e| e.path.clone()),
+                );
+            }
+        }
+        Matcher::Json(v) | Matcher::Toml(v) | Matcher::Yaml(v) => {
+            files.insert(v.file.clone());
+        }
+        Matcher::Text(t) => {
+            files.insert(t.file.clone());
+        }
+        Matcher::Lock(q) => {
+            parsers.insert(q.parser.clone());
+        }
+        Matcher::EnvExample(q) => match &q.file {
+            Some(f) => {
+                files.insert(f.clone());
+            }
+            None => files.extend(
+                index
+                    .entries
+                    .iter()
+                    .filter(|e| e.category == Category::EnvExample)
+                    .map(|e| e.path.clone()),
+            ),
+        },
+        Matcher::Any(ms) | Matcher::All(ms) => {
+            for m in ms {
+                inputs(m, index, files, parsers);
+            }
+        }
+        Matcher::Not(m) => inputs(m, index, files, parsers),
+    }
+}
+
+/// A hash of what `d` reads in `index`: each file's path and content (or that it's missing or
+/// too large), and each lock parser's input.
+pub fn fingerprint(d: &Detector, index: &Index, locks: &dyn LockParsers) -> String {
+    use sha2::Digest;
+    let mut files = BTreeSet::new();
+    let mut parsers = BTreeSet::new();
+    let rules = d.applies_when.iter().chain(
+        d.facts
+            .iter()
+            .flat_map(|f| f.when.iter().chain(f.from.iter())),
+    );
+    for m in rules {
+        inputs(m, index, &mut files, &mut parsers);
+    }
+    let mut h = sha2::Sha256::new();
+    h.update(d.name().as_bytes());
+    for f in &files {
+        h.update(b"\0file\0");
+        h.update(f.as_bytes());
+        h.update(b"\0");
+        match index.get(f) {
+            None => h.update(b"missing"),
+            Some(e) if e.too_large => h.update(format!("too_large:{}", e.size).as_bytes()),
+            Some(_) => match index.read(f) {
+                Some(bytes) => h.update(sha2::Sha256::digest(&bytes)),
+                None => h.update(b"unreadable"),
+            },
+        }
+    }
+    for p in &parsers {
+        h.update(b"\0lock\0");
+        h.update(p.as_bytes());
+        h.update(locks.fingerprint(index, p).as_bytes());
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Runs `detectors`, reusing what `previous` holds for a detector whose input hasn't changed
+/// (Discovery Spec §16: only detectors whose input files changed are re-run). Returns what was
+/// found and what to keep for the next run.
+pub fn run_incremental(
+    index: &Index,
+    detectors: &[Detector],
+    locks: &dyn LockParsers,
+    time: Duration,
+    previous: &BTreeMap<String, Cached>,
+) -> (Found, BTreeMap<String, Cached>) {
     let mut r = Run {
         index,
         locks,
@@ -661,53 +822,78 @@ pub fn run(
         detector: String::new(),
         deadline: Instant::now(),
     };
-    let mut facts = Vec::new();
+    let mut found = Found::default();
+    let mut cache = BTreeMap::new();
     for d in detectors {
-        r.detector = d.name();
-        r.deadline = Instant::now() + time;
-        if let Some(gate) = &d.applies_when
-            && r.eval(gate).is_none()
-        {
-            continue;
+        let name = d.name();
+        let fp = fingerprint(d, index, locks);
+        let this = match previous.get(&name) {
+            Some(c) if c.fingerprint == fp => c.clone(),
+            _ => {
+                r.detector.clone_from(&name);
+                r.deadline = Instant::now() + time;
+                let before = r.notes.len();
+                let facts = run_one(&mut r, d, time);
+                let notes = r.notes.drain(before..).map(|n| n.message).collect();
+                Cached {
+                    fingerprint: fp,
+                    facts,
+                    notes,
+                }
+            }
+        };
+        found.facts.extend(this.facts.iter().cloned());
+        found.notes.extend(this.notes.iter().map(|m| Note {
+            detector: name.clone(),
+            message: m.clone(),
+        }));
+        cache.insert(name, this);
+    }
+    (found, cache)
+}
+
+/// One detector's facts.
+fn run_one(r: &mut Run<'_>, d: &Detector, time: Duration) -> Vec<Fact> {
+    let mut facts = Vec::new();
+    if let Some(gate) = &d.applies_when
+        && r.eval(gate).is_none()
+    {
+        return facts;
+    }
+    for rule in &d.facts {
+        if Instant::now() >= r.deadline {
+            r.note(format!(
+                "stopped after {} s; its remaining facts are missing",
+                time.as_secs()
+            ));
+            break;
         }
-        for rule in &d.facts {
-            if Instant::now() >= r.deadline {
-                r.note(format!(
-                    "stopped after {} s; its remaining facts are missing",
-                    time.as_secs()
-                ));
-                break;
-            }
-            let when = match &rule.when {
-                None => Some(Hit::bare()),
-                Some(m) => r.eval(m),
-            };
-            let Some(when) = when else { continue };
-            let hit = match (&rule.value, &rule.from) {
-                (Some(v), _) => Some(Hit {
-                    value: v.clone(),
-                    ..when
-                }),
-                (None, Some(m)) => r.eval(m),
-                (None, None) => None,
-            };
-            if let Some(h) = hit {
-                facts.push(Fact {
-                    fact: rule.fact.clone(),
-                    value: h.value,
-                    file: h.file,
-                    pointer: h.pointer,
-                    line: h.line,
-                    detector: d.name(),
-                    confidence: rule.confidence,
-                });
-            }
+        let when = match &rule.when {
+            None => Some(Hit::bare()),
+            Some(m) => r.eval(m),
+        };
+        let Some(when) = when else { continue };
+        let hit = match (&rule.value, &rule.from) {
+            (Some(v), _) => Some(Hit {
+                value: v.clone(),
+                ..when
+            }),
+            (None, Some(m)) => r.eval(m),
+            (None, None) => None,
+        };
+        if let Some(h) = hit {
+            facts.push(Fact {
+                fact: rule.fact.clone(),
+                value: h.value,
+                file: h.file,
+                pointer: h.pointer,
+                line: h.line,
+                detector: d.name(),
+                confidence: rule.confidence,
+            });
         }
     }
-    Found {
-        facts,
-        notes: r.notes,
-    }
+    facts
 }
 
 #[cfg(test)]

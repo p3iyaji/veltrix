@@ -488,6 +488,44 @@
         "explanation_id"
       ]
     },
+    "DiscoveryChangeDismissInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "value": {
+          "description": "The proposed value (`to`)."
+        },
+        "evidence_hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "field",
+        "value",
+        "evidence_hash"
+      ],
+      "description": "discovery.change.dismiss: input."
+    },
+    "DiscoveryChangeDismissResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dismissed": {
+          "const": true
+        }
+      },
+      "required": [
+        "dismissed"
+      ],
+      "description": "discovery.change.dismiss: result."
+    },
     "DiscoveryField": {
       "type": "object",
       "additionalProperties": false,
@@ -898,6 +936,71 @@
               "type": "null"
             }
           ]
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fingerprint": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fingerprint"
+          ],
+          "description": "A fingerprint of discovery's input files; opening the project compares it to start a re-run (E14-07)."
+        },
+        "baseline": {
+          "anyOf": [
+            {
+              "enum": [
+                "confirmed",
+                "previous_run"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What `changes` compares with: the latest confirmed profile, else the previous run; null for a first run (E14-07)."
+        },
+        "changes": {
+          "type": "array",
+          "description": "Proposals as diffs since the baseline (Discovery Spec §16): new, changed, removed, or drift from a confirmed value. Confirmed values are never changed without acceptance. Dismissed ones are left out.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "from": {},
+              "to": {},
+              "kind": {
+                "enum": [
+                  "new",
+                  "changed",
+                  "removed",
+                  "drift"
+                ]
+              },
+              "evidence_hash": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "from",
+              "to",
+              "kind",
+              "evidence_hash"
+            ]
+          }
+        },
+        "dismissed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many changes were left out because the user dismissed them on the same evidence."
         }
       },
       "required": [
@@ -912,7 +1015,11 @@
         "warnings",
         "skipped",
         "index",
-        "monorepo"
+        "monorepo",
+        "inputs",
+        "baseline",
+        "changes",
+        "dismissed"
       ],
       "description": "discovery.profile.get: result."
     },
@@ -2657,13 +2764,36 @@
               "type": "null"
             }
           ]
+        },
+        "discovery": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where discovery stands (E14-07; owner decision 2026-12-10): none (never run), current, running, rerunning (its input files changed since the last run, so a run was started; job_id is it), or stale (changed, but no run could start).",
+          "properties": {
+            "state": {
+              "enum": [
+                "none",
+                "current",
+                "running",
+                "rerunning",
+                "stale"
+              ]
+            },
+            "job_id": {
+              "$ref": "#/$defs/Uuid"
+            }
+          },
+          "required": [
+            "state"
+          ]
         }
       },
       "required": [
         "project",
         "git",
         "config",
-        "next_action"
+        "next_action",
+        "discovery"
       ],
       "description": "project.get: result."
     },

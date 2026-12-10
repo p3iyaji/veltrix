@@ -280,13 +280,36 @@
               "type": "null"
             }
           ]
+        },
+        "discovery": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where discovery stands (E14-07; owner decision 2026-12-10): none (never run), current, running, rerunning (its input files changed since the last run, so a run was started; job_id is it), or stale (changed, but no run could start).",
+          "properties": {
+            "state": {
+              "enum": [
+                "none",
+                "current",
+                "running",
+                "rerunning",
+                "stale"
+              ]
+            },
+            "job_id": {
+              "$ref": "common.json#/$defs/Uuid"
+            }
+          },
+          "required": [
+            "state"
+          ]
         }
       },
       "required": [
         "project",
         "git",
         "config",
-        "next_action"
+        "next_action",
+        "discovery"
       ]
     }
   }

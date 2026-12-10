@@ -22,7 +22,7 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::{Map, Value, json};
 
 use super::detectors::{self, Detector, Found};
-use super::index::{self, Index, Limits};
+use super::index::{self, Category, Index, Limits};
 use super::parsers::Parsers;
 use super::resolve::{self, Input, Profile};
 use crate::db::{Database, DbError};
@@ -44,6 +44,10 @@ pub struct Outcome {
     pub profile: Profile,
     /// The monorepo, when the project is its top folder (§8.4; E14-06).
     pub monorepo: Option<Value>,
+    /// What each detector found, and from what, for the next run to reuse (E14-07).
+    pub cache: BTreeMap<String, detectors::Cached>,
+    /// A fingerprint of discovery's input files ([`inputs_fingerprint`]).
+    pub inputs: String,
 }
 
 /// Most app candidates whose own detectors are run.
@@ -127,6 +131,28 @@ pub fn discover(
     previous: &BTreeMap<String, Value>,
     deadline: Instant,
 ) -> std::io::Result<Outcome> {
+    discover_with(
+        top,
+        dir,
+        detectors,
+        runtimes,
+        previous,
+        &BTreeMap::new(),
+        deadline,
+    )
+}
+
+/// [`discover`], reusing `cache` (the last run's) for detectors whose input files haven't
+/// changed (Discovery Spec §16; E14-07).
+pub fn discover_with(
+    top: &Path,
+    dir: &Path,
+    detectors: &[Detector],
+    runtimes: Option<&BTreeMap<String, Subject>>,
+    previous: &BTreeMap<String, Value>,
+    cache: &BTreeMap<String, detectors::Cached>,
+    deadline: Instant,
+) -> std::io::Result<Outcome> {
     let index = index::index(
         top,
         dir,
@@ -136,7 +162,9 @@ pub fn discover(
         },
     )?;
     let parsers = Parsers::for_project(top.to_path_buf(), &relative_root(top, dir));
-    let found = detectors::run(&index, detectors, &parsers, detectors::DETECTOR_TIME);
+    let (found, cache) =
+        detectors::run_incremental(&index, detectors, &parsers, detectors::DETECTOR_TIME, cache);
+    let inputs = inputs_fingerprint(top, dir, &index);
     let mut profile = resolve::resolve(&Input {
         facts: &found.facts,
         index: &index,
@@ -155,7 +183,145 @@ pub fn discover(
         found,
         profile,
         monorepo: mono,
+        cache,
+        inputs,
     })
+}
+
+/// The kinds of file whose change re-runs discovery (§16).
+const INPUTS: [Category; 4] = [
+    Category::Manifest,
+    Category::Lock,
+    Category::FrameworkConfig,
+    Category::EnvExample,
+];
+
+/// A cheap fingerprint of discovery's input files (§16): manifests, lock files, framework
+/// configuration and env examples, by path, size and last change, plus the repository top's
+/// lock files for an app in a sub-folder. Opening a project compares it with the last run's,
+/// without reading the files.
+pub fn inputs_fingerprint(top: &Path, dir: &Path, index: &Index) -> String {
+    use sha2::Digest;
+    let stamp = |m: Option<std::time::SystemTime>| {
+        m.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos())
+    };
+    let mut h = sha2::Sha256::new();
+    for e in index
+        .entries
+        .iter()
+        .filter(|e| INPUTS.contains(&e.category))
+    {
+        h.update(
+            format!(
+                "{}\0{}\0{}\n",
+                e.path,
+                e.size,
+                stamp(index.modified(&e.path))
+            )
+            .as_bytes(),
+        );
+    }
+    if !relative_root(top, dir).is_empty() {
+        for f in [
+            "composer.lock",
+            "package-lock.json",
+            "npm-shrinkwrap.json",
+            "pnpm-lock.yaml",
+            "yarn.lock",
+        ] {
+            if let Ok(m) = top.join(f).symlink_metadata()
+                && m.is_file()
+            {
+                h.update(
+                    format!("top/{f}\0{}\0{}\n", m.len(), stamp(m.modified().ok())).as_bytes(),
+                );
+            }
+        }
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A proposed change since the baseline (§16).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    pub field: String,
+    pub from: Value,
+    pub to: Value,
+    /// `new`, `changed`, `removed`, or `drift` (against a confirmed value).
+    pub kind: &'static str,
+    /// A hash of the evidence for `to`: the files behind it and what they hold. A dismissal
+    /// lasts until it changes.
+    pub evidence_hash: String,
+    /// A hash of `to`.
+    pub value_hash: String,
+}
+
+impl Change {
+    pub fn json(&self) -> Value {
+        json!({
+            "field": self.field,
+            "from": self.from,
+            "to": self.to,
+            "kind": self.kind,
+            "evidence_hash": self.evidence_hash,
+        })
+    }
+}
+
+fn sha(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The changes from `baseline` (field → value; `confirmed` says whether the user confirmed
+/// them) to `profile`. Confirmed values are never changed: a difference is proposed, as
+/// `drift`.
+pub fn changes(
+    baseline: &BTreeMap<String, Value>,
+    confirmed: bool,
+    profile: &Profile,
+    index: &Index,
+) -> Vec<Change> {
+    let mut keys: std::collections::BTreeSet<&String> = baseline.keys().collect();
+    keys.extend(profile.fields.keys());
+    let mut out = Vec::new();
+    for key in keys {
+        let from = baseline.get(key).cloned().unwrap_or(Value::Null);
+        let field = profile.fields.get(key);
+        let to = field.and_then(|f| f.value.clone()).unwrap_or(Value::Null);
+        if from == to {
+            continue;
+        }
+        let kind = match (&from, &to) {
+            _ if confirmed => "drift",
+            (Value::Null, _) => "new",
+            (_, Value::Null) => "removed",
+            _ => "changed",
+        };
+        // The evidence: each source file with what it holds now.
+        let mut evidence = Vec::new();
+        for s in field.map(|f| f.sources.as_slice()).unwrap_or_default() {
+            let content = s
+                .file
+                .as_deref()
+                .and_then(|p| index.read(p))
+                .map(|b| sha(&b));
+            evidence.push(json!([s.file, s.pointer, s.line, content]));
+        }
+        out.push(Change {
+            field: key.clone(),
+            evidence_hash: sha(Value::Array(evidence).to_string().as_bytes()),
+            value_hash: sha(to.to_string().as_bytes()),
+            from,
+            to,
+            kind,
+        });
+    }
+    out
 }
 
 /// `dir`'s path from `top` (`apps/web`), `""` when it is the top.
@@ -285,6 +451,10 @@ pub fn result(
         "skipped": skipped,
         "index": o.index.summary(),
         "monorepo": o.monorepo,
+        "inputs": { "fingerprint": o.inputs },
+        "baseline": null,
+        "changes": [],
+        "dismissed": 0,
     })
 }
 
@@ -294,7 +464,7 @@ pub async fn store(
     project: [u8; 16],
     job: [u8; 16],
     result: &Value,
-    facts: Vec<Value>,
+    facts: Value,
     now: String,
 ) -> Result<(), DbError> {
     let head = result["head"].as_str().map(str::to_owned);
@@ -310,7 +480,7 @@ pub async fn store(
         .to_owned();
     let confirm = result["requires_confirmation"].to_string();
     let proposal = result.to_string();
-    let facts = Value::Array(facts).to_string();
+    let facts = facts.to_string();
     database
         .write(move |tx| {
             tx.execute(
@@ -363,6 +533,172 @@ pub async fn latest(
                     .optional()?,
             };
             Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
+        })
+        .await
+}
+
+/// What re-discovery compares with (§16; owner decision 2026-12-10): the latest confirmed
+/// profile's values when there is one (`true`), else the latest run's (`false`).
+pub async fn baseline(
+    database: &Database,
+    project: [u8; 16],
+) -> Result<Option<(BTreeMap<String, Value>, bool)>, DbError> {
+    database
+        .read(move |c| {
+            let row: Option<(String, bool)> = c
+                .query_row(
+                    "SELECT proposal, confirmed_at IS NOT NULL FROM project_profile_versions
+                     WHERE project_id = ?1
+                     ORDER BY confirmed_at IS NOT NULL DESC, created_at DESC, rowid DESC LIMIT 1",
+                    [project.as_slice()],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            Ok(row.and_then(|(text, confirmed)| {
+                let v: Value = serde_json::from_str(&text).ok()?;
+                let fields = v["fields"]
+                    .as_object()?
+                    .iter()
+                    .map(|(k, f)| (k.clone(), f["value"].clone()))
+                    .collect();
+                Some((fields, confirmed))
+            }))
+        })
+        .await
+}
+
+/// The latest run's detector cache, and its input fingerprint.
+pub async fn last_run(
+    database: &Database,
+    project: [u8; 16],
+) -> Result<Option<(BTreeMap<String, detectors::Cached>, String)>, DbError> {
+    database
+        .read(move |c| {
+            let row: Option<(String, String)> = c
+                .query_row(
+                    "SELECT facts, proposal FROM project_profile_versions WHERE project_id = ?1
+                     ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                    [project.as_slice()],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            Ok(row.map(|(facts, proposal)| {
+                let facts: Value = serde_json::from_str(&facts).unwrap_or(Value::Null);
+                let cache = facts["detectors"]
+                    .as_object()
+                    .map(|o| {
+                        o.iter()
+                            .filter_map(|(k, v)| {
+                                Some((k.clone(), detectors::Cached::from_json(v)?))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let proposal: Value = serde_json::from_str(&proposal).unwrap_or(Value::Null);
+                let inputs = proposal["inputs"]["fingerprint"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned();
+                (cache, inputs)
+            }))
+        })
+        .await
+}
+
+/// `changes` without those the user dismissed with the same value and evidence; and how many
+/// were dismissed.
+pub async fn undismissed(
+    database: &Database,
+    project: [u8; 16],
+    changes: Vec<Change>,
+) -> Result<(Vec<Change>, usize), DbError> {
+    database
+        .read(move |c| {
+            let mut kept = Vec::new();
+            let mut dismissed = 0;
+            for ch in changes {
+                let hit: Option<()> = c
+                    .query_row(
+                        "SELECT 1 FROM discovery_dismissals
+                         WHERE project_id = ?1 AND field = ?2 AND value_hash = ?3 AND evidence_hash = ?4",
+                        params![project.as_slice(), ch.field, ch.value_hash, ch.evidence_hash],
+                        |_| Ok(()),
+                    )
+                    .optional()?;
+                if hit.is_some() {
+                    dismissed += 1;
+                } else {
+                    kept.push(ch);
+                }
+            }
+            Ok((kept, dismissed))
+        })
+        .await
+}
+
+/// Remembers that the user dismissed proposing `value` for `field` on this evidence (§16).
+pub async fn dismiss(
+    database: &Database,
+    project: [u8; 16],
+    field: String,
+    value: &Value,
+    evidence_hash: String,
+    now: String,
+) -> Result<(), DbError> {
+    let value_hash = sha(value.to_string().as_bytes());
+    database
+        .write(move |tx| {
+            tx.execute(
+                "INSERT OR IGNORE INTO discovery_dismissals
+                   (project_id, field, value_hash, evidence_hash, dismissed_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![project.as_slice(), field, value_hash, evidence_hash, now],
+            )?;
+            Ok(())
+        })
+        .await
+}
+
+/// Whether the project's discovery inputs changed since its last run: `None` without a run,
+/// or when the walk couldn't finish quickly. Cheap: no file is read (§16).
+pub async fn stale(
+    database: &Database,
+    project: [u8; 16],
+    top: PathBuf,
+    dir: PathBuf,
+) -> Result<Option<bool>, DbError> {
+    let Some((_, last)) = last_run(database, project).await? else {
+        return Ok(None);
+    };
+    let now = tokio::task::spawn_blocking(move || {
+        let limits = Limits {
+            deadline: Some(Instant::now() + Duration::from_secs(2)),
+            ..Limits::default()
+        };
+        let index = index::index(&top, &dir, &limits).ok()?;
+        // A partial walk can't tell: don't start a run on it.
+        index
+            .partial
+            .is_none()
+            .then(|| inputs_fingerprint(&top, &dir, &index))
+    })
+    .await
+    .ok()
+    .flatten();
+    Ok(now.map(|fp| fp != last))
+}
+
+/// Whether a discovery run for `project` is queued or running.
+pub async fn running(database: &Database, project: [u8; 16]) -> Result<bool, DbError> {
+    database
+        .read(move |c| {
+            c.query_row(
+                "SELECT 1 FROM jobs WHERE kind = ?1 AND project_id = ?2 AND finished_at IS NULL LIMIT 1",
+                params![KIND, project.as_slice()],
+                |_| Ok(()),
+            )
+            .optional()
+            .map(|r| r.is_some())
         })
         .await
 }
@@ -504,13 +840,20 @@ impl JobRunner for DiscoveryRunner {
             );
             ctx.token.checkpoint()?;
             let deadline = Instant::now() + RUN_TIME;
+            let base = baseline(&database, project_id).await.map_err(internal)?;
+            let cache = last_run(&database, project_id)
+                .await
+                .map_err(internal)?
+                .map(|(c, _)| c)
+                .unwrap_or_default();
             let outcome = tokio::task::spawn_blocking(move || {
-                discover(
+                discover_with(
                     &top,
                     &dir,
                     &detectors,
                     runtimes.as_ref(),
                     &BTreeMap::new(),
+                    &cache,
                     deadline,
                 )
             })
@@ -524,7 +867,7 @@ impl JobRunner for DiscoveryRunner {
                 )
             })?;
             let run_id = crate::ipc::secret::uuid_string(&ctx.id);
-            let r = result(
+            let mut r = result(
                 &run_id,
                 &repo,
                 crate::ENGINE_VERSION,
@@ -532,12 +875,26 @@ impl JobRunner for DiscoveryRunner {
                 catalogue_version.as_deref(),
                 &outcome,
             );
-            let facts: Vec<Value> = outcome
-                .found
-                .facts
-                .iter()
-                .map(detectors::Fact::json)
-                .collect();
+            if let Some((fields, confirmed)) = &base {
+                let all = changes(fields, *confirmed, &outcome.profile, &outcome.index);
+                let (kept, dismissed) = undismissed(&database, project_id, all)
+                    .await
+                    .map_err(internal)?;
+                r["baseline"] = json!(if *confirmed {
+                    "confirmed"
+                } else {
+                    "previous_run"
+                });
+                r["changes"] = Value::Array(kept.iter().map(Change::json).collect());
+                r["dismissed"] = json!(dismissed);
+            }
+            let facts = json!({
+                "detectors": outcome
+                    .cache
+                    .iter()
+                    .map(|(k, c)| (k.clone(), c.json()))
+                    .collect::<Map<_, _>>(),
+            });
             store(
                 &database,
                 project_id,

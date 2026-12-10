@@ -369,6 +369,71 @@ impl EngineOps {
         Ok(json!({ "job_id": job_id, "state": state, "stream": format!("job/{job_id}") }))
     }
 
+    /// Where the project's discovery stands (Discovery Spec §16; E14-07, owner decision
+    /// 2026-12-10): `none` (never run), `current`, `running`, or `rerunning` when its input files
+    /// changed since the last run and a run was started now (`stale` if jobs aren't running).
+    async fn discovery_state(
+        &self,
+        id: [u8; 16],
+        project: &Value,
+        path: &std::path::Path,
+    ) -> Value {
+        use crate::discovery::run;
+        let Ok(db) = self.database() else {
+            return json!({ "state": "none" });
+        };
+        if run::running(db, id).await.unwrap_or(false) {
+            return json!({ "state": "running" });
+        }
+        let top = std::path::PathBuf::from(project["repository"].as_str().unwrap_or_default());
+        match run::stale(db, id, top, path.to_path_buf()).await {
+            Ok(None) | Err(_) => json!({ "state": "none" }),
+            Ok(Some(false)) => json!({ "state": "current" }),
+            Ok(Some(true)) => {
+                let Some(jobs) = &self.jobs else {
+                    return json!({ "state": "stale" });
+                };
+                match run::submission(id) {
+                    Ok(sub) => match jobs.submit(sub).await {
+                        Ok((job_id, _)) => json!({ "state": "rerunning", "job_id": job_id }),
+                        Err(_) => json!({ "state": "stale" }),
+                    },
+                    Err(_) => json!({ "state": "stale" }),
+                }
+            }
+        }
+    }
+
+    /// `discovery.change.dismiss {field, value, evidence_hash}` (Discovery Spec §16; E14-07):
+    /// the proposal doesn't come back until its evidence changes.
+    async fn discovery_change_dismiss(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let field = call
+            .input
+            .get("field")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let evidence = call
+            .input
+            .get("evidence_hash")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let value = call.input.get("value").cloned().unwrap_or(Value::Null);
+        crate::discovery::run::dismiss(
+            self.database()?,
+            project,
+            field,
+            &value,
+            evidence,
+            crate::catalogue::now(),
+        )
+        .await
+        .map_err(db_error)?;
+        Ok(json!({ "dismissed": true }))
+    }
+
     /// `discovery.run` (Discovery Spec §3; E14-05): a discovery job for the project in
     /// `meta.project_id`.
     async fn discovery_run(&self, call: &Call) -> Result<Value, RpcError> {
@@ -623,12 +688,14 @@ impl EngineOps {
         let config = self
             .config_status(id, &project, &path, branches.as_deref())
             .await?;
+        let discovery = self.discovery_state(id, &project, &path).await;
         let next = crate::projects::next_action(undecided, &project)
             .map(|(id, available)| json!({ "id": id, "available": available }));
         Ok(json!({
             "project": project,
             "git": git,
             "config": config,
+            "discovery": discovery,
             "next_action": next,
         }))
     }
@@ -1472,6 +1539,7 @@ impl EngineOps {
             }
             "project.add" => self.project_add(call).await,
             "discovery.run" => self.discovery_run(call).await,
+            "discovery.change.dismiss" => self.discovery_change_dismiss(call).await,
             "project.root.set" => self.project_root_set(call).await,
             "discovery.profile.get" => self.discovery_profile_get(call).await,
             "project.config.review" => self.project_config_review(call).await,
