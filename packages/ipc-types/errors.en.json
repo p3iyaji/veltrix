@@ -148,6 +148,11 @@
         "why": "Laravel 13 renamed ValidateCsrfToken to PreventRequestForgery. Code that still names ValidateCsrfToken, for example to exempt a webhook route, has no effect.",
         "fix": "Use PreventRequestForgery where the app names ValidateCsrfToken, then analyse again."
       },
+      "next_standalone_missing": {
+        "title": "Next.js's standalone output isn't on",
+        "why": "VELTRIX runs Next.js apps with the small server Next.js builds when next.config sets output: 'standalone'. Without it, that server isn't built.",
+        "fix": "Confirm the proposed change to next.config, or add output: 'standalone' to the object it exports, then analyse again."
+      },
       "note": {
         "title": "Discovery couldn't read everything",
         "why": "A file couldn't be read, a detector ran out of time, or something it needs isn't installed; the details say which.",

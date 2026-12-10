@@ -179,6 +179,8 @@ pub fn discover_with(
         previous,
         &mut profile,
     );
+    // Build, start, port and health, which use the package manager (E16-03).
+    super::node::web::propose(&index, &mut profile);
     let mut mono = None;
     if relative_root(top, dir).is_empty()
         && let Some((json, field)) = monorepo(top, &index, detectors, deadline)

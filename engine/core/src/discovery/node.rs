@@ -599,5 +599,7 @@ pub fn unsupported_languages(by_key: &Signals<'_>, node: bool) -> Vec<(String, S
     out
 }
 
+pub mod web;
+
 #[cfg(test)]
 mod tests;
