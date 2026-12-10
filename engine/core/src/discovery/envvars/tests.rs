@@ -166,10 +166,13 @@ fn a_node_app_gets_node_env_and_its_source_names() {
         f["env.variables"]["value"],
         json!({ "NODE_ENV": "production", "PORT": "" })
     );
+    // DATABASE_URL's scheme proposes a managed PostgreSQL (E16-04), whose URL the deployment
+    // fills in; without one, a URL with credentials is a secret (`is_secret`'s test).
+    assert_eq!(f["env.secrets"]["value"], json!(["SESSION_SECRET"]));
+    assert_eq!(f["env.managed"]["value"], json!(["DATABASE_URL"]));
     assert_eq!(
-        f["env.secrets"]["value"],
-        json!(["DATABASE_URL", "SESSION_SECRET"]),
-        "a URL with credentials is a secret"
+        f["services"]["value"],
+        json!([{ "name": "postgres", "engine": "postgresql", "role": "primary_database", "managed": true }])
     );
     assert_eq!(
         f["env.from_source"]["value"],
