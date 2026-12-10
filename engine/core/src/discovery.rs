@@ -9,10 +9,13 @@
 //!   safe readers they use: [`formats`] (JSON, TOML), [`yaml`] and [`env`].
 //! - [`parsers`]: lock files, Compose files and Dockerfiles (§6.2; E14-03); they answer the
 //!   detectors' `lock` matcher.
+//! - [`resolve`]: facts into a proposed profile, with provenance, confidence, candidates and
+//!   what needs confirming (§7, §8; E14-04).
 
 pub mod detectors;
 pub mod env;
 pub mod formats;
 pub mod index;
 pub mod parsers;
+pub mod resolve;
 pub mod yaml;
