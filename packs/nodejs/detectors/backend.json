@@ -1,0 +1,607 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "nodejs.backend",
+  "version": "1.0.0",
+  "pack": "nodejs",
+  "description": "Signals for Node.js workers, scheduling, migrations and services (Discovery Spec \u00a710.5\u2013\u00a710.6; E16-04): queue libraries and worker scripts, in-process schedulers, the five migration tools, Prisma's provider, DATABASE_URL's scheme (never its value), and database and Redis drivers.",
+  "applies_when": {
+    "file": "package.json"
+  },
+  "facts": [
+    {
+      "fact": "signal.node.queue",
+      "value": "bullmq",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/bullmq",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/bullmq",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.queue",
+      "value": "bull",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/bull",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/bull",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.queue",
+      "value": "bee-queue",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/bee-queue",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/bee-queue",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.queue",
+      "value": "agenda",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/agenda",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/agenda",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.queue",
+      "value": "graphile-worker",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/graphile-worker",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/graphile-worker",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.queue",
+      "value": "pg-boss",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/pg-boss",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/pg-boss",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.worker_scripts",
+      "from": {
+        "json": {
+          "file": "package.json",
+          "pointer": "/scripts",
+          "keys": "^(worker|queue|jobs|[A-Za-z0-9_.-]+:worker)$"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.cron",
+      "value": "node-cron",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/node-cron",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/node-cron",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.cron",
+      "value": "cron",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/cron",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/cron",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.cron",
+      "value": "@nestjs/schedule",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/@nestjs~1schedule",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/@nestjs~1schedule",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.migrate.prisma",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "file": "prisma/schema.prisma"
+          },
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/@prisma~1client",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/@prisma~1client",
+                  "exists": true
+                }
+              }
+            ]
+          },
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/prisma",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/prisma",
+                  "exists": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.prisma.provider",
+      "from": {
+        "text": {
+          "file": "prisma/schema.prisma",
+          "pattern": "(?m)^\\s*provider\\s*=\\s*\"(postgresql|mysql|sqlite|sqlserver|mongodb|cockroachdb)\""
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.migrate.drizzle",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "file": "drizzle.config.*"
+          },
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/drizzle-kit",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/drizzle-kit",
+                  "exists": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.migrate.knex",
+      "value": true,
+      "when": {
+        "file": "knexfile.*"
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.migrate.sequelize",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "file": ".sequelizerc"
+          },
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/sequelize-cli",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/sequelize-cli",
+                  "exists": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.migrate.typeorm",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/typeorm",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/typeorm",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.typeorm.scripts",
+      "from": {
+        "json": {
+          "file": "package.json",
+          "pointer": "/scripts",
+          "keys": "^([A-Za-z0-9_.:-]*migration:run)$"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.database_url",
+      "from": {
+        "text": {
+          "file": ".env.example",
+          "pattern": "(?m)^DATABASE_URL=[\"']?(postgres|postgresql|mysql|mariadb|file|sqlite)[:+]"
+        }
+      },
+      "confidence": "medium"
+    },
+    {
+      "fact": "signal.node.driver",
+      "value": "postgresql",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/pg",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/pg",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.driver",
+      "value": "postgresql",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/postgres",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/postgres",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.driver",
+      "value": "mysql",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/mysql2",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/mysql2",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.driver",
+      "value": "mysql",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/mysql",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/mysql",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.driver",
+      "value": "mariadb",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/mariadb",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/mariadb",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.driver",
+      "value": "sqlite",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/better-sqlite3",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/better-sqlite3",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.driver",
+      "value": "sqlite",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/sqlite3",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/sqlite3",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.redis",
+      "value": "ioredis",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/ioredis",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/ioredis",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.redis",
+      "value": "redis",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/redis",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/redis",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    }
+  ]
+}

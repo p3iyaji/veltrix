@@ -726,8 +726,6 @@ pub fn resolve(input: &Input<'_>) -> Profile {
         // Trusted proxies and the CSRF rename (E15-08).
         super::proxies::propose(input.index, &mut p);
     }
-    // Environment variables and secrets (E15-03).
-    super::envvars::propose(input.index, &mut p);
     p
 }
 

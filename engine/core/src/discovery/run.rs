@@ -179,8 +179,12 @@ pub fn discover_with(
         previous,
         &mut profile,
     );
+    // Workers, migrations and services, which use the package manager (E16-04).
+    super::node::backend::propose(&found.facts, &mut profile);
     // Build, start, port and health, which use the package manager (E16-03).
     super::node::web::propose(&index, &mut profile);
+    // Environment variables last: managed names follow the proposed services (E15-03).
+    super::envvars::propose(&index, &mut profile);
     let mut mono = None;
     if relative_root(top, dir).is_empty()
         && let Some((json, field)) = monorepo(top, &index, detectors, deadline)
