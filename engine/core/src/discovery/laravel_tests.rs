@@ -451,7 +451,7 @@ fn a_modern_app_gets_processes_and_services_proposed() {
         .iter()
         .find(|w| w["code"] == "DISCOVERY_OCTANE_UNSUPPORTED")
         .unwrap();
-    assert_eq!(octane["explanation_id"], "discovery.octane");
+    assert_eq!(octane["explanation_id"], "discovery.octane_unsupported");
     // optimize is never a release task.
     assert!(!v.to_string().contains("\"optimize\""));
 }

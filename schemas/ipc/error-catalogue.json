@@ -228,7 +228,7 @@
     "DISCOVERY_OCTANE_UNSUPPORTED": {
       "rpc_code": -32000,
       "retryable": false,
-      "explanation_id": "discovery.octane",
+      "explanation_id": "discovery.octane_unsupported",
       "title": "Octane isn't used",
       "why": "The app has Laravel Octane installed, but VELTRIX's templates serve Laravel with PHP-FPM in this version.",
       "fix": "Nothing to do: the app runs without Octane. Use your own Dockerfile if you need Octane."

@@ -153,7 +153,7 @@
         "why": "Git isn't available, or the folder isn't readable as a repository, so the profile can't say which commit it describes.",
         "fix": "Check that Git is installed (Settings), then analyse again."
       },
-      "octane": {
+      "octane_unsupported": {
         "title": "Octane isn't used",
         "why": "The app has Laravel Octane installed, but VELTRIX's templates serve Laravel with PHP-FPM in this version.",
         "fix": "Nothing to do: the app runs without Octane. Use your own Dockerfile if you need Octane."
