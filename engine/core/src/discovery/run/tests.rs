@@ -42,7 +42,7 @@ fn a_run_is_deterministic_and_in_the_results_format() {
         packs,
         BTreeMap::from([
             ("core".to_owned(), "1.1.0".to_owned()),
-            ("laravel".to_owned(), "1.0.0".to_owned())
+            ("laravel".to_owned(), "1.1.0".to_owned())
         ])
     );
     let repo = Repository {
@@ -78,7 +78,7 @@ fn a_run_is_deterministic_and_in_the_results_format() {
     );
     assert_eq!(
         one["versions"],
-        json!({ "engine": "0.1.0", "packs": { "core": "1.1.0", "laravel": "1.0.0" }, "catalogue": null })
+        json!({ "engine": "0.1.0", "packs": { "core": "1.1.0", "laravel": "1.1.0" }, "catalogue": null })
     );
     assert_eq!(one["proposal"], json!({}));
     let php = &one["fields"]["runtime.php.constraint"];

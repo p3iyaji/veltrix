@@ -355,7 +355,7 @@ fn discovery_resolves_a_laravel_app() {
     for k in [
         "services.primary_database",
         "processes.scheduler",
-        "processes.workers.queue",
+        "processes.workers",
     ] {
         assert!(confirm.contains(&k), "{k} in {confirm:?}");
     }
@@ -365,4 +365,159 @@ fn discovery_resolves_a_laravel_app() {
             .unwrap_or("")
             .contains("lock-file parser")
     }));
+}
+
+fn profile(dir: &Path) -> Value {
+    let deadline = Instant::now() + run::RUN_TIME;
+    let o = run::discover(
+        dir,
+        dir,
+        &detectors::built_in().unwrap(),
+        None,
+        &BTreeMap::new(),
+        deadline,
+    )
+    .unwrap();
+    run::result(
+        "run",
+        &run::Repository::default(),
+        "0.1.0",
+        &BTreeMap::new(),
+        None,
+        &o,
+    )
+}
+
+#[test]
+fn a_modern_app_gets_processes_and_services_proposed() {
+    let t = TempDir::new("laravel-propose");
+    let r = modern(&t);
+    write(
+        &r,
+        ".env.example",
+        "DB_CONNECTION=pgsql\nQUEUE_CONNECTION=redis\nREDIS_QUEUE=emails,default\nREDIS_HOST=127.0.0.1\n",
+    );
+    let v = profile(&r);
+    let f = &v["fields"];
+    assert_eq!(
+        f["processes.web"]["value"],
+        json!({ "port": 8080, "health_check": { "path": "/up" } })
+    );
+    assert_eq!(f["processes.web"]["requires_confirmation"], false);
+    assert_eq!(
+        f["processes.workers"]["value"],
+        json!([{ "name": "queue", "command": ["php", "artisan", "queue:work", "--queue=emails,default", "--tries=3", "--max-time=3600"], "count": 1, "queues": ["emails", "default"] }])
+    );
+    assert_eq!(f["processes.workers"]["requires_confirmation"], true);
+    assert_eq!(
+        f["processes.scheduler"]["value"],
+        json!({ "mode": "process", "command": ["php", "artisan", "schedule:work"] })
+    );
+    assert_eq!(
+        f["processes.scheduler"]["because"][0]["source"]["file"],
+        "routes/console.php"
+    );
+    assert_eq!(
+        f["processes.release_tasks"]["value"],
+        json!([{ "name": "migrate", "command": ["php", "artisan", "migrate", "--force"], "touches_database": true }])
+    );
+    assert_eq!(
+        f["processes.release_tasks"]["requires_confirmation"], true,
+        "a database is configured"
+    );
+    assert_eq!(
+        f["migrations"]["value"],
+        json!({ "tool": "laravel", "release_task": "migrate", "paths": ["database/migrations"] })
+    );
+    // .env.example says pgsql, config/database.php sqlite: the database is asked, and no
+    // service is proposed for it until it's chosen.
+    assert_eq!(f["services.primary_database"]["value"], Value::Null);
+    assert_eq!(
+        f["services"]["value"],
+        json!([{ "name": "redis", "engine": "redis", "role": "queue", "managed": true }])
+    );
+    assert_eq!(
+        f["php_extensions"]["value"],
+        json!(["intl", "mbstring", "openssl", "pdo_pgsql"])
+    );
+    // The raw facts are replaced by the proposals.
+    assert!(
+        f.get("processes.workers.queue").is_none() && f.get("processes.workers.horizon").is_none()
+    );
+    // Octane is installed: said, with its code.
+    let octane = v["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["code"] == "DISCOVERY_OCTANE_UNSUPPORTED")
+        .unwrap();
+    assert_eq!(octane["explanation_id"], "discovery.octane");
+    // optimize is never a release task.
+    assert!(!v.to_string().contains("\"optimize\""));
+}
+
+#[test]
+fn an_older_app_asks_about_its_health_check_and_runs_horizon() {
+    let t = TempDir::new("laravel-older");
+    let r = t.path().join("older");
+    write(&r, "artisan", "<?php\n");
+    write(
+        &r,
+        "composer.json",
+        r#"{ "require": { "laravel/framework": "^10.10", "laravel/horizon": "^5.21" } }"#,
+    );
+    write(
+        &r,
+        ".env.example",
+        "DB_CONNECTION=mysql\nQUEUE_CONNECTION=redis\n",
+    );
+    write(
+        &r,
+        "config/database.php",
+        "<?php\nreturn ['default' => env('DB_CONNECTION', 'mysql')];\n",
+    );
+    let v = profile(&r);
+    let f = &v["fields"];
+    assert_eq!(f["processes.web"]["value"]["health_check"]["path"], "/");
+    assert_eq!(f["processes.web"]["requires_confirmation"], true);
+    assert_eq!(
+        f["processes.workers"]["value"],
+        json!([{ "name": "horizon", "command": ["php", "artisan", "horizon"], "count": 1 }])
+    );
+    assert_eq!(
+        f["services"]["value"],
+        json!([
+            { "name": "mysql", "engine": "mysql", "role": "primary_database", "managed": true },
+            { "name": "redis", "engine": "redis", "role": "queue", "managed": true }
+        ]),
+        "a Redis queue means a Redis service"
+    );
+    // No migrations folder, no scheduler: neither is proposed.
+    assert!(f.get("processes.release_tasks").is_none() && f.get("processes.scheduler").is_none());
+}
+
+#[test]
+fn sqlite_is_unmanaged_and_a_sync_queue_needs_no_worker() {
+    let t = TempDir::new("laravel-sqlite");
+    let r = t.path().join("lite");
+    write(&r, "artisan", "<?php\n");
+    write(
+        &r,
+        "composer.json",
+        r#"{ "require": { "laravel/framework": "^12.0" } }"#,
+    );
+    write(
+        &r,
+        ".env.example",
+        "DB_CONNECTION=sqlite\nQUEUE_CONNECTION=sync\n",
+    );
+    write(&r, "database/migrations/0001_create.php", "<?php\n");
+    let v = profile(&r);
+    let f = &v["fields"];
+    assert_eq!(
+        f["services"]["value"],
+        json!([{ "name": "sqlite", "engine": "sqlite", "role": "primary_database", "managed": false }])
+    );
+    assert!(f.get("processes.workers").is_none());
+    assert_eq!(f["processes.release_tasks"]["requires_confirmation"], true);
 }

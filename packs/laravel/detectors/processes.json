@@ -1,7 +1,7 @@
 {
   "$schema": "../../../schemas/discovery/v1/detector.schema.json",
   "id": "laravel.processes",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "pack": "laravel",
   "description": "Queue workers, Horizon, the scheduler and the health route (\u00a79.1), read from the files each Laravel version has.",
   "applies_when": {
@@ -24,6 +24,16 @@
       "from": {
         "env_example": {
           "name": "QUEUE_CONNECTION"
+        }
+      },
+      "confidence": "medium"
+    },
+    {
+      "fact": "queue.names",
+      "from": {
+        "text": {
+          "file": ".env.example",
+          "pattern": "(?m)^[A-Z_]+_QUEUE=\"?([A-Za-z0-9_,.-]+)\"?\\s*$"
         }
       },
       "confidence": "medium"

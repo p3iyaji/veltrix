@@ -225,6 +225,14 @@
       "why": "Git isn't available, or the folder isn't readable as a repository, so the profile can't say which commit it describes.",
       "fix": "Check that Git is installed (Settings), then analyse again."
     },
+    "DISCOVERY_OCTANE_UNSUPPORTED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "discovery.octane",
+      "title": "Octane isn't used",
+      "why": "The app has Laravel Octane installed, but VELTRIX's templates serve Laravel with PHP-FPM in this version.",
+      "fix": "Nothing to do: the app runs without Octane. Use your own Dockerfile if you need Octane."
+    },
     "DISCOVERY_PARTIAL": {
       "rpc_code": -32000,
       "retryable": false,

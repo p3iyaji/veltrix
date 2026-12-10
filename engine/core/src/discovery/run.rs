@@ -420,6 +420,9 @@ pub fn result(
     for n in &o.profile.notes {
         warnings.push(warning("DISCOVERY_NOTE", n.clone()));
     }
+    for (code, message) in &o.profile.warnings {
+        warnings.push(warning(code, message.clone()));
+    }
     let mut skipped: Vec<Value> = o
         .index
         .entries
