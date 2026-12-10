@@ -71,7 +71,7 @@ pub struct Parsers {
 const TOP_LOCK_LIMIT: u64 = 50 << 20;
 
 /// A file in `dir`, if it is a regular file (not a link) within the limit.
-fn read_plain(dir: &Path, name: &str) -> Option<Result<Vec<u8>, String>> {
+pub(crate) fn read_plain(dir: &Path, name: &str) -> Option<Result<Vec<u8>, String>> {
     let path = dir.join(name);
     let meta = path.symlink_metadata().ok()?;
     if !meta.is_file() {

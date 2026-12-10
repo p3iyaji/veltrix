@@ -48,6 +48,7 @@
       "tool": "laravel"
     },
     "migrations.tool": "laravel",
+    "package_managers.node": "npm",
     "package_managers.php": "composer",
     "php.extensions.implied": [
       "pdo_mysql"

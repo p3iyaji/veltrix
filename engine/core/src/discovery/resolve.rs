@@ -115,7 +115,7 @@ pub struct Field {
 }
 
 impl Field {
-    fn confirm(&mut self, reason: impl Into<String>) {
+    pub(crate) fn confirm(&mut self, reason: impl Into<String>) {
         self.requires_confirmation = true;
         let r = reason.into();
         if !self.reasons.contains(&r) {

@@ -98,10 +98,20 @@ fn main() {
     // The Dockerfile, from the proposed fields.
     let services: Vec<Value> = fields["services"].as_array().cloned().unwrap_or_default();
     let sqlite = services.iter().any(|s| s["engine"] == "sqlite");
+    // The package manager discovery proposes (E16-01).
+    let manager = match (
+        fields["package_managers.node"].as_str(),
+        fields["package_managers.node.yarn"].as_str(),
+    ) {
+        (Some("pnpm"), _) => PackageManager::Pnpm,
+        (Some("yarn"), Some("berry")) => PackageManager::YarnBerry,
+        (Some("yarn"), _) => PackageManager::Yarn,
+        _ => PackageManager::Npm,
+    };
     let frontend = fields["build.frontend.script"]
         .as_str()
         .map(|script| Frontend {
-            manager: PackageManager::Npm,
+            manager,
             node: image("catalogue:node-24"),
             script: script.to_owned(),
         });
