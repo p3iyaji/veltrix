@@ -92,11 +92,13 @@ mod tests {
             "GIT_PROXY_COMMAND",
             "GIT_SSH_COMMAND",
             "GIT_TERMINAL_PROMPT",
-            // Application environment variables that discovery classifies (E15-03).
+            // Application environment variables that discovery and the templates use (E15-03 to -06).
+            "DB_CONNECTION",
             "DB_DATABASE",
             "DB_HOST",
             "DB_PASSWORD",
             "DB_PORT",
+            "DB_ROOT_PASSWORD",
             "DB_USERNAME",
             "SSH_PRIVATE_KEY",
         ];

@@ -13,6 +13,7 @@
 
 pub mod compose;
 pub mod laravel;
+pub mod pipeline;
 pub mod yaml;
 
 use std::collections::BTreeMap;

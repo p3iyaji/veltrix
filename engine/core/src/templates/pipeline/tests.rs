@@ -1,0 +1,376 @@
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+
+use super::*;
+use crate::config::rules::{Context, check as rules};
+use crate::config::versions::{Registry, Upgrade};
+
+fn modern() -> PipelineInputs {
+    PipelineInputs {
+        php: "8.4".into(),
+        frontend: Some(Frontend {
+            manager: PackageManager::Pnpm,
+            node_major: 24,
+        }),
+        tools: Tools {
+            phpstan: true,
+            psalm: false,
+            pint: true,
+        },
+        database: Some(TestDatabase::Service {
+            engine: "mysql".into(),
+            version: "8.4".into(),
+        }),
+        main_branch: Some("main".into()),
+    }
+}
+
+fn minimal() -> PipelineInputs {
+    PipelineInputs {
+        php: "8.3".into(),
+        frontend: None,
+        tools: Tools::default(),
+        database: Some(TestDatabase::Sqlite),
+        main_branch: None,
+    }
+}
+
+fn stage<'a>(p: &'a Value, id: &str) -> &'a Value {
+    p["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == id)
+        .unwrap_or_else(|| panic!("no stage {id}"))
+}
+
+fn ids(p: &Value) -> Vec<&str> {
+    p["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect()
+}
+
+/// The example Laravel project's other files with `pipeline`, through every rule.
+fn passes_the_rules(pipeline: &Value) {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../schemas/veltrix/v1/examples/laravel"
+    );
+    let mut files = BTreeMap::new();
+    for name in [
+        "project.json",
+        "dependencies.json",
+        "environments/staging.json",
+        "environments/production.json",
+    ] {
+        files.insert(
+            format!(".veltrix/{name}"),
+            std::fs::read(format!("{dir}/{name}")).unwrap(),
+        );
+    }
+    files.insert(
+        ".veltrix/pipeline.json".into(),
+        serde_json::to_vec(pipeline).unwrap(),
+    );
+    let branches = vec!["main".to_owned()];
+    let ctx = Context {
+        branches: Some(&branches),
+        today: "2026-12-10".into(),
+        for_run: true,
+        ..Context::default()
+    };
+    let report = rules(&files, &ctx);
+    assert!(report.passes(), "{:#}", report.json());
+}
+
+#[test]
+fn a_modern_app_gets_every_default_stage() {
+    let p = laravel_pipeline(&modern()).unwrap();
+    assert_eq!(
+        ids(&p),
+        [
+            "install",
+            "assets",
+            "static-analysis",
+            "audit",
+            "audit-frontend",
+            "tests",
+            "build",
+            "staging",
+            "approval",
+            "production"
+        ]
+    );
+    assert_eq!(
+        p["triggers"],
+        json!([{"type": "manual"}]),
+        "polling is opt-in"
+    );
+    assert_eq!(p["defaults"]["image"], "catalogue:php-8.4-cli");
+
+    let install = stage(&p, "install");
+    assert_eq!(
+        install["commands"],
+        json!(["composer install --no-interaction --prefer-dist --no-progress"])
+    );
+    assert_eq!(install["artifacts"]["produces"], json!(["workspace"]));
+
+    // The frontend on the Node image, on the same workspace.
+    let assets = stage(&p, "assets");
+    assert_eq!(assets["image"], "catalogue:node-24");
+    assert_eq!(assets["depends_on"], json!(["install"]));
+    assert_eq!(
+        assets["commands"],
+        json!([
+            "corepack pnpm install --frozen-lockfile",
+            "corepack pnpm run build"
+        ])
+    );
+    assert_eq!(
+        assets["artifacts"],
+        json!({"consumes": ["workspace"], "produces": ["workspace"]})
+    );
+
+    assert_eq!(
+        stage(&p, "static-analysis")["commands"],
+        json!([
+            "vendor/bin/phpstan analyse --no-progress",
+            "vendor/bin/pint --test"
+        ])
+    );
+    assert_eq!(
+        stage(&p, "static-analysis")["depends_on"],
+        json!(["assets"])
+    );
+
+    // Advisories warn rather than block.
+    assert_eq!(stage(&p, "audit")["allow_failure"], true);
+    assert_eq!(
+        stage(&p, "audit")["commands"],
+        json!(["composer audit --no-interaction"])
+    );
+    assert_eq!(stage(&p, "audit-frontend")["image"], "catalogue:node-24");
+    assert_eq!(
+        stage(&p, "audit-frontend")["commands"],
+        json!(["corepack pnpm audit --prod"])
+    );
+
+    let tests = stage(&p, "tests");
+    assert_eq!(tests["depends_on"], json!(["assets"]));
+    assert_eq!(
+        tests["services"],
+        json!([{"name": "database", "image": "catalogue:mysql-8.4",
+                "env": {"MYSQL_DATABASE": "testing", "MYSQL_ALLOW_EMPTY_PASSWORD": "yes"}}])
+    );
+    assert_eq!(tests["env"]["DB_HOST"], "database");
+    assert_eq!(tests["env"]["DB_CONNECTION"], "mysql");
+    let commands = tests["commands"].as_array().unwrap();
+    assert!(
+        commands[0]
+            .as_str()
+            .unwrap()
+            .contains("new PDO('mysql:host=database;port=3306")
+    );
+    assert!(
+        commands[1]
+            .as_str()
+            .unwrap()
+            .ends_with("php artisan test --log-junit=reports/junit.xml")
+    );
+    assert!(
+        commands[1]
+            .as_str()
+            .unwrap()
+            .starts_with("APP_KEY=\"base64:$(head -c 32 /dev/urandom")
+    );
+    assert_eq!(tests["reports"]["junit"], json!(["reports/junit.xml"]));
+
+    assert_eq!(
+        stage(&p, "build")["depends_on"],
+        json!(["static-analysis", "audit", "audit-frontend", "tests"])
+    );
+    assert_eq!(stage(&p, "staging")["when"], json!({"branches": ["main"]}));
+    assert_eq!(stage(&p, "production")["depends_on"], json!(["approval"]));
+    passes_the_rules(&p);
+}
+
+#[test]
+fn an_api_on_sqlite_has_no_frontend_or_analysis_stages() {
+    let p = laravel_pipeline(&minimal()).unwrap();
+    assert_eq!(
+        ids(&p),
+        [
+            "install",
+            "audit",
+            "tests",
+            "build",
+            "staging",
+            "approval",
+            "production"
+        ]
+    );
+    let tests = stage(&p, "tests");
+    assert!(tests.get("services").is_none());
+    assert_eq!(
+        tests["env"],
+        json!({"DB_CONNECTION": "sqlite", "DB_DATABASE": ":memory:"})
+    );
+    assert_eq!(
+        tests["commands"].as_array().unwrap().len(),
+        1,
+        "nothing to wait for"
+    );
+    assert_eq!(tests["depends_on"], json!(["install"]));
+    assert!(stage(&p, "staging").get("when").is_none());
+    assert_eq!(p["defaults"]["image"], "catalogue:php-8.3-cli");
+    passes_the_rules(&p);
+
+    // No database at all: no variables either.
+    let p = laravel_pipeline(&PipelineInputs {
+        database: None,
+        ..minimal()
+    })
+    .unwrap();
+    assert!(stage(&p, "tests").get("env").is_none());
+}
+
+#[test]
+fn each_database_and_package_manager_gets_its_commands() {
+    for (engine, image, connection, user, service_var) in [
+        (
+            "mariadb",
+            "catalogue:mariadb-11.4",
+            "mysql",
+            "root",
+            "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD",
+        ),
+        (
+            "postgresql",
+            "catalogue:postgresql-17",
+            "pgsql",
+            "postgres",
+            "POSTGRES_HOST_AUTH_METHOD",
+        ),
+    ] {
+        let version = image.rsplit('-').next().unwrap();
+        let p = laravel_pipeline(&PipelineInputs {
+            database: Some(TestDatabase::Service {
+                engine: engine.into(),
+                version: version.into(),
+            }),
+            ..minimal()
+        })
+        .unwrap();
+        let t = stage(&p, "tests");
+        assert_eq!(t["services"][0]["image"], image);
+        assert_eq!(t["env"]["DB_CONNECTION"], connection);
+        assert_eq!(t["env"]["DB_USERNAME"], user);
+        assert!(
+            t["services"][0]["env"].get(service_var).is_some(),
+            "{engine}"
+        );
+        passes_the_rules(&p);
+    }
+    for (pm, install, audit) in [
+        (PackageManager::Npm, "npm ci", "npm audit --omit=dev"),
+        (
+            PackageManager::Yarn,
+            "corepack yarn install --frozen-lockfile",
+            "corepack yarn audit --groups dependencies",
+        ),
+        (
+            PackageManager::YarnBerry,
+            "corepack yarn install --immutable",
+            "corepack yarn npm audit --environment production",
+        ),
+    ] {
+        let p = laravel_pipeline(&PipelineInputs {
+            frontend: Some(Frontend {
+                manager: pm,
+                node_major: 22,
+            }),
+            ..minimal()
+        })
+        .unwrap();
+        assert_eq!(stage(&p, "assets")["commands"][0], install, "{pm:?}");
+        assert_eq!(stage(&p, "audit-frontend")["commands"][0], audit, "{pm:?}");
+    }
+}
+
+#[test]
+fn unusable_inputs_are_refused() {
+    let cases = [
+        (
+            "php",
+            PipelineInputs {
+                php: "8".into(),
+                ..minimal()
+            },
+        ),
+        (
+            "php",
+            PipelineInputs {
+                php: "8.4; rm -rf /".into(),
+                ..minimal()
+            },
+        ),
+        (
+            "main_branch",
+            PipelineInputs {
+                main_branch: Some("my branch".into()),
+                ..minimal()
+            },
+        ),
+        (
+            "database.engine",
+            PipelineInputs {
+                database: Some(TestDatabase::Service {
+                    engine: "redis".into(),
+                    version: "7.4".into(),
+                }),
+                ..minimal()
+            },
+        ),
+        (
+            "database.version",
+            PipelineInputs {
+                database: Some(TestDatabase::Service {
+                    engine: "mysql".into(),
+                    version: "latest".into(),
+                }),
+                ..minimal()
+            },
+        ),
+        (
+            "frontend.node_major",
+            PipelineInputs {
+                frontend: Some(Frontend {
+                    manager: PackageManager::Npm,
+                    node_major: 0,
+                }),
+                ..minimal()
+            },
+        ),
+    ];
+    for (input, i) in cases {
+        match laravel_pipeline(&i) {
+            Err(Error::Input { input: got, .. }) => assert_eq!(got, input),
+            other => panic!("{input}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_config_writer_accepts_it() {
+    let p = laravel_pipeline(&modern()).unwrap();
+    let written = Registry::production()
+        .write(".veltrix/pipeline.json", None, &p, Upgrade::Keep)
+        .unwrap();
+    let text = String::from_utf8(written.bytes).unwrap();
+    assert!(text.starts_with("{\n  \"schema_version\": 1,\n  \"name\": \"Laravel CI/CD\""));
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), p);
+}
