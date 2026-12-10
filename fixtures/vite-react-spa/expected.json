@@ -1,0 +1,22 @@
+{
+  "description": "A Vite + React SPA, npm, ESLint, Vitest without a test script (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "app.type": "static",
+    "build.script": "build",
+    "build.static_output": "dist",
+    "env.variables": {
+      "NODE_ENV": "production"
+    },
+    "framework": "vite-static",
+    "package_managers.node": "npm",
+    "quality.lint": "lint",
+    "tests.framework": "vitest"
+  },
+  "ambiguous": [
+    "env.variables"
+  ],
+  "warnings": [],
+  "code_changes": [],
+  "known_wrong": {}
+}

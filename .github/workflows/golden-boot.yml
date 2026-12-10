@@ -1,10 +1,10 @@
-# Builds and boots the golden Laravel apps with the generated Dockerfile and Compose files
-# (E15-07; Discovery Spec §19, Catalogue Spec §17.1, Deployment Spec §12.1; owner decisions
-# 2026-12-10). Runs when the templates, packs or fixtures change, weekly, and by hand. Not a
+# Builds and boots the golden Laravel and Node.js apps with the generated Dockerfiles and Compose
+# files (E15-07, E16-07; Discovery Spec §19, Catalogue Spec §17.1–§17.2, Deployment Spec §12.1;
+# owner decisions 2026-12-10). Runs when the templates, packs or fixtures change, weekly, and by hand. Not a
 # required check: it depends on Docker Hub, Packagist and npm.
 # Hardening (SR-18): actions pinned by commit SHA, read-only token, no secrets, no
 # pull_request_target, checkout without persisted credentials.
-name: Laravel build and boot
+name: Golden apps build and boot
 
 on:
   pull_request:
@@ -13,9 +13,11 @@ on:
       - engine/core/src/templates/**
       - engine/core/src/templates.rs
       - engine/core/examples/laravel_boot.rs
+      - engine/core/examples/node_boot.rs
       - fixtures/**
       - tools/ci/laravel-boot.sh
-      - .github/workflows/laravel-boot.yml
+      - tools/ci/node-boot.sh
+      - .github/workflows/golden-boot.yml
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -58,3 +60,29 @@ jobs:
         run: cargo build -p veltrix-core --example laravel_boot --locked
       - name: Build and boot
         run: bash tools/ci/laravel-boot.sh "${{ matrix.fixture }}"
+
+  node:
+    name: Boot ${{ matrix.fixture }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture:
+          - fastify-knex-sqlite
+          - next-standalone-prisma
+          - nuxt-ssr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install libdbus (the engine's Linux keychain store)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - name: Build the renderer
+        run: cargo build -p veltrix-core --example node_boot --locked
+      - name: Build and boot
+        run: bash tools/ci/node-boot.sh "${{ matrix.fixture }}"

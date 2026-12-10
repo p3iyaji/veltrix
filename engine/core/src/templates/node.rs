@@ -2,7 +2,7 @@
 //! decisions 2026-12-10).
 //!
 //! - **Stages:** `deps` (the frozen install from the lock file, through Corepack for pnpm and
-//!   Yarn); `build` (the source, the `build` script, then, when [`Inputs::prune`], the
+//!   Yarn, with Python, make and g++ for native modules that must compile, 1.0.1); `build` (the source, the `build` script, then, when [`Inputs::prune`], the
 //!   development dependencies removed); the runtime on the same pinned Node.js image.
 //! - **Runtime:** `NODE_ENV=production`, `PORT`, the non-root `node` user with the code owned by
 //!   root, `EXPOSE`, a health check through Node.js's `fetch`, OCI labels.
@@ -23,7 +23,7 @@ use super::laravel::PackageManager;
 use super::{Error, File, Generated, Image, Var, Vars, render};
 
 pub const TEMPLATE: &str = "nodejs/dockerfile";
-pub const VERSION: &str = "1.0.0";
+pub const VERSION: &str = "1.0.1";
 const DOCKERFILE: &str = include_str!("../../../../packs/nodejs/templates/dockerfile.tmpl");
 const DOCKERIGNORE: &str = include_str!("../../../../packs/nodejs/templates/dockerignore.tmpl");
 

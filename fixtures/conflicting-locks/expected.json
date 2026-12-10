@@ -1,0 +1,29 @@
+{
+  "description": "An Express app with both package-lock.json and yarn.lock: the package manager is asked (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "app.type": "server",
+    "env.variables": {
+      "NODE_ENV": "production"
+    },
+    "framework": "express",
+    "package_managers.node": null,
+    "processes.web": {
+      "command": [
+        "node",
+        "index.js"
+      ],
+      "health_check": {
+        "path": "/"
+      },
+      "port": 8080
+    }
+  },
+  "ambiguous": [
+    "env.variables",
+    "package_managers.node"
+  ],
+  "warnings": [],
+  "code_changes": [],
+  "known_wrong": {}
+}

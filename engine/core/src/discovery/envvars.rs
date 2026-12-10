@@ -14,7 +14,8 @@
 //!   `NODE_ENV=production`) or an empty value to fill in.
 //! - **Framework-managed** names (`DB_HOST`, `DB_PORT`, `REDIS_HOST`, `REDIS_PORT`,
 //!   `DATABASE_URL`, `REDIS_URL`) are left to the deployment templates when the service is
-//!   managed, and listed apart.
+//!   managed, and listed apart; so are `PORT`, `HOST` and `HOSTNAME` for a Node.js server or SSR
+//!   app, whose image sets them (E16-07).
 //! - **Names only in code** are listed for review (`env.from_source`), never added on their own.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,6 +88,18 @@ fn managed_names(p: &Profile) -> BTreeSet<&'static str> {
             }
             _ => {}
         }
+    }
+    // A Node.js server's image sets PORT (and Next.js and Nuxt their host) itself (E16-05): an
+    // empty value in the env file would override it.
+    let node = p.fields.get("app.language").and_then(|f| f.value.as_ref()) == Some(&json!("node"));
+    let serves = p
+        .fields
+        .get("app.type")
+        .and_then(|f| f.value.as_ref())
+        .and_then(Value::as_str)
+        .is_some_and(|t| t == "server" || t == "ssr");
+    if node && serves {
+        out.extend(["PORT", "HOST", "HOSTNAME"]);
     }
     out
 }

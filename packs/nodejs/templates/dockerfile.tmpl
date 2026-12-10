@@ -3,6 +3,10 @@
 
 # 1. Dependencies, from the lock file only.
 FROM {{node_image}} AS deps
+# Native modules without a prebuilt binary compile here; the runtime image doesn't get these.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 make g++ \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 {{#if corepack}}
 RUN corepack enable

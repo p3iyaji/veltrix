@@ -1,0 +1,62 @@
+{
+  "description": "Fastify with Knex on SQLite, Yarn 1; runnable: the boot job builds and boots it (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "app.type": "server",
+    "env.managed": [
+      "PORT"
+    ],
+    "env.variables": {
+      "NODE_ENV": "production",
+      "SQLITE_PATH": ""
+    },
+    "framework": "fastify",
+    "migrations": {
+      "paths": [
+        "migrations"
+      ],
+      "release_task": "migrate",
+      "tool": "knex"
+    },
+    "package_managers.node": "yarn",
+    "package_managers.node.yarn": "classic",
+    "processes.release_tasks": [
+      {
+        "command": [
+          "yarn",
+          "knex",
+          "migrate:latest"
+        ],
+        "name": "migrate",
+        "touches_database": true
+      }
+    ],
+    "processes.web": {
+      "command": [
+        "node",
+        "server.js"
+      ],
+      "health_check": {
+        "path": "/health"
+      },
+      "port": 3000
+    },
+    "services": [
+      {
+        "engine": "sqlite",
+        "managed": false,
+        "name": "sqlite",
+        "role": "primary_database"
+      }
+    ]
+  },
+  "ambiguous": [
+    "env.variables",
+    "migrations",
+    "processes.release_tasks",
+    "services"
+  ],
+  "warnings": [],
+  "code_changes": [],
+  "known_wrong": {}
+}

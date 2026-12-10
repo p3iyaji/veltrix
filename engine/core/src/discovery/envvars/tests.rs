@@ -162,14 +162,15 @@ fn a_node_app_gets_node_env_and_its_source_names() {
     );
     let v = discover(&r);
     let f = &v["fields"];
+    // The image sets PORT for a Node.js server (E16-05/E16-07): it's managed, not a setting.
     assert_eq!(
         f["env.variables"]["value"],
-        json!({ "NODE_ENV": "production", "PORT": "" })
+        json!({ "NODE_ENV": "production" })
     );
     // DATABASE_URL's scheme proposes a managed PostgreSQL (E16-04), whose URL the deployment
     // fills in; without one, a URL with credentials is a secret (`is_secret`'s test).
     assert_eq!(f["env.secrets"]["value"], json!(["SESSION_SECRET"]));
-    assert_eq!(f["env.managed"]["value"], json!(["DATABASE_URL"]));
+    assert_eq!(f["env.managed"]["value"], json!(["DATABASE_URL", "PORT"]));
     assert_eq!(
         f["services"]["value"],
         json!([{ "name": "postgres", "engine": "postgresql", "role": "primary_database", "managed": true }])

@@ -1,0 +1,22 @@
+{
+  "description": "Astro with server output and the Node adapter: unsupported, with the static option suggested (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "app.type": null,
+    "env.variables": {
+      "NODE_ENV": "production"
+    },
+    "framework": null,
+    "package_managers.node": "npm"
+  },
+  "ambiguous": [
+    "app.type",
+    "env.variables",
+    "framework"
+  ],
+  "warnings": [
+    "DISCOVERY_UNSUPPORTED"
+  ],
+  "code_changes": [],
+  "known_wrong": {}
+}

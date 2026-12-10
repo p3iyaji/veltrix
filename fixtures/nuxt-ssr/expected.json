@@ -1,0 +1,31 @@
+{
+  "description": "Nuxt 3 SSR with Yarn Berry through Corepack and an /api/health route; runnable: the boot job builds and boots it (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "app.type": "ssr",
+    "build.script": "build",
+    "env.variables": {
+      "NODE_ENV": "production"
+    },
+    "framework": "nuxt",
+    "package_managers.node": "yarn",
+    "package_managers.node.version": "4.5.3",
+    "package_managers.node.yarn": "berry",
+    "processes.web": {
+      "command": [
+        "node",
+        ".output/server/index.mjs"
+      ],
+      "health_check": {
+        "path": "/api/health"
+      },
+      "port": 3000
+    }
+  },
+  "ambiguous": [
+    "env.variables"
+  ],
+  "warnings": [],
+  "code_changes": [],
+  "known_wrong": {}
+}

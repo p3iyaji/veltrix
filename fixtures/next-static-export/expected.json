@@ -1,0 +1,21 @@
+{
+  "description": "Next.js with output: 'export': a static site from out/ (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "app.type": "static",
+    "build.script": "build",
+    "build.static_output": "out",
+    "env.variables": {
+      "NODE_ENV": "production"
+    },
+    "framework": "nextjs",
+    "package_managers.node": "npm"
+  },
+  "ambiguous": [
+    "app.type",
+    "env.variables"
+  ],
+  "warnings": [],
+  "code_changes": [],
+  "known_wrong": {}
+}

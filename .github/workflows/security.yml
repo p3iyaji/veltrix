@@ -69,7 +69,14 @@ jobs:
           # expression for engine crates.
           #   r-efi: "MIT OR Apache-2.0 OR LGPL-2.1-or-later", reached only from fuzz/ (getrandom).
           allow-dependencies-licenses: pkg:cargo/r-efi
-          # Advisories in discovery fixtures only (owner decision 2026-12-10): the out-of-support
-          # Laravel 10 fixture locks laravel/framework 10.48.29 on purpose, and nothing installs
-          # it; there's no fixed 10.x. The repository has no PHP dependencies of its own.
-          allow-ghsas: GHSA-f9x3-7vq9-cph6, GHSA-c25c-x5r7-2v5m, GHSA-8h64-cpq2-9h2g, GHSA-5vg9-5847-vvmq
+          # Advisories in discovery fixtures only (owner decisions 2026-12-10); nothing installs
+          # them, and the repository has none of these dependencies itself:
+          # - laravel/framework 10.48.29, locked on purpose by the out-of-support Laravel 10
+          #   fixture (no fixed 10.x);
+          # - the Node.js fixtures' package.json versions (next 15.1.3, nuxt 3.15.1, fastify
+          #   5.2.1, astro 5.1.1, @astrojs/node 9.0.0, vite 6.0.7, vitest 2.1.8, mysql2 3.11.0,
+          #   typeorm 0.3.20). Discovery reads only which dependencies are named; the boot job
+          #   builds with fresh lock files. Dependency review re-checks these only when a pull
+          #   request changes a fixture's manifest;
+          # - Django 5.1.4 in the Python fixture's requirements.txt (recognised, never installed).
+          allow-ghsas: GHSA-f9x3-7vq9-cph6, GHSA-c25c-x5r7-2v5m, GHSA-8h64-cpq2-9h2g, GHSA-5vg9-5847-vvmq, GHSA-2464-fhr4-w9xw, GHSA-26w7-cxv4-gfx2, GHSA-2pvr-wf23-7pc7, GHSA-2xp9-vwfh-vxw4, GHSA-36qx-fr4f-26g5, GHSA-3f6p-5ww8-9rcr, GHSA-587h-7wmj-h5pm, GHSA-5xrq-8626-4rwp, GHSA-667r-xxjv-c9mm, GHSA-67rr-84xm-4c7r, GHSA-6w2r-r2m5-xq5w, GHSA-89xv-2m56-2m9x, GHSA-8h8q-6873-q5fj, GHSA-8hv8-536x-4wqp, GHSA-9473-5f9j-94wq, GHSA-9crc-q9x8-hgqq, GHSA-9pgf-384g-p7mv, GHSA-9q9j-q6p8-xq58, GHSA-9qr9-h5gf-34mp, GHSA-c4j6-fc7j-m34r, GHSA-f82v-jwr5-mffw, GHSA-frmv-pr5f-9mcr, GHSA-h25m-26qc-wcjf, GHSA-hpr9-3m2g-3j9p, GHSA-hwr6-493r-vm6h, GHSA-hxcr-hm88-mpq6, GHSA-jvhm-gjrh-3h93, GHSA-jx2c-rxcm-jvmq, GHSA-m99w-x7hq-7vfj, GHSA-mg2h-6x62-wpwc, GHSA-mg66-mrh9-m8jx, GHSA-mm7m-92g8-7m47, GHSA-mwv6-3258-q52c, GHSA-p293-qw3h-jr36, GHSA-p3m5-59mp-jv5r, GHSA-p68q-wchp-6fh7, GHSA-p9ff-h696-f583, GHSA-p9j2-gv94-2wf4, GHSA-q2pj-6v73-8rgj, GHSA-q4gf-8mx6-v5v3, GHSA-qh8j-hqjv-7m4x, GHSA-qw25-v68c-qjf3, GHSA-wrwg-2hg8-v723, GHSA-wvqv-fj8w-qmhm
