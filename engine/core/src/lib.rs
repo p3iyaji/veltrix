@@ -39,6 +39,7 @@ pub mod selection;
 pub mod serve;
 pub mod settings;
 pub mod state;
+pub mod templates;
 #[cfg(test)]
 mod test_support;
 pub mod validate;
