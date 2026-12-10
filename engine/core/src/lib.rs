@@ -14,6 +14,7 @@ pub mod client;
 pub mod config;
 pub mod confirm;
 pub mod db;
+pub mod discovery;
 pub mod events;
 pub mod git;
 pub mod hardening;
