@@ -2,10 +2,31 @@
   "engine": "redis",
   "port": 6379,
   "data_path": "/data",
-  "command": ["redis-server", "--appendonly", "yes"],
-  "healthcheck": ["CMD", "redis-cli", "ping"],
+  "command": [
+    "redis-server",
+    "--appendonly",
+    "yes"
+  ],
+  "healthcheck": [
+    "CMD",
+    "redis-cli",
+    "ping"
+  ],
   "start_period": "10s",
-  "cap_add": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"],
+  "cap_add": [
+    "CHOWN",
+    "DAC_OVERRIDE",
+    "FOWNER",
+    "SETGID",
+    "SETUID"
+  ],
   "credentials": {},
-  "laravel_env": { "REDIS_HOST": "host", "REDIS_PORT": "port" }
+  "laravel_env": {
+    "REDIS_HOST": "host",
+    "REDIS_PORT": "port"
+  },
+  "scheme": "redis",
+  "node_env": {
+    "REDIS_URL": "url"
+  }
 }
