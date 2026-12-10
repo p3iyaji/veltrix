@@ -56,6 +56,14 @@ regex = { version = "1", default-features = false, features = ["std", "unicode"]
 # BurntSushi published himself (0.4.35 was published without a named publisher), so cargo-vet's
 # trust in him covers it.
 ignore = "=0.4.34"
+# Globs in detectors' `file` matcher; already in the tree through `ignore` (held at 0.4.21).
+globset = { version = "0.4", default-features = false }
+# Discovery's yaml and toml matchers (Discovery Spec §4, §6; E14-02, owner decisions 2026-12-10).
+# YAML: only saphyr-parser's event stream; VELTRIX builds the tree itself, so aliases are capped
+# (1,000 nodes), depth is capped (64) and custom tags are refused as it goes.
+saphyr-parser = { version = "0.4", default-features = false }
+# TOML: already in the tree (Tauri's build tooling); nesting is checked before converting.
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 ring = { version = "0.17", default-features = false }
 
 tracing = { version = "0.1", default-features = false, features = ["std"] }

@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "core.node-runtime",
+  "version": "1.0.0",
+  "pack": "core",
+  "description": "The Node.js version a project asks for: package.json's engines.node, and .nvmrc / .node-version / .tool-versions.",
+  "applies_when": {
+    "any": [
+      {
+        "file": "package.json"
+      },
+      {
+        "file": ".nvmrc"
+      },
+      {
+        "file": ".node-version"
+      },
+      {
+        "file": ".tool-versions"
+      }
+    ]
+  },
+  "facts": [
+    {
+      "fact": "runtime.node.constraint",
+      "from": {
+        "json": {
+          "file": "package.json",
+          "pointer": "/engines/node"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "runtime.node.version_file",
+      "from": {
+        "text": {
+          "file": ".nvmrc",
+          "pattern": "^\\s*(v?[0-9][0-9.]*|lts/[a-z*-]+|node)"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "runtime.node.version_file",
+      "from": {
+        "text": {
+          "file": ".node-version",
+          "pattern": "^\\s*(v?[0-9][0-9.]*)"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "runtime.node.version_file",
+      "from": {
+        "text": {
+          "file": ".tool-versions",
+          "pattern": "(?m)^nodejs\\s+([0-9][0-9.]*)"
+        }
+      },
+      "confidence": "high"
+    }
+  ]
+}

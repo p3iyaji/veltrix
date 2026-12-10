@@ -13,6 +13,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "validate:schemas": "node tools/validate-schemas.mjs schemas/veltrix/v1",
+    "validate:detectors": "node tools/validate-detectors.mjs",
     "validate:catalogue": "node catalogue/tools/validate.mjs schemas/catalogue/v1",
     "generate:config": "pnpm --filter @veltrix/config-types generate && cargo typify --no-builder packages/config-types/types.bundle.json --output engine/core/src/config/types.rs",
     "generate:ipc": "pnpm --filter @veltrix/ipc-types generate && cargo typify --no-builder packages/ipc-types/bundle.json --output engine/core/src/ipc/types.rs"

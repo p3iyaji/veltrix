@@ -42,6 +42,11 @@ criteria = "safe-to-deploy"
 version = "1.0.105"
 criteria = "safe-to-deploy"
 
+[[exemptions.arraydeque]]
+version = "0.5.1"
+criteria = "safe-to-deploy"
+notes = "E14-02 (owner decision 2026-12-10): saphyr-parser's ring buffer for scanner look-ahead. Read 2026-12-10 (information, not a certified audit): no dependencies, no build script, no I/O; 73 unsafe blocks over MaybeUninit storage. Last release 2023."
+
 [[exemptions.async-broadcast]]
 version = "0.7.2"
 criteria = "safe-to-deploy"
@@ -850,6 +855,11 @@ criteria = "safe-to-deploy"
 version = "1.0.6"
 criteria = "safe-to-deploy"
 
+[[exemptions.saphyr-parser]]
+version = "0.4.1"
+criteria = "safe-to-deploy"
+notes = "E14-02 (owner decision 2026-12-10): YAML for discovery, used only as an event stream; VELTRIX builds the values and enforces the alias, depth and tag limits. Read 2026-12-10 (information, not a certified audit): no unsafe code, no build script, no file or network access; reads the SAPHYR_DEBUG variable only for debug output."
+
 [[exemptions.schannel]]
 version = "0.1.30"
 criteria = "safe-to-deploy"
@@ -1035,6 +1045,7 @@ criteria = "safe-to-deploy"
 [[exemptions.toml]]
 version = "1.2.3+spec-1.1.0"
 criteria = "safe-to-deploy"
+notes = "E14-02 (owner decision 2026-12-10): now also engine code, for discovery's toml matcher, not only build tooling. Nesting is checked before parsing."
 
 [[exemptions.toml_datetime]]
 version = "1.1.3+spec-1.1.0"

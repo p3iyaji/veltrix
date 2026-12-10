@@ -218,6 +218,8 @@ jobs:
         run: pnpm validate:schemas
       - name: Validate the catalogue bundle schemas, the example bundle and negative cases (E12-01)
         run: pnpm validate:catalogue
+      - name: Validate the discovery detector schema and every pack's detectors (E14-02)
+        run: pnpm validate:detectors
       - name: Load SQLite DDL
         run: python3 tools/check-sqlite-ddl.py schemas/sqlite
 
