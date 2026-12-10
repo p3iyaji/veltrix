@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "laravel.runtime",
+  "version": "1.0.0",
+  "pack": "laravel",
+  "description": "Octane, migrations and the storage link (\u00a79.1).",
+  "applies_when": {
+    "all": [
+      {
+        "file": "artisan"
+      },
+      {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/require/laravel~1framework",
+          "exists": true
+        }
+      }
+    ]
+  },
+  "facts": [
+    {
+      "fact": "runtime.octane",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "composer.json",
+              "pointer": "/require/laravel~1octane",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "composer.json",
+              "pointer": "/require-dev/laravel~1octane",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "migrations.tool",
+      "value": "laravel",
+      "when": {
+        "file": "database/migrations/*.php"
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "build.storage_link",
+      "value": true,
+      "when": {
+        "text": {
+          "file": "config/filesystems.php",
+          "pattern": "(?m)^.*public_path\\('storage'\\)"
+        }
+      },
+      "confidence": "low"
+    }
+  ]
+}

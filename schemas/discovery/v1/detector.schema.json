@@ -116,6 +116,12 @@
               "minLength": 2,
               "maxLength": 500,
               "description": "An anchored pattern (^…) for a string value."
+            },
+            "keys": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 500,
+              "description": "An anchored pattern: the value is the sorted list of the keys at the pointer that match it, each its first capture if any (E15-01)."
             }
           },
           "maxProperties": 3
@@ -147,6 +153,12 @@
               "minLength": 2,
               "maxLength": 500,
               "description": "An anchored pattern (^…) for a string value."
+            },
+            "keys": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 500,
+              "description": "An anchored pattern: the value is the sorted list of the keys at the pointer that match it, each its first capture if any (E15-01)."
             }
           },
           "maxProperties": 3
@@ -178,6 +190,12 @@
               "minLength": 2,
               "maxLength": 500,
               "description": "An anchored pattern (^…) for a string value."
+            },
+            "keys": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 500,
+              "description": "An anchored pattern: the value is the sorted list of the keys at the pointer that match it, each its first capture if any (E15-01)."
             }
           },
           "maxProperties": 3
@@ -222,7 +240,8 @@
             "package": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 214
+              "maxLength": 214,
+              "description": "A package name; for composer_lock, `ext-*` lists the PHP extensions the locked packages and platform require (E15-01)."
             }
           }
         },

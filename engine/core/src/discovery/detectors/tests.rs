@@ -181,20 +181,25 @@ fn bad_detectors_are_refused_with_a_reason() {
 fn the_core_pack_finds_runtime_versions_with_their_sources() {
     let t = TempDir::new("detect-core");
     let i = project(&t);
-    let found = run(&i, &built_in().unwrap(), &NoLockParsers, DETECTOR_TIME);
+    let core: Vec<Detector> = built_in()
+        .unwrap()
+        .into_iter()
+        .filter(|d| d.pack == "core")
+        .collect();
+    let found = run(&i, &core, &NoLockParsers, DETECTOR_TIME);
     let facts: Vec<Value> = found.facts.iter().map(Fact::json).collect();
     assert!(
         facts.contains(&json!({
             "fact": "runtime.php.constraint", "value": "^8.3",
             "source": { "file": "composer.json", "pointer": "/require/php", "line": 3 },
-            "detector": "core.php-runtime@1.0.0", "confidence": "high"
+            "detector": "core.php-runtime@1.1.0", "confidence": "high"
         })),
         "{facts:#?}"
     );
     assert!(facts.contains(&json!({
         "fact": "runtime.php.platform", "value": "8.3.12",
         "source": { "file": "composer.json", "pointer": "/config/platform/php", "line": 6 },
-        "detector": "core.php-runtime@1.0.0", "confidence": "high"
+        "detector": "core.php-runtime@1.1.0", "confidence": "high"
     })));
     let values = |key: &str| -> Vec<(String, Option<usize>)> {
         found
@@ -325,6 +330,7 @@ impl LockParsers for StubLocks {
             version: "12.3.0".into(),
             file: "composer.lock".into(),
             line: Some(42),
+            list: None,
         }))
     }
 }

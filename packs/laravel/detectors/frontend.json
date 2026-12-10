@@ -1,0 +1,70 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "laravel.frontend",
+  "version": "1.0.0",
+  "pack": "laravel",
+  "description": "Frontend assets: package.json with Vite, or Laravel Mix (legacy), and its build script (\u00a79.1).",
+  "applies_when": {
+    "all": [
+      {
+        "file": "artisan"
+      },
+      {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/require/laravel~1framework",
+          "exists": true
+        }
+      }
+    ]
+  },
+  "facts": [
+    {
+      "fact": "build.frontend.tool",
+      "value": "vite",
+      "when": {
+        "all": [
+          {
+            "file": "package.json"
+          },
+          {
+            "file": "vite.config.*"
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "build.frontend.tool",
+      "value": "mix",
+      "when": {
+        "all": [
+          {
+            "file": "package.json"
+          },
+          {
+            "file": "webpack.mix.js"
+          },
+          {
+            "not": {
+              "file": "vite.config.*"
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "build.frontend.script",
+      "value": "build",
+      "when": {
+        "json": {
+          "file": "package.json",
+          "pointer": "/scripts/build",
+          "exists": true
+        }
+      },
+      "confidence": "high"
+    }
+  ]
+}

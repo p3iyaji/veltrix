@@ -1,0 +1,224 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "laravel.quality",
+  "version": "1.0.0",
+  "pack": "laravel",
+  "description": "Tests, static analysis and code style tools (\u00a79.1).",
+  "applies_when": {
+    "all": [
+      {
+        "file": "artisan"
+      },
+      {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/require/laravel~1framework",
+          "exists": true
+        }
+      }
+    ]
+  },
+  "facts": [
+    {
+      "fact": "tests.framework",
+      "value": "pest",
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "composer.json",
+              "pointer": "/require/pestphp~1pest",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "composer.json",
+              "pointer": "/require-dev/pestphp~1pest",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "tests.framework",
+      "value": "phpunit",
+      "when": {
+        "all": [
+          {
+            "any": [
+              {
+                "any": [
+                  {
+                    "json": {
+                      "file": "composer.json",
+                      "pointer": "/require/phpunit~1phpunit",
+                      "exists": true
+                    }
+                  },
+                  {
+                    "json": {
+                      "file": "composer.json",
+                      "pointer": "/require-dev/phpunit~1phpunit",
+                      "exists": true
+                    }
+                  }
+                ]
+              },
+              {
+                "file": "phpunit.xml"
+              },
+              {
+                "file": "phpunit.xml.dist"
+              }
+            ]
+          },
+          {
+            "not": {
+              "any": [
+                {
+                  "json": {
+                    "file": "composer.json",
+                    "pointer": "/require/pestphp~1pest",
+                    "exists": true
+                  }
+                },
+                {
+                  "json": {
+                    "file": "composer.json",
+                    "pointer": "/require-dev/pestphp~1pest",
+                    "exists": true
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "tools.larastan",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "composer.json",
+                  "pointer": "/require/larastan~1larastan",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "composer.json",
+                  "pointer": "/require-dev/larastan~1larastan",
+                  "exists": true
+                }
+              }
+            ]
+          },
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "composer.json",
+                  "pointer": "/require/nunomaduro~1larastan",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "composer.json",
+                  "pointer": "/require-dev/nunomaduro~1larastan",
+                  "exists": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "tools.phpstan",
+      "value": true,
+      "when": {
+        "all": [
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "composer.json",
+                  "pointer": "/require/phpstan~1phpstan",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "composer.json",
+                  "pointer": "/require-dev/phpstan~1phpstan",
+                  "exists": true
+                }
+              }
+            ]
+          },
+          {
+            "file": "phpstan.neon*"
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "tools.psalm",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "composer.json",
+              "pointer": "/require/vimeo~1psalm",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "composer.json",
+              "pointer": "/require-dev/vimeo~1psalm",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "tools.pint",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "composer.json",
+              "pointer": "/require/laravel~1pint",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "composer.json",
+              "pointer": "/require-dev/laravel~1pint",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "laravel.extensions",
+  "version": "1.0.0",
+  "pack": "laravel",
+  "description": "PHP extensions: ext-* in composer.json and in the locked packages; the database's driver (\u00a79.1).",
+  "applies_when": {
+    "all": [
+      {
+        "file": "artisan"
+      },
+      {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/require/laravel~1framework",
+          "exists": true
+        }
+      }
+    ]
+  },
+  "facts": [
+    {
+      "fact": "php.extensions.required",
+      "from": {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/require",
+          "keys": "^ext-(.+)$"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "php.extensions.locked",
+      "from": {
+        "lock": {
+          "parser": "composer_lock",
+          "package": "ext-*"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "php.extensions.implied",
+      "value": [
+        "pdo_mysql"
+      ],
+      "when": {
+        "text": {
+          "file": ".env.example",
+          "pattern": "(?m)^DB_CONNECTION=\"?(mysql|mariadb)\"?\\s*$"
+        }
+      },
+      "confidence": "medium"
+    },
+    {
+      "fact": "php.extensions.implied",
+      "value": [
+        "pdo_pgsql"
+      ],
+      "when": {
+        "text": {
+          "file": ".env.example",
+          "pattern": "(?m)^DB_CONNECTION=\"?(pgsql)\"?\\s*$"
+        }
+      },
+      "confidence": "medium"
+    },
+    {
+      "fact": "php.extensions.implied",
+      "value": [
+        "pdo_sqlite"
+      ],
+      "when": {
+        "text": {
+          "file": ".env.example",
+          "pattern": "(?m)^DB_CONNECTION=\"?(sqlite)\"?\\s*$"
+        }
+      },
+      "confidence": "medium"
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "laravel.services",
+  "version": "1.0.0",
+  "pack": "laravel",
+  "description": "The database and Redis, from .env.example and config/database.php (\u00a79.1). Example files describe development, not production: medium at best.",
+  "applies_when": {
+    "all": [
+      {
+        "file": "artisan"
+      },
+      {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/require/laravel~1framework",
+          "exists": true
+        }
+      }
+    ]
+  },
+  "facts": [
+    {
+      "fact": "services.primary_database",
+      "from": {
+        "env_example": {
+          "name": "DB_CONNECTION"
+        }
+      },
+      "confidence": "medium"
+    },
+    {
+      "fact": "services.primary_database",
+      "from": {
+        "text": {
+          "file": "config/database.php",
+          "pattern": "(?m)^\\s*'default'\\s*=>\\s*env\\('DB_CONNECTION',\\s*'([a-z]+)'\\)"
+        }
+      },
+      "confidence": "low"
+    },
+    {
+      "fact": "services.redis",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "env_example": {
+              "name": "REDIS_HOST"
+            }
+          },
+          {
+            "text": {
+              "file": ".env.example",
+              "pattern": "(?m)^CACHE_STORE=\"?(redis)\"?\\s*$"
+            }
+          },
+          {
+            "text": {
+              "file": ".env.example",
+              "pattern": "(?m)^CACHE_DRIVER=\"?(redis)\"?\\s*$"
+            }
+          },
+          {
+            "text": {
+              "file": ".env.example",
+              "pattern": "(?m)^QUEUE_CONNECTION=\"?(redis)\"?\\s*$"
+            }
+          },
+          {
+            "text": {
+              "file": ".env.example",
+              "pattern": "(?m)^SESSION_DRIVER=\"?(redis)\"?\\s*$"
+            }
+          },
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "composer.json",
+                  "pointer": "/require/predis~1predis",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "composer.json",
+                  "pointer": "/require-dev/predis~1predis",
+                  "exists": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "confidence": "medium"
+    }
+  ]
+}
