@@ -146,6 +146,8 @@ impl Field {
 pub struct Profile {
     pub fields: BTreeMap<String, Field>,
     pub notes: Vec<String>,
+    /// Warnings with their catalogue codes, from packs (`DISCOVERY_OCTANE_UNSUPPORTED`).
+    pub warnings: Vec<(String, String)>,
 }
 
 impl Profile {
@@ -679,7 +681,7 @@ pub fn resolve(input: &Input<'_>) -> Profile {
     for (key, facts) in &by_key {
         if *key == "framework"
             || *key == "app.type"
-            || key.starts_with("runtime.")
+            || (key.starts_with("runtime.php.") || key.starts_with("runtime.node."))
             || p.fields.contains_key(*key)
         {
             continue;
@@ -688,6 +690,10 @@ pub fn resolve(input: &Input<'_>) -> Profile {
             (*key).to_owned(),
             field(key, input.index, facts, input.previous.get(*key)),
         );
+    }
+    // The framework's pack proposes processes and services (E15-02).
+    if p.fields.get("framework").and_then(|f| f.value.as_ref()) == Some(&json!("laravel")) {
+        super::laravel::propose(&mut p);
     }
     p
 }

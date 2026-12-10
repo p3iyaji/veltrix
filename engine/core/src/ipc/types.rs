@@ -2334,6 +2334,8 @@ pub enum KnownErrorCode {
     DiscoveryNotRun,
     #[serde(rename = "DISCOVERY_NO_GIT")]
     DiscoveryNoGit,
+    #[serde(rename = "DISCOVERY_OCTANE_UNSUPPORTED")]
+    DiscoveryOctaneUnsupported,
     #[serde(rename = "DISCOVERY_PARTIAL")]
     DiscoveryPartial,
     #[serde(rename = "ENGINE_DRAINING")]
@@ -2512,6 +2514,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DiscoveryNote => f.write_str("DISCOVERY_NOTE"),
             Self::DiscoveryNotRun => f.write_str("DISCOVERY_NOT_RUN"),
             Self::DiscoveryNoGit => f.write_str("DISCOVERY_NO_GIT"),
+            Self::DiscoveryOctaneUnsupported => f.write_str("DISCOVERY_OCTANE_UNSUPPORTED"),
             Self::DiscoveryPartial => f.write_str("DISCOVERY_PARTIAL"),
             Self::EngineDraining => f.write_str("ENGINE_DRAINING"),
             Self::EngineInternal => f.write_str("ENGINE_INTERNAL"),
@@ -2620,6 +2623,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DISCOVERY_NOTE" => Ok(Self::DiscoveryNote),
             "DISCOVERY_NOT_RUN" => Ok(Self::DiscoveryNotRun),
             "DISCOVERY_NO_GIT" => Ok(Self::DiscoveryNoGit),
+            "DISCOVERY_OCTANE_UNSUPPORTED" => Ok(Self::DiscoveryOctaneUnsupported),
             "DISCOVERY_PARTIAL" => Ok(Self::DiscoveryPartial),
             "ENGINE_DRAINING" => Ok(Self::EngineDraining),
             "ENGINE_INTERNAL" => Ok(Self::EngineInternal),
