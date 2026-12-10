@@ -568,6 +568,125 @@ impl ::std::convert::TryFrom<::std::string::String> for ConfigFindingSeverity {
         value.parse()
     }
 }
+#[doc = "discovery.change.dismiss: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryChangeDismissInput {
+    pub evidence_hash: DiscoveryChangeDismissInputEvidenceHash,
+    pub field: DiscoveryChangeDismissInputField,
+    #[doc = "The proposed value (`to`)."]
+    pub value: ::serde_json::Value,
+}
+#[doc = "`DiscoveryChangeDismissInputEvidenceHash`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct DiscoveryChangeDismissInputEvidenceHash(::std::string::String);
+impl ::std::ops::Deref for DiscoveryChangeDismissInputEvidenceHash {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<DiscoveryChangeDismissInputEvidenceHash> for ::std::string::String {
+    fn from(value: DiscoveryChangeDismissInputEvidenceHash) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for DiscoveryChangeDismissInputEvidenceHash {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiscoveryChangeDismissInputEvidenceHash {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 64usize {
+            return Err("shorter than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiscoveryChangeDismissInputEvidenceHash {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for DiscoveryChangeDismissInputEvidenceHash {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`DiscoveryChangeDismissInputField`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct DiscoveryChangeDismissInputField(::std::string::String);
+impl ::std::ops::Deref for DiscoveryChangeDismissInputField {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<DiscoveryChangeDismissInputField> for ::std::string::String {
+    fn from(value: DiscoveryChangeDismissInputField) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for DiscoveryChangeDismissInputField {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiscoveryChangeDismissInputField {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 300usize {
+            return Err("longer than 300 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiscoveryChangeDismissInputField {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for DiscoveryChangeDismissInputField {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "discovery.change.dismiss: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryChangeDismissResult {
+    pub dismissed: bool,
+}
 #[doc = "A proposed profile field (Discovery Spec §7, §17)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -865,14 +984,22 @@ pub struct DiscoveryProfileGetInput {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct DiscoveryProfileGetResult {
+    #[doc = "What `changes` compares with: the latest confirmed profile, else the previous run; null for a first run (E14-07)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub baseline: ::std::option::Option<DiscoveryProfileGetResultBaseline>,
+    #[doc = "Proposals as diffs since the baseline (Discovery Spec §16): new, changed, removed, or drift from a confirmed value. Confirmed values are never changed without acceptance. Dismissed ones are left out."]
+    pub changes: ::std::vec::Vec<DiscoveryProfileGetResultChangesItem>,
     #[doc = "Whether the project folder had uncommitted changes."]
     pub dirty: bool,
+    #[doc = "How many changes were left out because the user dismissed them on the same evidence."]
+    pub dismissed: u64,
     pub fields: ::std::collections::HashMap<::std::string::String, DiscoveryField>,
     #[doc = "The commit, or null if it couldn't be read (see warnings)."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub head: ::std::option::Option<::std::string::String>,
     #[doc = "The file index summary (Discovery Spec §5.3)."]
     pub index: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub inputs: DiscoveryProfileGetResultInputs,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub monorepo: ::std::option::Option<DiscoveryProfileGetResultMonorepo>,
     pub proposal: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
@@ -882,6 +1009,132 @@ pub struct DiscoveryProfileGetResult {
     pub summary: DiscoveryProfileGetResultSummary,
     pub versions: DiscoveryProfileGetResultVersions,
     pub warnings: ::std::vec::Vec<DiscoveryProfileGetResultWarningsItem>,
+}
+#[doc = "`DiscoveryProfileGetResultBaseline`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DiscoveryProfileGetResultBaseline {
+    #[serde(rename = "confirmed")]
+    Confirmed,
+    #[serde(rename = "previous_run")]
+    PreviousRun,
+}
+impl ::std::fmt::Display for DiscoveryProfileGetResultBaseline {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Confirmed => f.write_str("confirmed"),
+            Self::PreviousRun => f.write_str("previous_run"),
+        }
+    }
+}
+impl ::std::str::FromStr for DiscoveryProfileGetResultBaseline {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "confirmed" => Ok(Self::Confirmed),
+            "previous_run" => Ok(Self::PreviousRun),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiscoveryProfileGetResultBaseline {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiscoveryProfileGetResultBaseline {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`DiscoveryProfileGetResultChangesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryProfileGetResultChangesItem {
+    pub evidence_hash: ::std::string::String,
+    pub field: ::std::string::String,
+    pub from: ::serde_json::Value,
+    pub kind: DiscoveryProfileGetResultChangesItemKind,
+    pub to: ::serde_json::Value,
+}
+#[doc = "`DiscoveryProfileGetResultChangesItemKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DiscoveryProfileGetResultChangesItemKind {
+    #[serde(rename = "new")]
+    New,
+    #[serde(rename = "changed")]
+    Changed,
+    #[serde(rename = "removed")]
+    Removed,
+    #[serde(rename = "drift")]
+    Drift,
+}
+impl ::std::fmt::Display for DiscoveryProfileGetResultChangesItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::New => f.write_str("new"),
+            Self::Changed => f.write_str("changed"),
+            Self::Removed => f.write_str("removed"),
+            Self::Drift => f.write_str("drift"),
+        }
+    }
+}
+impl ::std::str::FromStr for DiscoveryProfileGetResultChangesItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "new" => Ok(Self::New),
+            "changed" => Ok(Self::Changed),
+            "removed" => Ok(Self::Removed),
+            "drift" => Ok(Self::Drift),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiscoveryProfileGetResultChangesItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiscoveryProfileGetResultChangesItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "A fingerprint of discovery's input files; opening the project compares it to start a re-run (E14-07)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryProfileGetResultInputs {
+    pub fingerprint: ::std::string::String,
 }
 #[doc = "The monorepo, when the project is its top folder (Discovery Spec §8.4; E14-06): what declares it, its patterns, the app candidates (packages that can run on their own, with the framework found in each) and how many other packages it has. The `project.root` field asks which app this project is."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -3370,6 +3623,7 @@ pub struct ProjectGetInput {}
 pub struct ProjectGetResult {
     #[doc = "The project's .veltrix/ folder, checked as it is on disk at each call (E13-05; owner decisions 2026-12-09): every file except ui/, committed or not. Edits made outside VELTRIX are seen here; errors block runs until fixed."]
     pub config: ProjectGetResultConfig,
+    pub discovery: ProjectGetResultDiscovery,
     pub git: ProjectGetResultGit,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub next_action: ::std::option::Option<ProjectGetResultNextAction>,
@@ -3506,6 +3760,77 @@ impl ::std::convert::TryFrom<&str> for ProjectGetResultConfigVariant1State {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for ProjectGetResultConfigVariant1State {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Where discovery stands (E14-07; owner decision 2026-12-10): none (never run), current, running, rerunning (its input files changed since the last run, so a run was started; job_id is it), or stale (changed, but no run could start)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectGetResultDiscovery {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub job_id: ::std::option::Option<Uuid>,
+    pub state: ProjectGetResultDiscoveryState,
+}
+#[doc = "`ProjectGetResultDiscoveryState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProjectGetResultDiscoveryState {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "current")]
+    Current,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "rerunning")]
+    Rerunning,
+    #[serde(rename = "stale")]
+    Stale,
+}
+impl ::std::fmt::Display for ProjectGetResultDiscoveryState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::None => f.write_str("none"),
+            Self::Current => f.write_str("current"),
+            Self::Running => f.write_str("running"),
+            Self::Rerunning => f.write_str("rerunning"),
+            Self::Stale => f.write_str("stale"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProjectGetResultDiscoveryState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "none" => Ok(Self::None),
+            "current" => Ok(Self::Current),
+            "running" => Ok(Self::Running),
+            "rerunning" => Ok(Self::Rerunning),
+            "stale" => Ok(Self::Stale),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectGetResultDiscoveryState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectGetResultDiscoveryState {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,

@@ -425,6 +425,31 @@ export interface ConfigFinding {
   fix?: {};
 }
 /**
+ * discovery.change.dismiss: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DiscoveryChangeDismissInput".
+ */
+export interface DiscoveryChangeDismissInput {
+  field: string;
+  /**
+   * The proposed value (`to`).
+   */
+  value: {
+    [k: string]: unknown | undefined;
+  };
+  evidence_hash: string;
+}
+/**
+ * discovery.change.dismiss: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DiscoveryChangeDismissResult".
+ */
+export interface DiscoveryChangeDismissResult {
+  dismissed: true;
+}
+/**
  * A proposed profile field (Discovery Spec §7, §17).
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -532,6 +557,30 @@ export interface DiscoveryProfileGetResult {
     }[];
     other_packages: number;
   } | null;
+  /**
+   * A fingerprint of discovery's input files; opening the project compares it to start a re-run (E14-07).
+   */
+  inputs: {
+    fingerprint: string;
+  };
+  /**
+   * What `changes` compares with: the latest confirmed profile, else the previous run; null for a first run (E14-07).
+   */
+  baseline: ("confirmed" | "previous_run") | null;
+  /**
+   * Proposals as diffs since the baseline (Discovery Spec §16): new, changed, removed, or drift from a confirmed value. Confirmed values are never changed without acceptance. Dismissed ones are left out.
+   */
+  changes: {
+    field: string;
+    from: unknown;
+    to: unknown;
+    kind: "new" | "changed" | "removed" | "drift";
+    evidence_hash: string;
+  }[];
+  /**
+   * How many changes were left out because the user dismissed them on the same evidence.
+   */
+  dismissed: number;
 }
 /**
  * discovery.run: input.
@@ -1348,6 +1397,13 @@ export interface ProjectGetResult {
      */
     available: boolean;
   } | null;
+  /**
+   * Where discovery stands (E14-07; owner decision 2026-12-10): none (never run), current, running, rerunning (its input files changed since the last run, so a run was started; job_id is it), or stale (changed, but no run could start).
+   */
+  discovery: {
+    state: "none" | "current" | "running" | "rerunning" | "stale";
+    job_id?: Uuid;
+  };
 }
 /**
  * project.list: input.

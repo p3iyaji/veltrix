@@ -247,6 +247,7 @@ export function createFakeEngine() {
           behind: 0,
         },
         config: config[p.project_id] ?? { state: "missing" },
+        discovery: { state: "none" },
         next_action:
           p.status === "archived"
             ? null

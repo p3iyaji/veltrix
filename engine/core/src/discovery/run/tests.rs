@@ -251,7 +251,7 @@ async fn runs_are_stored_as_profile_versions() {
         project,
         [1; 16],
         &first,
-        vec![json!({ "fact": "x" })],
+        json!([{ "fact": "x" }]),
         "2026-12-10T10:00:00.000Z".into(),
     )
     .await
@@ -263,7 +263,7 @@ async fn runs_are_stored_as_profile_versions() {
         project,
         [2; 16],
         &second,
-        Vec::new(),
+        json!({}),
         "2026-12-10T10:05:00.000Z".into(),
     )
     .await
@@ -354,4 +354,241 @@ async fn the_job_reads_git_runs_discovery_and_stores_the_result() {
         stored["warnings"]
     );
     assert_eq!(stored["fields"]["runtime.php.constraint"]["value"], "^8.3");
+    assert_eq!(
+        stored["baseline"],
+        Value::Null,
+        "a first run has nothing to compare with"
+    );
+
+    // composer.json changes: the next run proposes the difference against the last run.
+    write(
+        &r,
+        "composer.json",
+        "{\n  \"require\": {\n    \"php\": \"^8.4\"\n  }\n}\n",
+    );
+    let s2 = submission([3; 16]).unwrap();
+    let id2 = s2.id;
+    jobs.submit(s2).await.unwrap();
+    loop {
+        let j = jobs.get(id2).await.unwrap().unwrap();
+        if j["finished_at"].is_string() {
+            assert_eq!(j["state"], "succeeded", "{j}");
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let second = latest(&db, [3; 16], None).await.unwrap().unwrap();
+    assert_eq!(second["baseline"], "previous_run");
+    let change = second["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["field"] == "runtime.php.constraint")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (
+            change["from"].clone(),
+            change["to"].clone(),
+            change["kind"].clone()
+        ),
+        (json!("^8.3"), json!("^8.4"), json!("changed"))
+    );
+    assert!(
+        crate::validate::validate_ipc("DiscoveryProfileGetResult", &second).is_empty(),
+        "{:?}",
+        crate::validate::validate_ipc("DiscoveryProfileGetResult", &second)
+    );
+}
+
+#[test]
+fn unchanged_detectors_are_reused_and_changed_ones_re_run() {
+    let t = TempDir::new("run-incremental");
+    let r = app(&t);
+    let ds = detectors::built_in().unwrap();
+    let first = discover(&r, &r, &ds, None, &BTreeMap::new(), later()).unwrap();
+    assert_eq!(first.cache.len(), 2);
+    // Nothing changed: every detector's result comes from the cache, the same facts.
+    let again = discover_with(&r, &r, &ds, None, &BTreeMap::new(), &first.cache, later()).unwrap();
+    assert_eq!(again.found.facts, first.found.facts);
+    assert_eq!(again.cache, first.cache);
+    // A planted cache proves reuse: an unchanged input keeps it, a changed one re-runs.
+    let mut planted = first.cache.clone();
+    for c in planted.values_mut() {
+        c.facts.clear();
+    }
+    let reused = discover_with(&r, &r, &ds, None, &BTreeMap::new(), &planted, later()).unwrap();
+    assert!(
+        reused.found.facts.is_empty(),
+        "both detectors reused the planted results"
+    );
+    write(
+        &r,
+        "composer.json",
+        "{\n  \"require\": {\n    \"php\": \"^8.4\"\n  }\n}\n",
+    );
+    let changed = discover_with(&r, &r, &ds, None, &BTreeMap::new(), &planted, later()).unwrap();
+    let php: Vec<&str> = changed
+        .found
+        .facts
+        .iter()
+        .filter(|f| f.fact == "runtime.php.constraint")
+        .filter_map(|f| f.value.as_str())
+        .collect();
+    assert_eq!(php, ["^8.4"], "the PHP detector re-ran");
+    assert!(
+        !changed
+            .found
+            .facts
+            .iter()
+            .any(|f| f.fact.starts_with("runtime.node")),
+        "the Node.js one didn't"
+    );
+}
+
+#[test]
+fn the_input_fingerprint_follows_manifests_not_source_files() {
+    let t = TempDir::new("run-inputs");
+    let r = app(&t);
+    write(&r, "src/main.php", "<?php");
+    let fp = |r: &Path| inputs_fingerprint(r, r, &index::index(r, r, &Limits::default()).unwrap());
+    let before = fp(&r);
+    write(&r, "src/main.php", "<?php echo 1;");
+    assert_eq!(fp(&r), before, "a source file doesn't re-run discovery");
+    write(
+        &r,
+        "composer.json",
+        "{ \"require\": { \"php\": \"^8.4\", \"ext-intl\": \"*\" } }",
+    );
+    assert_ne!(fp(&r), before, "a manifest does");
+}
+
+#[test]
+fn changes_are_diffs_from_the_baseline() {
+    let t = TempDir::new("run-changes");
+    let r = app(&t);
+    let ds = detectors::built_in().unwrap();
+    let o = discover(&r, &r, &ds, None, &BTreeMap::new(), later()).unwrap();
+    let base: BTreeMap<String, Value> = [
+        ("runtime.php.constraint".to_owned(), json!("^8.2")),
+        ("services.cache".to_owned(), json!("redis")),
+    ]
+    .into();
+    let c = changes(&base, false, &o.profile, &o.index);
+    let by: BTreeMap<&str, &Change> = c.iter().map(|c| (c.field.as_str(), c)).collect();
+    assert_eq!(
+        (
+            by["runtime.php.constraint"].kind,
+            by["runtime.php.constraint"].to.clone()
+        ),
+        ("changed", json!("^8.3"))
+    );
+    assert_eq!(by["services.cache"].kind, "removed");
+    assert_eq!(by["runtime.node.constraint"].kind, "new");
+    // Against confirmed values, a difference is drift.
+    let confirmed = changes(&base, true, &o.profile, &o.index);
+    assert!(confirmed.iter().all(|c| c.kind == "drift"));
+    // The evidence follows what the source file holds.
+    let ev = by["runtime.php.constraint"].evidence_hash.clone();
+    write(
+        &r,
+        "composer.json",
+        "{\n  \"require\": {\n    \"php\": \"^8.3\"\n  },\n  \"name\": \"x/y\"\n}\n",
+    );
+    let o2 = discover(&r, &r, &ds, None, &BTreeMap::new(), later()).unwrap();
+    let c2 = changes(&base, false, &o2.profile, &o2.index);
+    let ev2 = &c2
+        .iter()
+        .find(|c| c.field == "runtime.php.constraint")
+        .unwrap()
+        .evidence_hash;
+    assert_ne!(&ev, ev2);
+}
+
+#[tokio::test]
+async fn dismissed_changes_stay_away_until_the_evidence_changes() {
+    let t = TempDir::new("run-dismiss");
+    let r = app(&t);
+    let db = database(&t, &r).await;
+    let ds = detectors::built_in().unwrap();
+    let o = discover(&r, &r, &ds, None, &BTreeMap::new(), later()).unwrap();
+    let base: BTreeMap<String, Value> =
+        [("runtime.php.constraint".to_owned(), json!("^8.2"))].into();
+    let c = changes(&base, false, &o.profile, &o.index);
+    let php = c
+        .iter()
+        .find(|c| c.field == "runtime.php.constraint")
+        .unwrap()
+        .clone();
+    dismiss(
+        &db,
+        [3; 16],
+        php.field.clone(),
+        &php.to,
+        php.evidence_hash.clone(),
+        "t".into(),
+    )
+    .await
+    .unwrap();
+    let (kept, dismissed) = undismissed(&db, [3; 16], c.clone()).await.unwrap();
+    assert_eq!(dismissed, 1);
+    assert!(kept.iter().all(|k| k.field != "runtime.php.constraint"));
+    // New evidence (the file changed): proposed again.
+    let mut moved = php.clone();
+    moved.evidence_hash = "f".repeat(64);
+    let (kept, dismissed) = undismissed(&db, [3; 16], vec![moved]).await.unwrap();
+    assert_eq!((kept.len(), dismissed), (1, 0));
+}
+
+#[tokio::test]
+async fn staleness_compares_inputs_with_the_last_run() {
+    let t = TempDir::new("run-stale");
+    let r = app(&t);
+    let db = database(&t, &r).await;
+    assert_eq!(
+        stale(&db, [3; 16], r.clone(), r.clone()).await.unwrap(),
+        None,
+        "no run yet"
+    );
+    let o = discover(
+        &r,
+        &r,
+        &detectors::built_in().unwrap(),
+        None,
+        &BTreeMap::new(),
+        later(),
+    )
+    .unwrap();
+    let v = result(
+        "run",
+        &Repository::default(),
+        "0.1.0",
+        &BTreeMap::new(),
+        None,
+        &o,
+    );
+    store(
+        &db,
+        [3; 16],
+        [1; 16],
+        &v,
+        json!({}),
+        "2026-12-10T10:00:00.000Z".into(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        stale(&db, [3; 16], r.clone(), r.clone()).await.unwrap(),
+        Some(false)
+    );
+    write(
+        &r,
+        "package.json",
+        "{ \"engines\": { \"node\": \">=22\" } }",
+    );
+    assert_eq!(
+        stale(&db, [3; 16], r.clone(), r.clone()).await.unwrap(),
+        Some(true)
+    );
+    assert!(!running(&db, [3; 16]).await.unwrap());
 }

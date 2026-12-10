@@ -435,6 +435,14 @@ pub fn index(top: &Path, root: &Path, limits: &Limits) -> std::io::Result<Index>
 }
 
 impl Index {
+    /// When the indexed file at `path` last changed on disk.
+    pub fn modified(&self, path: &str) -> Option<std::time::SystemTime> {
+        std::fs::metadata(&self.get(path)?.real)
+            .ok()?
+            .modified()
+            .ok()
+    }
+
     /// The entry for `path`, if indexed.
     pub fn get(&self, path: &str) -> Option<&Entry> {
         self.entries

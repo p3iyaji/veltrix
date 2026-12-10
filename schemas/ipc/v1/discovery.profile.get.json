@@ -233,6 +233,71 @@
               "type": "null"
             }
           ]
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fingerprint": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fingerprint"
+          ],
+          "description": "A fingerprint of discovery's input files; opening the project compares it to start a re-run (E14-07)."
+        },
+        "baseline": {
+          "anyOf": [
+            {
+              "enum": [
+                "confirmed",
+                "previous_run"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What `changes` compares with: the latest confirmed profile, else the previous run; null for a first run (E14-07)."
+        },
+        "changes": {
+          "type": "array",
+          "description": "Proposals as diffs since the baseline (Discovery Spec §16): new, changed, removed, or drift from a confirmed value. Confirmed values are never changed without acceptance. Dismissed ones are left out.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "from": {},
+              "to": {},
+              "kind": {
+                "enum": [
+                  "new",
+                  "changed",
+                  "removed",
+                  "drift"
+                ]
+              },
+              "evidence_hash": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "from",
+              "to",
+              "kind",
+              "evidence_hash"
+            ]
+          }
+        },
+        "dismissed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many changes were left out because the user dismissed them on the same evidence."
         }
       },
       "required": [
@@ -247,7 +312,11 @@
         "warnings",
         "skipped",
         "index",
-        "monorepo"
+        "monorepo",
+        "inputs",
+        "baseline",
+        "changes",
+        "dismissed"
       ]
     }
   }

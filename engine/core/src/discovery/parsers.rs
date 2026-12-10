@@ -179,6 +179,38 @@ impl LockParsers for Parsers {
         files(parser).is_some()
     }
 
+    fn fingerprint(&self, index: &Index, parser: &str) -> String {
+        use sha2::Digest;
+        let Some((locks, manifest)) = files(parser) else {
+            return String::new();
+        };
+        let mut h = sha2::Sha256::new();
+        let own = locks.iter().find(|f| index.get(f).is_some());
+        match own {
+            Some(f) => {
+                h.update(f.as_bytes());
+                h.update(index.read(f).unwrap_or_default());
+            }
+            None => {
+                if let Some((top, root)) = self.top.as_ref().filter(|(_, r)| !r.is_empty()) {
+                    h.update(root.as_bytes());
+                    for f in locks.iter() {
+                        if let Some(Ok(bytes)) = read_plain(top, f) {
+                            h.update(f.as_bytes());
+                            h.update(&bytes);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(m) = manifest {
+            h.update(m.as_bytes());
+            h.update(index.read(m).unwrap_or_default());
+        }
+        h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    }
+
     fn query(&self, index: &Index, parser: &str, package: &str) -> Result<Option<LockHit>, String> {
         let lock = self.load(index, parser)?;
         let (file, lock) = (&lock.0, &lock.1);
