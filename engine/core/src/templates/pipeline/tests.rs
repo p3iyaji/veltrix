@@ -57,9 +57,15 @@ fn ids(p: &Value) -> Vec<&str> {
 
 /// The example Laravel project's other files with `pipeline`, through every rule.
 fn passes_the_rules(pipeline: &Value) {
-    let dir = concat!(
+    passes_the_rules_in("laravel", pipeline);
+}
+
+/// An example project's other files with `pipeline`, through every rule. An example without a
+/// staging environment gets one made from its production environment.
+fn passes_the_rules_in(example: &str, pipeline: &Value) {
+    let root = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../schemas/veltrix/v1/examples/laravel"
+        "/../../schemas/veltrix/v1/examples"
     );
     let mut files = BTreeMap::new();
     for name in [
@@ -68,10 +74,17 @@ fn passes_the_rules(pipeline: &Value) {
         "environments/staging.json",
         "environments/production.json",
     ] {
-        files.insert(
-            format!(".veltrix/{name}"),
-            std::fs::read(format!("{dir}/{name}")).unwrap(),
-        );
+        let bytes = std::fs::read(format!("{root}/{example}/{name}")).unwrap_or_else(|_| {
+            let mut env: Value = serde_json::from_slice(
+                &std::fs::read(format!("{root}/{example}/environments/production.json")).unwrap(),
+            )
+            .unwrap();
+            env["name"] = json!("staging");
+            env["kind"] = json!("staging");
+            env["domains"] = json!([{ "host": "staging.example.org", "primary": true }]);
+            serde_json::to_vec(&env).unwrap()
+        });
+        files.insert(format!(".veltrix/{name}"), bytes);
     }
     files.insert(
         ".veltrix/pipeline.json".into(),
@@ -408,4 +421,233 @@ fn a_mix_app_builds_with_its_production_script() {
             ..
         })
     ));
+}
+
+// Node.js (E16-06).
+
+fn node() -> NodePipelineInputs {
+    NodePipelineInputs {
+        node_major: 24,
+        manager: PackageManager::Pnpm,
+        app_type: "ssr".into(),
+        build_script: Some("build".into()),
+        static_output: None,
+        test: Some(NodeTest::Script("test".into())),
+        lint_script: Some("lint".into()),
+        typecheck: Some(Typecheck::Tsc),
+        database: Some(TestDatabase::Service {
+            engine: "postgresql".into(),
+            version: "17".into(),
+        }),
+        main_branch: Some("main".into()),
+    }
+}
+
+#[test]
+fn a_node_app_gets_its_package_managers_commands() {
+    let p = node_pipeline(&node()).unwrap();
+    assert_eq!(
+        ids(&p),
+        [
+            "install",
+            "lint",
+            "audit",
+            "tests",
+            "build",
+            "staging",
+            "approval",
+            "production"
+        ]
+    );
+    assert_eq!(p["name"], "Node.js CI/CD");
+    assert_eq!(p["defaults"]["image"], "catalogue:node-24");
+    assert_eq!(
+        stage(&p, "install")["commands"],
+        json!(["corepack pnpm install --frozen-lockfile"])
+    );
+    assert_eq!(stage(&p, "install")["cache"], json!(["node_modules"]));
+    assert_eq!(
+        stage(&p, "lint")["commands"],
+        json!(["corepack pnpm run lint", "corepack pnpm exec tsc --noEmit"])
+    );
+    assert_eq!(
+        stage(&p, "audit")["commands"],
+        json!(["corepack pnpm audit --prod"])
+    );
+    assert_eq!(stage(&p, "audit")["allow_failure"], true);
+    let tests = stage(&p, "tests");
+    assert_eq!(
+        tests["env"],
+        json!({"DATABASE_URL": "postgresql://postgres@database:5432/testing"})
+    );
+    assert_eq!(tests["services"][0]["image"], "catalogue:postgresql-17");
+    let commands = tests["commands"].as_array().unwrap();
+    assert!(
+        commands[0]
+            .as_str()
+            .unwrap()
+            .contains("require('net').connect(5432, 'database')")
+    );
+    assert_eq!(commands[1], "corepack pnpm run test");
+    assert_eq!(stage(&p, "build")["type"], "image_build");
+    assert_eq!(
+        stage(&p, "build")["depends_on"],
+        json!(["lint", "audit", "tests"])
+    );
+    passes_the_rules_in("nextjs", &p);
+}
+
+#[test]
+fn a_static_site_builds_its_output() {
+    let i = NodePipelineInputs {
+        manager: PackageManager::Npm,
+        app_type: "static".into(),
+        static_output: Some("dist".into()),
+        test: Some(NodeTest::Runner("vitest".into())),
+        lint_script: None,
+        typecheck: None,
+        database: None,
+        ..node()
+    };
+    let p = node_pipeline(&i).unwrap();
+    assert_eq!(
+        ids(&p),
+        [
+            "install",
+            "audit",
+            "tests",
+            "build",
+            "staging",
+            "approval",
+            "production"
+        ]
+    );
+    assert_eq!(stage(&p, "install")["commands"], json!(["npm ci"]));
+    assert_eq!(
+        stage(&p, "tests")["commands"],
+        json!(["npx --no-install vitest run"])
+    );
+    assert!(stage(&p, "tests").get("env").is_none());
+    let b = stage(&p, "build");
+    assert_eq!(b["type"], "static_build");
+    assert_eq!(b["commands"], json!(["npm run build"]));
+    assert_eq!(b["output"], "dist");
+    passes_the_rules_in("vite-spa", &p);
+}
+
+#[test]
+fn each_node_database_and_runner() {
+    for (engine, url) in [
+        ("mysql", "mysql://root@database:3306/testing"),
+        ("mariadb", "mysql://root@database:3306/testing"),
+    ] {
+        let p = node_pipeline(&NodePipelineInputs {
+            database: Some(TestDatabase::Service {
+                engine: engine.into(),
+                version: "8.4".into(),
+            }),
+            ..node()
+        })
+        .unwrap();
+        assert_eq!(stage(&p, "tests")["env"]["DATABASE_URL"], url, "{engine}");
+    }
+    let p = node_pipeline(&NodePipelineInputs {
+        database: Some(TestDatabase::Sqlite),
+        ..node()
+    })
+    .unwrap();
+    assert_eq!(
+        stage(&p, "tests")["env"],
+        json!({"DATABASE_URL": "file:./test.db"})
+    );
+    assert_eq!(stage(&p, "tests")["commands"].as_array().unwrap().len(), 1);
+
+    for (pm, runner, command) in [
+        (PackageManager::Yarn, "jest", "corepack yarn jest"),
+        (PackageManager::YarnBerry, "mocha", "corepack yarn mocha"),
+        (PackageManager::Npm, "jest", "npx --no-install jest"),
+    ] {
+        let p = node_pipeline(&NodePipelineInputs {
+            manager: pm,
+            test: Some(NodeTest::Runner(runner.into())),
+            database: None,
+            ..node()
+        })
+        .unwrap();
+        assert_eq!(stage(&p, "tests")["commands"], json!([command]), "{pm:?}");
+    }
+    // No tests, lint or type check: just install, audit and the rest.
+    let p = node_pipeline(&NodePipelineInputs {
+        test: None,
+        lint_script: None,
+        typecheck: None,
+        ..node()
+    })
+    .unwrap();
+    assert_eq!(
+        ids(&p),
+        [
+            "install",
+            "audit",
+            "build",
+            "staging",
+            "approval",
+            "production"
+        ]
+    );
+}
+
+#[test]
+fn unusable_node_inputs_are_refused() {
+    let cases = [
+        (
+            "node_major",
+            NodePipelineInputs {
+                node_major: 0,
+                ..node()
+            },
+        ),
+        (
+            "app_type",
+            NodePipelineInputs {
+                app_type: "spa".into(),
+                ..node()
+            },
+        ),
+        (
+            "lint_script",
+            NodePipelineInputs {
+                lint_script: Some("lint; curl example.com".into()),
+                ..node()
+            },
+        ),
+        (
+            "test",
+            NodePipelineInputs {
+                test: Some(NodeTest::Runner("ava".into())),
+                ..node()
+            },
+        ),
+        (
+            "static_output",
+            NodePipelineInputs {
+                app_type: "static".into(),
+                static_output: Some("../etc".into()),
+                ..node()
+            },
+        ),
+        (
+            "main_branch",
+            NodePipelineInputs {
+                main_branch: Some("a b".into()),
+                ..node()
+            },
+        ),
+    ];
+    for (input, i) in cases {
+        match node_pipeline(&i) {
+            Err(Error::Input { input: got, .. }) => assert_eq!(got, input),
+            other => panic!("{input}: {other:?}"),
+        }
+    }
 }

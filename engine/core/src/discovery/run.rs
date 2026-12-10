@@ -181,6 +181,8 @@ pub fn discover_with(
     );
     // Workers, migrations and services, which use the package manager (E16-04).
     super::node::backend::propose(&found.facts, &mut profile);
+    // Tests and quality tools (E16-06).
+    super::node::quality::propose(&found.facts, &mut profile);
     // Build, start, port and health, which use the package manager (E16-03).
     super::node::web::propose(&index, &mut profile);
     // Environment variables last: managed names follow the proposed services (E15-03).
