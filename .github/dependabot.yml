@@ -26,6 +26,8 @@ updates:
     directory: /
     schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 3 }
+    # Discovery's golden fixtures pin versions on purpose (E15-07): never update them.
+    exclude-paths: ["fixtures/**"]
     ignore:
       # typescript-eslint supports TypeScript < 6.1 only; lift when it supports 7.
       - dependency-name: typescript
@@ -38,6 +40,13 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+  # The repository has no PHP dependencies of its own; this entry only keeps Dependabot's
+  # security updates out of the golden fixtures' composer.lock files (owner decision 2026-12-10).
+  - package-ecosystem: composer
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 0
+    exclude-paths: ["fixtures/**"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
