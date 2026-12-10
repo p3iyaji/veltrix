@@ -820,6 +820,84 @@
         "index": {
           "type": "object",
           "description": "The file index summary (Discovery Spec §5.3)."
+        },
+        "monorepo": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The monorepo, when the project is its top folder (Discovery Spec §8.4; E14-06): what declares it, its patterns, the app candidates (packages that can run on their own, with the framework found in each) and how many other packages it has. The `project.root` field asks which app this project is.",
+              "properties": {
+                "tools": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "patterns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "kind": {
+                        "enum": [
+                          "node",
+                          "php"
+                        ]
+                      },
+                      "runs": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "framework": {}
+                    },
+                    "required": [
+                      "path",
+                      "name",
+                      "kind",
+                      "runs",
+                      "framework"
+                    ]
+                  }
+                },
+                "other_packages": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "tools",
+                "patterns",
+                "candidates",
+                "other_packages"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -833,7 +911,8 @@
         "proposal",
         "warnings",
         "skipped",
-        "index"
+        "index",
+        "monorepo"
       ],
       "description": "discovery.profile.get: result."
     },
@@ -2693,6 +2772,62 @@
         "project"
       ],
       "description": "project.restore: result."
+    },
+    "ProjectRootSetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "root"
+      ],
+      "description": "project.root.set: input."
+    },
+    "ProjectRootSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/Project"
+        },
+        "discovery": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "job_id": {
+                  "$ref": "#/$defs/Uuid"
+                },
+                "state": {
+                  "$ref": "#/$defs/JobState"
+                },
+                "stream": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "job_id",
+                "state",
+                "stream"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "discovery"
+      ],
+      "description": "project.root.set: result."
     },
     "ProjectSettings": {
       "type": "object",

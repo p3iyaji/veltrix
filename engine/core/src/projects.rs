@@ -467,6 +467,33 @@ pub enum Change {
     /// Back in the list, if its workspace is active. Restoring an active project changes
     /// nothing.
     Restore,
+    /// Another folder of the same repository becomes the project's root: the app chosen from
+    /// a monorepo's candidates (Discovery Spec §8.4; E14-06). Checked with [`app_root`] first.
+    Root(String),
+}
+
+/// `root` as a project root inside the repository whose top folder is `top`: `.` for the
+/// top, or a relative path (`apps/web`) to a folder that is inside it once links are resolved.
+pub fn app_root(top: &Path, root: &str) -> Result<String, Problem> {
+    let clean = root.trim().trim_start_matches("./").trim_end_matches('/');
+    let clean = if clean.is_empty() { "." } else { clean };
+    let bad = || Problem::FolderNotFound(root.chars().take(200).collect());
+    if clean != "."
+        && (clean.starts_with('/')
+            || clean.contains('\\')
+            || clean
+                .split('/')
+                .any(|p| p.is_empty() || p == "." || p == ".."))
+    {
+        return Err(bad());
+    }
+    let (Ok(t), Ok(f)) = (top.canonicalize(), top.join(clean).canonicalize()) else {
+        return Err(bad());
+    };
+    if !f.is_dir() || !f.starts_with(&t) {
+        return Err(bad());
+    }
+    Ok(clean.to_owned())
 }
 
 impl Change {
@@ -476,6 +503,7 @@ impl Change {
             Self::Move(_) => "project.move",
             Self::Archive => "project.archive",
             Self::Restore => "project.restore",
+            Self::Root(_) => "project.root.set",
         }
     }
 }
@@ -544,6 +572,34 @@ pub async fn change(
                         params![id.as_slice(), rfc3339_utc_millis(now_millis())],
                     )?;
                     json!({})
+                }
+                Change::Root(root) => {
+                    if archived {
+                        return Ok(Err(Problem::Archived));
+                    }
+                    if current["root"] == root.as_str() {
+                        return Ok(Ok(current));
+                    }
+                    // One project per folder (`repository_id` + `root`).
+                    let other: Option<(Vec<u8>, String)> = tx
+                        .query_row(
+                            "SELECT id, status FROM projects WHERE root = ?2
+                               AND repository_id = (SELECT repository_id FROM projects WHERE id = ?1)",
+                            params![id.as_slice(), root],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()?;
+                    if let Some((other, status)) = other {
+                        return Ok(Err(Problem::Exists {
+                            project_id: uuid_of(&other),
+                            archived: status == "archived",
+                        }));
+                    }
+                    tx.execute(
+                        "UPDATE projects SET root = ?2 WHERE id = ?1",
+                        params![id.as_slice(), root],
+                    )?;
+                    json!({ "from": current["root"], "to": root })
                 }
                 Change::Restore => {
                     if !archived {
@@ -667,6 +723,87 @@ mod tests {
             folder(&app.join(".git").to_string_lossy()),
             Err(Problem::FolderNotFound(_))
         ));
+    }
+
+    #[test]
+    fn an_app_root_stays_inside_the_repository() {
+        let t = crate::test_support::TempDir::new("app-root");
+        let top = t.path().join("repo");
+        std::fs::create_dir_all(top.join("apps/web")).unwrap();
+        std::fs::write(top.join("README.md"), "x").unwrap();
+        assert_eq!(app_root(&top, "apps/web").unwrap(), "apps/web");
+        assert_eq!(app_root(&top, "./apps/web/").unwrap(), "apps/web");
+        assert_eq!(app_root(&top, ".").unwrap(), ".");
+        assert_eq!(app_root(&top, "./").unwrap(), ".");
+        for bad in [
+            "../other",
+            "/etc",
+            "apps/../../x",
+            "apps//web",
+            "README.md",
+            "missing",
+            "apps\\web",
+        ] {
+            assert!(app_root(&top, bad).is_err(), "{bad}");
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(t.path(), top.join("out")).unwrap();
+            assert!(app_root(&top, "out").is_err(), "a link leading outside");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_root_changes_to_the_chosen_app_once_per_folder() {
+        let (_t, d) = db();
+        let w = workspace(&d).await;
+        let top = add(&d, new(w, ".", "Mono"), None).await.unwrap().unwrap();
+        let other = add(&d, new(w, "apps/api", "API"), None)
+            .await
+            .unwrap()
+            .unwrap();
+        let id = crate::ipc::secret::parse_uuid(top["project_id"].as_str().unwrap()).unwrap();
+        let web = change(&d, id, Change::Root("apps/web".into()), None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(web["root"], "apps/web");
+        assert_eq!(
+            PathBuf::from(web["path"].as_str().unwrap()),
+            PathBuf::from("/work/repo/apps/web")
+        );
+        // A folder another project has is refused, with that project.
+        assert_eq!(
+            change(&d, id, Change::Root("apps/api".into()), None)
+                .await
+                .unwrap(),
+            Err(Problem::Exists {
+                project_id: other["project_id"].as_str().unwrap().into(),
+                archived: false
+            })
+        );
+        let audited: i64 = d
+            .read(|c| {
+                c.query_row(
+                    "SELECT count(*) FROM audit_logs WHERE action = 'project.root.set'",
+                    [],
+                    |r| r.get(0),
+                )
+            })
+            .await
+            .unwrap();
+        assert_eq!(audited, 1);
+        // Archived projects don't change.
+        change(&d, id, Change::Archive, None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            change(&d, id, Change::Root(".".into()), None)
+                .await
+                .unwrap(),
+            Err(Problem::Archived)
+        );
     }
 
     #[tokio::test]

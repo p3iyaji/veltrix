@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.root.set.json",
+  "title": "project.root.set",
+  "description": "Makes the project in meta.project_id (required) the app at `root` in its repository: a monorepo's chosen app candidate (Discovery Spec §8.4; E14-06, owner decision 2026-12-10). `root` is `.` or a relative folder that stays inside the repository. Discovery then runs there (`discovery` is its job, or null when jobs aren't running). Another project already at that folder gives PROJECT_EXISTS; a folder that isn't one gives PROJECT_FOLDER_NOT_FOUND; an archived project, PROJECT_ARCHIVED.",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "root"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "$ref": "common.json#/$defs/Project"
+        },
+        "discovery": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "job_id": {
+                  "$ref": "common.json#/$defs/Uuid"
+                },
+                "state": {
+                  "$ref": "common.json#/$defs/JobState"
+                },
+                "stream": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "job_id",
+                "state",
+                "stream"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "discovery"
+      ]
+    }
+  }
+}

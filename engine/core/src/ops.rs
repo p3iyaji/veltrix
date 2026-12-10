@@ -559,6 +559,40 @@ impl EngineOps {
         Ok(json!({ "project": project }))
     }
 
+    /// `project.root.set {root}` (Discovery Spec §8.4; E14-06, owner decision 2026-12-10): the
+    /// project becomes the app at `root` in its repository (a monorepo candidate), and
+    /// discovery runs there.
+    async fn project_root_set(&self, call: &Call) -> Result<Value, RpcError> {
+        use crate::projects::{self, Change};
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let current = projects::get_one(db, id)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
+        let top = std::path::PathBuf::from(current["repository"].as_str().unwrap_or_default());
+        let root = call
+            .input
+            .get("root")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let root = projects::app_root(&top, root).map_err(project_problem)?;
+        let corr = crate::ipc::secret::parse_uuid(&call.correlation_id);
+        let project = projects::change(db, id, Change::Root(root), corr)
+            .await
+            .map_err(db_error)?
+            .map_err(project_problem)?;
+        // Discovery for the app, when jobs are running.
+        let job = match &self.jobs {
+            Some(jobs) => {
+                let (job_id, state) = jobs.submit(crate::discovery::run::submission(id)?).await?;
+                json!({ "job_id": job_id, "state": state, "stream": format!("job/{job_id}") })
+            }
+            None => Value::Null,
+        };
+        Ok(json!({ "project": project, "discovery": job }))
+    }
+
     /// `project.get` with `meta.project_id` (E11-03; owner decisions 2026-12-09): the project,
     /// a Git summary, whether it has VELTRIX configuration, and its next action. Archived
     /// projects can be read too.
@@ -1438,6 +1472,7 @@ impl EngineOps {
             }
             "project.add" => self.project_add(call).await,
             "discovery.run" => self.discovery_run(call).await,
+            "project.root.set" => self.project_root_set(call).await,
             "discovery.profile.get" => self.discovery_profile_get(call).await,
             "project.config.review" => self.project_config_review(call).await,
             "project.config.approve" => self.project_config_approve(call).await,
@@ -2408,6 +2443,22 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(e.data["code"], "DISCOVERY_NOT_RUN");
+
+        // Choosing a monorepo app (E14-06): a folder of the repository, or nothing changes.
+        std::fs::create_dir_all(repo.join("apps/web")).unwrap();
+        let root = |r: &str| Call {
+            meta: crate::registry::Meta {
+                project_id: Some(id.clone()),
+                ..Default::default()
+            },
+            ..req("project.root.set", json!({ "root": r }))
+        };
+        let set = ops.dispatch(&s, &root("apps/web")).await.unwrap();
+        assert_eq!(set["project"]["root"], "apps/web");
+        assert_eq!(set["discovery"], Value::Null, "no jobs in this test");
+        assert!(crate::validate::validate_ipc("ProjectRootSetResult", &set).is_empty());
+        let e = ops.dispatch(&s, &root("../elsewhere")).await.unwrap_err();
+        assert_eq!(e.data["code"], "PROJECT_FOLDER_NOT_FOUND");
     }
 
     #[tokio::test(flavor = "multi_thread")]

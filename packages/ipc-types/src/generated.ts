@@ -520,6 +520,18 @@ export interface DiscoveryProfileGetResult {
    * The file index summary (Discovery Spec §5.3).
    */
   index: {};
+  monorepo: {
+    tools: string[];
+    patterns: string[];
+    candidates: {
+      path: string;
+      name: string | null;
+      kind: "node" | "php";
+      runs: string[];
+      framework: unknown;
+    }[];
+    other_packages: number;
+  } | null;
 }
 /**
  * discovery.run: input.
@@ -1416,6 +1428,29 @@ export interface ProjectRestoreInput {}
  */
 export interface ProjectRestoreResult {
   project: Project;
+}
+/**
+ * project.root.set: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectRootSetInput".
+ */
+export interface ProjectRootSetInput {
+  root: string;
+}
+/**
+ * project.root.set: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectRootSetResult".
+ */
+export interface ProjectRootSetResult {
+  project: Project;
+  discovery: {
+    job_id: Uuid;
+    state: JobState;
+    stream: string;
+  } | null;
 }
 /**
  * A project's own settings (FR-15 rule 3; E09-07), stored in the project's scope. Each overrides the global setting of the same name; null follows the global one.

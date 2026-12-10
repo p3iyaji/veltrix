@@ -873,6 +873,8 @@ pub struct DiscoveryProfileGetResult {
     pub head: ::std::option::Option<::std::string::String>,
     #[doc = "The file index summary (Discovery Spec §5.3)."]
     pub index: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub monorepo: ::std::option::Option<DiscoveryProfileGetResultMonorepo>,
     pub proposal: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     pub requires_confirmation: ::std::vec::Vec<::std::string::String>,
     pub run_id: ::std::string::String,
@@ -880,6 +882,79 @@ pub struct DiscoveryProfileGetResult {
     pub summary: DiscoveryProfileGetResultSummary,
     pub versions: DiscoveryProfileGetResultVersions,
     pub warnings: ::std::vec::Vec<DiscoveryProfileGetResultWarningsItem>,
+}
+#[doc = "The monorepo, when the project is its top folder (Discovery Spec §8.4; E14-06): what declares it, its patterns, the app candidates (packages that can run on their own, with the framework found in each) and how many other packages it has. The `project.root` field asks which app this project is."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryProfileGetResultMonorepo {
+    pub candidates: ::std::vec::Vec<DiscoveryProfileGetResultMonorepoCandidatesItem>,
+    pub other_packages: u64,
+    pub patterns: ::std::vec::Vec<::std::string::String>,
+    pub tools: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`DiscoveryProfileGetResultMonorepoCandidatesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryProfileGetResultMonorepoCandidatesItem {
+    pub framework: ::serde_json::Value,
+    pub kind: DiscoveryProfileGetResultMonorepoCandidatesItemKind,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub name: ::std::option::Option<::std::string::String>,
+    pub path: ::std::string::String,
+    pub runs: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`DiscoveryProfileGetResultMonorepoCandidatesItemKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DiscoveryProfileGetResultMonorepoCandidatesItemKind {
+    #[serde(rename = "node")]
+    Node,
+    #[serde(rename = "php")]
+    Php,
+}
+impl ::std::fmt::Display for DiscoveryProfileGetResultMonorepoCandidatesItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Node => f.write_str("node"),
+            Self::Php => f.write_str("php"),
+        }
+    }
+}
+impl ::std::str::FromStr for DiscoveryProfileGetResultMonorepoCandidatesItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "node" => Ok(Self::Node),
+            "php" => Ok(Self::Php),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiscoveryProfileGetResultMonorepoCandidatesItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for DiscoveryProfileGetResultMonorepoCandidatesItemKind
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "`DiscoveryProfileGetResultSkippedItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -3693,6 +3768,80 @@ pub struct ProjectRestoreInput {}
 #[serde(deny_unknown_fields)]
 pub struct ProjectRestoreResult {
     pub project: Project,
+}
+#[doc = "project.root.set: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectRootSetInput {
+    pub root: ProjectRootSetInputRoot,
+}
+#[doc = "`ProjectRootSetInputRoot`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProjectRootSetInputRoot(::std::string::String);
+impl ::std::ops::Deref for ProjectRootSetInputRoot {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProjectRootSetInputRoot> for ::std::string::String {
+    fn from(value: ProjectRootSetInputRoot) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProjectRootSetInputRoot {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectRootSetInputRoot {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectRootSetInputRoot {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProjectRootSetInputRoot {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "project.root.set: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectRootSetResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub discovery: ::std::option::Option<ProjectRootSetResultDiscovery>,
+    pub project: Project,
+}
+#[doc = "`ProjectRootSetResultDiscovery`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectRootSetResultDiscovery {
+    pub job_id: Uuid,
+    pub state: JobState,
+    pub stream: ::std::string::String,
 }
 #[doc = "A project's own settings (FR-15 rule 3; E09-07), stored in the project's scope. Each overrides the global setting of the same name; null follows the global one."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

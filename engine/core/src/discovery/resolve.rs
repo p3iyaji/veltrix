@@ -197,9 +197,16 @@ pub struct Input<'a> {
 }
 
 fn provenance(index: &Index, fact: &Fact) -> Provenance {
-    match fact.file.as_deref().and_then(|f| index.get(f)) {
-        Some(e) if e.category == Category::Lock => Provenance::Lock,
-        Some(e) if e.category == Category::Manifest => Provenance::Manifest,
+    // A file outside the project folder (the repository top's lock file, E14-06) is classified
+    // by its name.
+    let category = fact.file.as_deref().map(|f| {
+        index
+            .get(f)
+            .map_or_else(|| super::index::classify(f), |e| e.category)
+    });
+    match category {
+        Some(Category::Lock) => Provenance::Lock,
+        Some(Category::Manifest) => Provenance::Manifest,
         _ => Provenance::Inferred,
     }
 }
