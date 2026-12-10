@@ -1,0 +1,93 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "laravel.http",
+  "version": "1.0.0",
+  "pack": "laravel",
+  "description": "Whether the app trusts the edge proxy's forwarded headers, and which CSRF middleware its configuration names (\u00a79.2a, spike S10). bootstrap/app.php on Laravel 11 and later; app/Http/Middleware/TrustProxies.php before.",
+  "applies_when": {
+    "all": [
+      {
+        "file": "artisan"
+      },
+      {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/require/laravel~1framework",
+          "exists": true
+        }
+      }
+    ]
+  },
+  "facts": [
+    {
+      "fact": "http.trust_proxies",
+      "value": true,
+      "when": {
+        "text": {
+          "file": "bootstrap/app.php",
+          "pattern": "(?m)^[^\\n]*(?:->trustProxies\\s*\\()"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "http.trust_proxies",
+      "value": true,
+      "when": {
+        "text": {
+          "file": "app/Http/Middleware/TrustProxies.php",
+          "pattern": "(?m)^\\s*protected\\s+\\$proxies\\s*="
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "http.csrf.prevent_request_forgery",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "text": {
+              "file": "bootstrap/app.php",
+              "pattern": "(?m)^[^\\n]*(?:\\bPreventRequestForgery\\b|->preventRequestForgery\\s*\\()"
+            }
+          },
+          {
+            "text": {
+              "file": "routes/web.php",
+              "pattern": "(?m)^[^\\n]*(?:\\bPreventRequestForgery\\b)"
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "http.csrf.validate_csrf_token",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "text": {
+              "file": "bootstrap/app.php",
+              "pattern": "(?m)^[^\\n]*(?:\\bValidateCsrfToken\\b)"
+            }
+          },
+          {
+            "text": {
+              "file": "routes/web.php",
+              "pattern": "(?m)^[^\\n]*(?:\\bValidateCsrfToken\\b)"
+            }
+          },
+          {
+            "text": {
+              "file": "routes/api.php",
+              "pattern": "(?m)^[^\\n]*(?:\\bValidateCsrfToken\\b)"
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    }
+  ]
+}

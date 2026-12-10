@@ -106,7 +106,14 @@
     "services.primary_database"
   ],
   "warnings": [
-    "DISCOVERY_OCTANE_UNSUPPORTED"
+    "DISCOVERY_OCTANE_UNSUPPORTED",
+    "DISCOVERY_TRUST_PROXIES_MISSING"
+  ],
+  "code_changes": [
+    {
+      "id": "laravel.trust_proxies",
+      "file": "bootstrap/app.php"
+    }
   ],
   "known_wrong": {}
 }

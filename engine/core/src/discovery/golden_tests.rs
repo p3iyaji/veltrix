@@ -1,7 +1,8 @@
 //! The golden corpus (Discovery Spec §19.1 and §19.3; E15-07, owner decisions 2026-12-10).
 //!
 //! Every `fixtures/<name>/expected.json` names the fields discovery must propose, the fields that
-//! must ask for confirmation (`ambiguous`), and the warning codes. Fields that depend on the
+//! must ask for confirmation (`ambiguous`), the warning codes, and the proposed changes to the
+//! app's own files (`code_changes`: id and file). Fields that depend on the
 //! installed catalogue (`runtime.*.selected`) and the catalogue notes are left out.
 //!
 //! The targets are §19.3's: at least 95 % of fields right across the corpus, and every ambiguous
@@ -122,6 +123,22 @@ fn the_golden_corpus_meets_the_accuracy_targets() {
             .collect();
         if warnings != want {
             problems.push(format!("{name}: warnings {warnings:?}, expected {want:?}"));
+        }
+        // Proposed changes to the app's own files: which, and to which file.
+        let changes: Vec<(&Value, &Value)> = result["code_changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| (&c["id"], &c["file"]))
+            .collect();
+        let want_changes: Vec<(&Value, &Value)> = expected["code_changes"]
+            .as_array()
+            .map(|a| a.iter().map(|c| (&c["id"], &c["file"])).collect())
+            .unwrap_or_default();
+        if changes != want_changes {
+            problems.push(format!(
+                "{name}: code changes {changes:?}, expected {want_changes:?}"
+            ));
         }
     }
     let accuracy = right as f64 / total as f64;

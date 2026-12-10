@@ -201,6 +201,14 @@
       "why": "Automatic recovery failed; manual steps are needed.",
       "fix": "Follow the steps on the deployment's page."
     },
+    "DISCOVERY_CSRF_RENAMED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "discovery.csrf_renamed",
+      "title": "The CSRF middleware has a new name",
+      "why": "Laravel 13 renamed ValidateCsrfToken to PreventRequestForgery. Code that still names ValidateCsrfToken, for example to exempt a webhook route, has no effect.",
+      "fix": "Use PreventRequestForgery where the app names ValidateCsrfToken, then analyse again."
+    },
     "DISCOVERY_NOTE": {
       "rpc_code": -32000,
       "retryable": false,
@@ -230,7 +238,7 @@
       "retryable": false,
       "explanation_id": "discovery.octane_unsupported",
       "title": "Octane isn't used",
-      "why": "The app has Laravel Octane installed, but VELTRIX's templates serve Laravel with PHP-FPM in this version.",
+      "why": "The app has Laravel Octane installed, but VELTRIX's templates serve Laravel with FrankenPHP in classic mode in this version.",
       "fix": "Nothing to do: the app runs without Octane. Use your own Dockerfile if you need Octane."
     },
     "DISCOVERY_PARTIAL": {
@@ -240,6 +248,14 @@
       "title": "Discovery didn't look at every file",
       "why": "The project has more files than discovery reads, or it ran out of time.",
       "fix": "Check the proposed fields carefully, or analyse a smaller folder (for example the app in a monorepo)."
+    },
+    "DISCOVERY_TRUST_PROXIES_MISSING": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "discovery.trust_proxies_missing",
+      "title": "Laravel doesn't trust the proxy",
+      "why": "VELTRIX puts its edge proxy in front of the app. Until Laravel trusts it, the app builds http:// URLs, thinks requests aren't secure, and sees the proxy's address instead of each visitor's.",
+      "fix": "Confirm the proposed change, which adds trustProxies to bootstrap/app.php (or sets $proxies in TrustProxies.php before Laravel 11). Only the proxy can reach the app, on the internal network."
     },
     "ENGINE_DRAINING": {
       "rpc_code": -32000,

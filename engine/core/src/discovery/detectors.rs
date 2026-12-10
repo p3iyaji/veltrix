@@ -57,6 +57,10 @@ pub const BUILT_IN: &[(&str, &str)] = &[
         include_str!("../../../../packs/laravel/detectors/frontend.json"),
     ),
     (
+        "packs/laravel/detectors/http.json",
+        include_str!("../../../../packs/laravel/detectors/http.json"),
+    ),
+    (
         "packs/laravel/detectors/processes.json",
         include_str!("../../../../packs/laravel/detectors/processes.json"),
     ),

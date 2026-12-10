@@ -989,6 +989,8 @@ pub struct DiscoveryProfileGetResult {
     pub baseline: ::std::option::Option<DiscoveryProfileGetResultBaseline>,
     #[doc = "Proposals as diffs since the baseline (Discovery Spec §16): new, changed, removed, or drift from a confirmed value. Confirmed values are never changed without acceptance. Dismissed ones are left out."]
     pub changes: ::std::vec::Vec<DiscoveryProfileGetResultChangesItem>,
+    #[doc = "Proposed changes to the app's own files (Discovery Spec §9.2a): written only after the user confirms, and only if the file still has base_sha256."]
+    pub code_changes: ::std::vec::Vec<DiscoveryProfileGetResultCodeChangesItem>,
     #[doc = "Whether the project folder had uncommitted changes."]
     pub dirty: bool,
     #[doc = "How many changes were left out because the user dismissed them on the same evidence."]
@@ -1129,6 +1131,17 @@ impl ::std::convert::TryFrom<::std::string::String> for DiscoveryProfileGetResul
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[doc = "`DiscoveryProfileGetResultCodeChangesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryProfileGetResultCodeChangesItem {
+    pub base_sha256: ::std::string::String,
+    pub content: ::std::string::String,
+    pub description: ::std::string::String,
+    pub diff: ::std::string::String,
+    pub file: ::std::string::String,
+    pub id: ::std::string::String,
 }
 #[doc = "A fingerprint of discovery's input files; opening the project compares it to start a re-run (E14-07)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -2328,6 +2341,8 @@ pub enum KnownErrorCode {
     DeployPolicyBlocked,
     #[serde(rename = "DEPLOY_RECOVERY_FAILED")]
     DeployRecoveryFailed,
+    #[serde(rename = "DISCOVERY_CSRF_RENAMED")]
+    DiscoveryCsrfRenamed,
     #[serde(rename = "DISCOVERY_NOTE")]
     DiscoveryNote,
     #[serde(rename = "DISCOVERY_NOT_RUN")]
@@ -2338,6 +2353,8 @@ pub enum KnownErrorCode {
     DiscoveryOctaneUnsupported,
     #[serde(rename = "DISCOVERY_PARTIAL")]
     DiscoveryPartial,
+    #[serde(rename = "DISCOVERY_TRUST_PROXIES_MISSING")]
+    DiscoveryTrustProxiesMissing,
     #[serde(rename = "ENGINE_DRAINING")]
     EngineDraining,
     #[serde(rename = "ENGINE_INTERNAL")]
@@ -2511,11 +2528,13 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DeployHealthFailed => f.write_str("DEPLOY_HEALTH_FAILED"),
             Self::DeployPolicyBlocked => f.write_str("DEPLOY_POLICY_BLOCKED"),
             Self::DeployRecoveryFailed => f.write_str("DEPLOY_RECOVERY_FAILED"),
+            Self::DiscoveryCsrfRenamed => f.write_str("DISCOVERY_CSRF_RENAMED"),
             Self::DiscoveryNote => f.write_str("DISCOVERY_NOTE"),
             Self::DiscoveryNotRun => f.write_str("DISCOVERY_NOT_RUN"),
             Self::DiscoveryNoGit => f.write_str("DISCOVERY_NO_GIT"),
             Self::DiscoveryOctaneUnsupported => f.write_str("DISCOVERY_OCTANE_UNSUPPORTED"),
             Self::DiscoveryPartial => f.write_str("DISCOVERY_PARTIAL"),
+            Self::DiscoveryTrustProxiesMissing => f.write_str("DISCOVERY_TRUST_PROXIES_MISSING"),
             Self::EngineDraining => f.write_str("ENGINE_DRAINING"),
             Self::EngineInternal => f.write_str("ENGINE_INTERNAL"),
             Self::EngineLogUnavailable => f.write_str("ENGINE_LOG_UNAVAILABLE"),
@@ -2620,11 +2639,13 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DEPLOY_HEALTH_FAILED" => Ok(Self::DeployHealthFailed),
             "DEPLOY_POLICY_BLOCKED" => Ok(Self::DeployPolicyBlocked),
             "DEPLOY_RECOVERY_FAILED" => Ok(Self::DeployRecoveryFailed),
+            "DISCOVERY_CSRF_RENAMED" => Ok(Self::DiscoveryCsrfRenamed),
             "DISCOVERY_NOTE" => Ok(Self::DiscoveryNote),
             "DISCOVERY_NOT_RUN" => Ok(Self::DiscoveryNotRun),
             "DISCOVERY_NO_GIT" => Ok(Self::DiscoveryNoGit),
             "DISCOVERY_OCTANE_UNSUPPORTED" => Ok(Self::DiscoveryOctaneUnsupported),
             "DISCOVERY_PARTIAL" => Ok(Self::DiscoveryPartial),
+            "DISCOVERY_TRUST_PROXIES_MISSING" => Ok(Self::DiscoveryTrustProxiesMissing),
             "ENGINE_DRAINING" => Ok(Self::EngineDraining),
             "ENGINE_INTERNAL" => Ok(Self::EngineInternal),
             "ENGINE_LOG_UNAVAILABLE" => Ok(Self::EngineLogUnavailable),
