@@ -264,6 +264,49 @@ jobs:
           path: fuzz/artifacts/
           retention-days: 14
 
+  hostile-discovery:
+    # Discovery on the hostile fixtures under strace (Discovery Spec §19.2, SR-04; E14-08, owner
+    # decisions 2026-12-10): no program started, no network, no file opened for writing.
+    name: Hostile discovery fixtures (strace)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install libdbus (the engine's Linux keychain store) and strace
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config strace
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the probe
+        run: cargo build -p veltrix-core --example discover_probe --locked
+      - name: Make the fixtures (100 MB file included)
+        run: target/debug/examples/discover_probe make "$RUNNER_TEMP/hostile"
+      - name: Discover each fixture under strace
+        run: |
+          mkdir -p "$RUNNER_TEMP/traces"
+          for f in symlink-escape yaml-bomb deep-json huge-file side-effect-config git-fsmonitor dotenv-secrets redos-config; do
+            strace -f -qq \
+              -e trace=execve,execveat,socket,socketpair,connect,bind,sendto,open,openat,openat2,creat,mkdir,mkdirat,rename,renameat,renameat2,unlink,unlinkat,link,linkat,symlink,symlinkat \
+              -o "$RUNNER_TEMP/traces/$f.log" \
+              target/debug/examples/discover_probe run "$RUNNER_TEMP/hostile/$f"
+          done
+      - name: Check the traces
+        run: python3 tools/ci/check-strace.py "$RUNNER_TEMP"/traces/*.log
+      - name: Nothing a fixture would create exists
+        run: |
+          ! find "$RUNNER_TEMP/hostile" -name 'PWNED-*' -o -name 'FSMONITOR-RAN' | grep .
+      - name: Keep the traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hostile-traces
+          path: ${{ runner.temp }}/traces/
+          retention-days: 14
+
   fuzz-discovery:
     # Discovery's parsers read files from any repository (Discovery Spec §4, §19.2; E14-03,
     # owner decision 2026-12-10): each target for 45 s, next to the IPC fuzz job.

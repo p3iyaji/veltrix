@@ -12,12 +12,14 @@
 //! - [`resolve`]: facts into a proposed profile, with provenance, confidence, candidates and
 //!   what needs confirming (§7, §8; E14-04).
 //! - [`monorepo`]: workspaces and their app candidates (§8.4; E14-06).
+//! - [`hostile`]: the hostile fixtures discovery is tested against (§19.2; E14-08).
 //! - [`run`]: the `discovery.run` job, its result (§17) and the stored profile versions
 //!   (E14-05).
 
 pub mod detectors;
 pub mod env;
 pub mod formats;
+pub mod hostile;
 pub mod index;
 pub mod monorepo;
 pub mod parsers;
