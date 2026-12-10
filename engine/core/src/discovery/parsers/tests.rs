@@ -78,7 +78,7 @@ fn npm_lock_reads_the_root_and_top_level_installs_only() {
         "node_modules/@scope/ui": { "version": "1.0.0" }
       }
     }"#;
-    let l = npm::parse(lock).unwrap();
+    let l = npm::parse(lock, None).unwrap();
     assert_eq!(
         versions(&l),
         [
@@ -91,27 +91,27 @@ fn npm_lock_reads_the_root_and_top_level_installs_only() {
         l.direct["next"].pointer.as_deref(),
         Some("/packages/node_modules~1next/version")
     );
-    let v1 = npm::parse(br#"{"lockfileVersion": 1, "dependencies": {}}"#).unwrap_err();
+    let v1 = npm::parse(br#"{"lockfileVersion": 1, "dependencies": {}}"#, None).unwrap_err();
     assert!(v1.contains("lockfile version 1 isn't supported"), "{v1}");
 }
 
 #[test]
 fn pnpm_lock_reads_the_root_importer_for_v9_and_single_projects_for_v6() {
     let v9 = "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      next:\n        specifier: ^15.0.0\n        version: 15.0.3(react@19.0.0)\n      ui:\n        specifier: workspace:*\n        version: link:packages/ui\n    devDependencies:\n      typescript:\n        specifier: ^5.6.0\n        version: 5.6.3\n\n  packages/ui:\n    dependencies:\n      react:\n        specifier: ^18.0.0\n        version: 18.3.1\n\npackages:\n\n  next@15.0.3:\n    resolution: {integrity: sha512-x}\n";
-    let l = pnpm::parse(v9.as_bytes()).unwrap();
+    let l = pnpm::parse(v9.as_bytes(), None).unwrap();
     assert_eq!(versions(&l), [("next", "15.0.3"), ("typescript", "5.6.3")]);
     assert_eq!(l.direct["next"].line, Some(9));
     let v6 = "lockfileVersion: '6.0'\n\ndependencies:\n  vite:\n    specifier: ^6.0.0\n    version: 6.0.1\n";
     assert_eq!(
-        versions(&pnpm::parse(v6.as_bytes()).unwrap()),
+        versions(&pnpm::parse(v6.as_bytes(), None).unwrap()),
         [("vite", "6.0.1")]
     );
     assert!(
-        pnpm::parse(b"lockfileVersion: 5.4\n")
+        pnpm::parse(b"lockfileVersion: 5.4\n", None)
             .unwrap_err()
             .contains("5.4 isn't supported")
     );
-    assert!(pnpm::parse(b"dependencies: {}\n").is_err());
+    assert!(pnpm::parse(b"dependencies: {}\n", None).is_err());
 }
 
 #[test]
@@ -135,7 +135,7 @@ fn a_large_pnpm_lock_keeps_only_the_root_project() {
         doc.lines
     );
     assert_eq!(
-        versions(&pnpm::parse(text.as_bytes()).unwrap()),
+        versions(&pnpm::parse(text.as_bytes(), None).unwrap()),
         [("vite", "6.0.1")]
     );
 }

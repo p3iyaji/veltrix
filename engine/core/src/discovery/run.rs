@@ -42,6 +42,80 @@ pub struct Outcome {
     pub index: Index,
     pub found: Found,
     pub profile: Profile,
+    /// The monorepo, when the project is its top folder (§8.4; E14-06).
+    pub monorepo: Option<Value>,
+}
+
+/// Most app candidates whose own detectors are run.
+pub const MAX_CANDIDATES: usize = 50;
+
+/// The monorepo at the project's folder (the repository's top), its candidates' frameworks,
+/// and the `project.root` field that asks which app the project is.
+fn monorepo(
+    top: &Path,
+    index: &Index,
+    detectors: &[Detector],
+    deadline: Instant,
+) -> Option<(Value, resolve::Field)> {
+    let ws = super::monorepo::detect(index)?;
+    let mut frameworks = BTreeMap::new();
+    let mut candidates = Vec::new();
+    for c in ws.candidates().take(MAX_CANDIDATES) {
+        let dir = top.join(&c.path);
+        let Ok(sub) = index::index(
+            top,
+            &dir,
+            &Limits {
+                deadline: Some(deadline),
+                ..Limits::default()
+            },
+        ) else {
+            continue;
+        };
+        let found = detectors::run(
+            &sub,
+            detectors,
+            &Parsers::for_project(top.to_path_buf(), &c.path),
+            detectors::DETECTOR_TIME,
+        );
+        let facts: Vec<&detectors::Fact> = found
+            .facts
+            .iter()
+            .filter(|f| f.fact == "framework")
+            .collect();
+        if let Some(v) = resolve::field("framework", &sub, &facts, None).value {
+            frameworks.insert(c.path.clone(), v);
+        }
+        let manifest = if c.kind == "php" {
+            "composer.json"
+        } else {
+            "package.json"
+        };
+        candidates.push(resolve::Candidate {
+            value: Value::String(c.path.clone()),
+            provenance: resolve::Provenance::Manifest,
+            confidence: detectors::Confidence::Medium,
+            sources: vec![resolve::Source {
+                file: Some(format!("{}/{manifest}", c.path)),
+                pointer: None,
+                line: None,
+                detector: "monorepo".into(),
+            }],
+        });
+    }
+    let field = resolve::Field {
+        value: None,
+        provenance: resolve::Provenance::Manifest,
+        confidence: detectors::Confidence::Medium,
+        sources: Vec::new(),
+        candidates,
+        requires_confirmation: true,
+        reasons: vec![format!(
+            "this is a monorepo ({}): choose which app this project is; others can be added as their own projects",
+            ws.tools.join(", ")
+        )],
+    };
+    Some((ws.json(&frameworks), field))
 }
 
 /// Runs discovery on the project folder `dir`, inside the repository whose top folder is `top`.
@@ -61,23 +135,42 @@ pub fn discover(
             ..Limits::default()
         },
     )?;
-    let found = detectors::run(
-        &index,
-        detectors,
-        &Parsers::default(),
-        detectors::DETECTOR_TIME,
-    );
-    let profile = resolve::resolve(&Input {
+    let parsers = Parsers::for_project(top.to_path_buf(), &relative_root(top, dir));
+    let found = detectors::run(&index, detectors, &parsers, detectors::DETECTOR_TIME);
+    let mut profile = resolve::resolve(&Input {
         facts: &found.facts,
         index: &index,
         previous,
         runtimes,
     });
+    let mut mono = None;
+    if relative_root(top, dir).is_empty()
+        && let Some((json, field)) = monorepo(top, &index, detectors, deadline)
+    {
+        profile.fields.insert("project.root".into(), field);
+        mono = Some(json);
+    }
     Ok(Outcome {
         index,
         found,
         profile,
+        monorepo: mono,
     })
+}
+
+/// `dir`'s path from `top` (`apps/web`), `""` when it is the top.
+pub fn relative_root(top: &Path, dir: &Path) -> String {
+    let (Ok(t), Ok(d)) = (top.canonicalize(), dir.canonicalize()) else {
+        return String::new();
+    };
+    d.strip_prefix(&t)
+        .map(|r| {
+            r.components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/")
+        })
+        .unwrap_or_default()
 }
 
 /// Each pack's version: the newest of its detectors' versions.
@@ -191,6 +284,7 @@ pub fn result(
         "warnings": warnings,
         "skipped": skipped,
         "index": o.index.summary(),
+        "monorepo": o.monorepo,
     })
 }
 

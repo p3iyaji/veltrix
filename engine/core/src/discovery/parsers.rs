@@ -21,6 +21,7 @@ pub mod pnpm;
 pub mod yarn;
 
 use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use super::detectors::{LockHit, LockParsers};
@@ -58,6 +59,28 @@ type Loaded = Result<Arc<(String, Lock)>, String>;
 #[derive(Debug, Default)]
 pub struct Parsers {
     cache: Mutex<HashMap<String, Loaded>>,
+    /// For a project in a sub-folder: the repository's top folder and the project's root
+    /// there (`apps/web`), whose lock files are read when the project has none of its own
+    /// (Discovery Spec §8.4; E14-06).
+    top: Option<(PathBuf, String)>,
+}
+
+/// The largest lock file read from the repository's top folder (as the index's limit).
+const TOP_LOCK_LIMIT: u64 = 50 << 20;
+
+/// A file in `dir`, if it is a regular file (not a link) within the limit.
+fn read_plain(dir: &Path, name: &str) -> Option<Result<Vec<u8>, String>> {
+    let path = dir.join(name);
+    let meta = path.symlink_metadata().ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    if meta.len() > TOP_LOCK_LIMIT {
+        return Some(Err(format!(
+            "`{name}` in the repository's top folder is too large to read"
+        )));
+    }
+    Some(std::fs::read(&path).map_err(|e| format!("`{name}` couldn't be read: {e}")))
 }
 
 /// Lock files each parser reads, in order of preference, and the manifest it needs.
@@ -72,6 +95,20 @@ fn files(parser: &str) -> Option<(&'static [&'static str], Option<&'static str>)
 }
 
 impl Parsers {
+    /// Parsers for a project at `root` (from the repository's top folder `top`, `""` when it
+    /// is the top), which fall back to the top folder's lock files.
+    pub fn for_project(top: PathBuf, root: &str) -> Self {
+        let root = if root == "." {
+            String::new()
+        } else {
+            root.trim_matches('/').to_owned()
+        };
+        Self {
+            cache: Mutex::new(HashMap::new()),
+            top: Some((top, root)),
+        }
+    }
+
     fn load(&self, index: &Index, parser: &str) -> Loaded {
         let Ok(mut cache) = self.cache.lock() else {
             return Err("the parser cache is unavailable".into());
@@ -81,27 +118,56 @@ impl Parsers {
         }
         let result = (|| {
             let (locks, manifest) = files(parser).ok_or_else(|| format!("no parser {parser}"))?;
-            let Some(file) = locks.iter().find(|f| index.get(f).is_some()) else {
-                return Ok(Arc::new((String::new(), Lock::default())));
-            };
-            let entry = index
-                .get(file)
-                .ok_or_else(|| format!("`{file}` isn't indexed"))?;
-            if entry.too_large {
-                return Err(format!("`{file}` is too large to read"));
-            }
-            let bytes = index
-                .read(file)
-                .ok_or_else(|| format!("`{file}` couldn't be read"))?;
             let man = manifest.and_then(|m| index.read(m));
+            // The project's own lock file, or else the repository top's for an app in a
+            // sub-folder: then the app is a workspace member of it.
+            let (file, bytes, member) = match locks.iter().find(|f| index.get(f).is_some()) {
+                Some(file) => {
+                    let entry = index
+                        .get(file)
+                        .ok_or_else(|| format!("`{file}` isn't indexed"))?;
+                    if entry.too_large {
+                        return Err(format!("`{file}` is too large to read"));
+                    }
+                    let bytes = index
+                        .read(file)
+                        .ok_or_else(|| format!("`{file}` couldn't be read"))?;
+                    ((*file).to_owned(), bytes, None)
+                }
+                None => {
+                    let Some((top, root)) = self.top.as_ref().filter(|(_, r)| !r.is_empty()) else {
+                        return Ok(Arc::new((String::new(), Lock::default())));
+                    };
+                    let Some((name, read)) = locks
+                        .iter()
+                        .find_map(|f| read_plain(top, f).map(|r| (*f, r)))
+                    else {
+                        return Ok(Arc::new((String::new(), Lock::default())));
+                    };
+                    // Named from the project folder, so it reads as a lock file.
+                    let up = "../".repeat(root.split('/').count());
+                    (format!("{up}{name}"), read?, Some(root.as_str()))
+                }
+            };
             let lock = match parser {
                 "composer_lock" => composer::parse(&bytes, man.as_deref()).map(|c| c.lock),
-                "npm_lock" => npm::parse(&bytes),
-                "pnpm_lock" => pnpm::parse(&bytes),
+                "npm_lock" => npm::parse(&bytes, member),
+                "pnpm_lock" => pnpm::parse(&bytes, member),
                 _ => yarn::parse(&bytes, man.as_deref()),
             }
             .map_err(|e| format!("`{file}` couldn't be read: {e}"))?;
-            Ok(Arc::new(((*file).to_owned(), lock)))
+            let mut lock = lock;
+            if member.is_some() {
+                // Lines are found now: the file isn't in the index to read again.
+                for r in lock.direct.values_mut() {
+                    if r.line.is_none()
+                        && let Some(p) = r.pointer.take()
+                    {
+                        r.line = formats::json_line(&bytes, &p);
+                    }
+                }
+            }
+            Ok(Arc::new((file, lock)))
         })();
         cache.insert(parser.to_owned(), result.clone());
         result

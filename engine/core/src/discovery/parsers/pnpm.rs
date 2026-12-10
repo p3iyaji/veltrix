@@ -12,15 +12,20 @@ use crate::discovery::yaml;
 
 const SECTIONS: [&str; 3] = ["dependencies", "devDependencies", "optionalDependencies"];
 
-fn kept(p: &str) -> bool {
-    p == "/lockfileVersion"
-        || p.starts_with("/importers/./")
-        || SECTIONS.iter().any(|s| p.starts_with(&format!("/{s}/")))
-}
-
-/// Parses `pnpm-lock.yaml`.
-pub fn parse(lock: &[u8]) -> Result<Lock, String> {
+/// Parses `pnpm-lock.yaml` for the project at its folder, or for workspace `member`
+/// (`apps/web`, E14-06): that importer's sections.
+pub fn parse(lock: &[u8], member: Option<&str>) -> Result<Lock, String> {
     let text = std::str::from_utf8(lock).map_err(|e| e.to_string())?;
+    let importer = format!(
+        "/importers/{}",
+        member.unwrap_or(".").replace('~', "~0").replace('/', "~1")
+    );
+    let prefix = format!("{importer}/");
+    let kept = |p: &str| {
+        p == "/lockfileVersion"
+            || p.starts_with(&prefix)
+            || (member.is_none() && SECTIONS.iter().any(|s| p.starts_with(&format!("/{s}/"))))
+    };
     let doc = yaml::parse_kept(text, &kept)?;
     let version = match &doc.value["lockfileVersion"] {
         Value::String(s) => s.clone(),
@@ -37,8 +42,11 @@ pub fn parse(lock: &[u8]) -> Result<Lock, String> {
             "lockfile version {version} isn't supported (6 to 9 are)"
         ));
     }
-    let (root, base) = match doc.value.pointer("/importers/.") {
-        Some(r) => (r, "/importers/.".to_owned()),
+    let (root, base) = match doc.value.pointer(&importer) {
+        Some(r) => (r, importer.clone()),
+        None if member.is_some() => {
+            return Err(format!("it has no importer {}", member.unwrap_or_default()));
+        }
         None => (&doc.value, String::new()),
     };
     let mut out = Lock::default();

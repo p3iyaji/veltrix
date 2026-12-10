@@ -5,5 +5,6 @@ use libfuzzer_sys::fuzz_target;
 use veltrix_core::discovery::parsers::pnpm;
 
 fuzz_target!(|data: &[u8]| {
-    let _ = pnpm::parse(data);
+    let _ = pnpm::parse(data, None);
+    let _ = pnpm::parse(data, Some("apps/web"));
 });

@@ -287,6 +287,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "ProjectRestoreInput",
     },
     Operation {
+        method: "project.root.set",
+        since: "1.0",
+        class: OperationClass::RepoWrite,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "ProjectRootSetInput",
+    },
+    Operation {
         method: "repository.inspect",
         since: "1.0",
         class: OperationClass::Read,

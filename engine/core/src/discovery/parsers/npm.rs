@@ -1,8 +1,9 @@
 //! `package-lock.json` v2 and v3 (Discovery Spec §6.2 `npm_lock`; E14-03).
 //!
-//! Only two kinds of entry in `packages` are read: the root (`""`), whose dependency lists say
-//! what the project depends on directly, and the top-level `node_modules/<name>` entries, whose
-//! `version` is what those resolve to. Every other entry is skipped as it is read.
+//! Only these entries of `packages` are read: the root (`""`) and workspace members
+//! (`apps/web`), whose dependency lists say what each depends on directly, and the
+//! `node_modules/<name>` installs at the top or directly under a member, whose `version` is what
+//! those resolve to. Every other entry is skipped as it is read.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -41,6 +42,10 @@ struct Packages {
     root: Root,
     /// Top-level installs: name → version.
     top: BTreeMap<String, String>,
+    /// Workspace members' entries (`apps/web`): their own dependency lists.
+    members: BTreeMap<String, Root>,
+    /// A member's own installs (`apps/web/node_modules/<name>`): (member, name) → version.
+    member_installs: BTreeMap<(String, String), String>,
 }
 
 impl<'de> Deserialize<'de> for Packages {
@@ -63,6 +68,17 @@ impl<'de> Deserialize<'de> for Packages {
                         if let Some(v) = top.version {
                             out.top.insert(name.to_owned(), v);
                         }
+                    } else if !key.contains("node_modules") {
+                        out.members.insert(key, map.next_value()?);
+                    } else if let Some((member, name)) = key.split_once("/node_modules/")
+                        && !member.contains("node_modules")
+                        && !name.contains("/node_modules/")
+                    {
+                        let top: Top = map.next_value()?;
+                        if let Some(v) = top.version {
+                            out.member_installs
+                                .insert((member.to_owned(), name.to_owned()), v);
+                        }
                     } else {
                         map.next_value::<IgnoredAny>()?;
                     }
@@ -74,8 +90,10 @@ impl<'de> Deserialize<'de> for Packages {
     }
 }
 
-/// Parses `package-lock.json` (or `npm-shrinkwrap.json`), versions 2 and 3.
-pub fn parse(lock: &[u8]) -> Result<Lock, String> {
+/// Parses `package-lock.json` (or `npm-shrinkwrap.json`), versions 2 and 3, for the project
+/// at the lock file's folder, or for workspace `member` (`apps/web`, E14-06): its own
+/// dependency lists, resolved to its own installs or else the hoisted top-level ones.
+pub fn parse(lock: &[u8], member: Option<&str>) -> Result<Lock, String> {
     let file: LockFile = serde_json::from_slice(lock).map_err(|e| e.to_string())?;
     if !matches!(file.lockfile_version, 2 | 3) {
         return Err(format!(
@@ -84,19 +102,30 @@ pub fn parse(lock: &[u8]) -> Result<Lock, String> {
         ));
     }
     let p = file.packages;
-    let direct: BTreeSet<&String> = p
-        .root
+    let root = match member {
+        Some(m) => p
+            .members
+            .get(m)
+            .ok_or_else(|| format!("it has no workspace member {m}"))?,
+        None => &p.root,
+    };
+    let direct: BTreeSet<&String> = root
         .dependencies
         .keys()
-        .chain(p.root.dev.keys())
-        .chain(p.root.optional.keys())
+        .chain(root.dev.keys())
+        .chain(root.optional.keys())
         .collect();
     let mut out = Lock::default();
     for name in direct {
-        if let Some(v) = p.top.get(name) {
-            let token = format!("node_modules/{name}")
-                .replace('~', "~0")
-                .replace('/', "~1");
+        let own = member.and_then(|m| {
+            p.member_installs
+                .get(&(m.to_owned(), name.clone()))
+                .map(|v| (v, format!("{m}/node_modules/{name}")))
+        });
+        if let Some((v, key)) =
+            own.or_else(|| p.top.get(name).map(|v| (v, format!("node_modules/{name}"))))
+        {
+            let token = key.replace('~', "~0").replace('/', "~1");
             out.direct.insert(
                 name.clone(),
                 Resolved {
