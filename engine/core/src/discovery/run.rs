@@ -1,0 +1,474 @@
+//! The discovery job and its result (Discovery Spec §3, §17; E14-05, owner decisions
+//! 2026-12-10).
+//!
+//! - [`discover`] runs steps 1–3 of §3 on a project folder: the file index (E14-01), the
+//!   detectors (E14-02) with the lock-file parsers (E14-03), and resolution (E14-04). It is
+//!   deterministic: the same files, packs and catalogue give the same result.
+//! - [`result`] gives §17's format: the run, `HEAD` and the dirty flag, the versions, a
+//!   summary, every field with its evidence (`because`), what needs confirming, warnings and
+//!   skipped files. `proposal` is empty until the packs build the files (E15/E16).
+//! - [`store`] keeps each run as a `project_profile_versions` row; [`latest`] reads it back
+//!   for `discovery.profile.get`.
+//! - [`DiscoveryRunner`] is the `discovery.run` job: it reads `HEAD` and the dirty flag
+//!   through the engine's hardened Git wrapper (E07; repository settings that could run
+//!   programs are off unless the repository is trusted), and the installed catalogue.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use rusqlite::{OptionalExtension, params};
+use serde_json::{Map, Value, json};
+
+use super::detectors::{self, Detector, Found};
+use super::index::{self, Index, Limits};
+use super::parsers::Parsers;
+use super::resolve::{self, Input, Profile};
+use crate::db::{Database, DbError};
+use crate::ipc::jsonrpc::RpcError;
+use crate::joblogs::Stream;
+use crate::jobs::{JobContext, JobFuture, JobRunner, Resource, Submission};
+use crate::selection::Subject;
+
+/// The job kind.
+pub const KIND: &str = "discovery.run";
+/// A whole run's limit (§4).
+pub const RUN_TIME: Duration = Duration::from_secs(5 * 60);
+
+/// What one run found.
+#[derive(Debug, Clone)]
+pub struct Outcome {
+    pub index: Index,
+    pub found: Found,
+    pub profile: Profile,
+}
+
+/// Runs discovery on the project folder `dir`, inside the repository whose top folder is `top`.
+pub fn discover(
+    top: &Path,
+    dir: &Path,
+    detectors: &[Detector],
+    runtimes: Option<&BTreeMap<String, Subject>>,
+    previous: &BTreeMap<String, Value>,
+    deadline: Instant,
+) -> std::io::Result<Outcome> {
+    let index = index::index(
+        top,
+        dir,
+        &Limits {
+            deadline: Some(deadline),
+            ..Limits::default()
+        },
+    )?;
+    let found = detectors::run(
+        &index,
+        detectors,
+        &Parsers::default(),
+        detectors::DETECTOR_TIME,
+    );
+    let profile = resolve::resolve(&Input {
+        facts: &found.facts,
+        index: &index,
+        previous,
+        runtimes,
+    });
+    Ok(Outcome {
+        index,
+        found,
+        profile,
+    })
+}
+
+/// Each pack's version: the newest of its detectors' versions.
+pub fn pack_versions(detectors: &[Detector]) -> BTreeMap<String, String> {
+    let key = |v: &str| -> Vec<u64> { v.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    for d in detectors {
+        let e = out
+            .entry(d.pack.clone())
+            .or_insert_with(|| d.version.clone());
+        if key(&d.version) > key(e) {
+            e.clone_from(&d.version);
+        }
+    }
+    out
+}
+
+/// Where the run started from.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Repository {
+    pub head: Option<String>,
+    pub dirty: bool,
+    /// Why `HEAD` couldn't be read, if it couldn't.
+    pub problem: Option<String>,
+}
+
+fn warning(code: &str, message: impl Into<String>) -> Value {
+    json!({
+        "code": code,
+        "explanation_id": crate::ipc::catalogue::entry(code).map_or("discovery.note", |e| e.explanation_id.as_str()),
+        "message": message.into(),
+    })
+}
+
+/// The result of a run, in §17's format.
+pub fn result(
+    run_id: &str,
+    repo: &Repository,
+    engine: &str,
+    packs: &BTreeMap<String, String>,
+    catalogue: Option<&str>,
+    o: &Outcome,
+) -> Value {
+    let field = |k: &str| {
+        o.profile
+            .fields
+            .get(k)
+            .and_then(|f| f.value.clone())
+            .unwrap_or(Value::Null)
+    };
+    let framework_version = ["framework.version_locked", "framework.version"]
+        .iter()
+        .map(|k| field(k))
+        .find(|v| !v.is_null())
+        .unwrap_or(Value::Null);
+    let mut warnings: Vec<Value> = Vec::new();
+    if let Some(p) = &repo.problem {
+        warnings.push(warning(
+            "DISCOVERY_NO_GIT",
+            format!("The commit couldn't be read: {p}"),
+        ));
+    }
+    if let Some(p) = o.index.partial {
+        warnings.push(warning(
+            "DISCOVERY_PARTIAL",
+            match p {
+                index::Partial::TooManyFiles => {
+                    "The project has more files than discovery reads; the rest weren't looked at."
+                }
+                index::Partial::TimedOut => {
+                    "Discovery ran out of time; the files it didn't reach weren't looked at."
+                }
+            },
+        ));
+    }
+    for n in &o.found.notes {
+        let mut w = warning("DISCOVERY_NOTE", n.message.clone());
+        w["detector"] = json!(n.detector);
+        warnings.push(w);
+    }
+    for n in &o.profile.notes {
+        warnings.push(warning("DISCOVERY_NOTE", n.clone()));
+    }
+    let mut skipped: Vec<Value> = o
+        .index
+        .entries
+        .iter()
+        .filter(|e| e.too_large)
+        .map(|e| json!({ "path": e.path, "reason": "size_limit" }))
+        .collect();
+    skipped.extend(
+        o.index
+            .links_outside
+            .iter()
+            .map(|p| json!({ "path": p, "reason": "link_outside" })),
+    );
+    json!({
+        "run_id": run_id,
+        "head": repo.head,
+        "dirty": repo.dirty,
+        "versions": { "engine": engine, "packs": packs, "catalogue": catalogue },
+        "summary": {
+            "language": field("app.language"),
+            "framework": field("framework"),
+            "framework_version": framework_version,
+            "app_type": field("app.type"),
+        },
+        "fields": o.profile.fields.iter().map(|(k, f)| (k.clone(), f.json())).collect::<Map<_, _>>(),
+        "requires_confirmation": o.profile.requires_confirmation(),
+        "proposal": {},
+        "warnings": warnings,
+        "skipped": skipped,
+        "index": o.index.summary(),
+    })
+}
+
+/// Keeps a run as a profile version of `project`.
+pub async fn store(
+    database: &Database,
+    project: [u8; 16],
+    job: [u8; 16],
+    result: &Value,
+    facts: Vec<Value>,
+    now: String,
+) -> Result<(), DbError> {
+    let head = result["head"].as_str().map(str::to_owned);
+    let dirty = i64::from(result["dirty"] == true);
+    let engine = result["versions"]["engine"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let packs = result["versions"]["packs"].to_string();
+    let catalogue = result["versions"]["catalogue"]
+        .as_str()
+        .unwrap_or("none")
+        .to_owned();
+    let confirm = result["requires_confirmation"].to_string();
+    let proposal = result.to_string();
+    let facts = Value::Array(facts).to_string();
+    database
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO project_profile_versions
+                   (id, project_id, job_id, head_sha, dirty, engine_version, pack_versions,
+                    catalogue_version, facts, proposal, requires_confirmation, created_at)
+                 VALUES (?1, ?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    job.as_slice(),
+                    project.as_slice(),
+                    head,
+                    dirty,
+                    engine,
+                    packs,
+                    catalogue,
+                    facts,
+                    proposal,
+                    confirm,
+                    now
+                ],
+            )?;
+            Ok(())
+        })
+        .await
+}
+
+/// The latest run of `project` (or run `run`), as [`result`] gave it.
+pub async fn latest(
+    database: &Database,
+    project: [u8; 16],
+    run: Option<[u8; 16]>,
+) -> Result<Option<Value>, DbError> {
+    database
+        .read(move |c| {
+            let text: Option<String> = match run {
+                Some(id) => c
+                    .query_row(
+                        "SELECT proposal FROM project_profile_versions WHERE project_id = ?1 AND id = ?2",
+                        params![project.as_slice(), id.as_slice()],
+                        |r| r.get(0),
+                    )
+                    .optional()?,
+                None => c
+                    .query_row(
+                        "SELECT proposal FROM project_profile_versions WHERE project_id = ?1
+                         ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                        [project.as_slice()],
+                        |r| r.get(0),
+                    )
+                    .optional()?,
+            };
+            Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
+        })
+        .await
+}
+
+/// The installed catalogue's runtimes and version, if one is installed.
+async fn catalogue(database: &Database) -> (Option<BTreeMap<String, Subject>>, Option<String>) {
+    let Ok(Some(head)) = crate::catalogue::head(database).await else {
+        return (None, None);
+    };
+    let mut runtimes = BTreeMap::new();
+    for lang in ["php", "node"] {
+        let file = head.path.join("runtimes").join(format!("{lang}.json"));
+        if let Some(s) = std::fs::read(&file)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| Subject::from_catalogue(&v))
+        {
+            runtimes.insert(lang.to_owned(), s);
+        }
+    }
+    (Some(runtimes), Some(head.version))
+}
+
+/// `HEAD` and whether the project folder has uncommitted changes, through the hardened Git
+/// wrapper with the trust the repository has.
+async fn repository(
+    git: &crate::git::GitState,
+    database: &Database,
+    top: &Path,
+    root: &str,
+) -> Repository {
+    let cli = match git.cli() {
+        Ok(c) => c,
+        Err(e) => {
+            return Repository {
+                problem: Some(e.message),
+                ..Repository::default()
+            };
+        }
+    };
+    let token = crate::cancel::CancelToken::new();
+    let (repo, _) = match crate::git::trust::open(&cli, database, top).await {
+        Ok(r) => r,
+        Err(e) => {
+            return Repository {
+                problem: Some(e.message),
+                ..Repository::default()
+            };
+        }
+    };
+    match cli.status(&repo, &token).await {
+        Ok(status) => Repository {
+            head: status.branch.oid.clone(),
+            dirty: status.entries.iter().any(|e| {
+                use crate::git::cli::StatusEntry as E;
+                match e {
+                    E::Changed { path, .. }
+                    | E::Renamed { path, .. }
+                    | E::Unmerged { path, .. }
+                    | E::Untracked { path } => crate::projects::in_root(root, path),
+                    E::Ignored { .. } => false,
+                }
+            }),
+            problem: None,
+        },
+        Err(e) => Repository {
+            problem: Some(e.to_string()),
+            ..Repository::default()
+        },
+    }
+}
+
+/// The `discovery.run` job (Engine Spec §6.3: discovery has 5 minutes).
+pub struct DiscoveryRunner {
+    pub database: Arc<Database>,
+    pub git: Arc<crate::git::GitState>,
+}
+
+impl std::fmt::Debug for DiscoveryRunner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DiscoveryRunner")
+    }
+}
+
+/// A `discovery.run` job for `project`.
+pub fn submission(project: [u8; 16]) -> Result<Submission, RpcError> {
+    let id = crate::ipc::secret::uuid_v7_bytes()
+        .map_err(|e| RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({})))?;
+    let mut s = Submission::new(id, KIND, Map::new());
+    s.project_id = Some(project);
+    Ok(s)
+}
+
+fn internal(e: impl std::fmt::Display) -> RpcError {
+    RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({}))
+}
+
+impl JobRunner for DiscoveryRunner {
+    fn kind(&self) -> &'static str {
+        KIND
+    }
+
+    fn resources(&self, _job: &Submission) -> Vec<Resource> {
+        vec![Resource::Discovery]
+    }
+
+    fn timeout(&self) -> Duration {
+        RUN_TIME
+    }
+
+    fn run(&self, ctx: JobContext) -> JobFuture {
+        let (database, git) = (Arc::clone(&self.database), Arc::clone(&self.git));
+        Box::pin(async move {
+            let project_id = ctx
+                .project_id
+                .ok_or_else(|| internal("a discovery run needs a project"))?;
+            let project = crate::projects::get_one(&database, project_id)
+                .await
+                .map_err(internal)?
+                .ok_or_else(|| {
+                    RpcError::veltrix("PROJECT_NOT_FOUND", "that project doesn't exist", json!({}))
+                })?;
+            let top = PathBuf::from(project["repository"].as_str().unwrap_or_default());
+            let dir = PathBuf::from(project["path"].as_str().unwrap_or_default());
+            let root = project["root"].as_str().unwrap_or(".").to_owned();
+            ctx.log(
+                Stream::System,
+                Some("git"),
+                "Reading the commit and uncommitted changes",
+            );
+            let repo = repository(&git, &database, &top, &root).await;
+            let (runtimes, catalogue_version) = catalogue(&database).await;
+            let detectors = detectors::built_in().map_err(internal)?;
+            let packs = pack_versions(&detectors);
+            ctx.log(
+                Stream::System,
+                Some("discover"),
+                "Indexing files, running detectors and resolving",
+            );
+            ctx.token.checkpoint()?;
+            let deadline = Instant::now() + RUN_TIME;
+            let outcome = tokio::task::spawn_blocking(move || {
+                discover(
+                    &top,
+                    &dir,
+                    &detectors,
+                    runtimes.as_ref(),
+                    &BTreeMap::new(),
+                    deadline,
+                )
+            })
+            .await
+            .map_err(internal)?
+            .map_err(|_| {
+                RpcError::veltrix(
+                    "PROJECT_FOLDER_NOT_FOUND",
+                    "the project folder can't be read",
+                    json!({}),
+                )
+            })?;
+            let run_id = crate::ipc::secret::uuid_string(&ctx.id);
+            let r = result(
+                &run_id,
+                &repo,
+                crate::ENGINE_VERSION,
+                &packs,
+                catalogue_version.as_deref(),
+                &outcome,
+            );
+            let facts: Vec<Value> = outcome
+                .found
+                .facts
+                .iter()
+                .map(detectors::Fact::json)
+                .collect();
+            store(
+                &database,
+                project_id,
+                ctx.id,
+                &r,
+                facts,
+                crate::catalogue::now(),
+            )
+            .await
+            .map_err(internal)?;
+            let confirm = r["requires_confirmation"].as_array().map_or(0, Vec::len);
+            ctx.log(
+                Stream::System,
+                Some("discover"),
+                &format!(
+                    "{} fields; {confirm} need confirming",
+                    outcome.profile.fields.len()
+                ),
+            );
+            Ok(
+                json!({ "run_id": run_id, "fields": outcome.profile.fields.len(), "requires_confirmation": confirm }),
+            )
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

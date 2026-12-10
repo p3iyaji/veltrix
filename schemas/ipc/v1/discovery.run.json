@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/discovery.run.json",
+  "title": "discovery.run",
+  "description": "Starts discovery for the project in meta.project_id (required): a job that indexes its files, runs the detectors and resolves a proposed profile, stored as a profile version (Discovery Spec §3; E14-05). Nothing from the repository is run; Git is read through the hardened wrapper.",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": true,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The result of an operation that starts a job (Engine Spec §4.5): its ID (the request's operation_id), state, and the event topic to follow.",
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "common.json#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "state",
+        "stream"
+      ]
+    }
+  }
+}

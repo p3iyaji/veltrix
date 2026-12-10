@@ -137,6 +137,28 @@
         "fix": "Follow the steps on the deployment's page."
       }
     },
+    "discovery": {
+      "note": {
+        "title": "Discovery couldn't read everything",
+        "why": "A file couldn't be read, a detector ran out of time, or something it needs isn't installed; the details say which.",
+        "fix": "Check the file named, or confirm the fields discovery couldn't fill in."
+      },
+      "not_run": {
+        "title": "This project hasn't been analysed yet",
+        "why": "Discovery hasn't run for it, so there's no profile to show.",
+        "fix": "Analyse the project first."
+      },
+      "no_git": {
+        "title": "The commit couldn't be read",
+        "why": "Git isn't available, or the folder isn't readable as a repository, so the profile can't say which commit it describes.",
+        "fix": "Check that Git is installed (Settings), then analyse again."
+      },
+      "partial": {
+        "title": "Discovery didn't look at every file",
+        "why": "The project has more files than discovery reads, or it ran out of time.",
+        "fix": "Check the proposed fields carefully, or analyse a smaller folder (for example the app in a monorepo)."
+      }
+    },
     "engine": {
       "draining": {
         "title": "The engine is finishing its jobs before quitting",
