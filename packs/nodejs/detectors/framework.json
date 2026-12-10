@@ -1,0 +1,535 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "nodejs.framework",
+  "version": "1.0.0",
+  "pack": "nodejs",
+  "description": "The signals Discovery Spec \u00a710.3's ordered framework rules read (E16-02): framework dependencies, Next's static export, Nuxt's generate, Astro's SSR adapter, a Vite SPA, a start script running node, a static build; and frameworks the MVP doesn't support (\u00a713). The resolver applies the rules in order.",
+  "applies_when": {
+    "file": "package.json"
+  },
+  "facts": [
+    {
+      "fact": "signal.node.next",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/next",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/next",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.next.export",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "text": {
+              "file": "next.config.js",
+              "pattern": "(?m)^[^\\n]*output:\\s*['\"]export['\"]"
+            }
+          },
+          {
+            "text": {
+              "file": "next.config.mjs",
+              "pattern": "(?m)^[^\\n]*output:\\s*['\"]export['\"]"
+            }
+          },
+          {
+            "text": {
+              "file": "next.config.ts",
+              "pattern": "(?m)^[^\\n]*output:\\s*['\"]export['\"]"
+            }
+          },
+          {
+            "text": {
+              "file": "next.config.cjs",
+              "pattern": "(?m)^[^\\n]*output:\\s*['\"]export['\"]"
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.nuxt",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/nuxt",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/nuxt",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.nuxt.ssr_false",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "text": {
+              "file": "nuxt.config.ts",
+              "pattern": "(?m)^[^\\n]*ssr:\\s*false"
+            }
+          },
+          {
+            "text": {
+              "file": "nuxt.config.js",
+              "pattern": "(?m)^[^\\n]*ssr:\\s*false"
+            }
+          },
+          {
+            "text": {
+              "file": "nuxt.config.mjs",
+              "pattern": "(?m)^[^\\n]*ssr:\\s*false"
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.nuxt.generate_script",
+      "value": true,
+      "when": {
+        "json": {
+          "file": "package.json",
+          "pointer": "/scripts/build",
+          "matches": "^\\s*nuxt generate\\b"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.nuxt.generate_any",
+      "value": true,
+      "when": {
+        "json": {
+          "file": "package.json",
+          "pointer": "/scripts/generate",
+          "exists": true
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.astro",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/astro",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/astro",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.astro.ssr",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/@astrojs~1node",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/@astrojs~1node",
+                  "exists": true
+                }
+              }
+            ]
+          },
+          {
+            "any": [
+              {
+                "text": {
+                  "file": "astro.config.mjs",
+                  "pattern": "(?m)^[^\\n]*output:\\s*['\"]server['\"]"
+                }
+              },
+              {
+                "text": {
+                  "file": "astro.config.ts",
+                  "pattern": "(?m)^[^\\n]*output:\\s*['\"]server['\"]"
+                }
+              },
+              {
+                "text": {
+                  "file": "astro.config.js",
+                  "pattern": "(?m)^[^\\n]*output:\\s*['\"]server['\"]"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.nestjs",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/@nestjs~1core",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/@nestjs~1core",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.fastify",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/fastify",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/fastify",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.express",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/express",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/express",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.koa",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/koa",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/koa",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.vite",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/vite",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/vite",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.ui",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/vue",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/vue",
+                  "exists": true
+                }
+              }
+            ]
+          },
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/react",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/react",
+                  "exists": true
+                }
+              }
+            ]
+          },
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/svelte",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/svelte",
+                  "exists": true
+                }
+              }
+            ]
+          },
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/solid-js",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/solid-js",
+                  "exists": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.start_node",
+      "value": true,
+      "when": {
+        "json": {
+          "file": "package.json",
+          "pointer": "/scripts/start",
+          "matches": "^\\s*node\\s+[^\\s-][^\\s]*"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.build_script",
+      "value": true,
+      "when": {
+        "json": {
+          "file": "package.json",
+          "pointer": "/scripts/build",
+          "exists": true
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.index_html",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "file": "index.html"
+          },
+          {
+            "file": "public/index.html"
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.remix",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/@remix-run~1node",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/@remix-run~1node",
+                  "exists": true
+                }
+              }
+            ]
+          },
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/@remix-run~1react",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/@remix-run~1react",
+                  "exists": true
+                }
+              }
+            ]
+          },
+          {
+            "any": [
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/dependencies/@remix-run~1dev",
+                  "exists": true
+                }
+              },
+              {
+                "json": {
+                  "file": "package.json",
+                  "pointer": "/devDependencies/@remix-run~1dev",
+                  "exists": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.node.sveltekit",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/dependencies/@sveltejs~1kit",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/devDependencies/@sveltejs~1kit",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "high"
+    }
+  ]
+}

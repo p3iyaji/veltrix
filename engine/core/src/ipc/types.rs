@@ -2359,6 +2359,8 @@ pub enum KnownErrorCode {
     DiscoveryPartial,
     #[serde(rename = "DISCOVERY_TRUST_PROXIES_MISSING")]
     DiscoveryTrustProxiesMissing,
+    #[serde(rename = "DISCOVERY_UNSUPPORTED")]
+    DiscoveryUnsupported,
     #[serde(rename = "ENGINE_DRAINING")]
     EngineDraining,
     #[serde(rename = "ENGINE_INTERNAL")]
@@ -2541,6 +2543,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DiscoveryOctaneUnsupported => f.write_str("DISCOVERY_OCTANE_UNSUPPORTED"),
             Self::DiscoveryPartial => f.write_str("DISCOVERY_PARTIAL"),
             Self::DiscoveryTrustProxiesMissing => f.write_str("DISCOVERY_TRUST_PROXIES_MISSING"),
+            Self::DiscoveryUnsupported => f.write_str("DISCOVERY_UNSUPPORTED"),
             Self::EngineDraining => f.write_str("ENGINE_DRAINING"),
             Self::EngineInternal => f.write_str("ENGINE_INTERNAL"),
             Self::EngineLogUnavailable => f.write_str("ENGINE_LOG_UNAVAILABLE"),
@@ -2654,6 +2657,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DISCOVERY_OCTANE_UNSUPPORTED" => Ok(Self::DiscoveryOctaneUnsupported),
             "DISCOVERY_PARTIAL" => Ok(Self::DiscoveryPartial),
             "DISCOVERY_TRUST_PROXIES_MISSING" => Ok(Self::DiscoveryTrustProxiesMissing),
+            "DISCOVERY_UNSUPPORTED" => Ok(Self::DiscoveryUnsupported),
             "ENGINE_DRAINING" => Ok(Self::EngineDraining),
             "ENGINE_INTERNAL" => Ok(Self::EngineInternal),
             "ENGINE_LOG_UNAVAILABLE" => Ok(Self::EngineLogUnavailable),

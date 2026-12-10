@@ -182,6 +182,11 @@
         "title": "Laravel doesn't trust the proxy",
         "why": "VELTRIX puts its edge proxy in front of the app. Until Laravel trusts it, the app builds http:// URLs, thinks requests aren't secure, and sees the proxy's address instead of each visitor's.",
         "fix": "Confirm the proposed change, which adds trustProxies to bootstrap/app.php (or sets $proxies in TrustProxies.php before Laravel 11). Only the proxy can reach the app, on the internal network."
+      },
+      "unsupported": {
+        "title": "This kind of project isn't supported yet",
+        "why": "The project uses a framework or language this version of VELTRIX doesn't deploy, so no framework is proposed for it.",
+        "fix": "Follow the suggestion in the message if there is one (a static build, for example), or choose a supported framework in advanced mode."
       }
     },
     "engine": {
