@@ -4,7 +4,6 @@
   "require": [
     "laravel/octane:^2.12"
   ],
-  "allow_insecure": false,
   "env": {
     "SESSION_DRIVER": "array",
     "CACHE_STORE": "database",

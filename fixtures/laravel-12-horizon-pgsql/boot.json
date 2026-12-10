@@ -4,7 +4,6 @@
   "require": [
     "laravel/horizon:^5.33"
   ],
-  "allow_insecure": false,
   "env": {
     "SESSION_DRIVER": "database",
     "CACHE_STORE": "redis",
