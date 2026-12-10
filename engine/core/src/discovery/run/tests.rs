@@ -40,7 +40,10 @@ fn a_run_is_deterministic_and_in_the_results_format() {
     let packs = pack_versions(&ds);
     assert_eq!(
         packs,
-        BTreeMap::from([("core".to_owned(), "1.0.0".to_owned())])
+        BTreeMap::from([
+            ("core".to_owned(), "1.1.0".to_owned()),
+            ("laravel".to_owned(), "1.0.0".to_owned())
+        ])
     );
     let repo = Repository {
         head: Some("a1b2c3".into()),
@@ -75,14 +78,14 @@ fn a_run_is_deterministic_and_in_the_results_format() {
     );
     assert_eq!(
         one["versions"],
-        json!({ "engine": "0.1.0", "packs": { "core": "1.0.0" }, "catalogue": null })
+        json!({ "engine": "0.1.0", "packs": { "core": "1.1.0", "laravel": "1.0.0" }, "catalogue": null })
     );
     assert_eq!(one["proposal"], json!({}));
     let php = &one["fields"]["runtime.php.constraint"];
     assert_eq!(php["value"], "^8.3");
     assert_eq!(
         php["because"][0],
-        json!({ "source": { "file": "composer.json", "pointer": "/require/php", "line": 3 }, "detector": "core.php-runtime@1.0.0" })
+        json!({ "source": { "file": "composer.json", "pointer": "/require/php", "line": 3 }, "detector": "core.php-runtime@1.1.0" })
     );
     // Both manifests and no framework pack yet: the language is asked; no catalogue: so are
     // the versions.
@@ -407,7 +410,7 @@ fn unchanged_detectors_are_reused_and_changed_ones_re_run() {
     let r = app(&t);
     let ds = detectors::built_in().unwrap();
     let first = discover(&r, &r, &ds, None, &BTreeMap::new(), later()).unwrap();
-    assert_eq!(first.cache.len(), 2);
+    assert_eq!(first.cache.len(), detectors::built_in().unwrap().len());
     // Nothing changed: every detector's result comes from the cache, the same facts.
     let again = discover_with(&r, &r, &ds, None, &BTreeMap::new(), &first.cache, later()).unwrap();
     assert_eq!(again.found.facts, first.found.facts);

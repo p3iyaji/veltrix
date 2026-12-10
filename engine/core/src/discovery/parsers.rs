@@ -42,6 +42,8 @@ pub struct Resolved {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Lock {
     pub direct: BTreeMap<String, Resolved>,
+    /// `composer.lock`: every `ext-*` the locked packages and the platform require (E15-01).
+    pub extensions: Vec<String>,
 }
 
 /// `v1.2.3` → `1.2.3`.
@@ -150,7 +152,10 @@ impl Parsers {
                 }
             };
             let lock = match parser {
-                "composer_lock" => composer::parse(&bytes, man.as_deref()).map(|c| c.lock),
+                "composer_lock" => composer::parse(&bytes, man.as_deref()).map(|c| Lock {
+                    extensions: c.extensions.into_iter().collect(),
+                    ..c.lock
+                }),
                 "npm_lock" => npm::parse(&bytes, member),
                 "pnpm_lock" => pnpm::parse(&bytes, member),
                 _ => yarn::parse(&bytes, man.as_deref()),
@@ -214,6 +219,15 @@ impl LockParsers for Parsers {
     fn query(&self, index: &Index, parser: &str, package: &str) -> Result<Option<LockHit>, String> {
         let lock = self.load(index, parser)?;
         let (file, lock) = (&lock.0, &lock.1);
+        // `ext-*` lists the PHP extensions the locked packages require (E15-01).
+        if parser == "composer_lock" && package == "ext-*" {
+            return Ok((!lock.extensions.is_empty()).then(|| LockHit {
+                version: String::new(),
+                file: file.clone(),
+                line: None,
+                list: Some(lock.extensions.clone()),
+            }));
+        }
         let Some(r) = lock.direct.get(package) else {
             return Ok(None);
         };
@@ -225,6 +239,7 @@ impl LockParsers for Parsers {
             version: r.version.clone(),
             file: file.clone(),
             line,
+            list: None,
         }))
     }
 }

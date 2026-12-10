@@ -26,3 +26,6 @@ pub mod parsers;
 pub mod resolve;
 pub mod run;
 pub mod yaml;
+
+#[cfg(test)]
+mod laravel_tests;

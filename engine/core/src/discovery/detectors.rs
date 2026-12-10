@@ -44,6 +44,34 @@ pub const BUILT_IN: &[(&str, &str)] = &[
         "packs/core/detectors/php-runtime.json",
         include_str!("../../../../packs/core/detectors/php-runtime.json"),
     ),
+    (
+        "packs/laravel/detectors/extensions.json",
+        include_str!("../../../../packs/laravel/detectors/extensions.json"),
+    ),
+    (
+        "packs/laravel/detectors/framework.json",
+        include_str!("../../../../packs/laravel/detectors/framework.json"),
+    ),
+    (
+        "packs/laravel/detectors/frontend.json",
+        include_str!("../../../../packs/laravel/detectors/frontend.json"),
+    ),
+    (
+        "packs/laravel/detectors/processes.json",
+        include_str!("../../../../packs/laravel/detectors/processes.json"),
+    ),
+    (
+        "packs/laravel/detectors/quality.json",
+        include_str!("../../../../packs/laravel/detectors/quality.json"),
+    ),
+    (
+        "packs/laravel/detectors/runtime.json",
+        include_str!("../../../../packs/laravel/detectors/runtime.json"),
+    ),
+    (
+        "packs/laravel/detectors/services.json",
+        include_str!("../../../../packs/laravel/detectors/services.json"),
+    ),
 ];
 
 /// How long one detector may take (§4).
@@ -111,6 +139,11 @@ pub struct ValueAt {
     pub equals: Option<Value>,
     #[serde(default)]
     pub matches: Option<String>,
+    /// An anchored pattern: the value is the sorted list of the keys of the object at
+    /// `pointer` that match it, each its first capture if it has one (`^ext-(.+)$` → `intl`);
+    /// no match, no value (E15-01).
+    #[serde(default)]
+    pub keys: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -157,6 +190,9 @@ pub struct LockHit {
     pub version: String,
     pub file: String,
     pub line: Option<usize>,
+    /// For list queries (`composer_lock` `ext-*`, E15-01): the values, given as the fact's
+    /// value instead of `version`.
+    pub list: Option<Vec<String>>,
 }
 
 /// Lock-file parsers, by name (`composer_lock`, `npm_lock`, …).
@@ -323,6 +359,11 @@ fn check(m: &Matcher, errs: &mut Vec<String>, at: &str) {
                 errs.push(format!("{at}: `{}` isn't a JSON Pointer", v.pointer));
             }
             if let Some(p) = &v.matches
+                && let Err(e) = pattern(p)
+            {
+                errs.push(format!("{at}: {e}"));
+            }
+            if let Some(p) = &v.keys
                 && let Err(e) = pattern(p)
             {
                 errs.push(format!("{at}: {e}"));
@@ -554,7 +595,7 @@ impl Run<'_> {
                         file: Some(h.file),
                         pointer: None,
                         line: h.line,
-                        value: Value::String(h.version),
+                        value: h.list.map_or(Value::String(h.version), Value::from),
                     }),
                     Err(e) => {
                         self.note(e);
@@ -620,6 +661,27 @@ impl Run<'_> {
             return None;
         };
         let found = value.pointer(&v.pointer);
+        // The keys that match, as a sorted list.
+        let listed = match &v.keys {
+            Some(p) => {
+                let re = pattern(p).ok()?;
+                let mut keys: Vec<String> = found?
+                    .as_object()?
+                    .keys()
+                    .filter_map(|k| {
+                        let c = re.captures(k)?;
+                        Some(c.get(1).or_else(|| c.get(0))?.as_str().to_owned())
+                    })
+                    .collect();
+                if keys.is_empty() {
+                    return None;
+                }
+                keys.sort();
+                keys.dedup();
+                Some(Value::from(keys))
+            }
+            None => None,
+        };
         let ok = match (found, v.exists, &v.equals, &v.matches) {
             (None, Some(false), _, _) => true,
             (None, _, _, _) => false,
@@ -645,7 +707,7 @@ impl Run<'_> {
             file: Some(v.file.clone()),
             pointer: Some(v.pointer.clone()),
             line,
-            value: found.cloned().unwrap_or(Value::Null),
+            value: listed.unwrap_or_else(|| found.cloned().unwrap_or(Value::Null)),
         })
     }
 }

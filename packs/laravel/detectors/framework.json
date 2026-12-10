@@ -1,0 +1,59 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "laravel.framework",
+  "version": "1.0.0",
+  "pack": "laravel",
+  "description": "A Laravel app: an artisan file and composer.json requiring laravel/framework (Discovery Spec \u00a79.1).",
+  "applies_when": {
+    "all": [
+      {
+        "file": "artisan"
+      },
+      {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/require/laravel~1framework",
+          "exists": true
+        }
+      }
+    ]
+  },
+  "facts": [
+    {
+      "fact": "framework",
+      "value": "laravel",
+      "when": {
+        "file": "artisan"
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "framework.version_locked",
+      "from": {
+        "lock": {
+          "parser": "composer_lock",
+          "package": "laravel/framework"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "framework.version_constraint",
+      "from": {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/require/laravel~1framework"
+        }
+      },
+      "confidence": "medium"
+    },
+    {
+      "fact": "package_managers.php",
+      "value": "composer",
+      "when": {
+        "file": "composer.json"
+      },
+      "confidence": "high"
+    }
+  ]
+}

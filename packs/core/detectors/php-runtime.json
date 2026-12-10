@@ -1,9 +1,9 @@
 {
   "$schema": "../../../schemas/discovery/v1/detector.schema.json",
   "id": "core.php-runtime",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "pack": "core",
-  "description": "The PHP version a project asks for: composer.json's require.php and config.platform.php, and .php-version / .tool-versions.",
+  "description": "The PHP version a project asks for: composer.json's require.php and config.platform.php, composer.lock's platform and platform-overrides, and .php-version / .tool-versions.",
   "applies_when": {
     "any": [
       {
@@ -34,6 +34,26 @@
         "json": {
           "file": "composer.json",
           "pointer": "/config/platform/php"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "runtime.php.constraint",
+      "from": {
+        "json": {
+          "file": "composer.lock",
+          "pointer": "/platform/php"
+        }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "runtime.php.platform",
+      "from": {
+        "json": {
+          "file": "composer.lock",
+          "pointer": "/platform-overrides/php"
         }
       },
       "confidence": "high"

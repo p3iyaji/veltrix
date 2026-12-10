@@ -1,0 +1,121 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "laravel.processes",
+  "version": "1.0.0",
+  "pack": "laravel",
+  "description": "Queue workers, Horizon, the scheduler and the health route (\u00a79.1), read from the files each Laravel version has.",
+  "applies_when": {
+    "all": [
+      {
+        "file": "artisan"
+      },
+      {
+        "json": {
+          "file": "composer.json",
+          "pointer": "/require/laravel~1framework",
+          "exists": true
+        }
+      }
+    ]
+  },
+  "facts": [
+    {
+      "fact": "queue.connection",
+      "from": {
+        "env_example": {
+          "name": "QUEUE_CONNECTION"
+        }
+      },
+      "confidence": "medium"
+    },
+    {
+      "fact": "processes.workers.queue",
+      "value": true,
+      "when": {
+        "all": [
+          {
+            "text": {
+              "file": ".env.example",
+              "pattern": "(?m)^QUEUE_CONNECTION=\"?(redis|database|sqs|beanstalkd|rabbitmq)\"?\\s*$"
+            }
+          },
+          {
+            "not": {
+              "any": [
+                {
+                  "json": {
+                    "file": "composer.json",
+                    "pointer": "/require/laravel~1horizon",
+                    "exists": true
+                  }
+                },
+                {
+                  "json": {
+                    "file": "composer.json",
+                    "pointer": "/require-dev/laravel~1horizon",
+                    "exists": true
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "confidence": "medium"
+    },
+    {
+      "fact": "processes.workers.horizon",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "json": {
+              "file": "composer.json",
+              "pointer": "/require/laravel~1horizon",
+              "exists": true
+            }
+          },
+          {
+            "json": {
+              "file": "composer.json",
+              "pointer": "/require-dev/laravel~1horizon",
+              "exists": true
+            }
+          }
+        ]
+      },
+      "confidence": "medium"
+    },
+    {
+      "fact": "processes.scheduler",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "text": {
+              "file": "routes/console.php",
+              "pattern": "(?m)^.*(Schedule::|->schedule\\()"
+            }
+          },
+          {
+            "text": {
+              "file": "app/Console/Kernel.php",
+              "pattern": "(?s)^.*function schedule\\(Schedule \\$schedule\\)(?:\\s*:\\s*void)?\\s*\\{\\s*\\$schedule->"
+            }
+          }
+        ]
+      },
+      "confidence": "medium"
+    },
+    {
+      "fact": "web.health_path",
+      "from": {
+        "text": {
+          "file": "bootstrap/app.php",
+          "pattern": "(?m)^\\s*health:\\s*'([^']+)'"
+        }
+      },
+      "confidence": "high"
+    }
+  ]
+}
