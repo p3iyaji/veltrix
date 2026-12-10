@@ -225,6 +225,14 @@
       "why": "Without a lock file, installs can't be frozen: each build may get different dependency versions, and frozen installs (npm ci, pnpm --frozen-lockfile) refuse to run.",
       "fix": "Run your package manager's install once and commit the lock file it writes, then analyse again."
     },
+    "DISCOVERY_NEXT_STANDALONE_MISSING": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "discovery.next_standalone_missing",
+      "title": "Next.js's standalone output isn't on",
+      "why": "VELTRIX runs Next.js apps with the small server Next.js builds when next.config sets output: 'standalone'. Without it, that server isn't built.",
+      "fix": "Confirm the proposed change to next.config, or add output: 'standalone' to the object it exports, then analyse again."
+    },
     "DISCOVERY_NOTE": {
       "rpc_code": -32000,
       "retryable": false,

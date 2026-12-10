@@ -55,7 +55,7 @@ impl CodeChange {
     }
 }
 
-fn sha256(bytes: &[u8]) -> String {
+pub(crate) fn sha256(bytes: &[u8]) -> String {
     let mut s = String::from("sha256:");
     for b in Sha256::digest(bytes) {
         s.push_str(&format!("{b:02x}"));

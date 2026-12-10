@@ -2345,6 +2345,8 @@ pub enum KnownErrorCode {
     DiscoveryBunUnsupported,
     #[serde(rename = "DISCOVERY_CSRF_RENAMED")]
     DiscoveryCsrfRenamed,
+    #[serde(rename = "DISCOVERY_NEXT_STANDALONE_MISSING")]
+    DiscoveryNextStandaloneMissing,
     #[serde(rename = "DISCOVERY_NOTE")]
     DiscoveryNote,
     #[serde(rename = "DISCOVERY_NOT_RUN")]
@@ -2536,6 +2538,9 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DeployRecoveryFailed => f.write_str("DEPLOY_RECOVERY_FAILED"),
             Self::DiscoveryBunUnsupported => f.write_str("DISCOVERY_BUN_UNSUPPORTED"),
             Self::DiscoveryCsrfRenamed => f.write_str("DISCOVERY_CSRF_RENAMED"),
+            Self::DiscoveryNextStandaloneMissing => {
+                f.write_str("DISCOVERY_NEXT_STANDALONE_MISSING")
+            }
             Self::DiscoveryNote => f.write_str("DISCOVERY_NOTE"),
             Self::DiscoveryNotRun => f.write_str("DISCOVERY_NOT_RUN"),
             Self::DiscoveryNoGit => f.write_str("DISCOVERY_NO_GIT"),
@@ -2650,6 +2655,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DEPLOY_RECOVERY_FAILED" => Ok(Self::DeployRecoveryFailed),
             "DISCOVERY_BUN_UNSUPPORTED" => Ok(Self::DiscoveryBunUnsupported),
             "DISCOVERY_CSRF_RENAMED" => Ok(Self::DiscoveryCsrfRenamed),
+            "DISCOVERY_NEXT_STANDALONE_MISSING" => Ok(Self::DiscoveryNextStandaloneMissing),
             "DISCOVERY_NOTE" => Ok(Self::DiscoveryNote),
             "DISCOVERY_NOT_RUN" => Ok(Self::DiscoveryNotRun),
             "DISCOVERY_NO_GIT" => Ok(Self::DiscoveryNoGit),
