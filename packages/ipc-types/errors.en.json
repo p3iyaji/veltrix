@@ -138,6 +138,11 @@
       }
     },
     "discovery": {
+      "bun_unsupported": {
+        "title": "Bun isn't supported yet",
+        "why": "The project uses Bun (a bun.lock file or packageManager), which arrives in Release 2.",
+        "fix": "Choose npm, pnpm or Yarn for this project, with its lock file, then analyse again."
+      },
       "csrf_renamed": {
         "title": "The CSRF middleware has a new name",
         "why": "Laravel 13 renamed ValidateCsrfToken to PreventRequestForgery. Code that still names ValidateCsrfToken, for example to exempt a webhook route, has no effect.",
@@ -157,6 +162,11 @@
         "title": "The commit couldn't be read",
         "why": "Git isn't available, or the folder isn't readable as a repository, so the profile can't say which commit it describes.",
         "fix": "Check that Git is installed (Settings), then analyse again."
+      },
+      "no_lockfile": {
+        "title": "There's no lock file",
+        "why": "Without a lock file, installs can't be frozen: each build may get different dependency versions, and frozen installs (npm ci, pnpm --frozen-lockfile) refuse to run.",
+        "fix": "Run your package manager's install once and commit the lock file it writes, then analyse again."
       },
       "octane_unsupported": {
         "title": "Octane isn't used",

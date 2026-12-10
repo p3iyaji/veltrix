@@ -2341,6 +2341,8 @@ pub enum KnownErrorCode {
     DeployPolicyBlocked,
     #[serde(rename = "DEPLOY_RECOVERY_FAILED")]
     DeployRecoveryFailed,
+    #[serde(rename = "DISCOVERY_BUN_UNSUPPORTED")]
+    DiscoveryBunUnsupported,
     #[serde(rename = "DISCOVERY_CSRF_RENAMED")]
     DiscoveryCsrfRenamed,
     #[serde(rename = "DISCOVERY_NOTE")]
@@ -2349,6 +2351,8 @@ pub enum KnownErrorCode {
     DiscoveryNotRun,
     #[serde(rename = "DISCOVERY_NO_GIT")]
     DiscoveryNoGit,
+    #[serde(rename = "DISCOVERY_NO_LOCKFILE")]
+    DiscoveryNoLockfile,
     #[serde(rename = "DISCOVERY_OCTANE_UNSUPPORTED")]
     DiscoveryOctaneUnsupported,
     #[serde(rename = "DISCOVERY_PARTIAL")]
@@ -2528,10 +2532,12 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DeployHealthFailed => f.write_str("DEPLOY_HEALTH_FAILED"),
             Self::DeployPolicyBlocked => f.write_str("DEPLOY_POLICY_BLOCKED"),
             Self::DeployRecoveryFailed => f.write_str("DEPLOY_RECOVERY_FAILED"),
+            Self::DiscoveryBunUnsupported => f.write_str("DISCOVERY_BUN_UNSUPPORTED"),
             Self::DiscoveryCsrfRenamed => f.write_str("DISCOVERY_CSRF_RENAMED"),
             Self::DiscoveryNote => f.write_str("DISCOVERY_NOTE"),
             Self::DiscoveryNotRun => f.write_str("DISCOVERY_NOT_RUN"),
             Self::DiscoveryNoGit => f.write_str("DISCOVERY_NO_GIT"),
+            Self::DiscoveryNoLockfile => f.write_str("DISCOVERY_NO_LOCKFILE"),
             Self::DiscoveryOctaneUnsupported => f.write_str("DISCOVERY_OCTANE_UNSUPPORTED"),
             Self::DiscoveryPartial => f.write_str("DISCOVERY_PARTIAL"),
             Self::DiscoveryTrustProxiesMissing => f.write_str("DISCOVERY_TRUST_PROXIES_MISSING"),
@@ -2639,10 +2645,12 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DEPLOY_HEALTH_FAILED" => Ok(Self::DeployHealthFailed),
             "DEPLOY_POLICY_BLOCKED" => Ok(Self::DeployPolicyBlocked),
             "DEPLOY_RECOVERY_FAILED" => Ok(Self::DeployRecoveryFailed),
+            "DISCOVERY_BUN_UNSUPPORTED" => Ok(Self::DiscoveryBunUnsupported),
             "DISCOVERY_CSRF_RENAMED" => Ok(Self::DiscoveryCsrfRenamed),
             "DISCOVERY_NOTE" => Ok(Self::DiscoveryNote),
             "DISCOVERY_NOT_RUN" => Ok(Self::DiscoveryNotRun),
             "DISCOVERY_NO_GIT" => Ok(Self::DiscoveryNoGit),
+            "DISCOVERY_NO_LOCKFILE" => Ok(Self::DiscoveryNoLockfile),
             "DISCOVERY_OCTANE_UNSUPPORTED" => Ok(Self::DiscoveryOctaneUnsupported),
             "DISCOVERY_PARTIAL" => Ok(Self::DiscoveryPartial),
             "DISCOVERY_TRUST_PROXIES_MISSING" => Ok(Self::DiscoveryTrustProxiesMissing),

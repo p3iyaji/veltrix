@@ -171,6 +171,14 @@ pub fn discover_with(
         previous,
         runtimes,
     });
+    // The Node.js package manager, which may live at the repository top (E16-01).
+    super::node::propose(
+        top,
+        &relative_root(top, dir),
+        &index,
+        previous,
+        &mut profile,
+    );
     let mut mono = None;
     if relative_root(top, dir).is_empty()
         && let Some((json, field)) = monorepo(top, &index, detectors, deadline)

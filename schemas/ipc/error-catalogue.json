@@ -201,6 +201,14 @@
       "why": "Automatic recovery failed; manual steps are needed.",
       "fix": "Follow the steps on the deployment's page."
     },
+    "DISCOVERY_BUN_UNSUPPORTED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "discovery.bun_unsupported",
+      "title": "Bun isn't supported yet",
+      "why": "The project uses Bun (a bun.lock file or packageManager), which arrives in Release 2.",
+      "fix": "Choose npm, pnpm or Yarn for this project, with its lock file, then analyse again."
+    },
     "DISCOVERY_CSRF_RENAMED": {
       "rpc_code": -32000,
       "retryable": false,
@@ -208,6 +216,14 @@
       "title": "The CSRF middleware has a new name",
       "why": "Laravel 13 renamed ValidateCsrfToken to PreventRequestForgery. Code that still names ValidateCsrfToken, for example to exempt a webhook route, has no effect.",
       "fix": "Use PreventRequestForgery where the app names ValidateCsrfToken, then analyse again."
+    },
+    "DISCOVERY_NO_LOCKFILE": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "discovery.no_lockfile",
+      "title": "There's no lock file",
+      "why": "Without a lock file, installs can't be frozen: each build may get different dependency versions, and frozen installs (npm ci, pnpm --frozen-lockfile) refuse to run.",
+      "fix": "Run your package manager's install once and commit the lock file it writes, then analyse again."
     },
     "DISCOVERY_NOTE": {
       "rpc_code": -32000,
