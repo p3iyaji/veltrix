@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Builds and boots one golden Laravel fixture with VELTRIX's generated Dockerfile and Compose
+# files (E15-07; Discovery Spec §19, Catalogue Spec §17.1, Deployment Spec §12.1; owner
+# decisions 2026-12-10).
+#
+# CI only: creating the app downloads and runs Composer and npm packages, so it happens in
+# throwaway containers on a CI runner, never on a workstation.
+#
+# Usage: tools/ci/laravel-boot.sh <fixture>   (from the repository root, after
+#        `cargo build -p veltrix-core --example laravel_boot`)
+set -euo pipefail
+
+fx="$1"
+work="${RUNNER_TEMP:-/tmp}/boot-$fx"
+rid="20261210-120000-ab12cd3"
+port=20417
+boot="fixtures/$fx/boot.json"
+expected="fixtures/$fx/expected.json"
+images="fixtures/laravel/boot-images.json"
+
+pinned() { jq -r --arg id "$1" '.[$id] | "\(.ref)@\(.index_digest)"' "$images"; }
+composer_img="$(pinned catalogue:composer-2)"
+node_img="$(pinned catalogue:node-24)"
+skeleton="$(jq -r .skeleton "$boot")"
+requires="$(jq -r '.require | join(" ")' "$boot")"
+insecure="$(jq -r .allow_insecure "$boot")"
+health="$(jq -r '.fields["processes.web"].health_check.path // "/up"' "$expected")"
+frontend="$(jq -r '.fields["build.frontend.script"] // empty' "$expected")"
+
+rm -rf "$work"
+mkdir -p "$work/server"
+rel="$work/server/releases/$rid/compose.yaml"
+svc="$work/server/services/compose.yaml"
+
+logs() {
+  echo "::group::Container logs"
+  [ -f "$rel" ] && docker compose -f "$rel" --profile workers logs --no-color || true
+  [ -f "$svc" ] && docker compose -f "$svc" logs --no-color || true
+  echo "::endgroup::"
+}
+trap logs ERR
+
+echo "::group::Create the app ($skeleton)"
+# PHP is pinned to the runtime's version; extensions are checked for real when the image
+# installs from the lock on the runtime base.
+docker run --rm -u "$(id -u):$(id -g)" -v "$work:/work" -w /work \
+  -e COMPOSER_HOME=/tmp/composer -e SKELETON="$skeleton" -e REQUIRES="$requires" \
+  -e INSECURE="$insecure" "$composer_img" sh -ec '
+    composer create-project --no-install --no-scripts --no-interaction "$SKELETON" app
+    cd app
+    composer config platform.php 8.4.0
+    # An out-of-support app: install what it locks, advisories and all (spike S10 §4.4).
+    if [ "$INSECURE" = true ]; then composer config audit.block-insecure false; fi
+    if [ -n "$REQUIRES" ]; then composer require --no-update $REQUIRES; fi
+    composer update --no-interaction --no-progress --no-scripts --ignore-platform-req="ext-*"
+  '
+if [ -n "$frontend" ]; then
+  docker run --rm -u "$(id -u):$(id -g)" -v "$work/app:/app" -w /app \
+    -e npm_config_cache=/tmp/npm "$node_img" \
+    npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+fi
+echo "::endgroup::"
+
+echo "::group::Render the Dockerfile, Compose and env files"
+volumes="$(target/debug/examples/laravel_boot "fixtures/$fx" "$work/app" "$work/server" "$rid" "$port")"
+cat "$work/app/Dockerfile"
+echo "::endgroup::"
+
+echo "::group::Build the image"
+docker build --build-arg VELTRIX_REVISION=ci -t "veltrix.local/golden:$rid" "$work/app"
+echo "::endgroup::"
+
+echo "::group::Start the services"
+docker network create golden-ci
+for v in $volumes; do docker volume create "$v" >/dev/null; done
+if ! grep -q '^services: {}' "$svc"; then
+  docker compose -f "$svc" up -d --wait --wait-timeout 180
+fi
+echo "::endgroup::"
+
+echo "::group::Release task: migrations (a one-off container from the new image)"
+docker compose -f "$rel" run --rm --no-deps web php artisan migrate --force
+echo "::endgroup::"
+
+echo "::group::Start web and check $health"
+docker compose -f "$rel" up -d --wait --wait-timeout 180 web
+curl -fsS "http://127.0.0.1:$port$health"
+echo
+if [ -n "$frontend" ]; then
+  # The welcome page needs the built assets' manifest.
+  curl -fsS -o /dev/null "http://127.0.0.1:$port/"
+fi
+uid="$(docker compose -f "$rel" exec -T web id -u)"
+[ "$uid" = 10001 ] || { echo "web runs as UID $uid, not 10001"; exit 1; }
+echo "::endgroup::"
+
+echo "::group::Start workers and the scheduler; they must stay up for 30 s"
+docker compose -f "$rel" --profile workers up -d
+sleep 30
+bad=0
+for id in $(docker compose -f "$rel" --profile workers ps -aq); do
+  read -r name status restarts < <(docker inspect -f '{{.Name}} {{.State.Status}} {{.RestartCount}}' "$id")
+  echo "$name $status restarts=$restarts"
+  if [ "$status" != running ] || [ "$restarts" != 0 ]; then bad=1; fi
+done
+[ "$bad" = 0 ] || { logs; exit 1; }
+echo "::endgroup::"
+
+echo "$fx: built and booted"

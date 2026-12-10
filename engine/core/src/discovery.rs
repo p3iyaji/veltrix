@@ -33,4 +33,6 @@ pub mod run;
 pub mod yaml;
 
 #[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
 mod laravel_tests;

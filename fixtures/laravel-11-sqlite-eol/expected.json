@@ -1,0 +1,111 @@
+{
+  "description": "Laravel 11 (out of security support): SQLite, database queue, cache and sessions, PHPUnit, Vite (npm). Its locked versions have known advisories: the image installs from the lock, and the pipeline's audit warns (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "php",
+    "app.type": "server",
+    "build.frontend.script": "build",
+    "build.frontend.tool": "vite",
+    "build.frontend_tooling": "node",
+    "build.storage_link": true,
+    "env.secrets": [
+      "APP_KEY"
+    ],
+    "env.variables": {
+      "APP_DEBUG": "false",
+      "APP_ENV": "production",
+      "APP_NAME": "",
+      "APP_URL": "",
+      "CACHE_STORE": "",
+      "DB_CONNECTION": "",
+      "LOG_CHANNEL": "stderr",
+      "LOG_LEVEL": "",
+      "QUEUE_CONNECTION": "",
+      "SESSION_DRIVER": ""
+    },
+    "framework": "laravel",
+    "framework.version_constraint": "^11.31",
+    "framework.version_locked": "11.57.0",
+    "migrations": {
+      "paths": [
+        "database/migrations"
+      ],
+      "release_task": "migrate",
+      "tool": "laravel"
+    },
+    "migrations.tool": "laravel",
+    "package_managers.php": "composer",
+    "php.extensions.implied": [
+      "pdo_sqlite"
+    ],
+    "php.extensions.locked": [
+      "mbstring",
+      "openssl"
+    ],
+    "php_extensions": [
+      "mbstring",
+      "openssl",
+      "pdo_sqlite"
+    ],
+    "processes.release_tasks": [
+      {
+        "command": [
+          "php",
+          "artisan",
+          "migrate",
+          "--force"
+        ],
+        "name": "migrate",
+        "touches_database": true
+      }
+    ],
+    "processes.web": {
+      "health_check": {
+        "path": "/up"
+      },
+      "port": 8080
+    },
+    "processes.workers": [
+      {
+        "command": [
+          "php",
+          "artisan",
+          "queue:work",
+          "--queue=default",
+          "--tries=3",
+          "--max-time=3600"
+        ],
+        "count": 1,
+        "name": "queue",
+        "queues": [
+          "default"
+        ]
+      }
+    ],
+    "queue.connection": "database",
+    "runtime.php.constraint": "^8.2",
+    "services": [
+      {
+        "engine": "sqlite",
+        "managed": false,
+        "name": "sqlite",
+        "role": "primary_database"
+      }
+    ],
+    "services.primary_database": "sqlite",
+    "tests.framework": "phpunit",
+    "tools.pint": true,
+    "web.health_path": "/up"
+  },
+  "ambiguous": [
+    "env.secrets",
+    "env.variables",
+    "php.extensions.implied",
+    "processes.release_tasks",
+    "processes.workers",
+    "queue.connection",
+    "services",
+    "services.primary_database"
+  ],
+  "warnings": [],
+  "known_wrong": {}
+}

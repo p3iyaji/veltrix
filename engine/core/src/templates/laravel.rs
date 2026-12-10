@@ -43,22 +43,23 @@ pub enum PackageManager {
 }
 
 impl PackageManager {
-    /// (manifests to copy before installing, install, build), Discovery Spec §14.3.
+    /// (manifests to copy before installing, install, the runner for a script), Discovery Spec
+    /// §14.3.
     fn commands(self) -> (&'static str, &'static str, &'static str) {
         match self {
-            PackageManager::Npm => ("package.json package-lock.json", "npm ci", "npm run build"),
+            PackageManager::Npm => ("package.json package-lock.json", "npm ci", "npm run"),
             PackageManager::Pnpm => (
                 "package.json pnpm-lock.yaml",
                 "pnpm install --frozen-lockfile",
-                "pnpm run build",
+                "pnpm run",
             ),
             PackageManager::Yarn => (
                 "package.json yarn.lock",
                 "yarn install --frozen-lockfile",
-                "yarn run build",
+                "yarn run",
             ),
             // Berry's settings and release can live anywhere under .yarn/: copy everything.
-            PackageManager::YarnBerry => (".", "yarn install --immutable", "yarn run build"),
+            PackageManager::YarnBerry => (".", "yarn install --immutable", "yarn run"),
         }
     }
 }
@@ -68,6 +69,18 @@ pub struct Frontend {
     pub manager: PackageManager,
     /// `catalogue:node-<major>`.
     pub node: Image,
+    /// The `package.json` script that builds the assets (`build.frontend.script`): `build`, or
+    /// `production` for Laravel Mix.
+    pub script: String,
+}
+
+/// A `package.json` script name that's safe on a command line.
+pub(crate) fn script_ok(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 100
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b":_.-".contains(&b))
+        && !s.starts_with('-')
 }
 
 /// Everything the template needs.
@@ -147,6 +160,11 @@ fn validate(i: &Inputs) -> Result<(), Error> {
     }
     if let Some(f) = &i.frontend {
         check(f.node.valid(), "frontend.node", "an image pinned by digest")?;
+        check(
+            script_ok(&f.script),
+            "frontend.script",
+            "a script name of letters, digits and ':_.-'",
+        )?;
     }
     for e in &i.php_extensions {
         check(
@@ -214,10 +232,14 @@ pub fn generate(inputs: &Inputs) -> Result<Generated, Error> {
         created.push(SQLITE_DIR);
         owned.push(SQLITE_DIR);
     }
-    let (manifests, install, build) = inputs
-        .frontend
-        .as_ref()
-        .map_or(("", "", ""), |f| f.manager.commands());
+    let (manifests, install, build) =
+        inputs
+            .frontend
+            .as_ref()
+            .map_or((String::new(), String::new(), String::new()), |f| {
+                let (m, i, run) = f.manager.commands();
+                (m.to_owned(), i.to_owned(), format!("{run} {}", f.script))
+            });
     let vars: Vars = [
         ("template", text(TEMPLATE)),
         ("version", text(VERSION)),
@@ -245,9 +267,9 @@ pub fn generate(inputs: &Inputs) -> Result<Generated, Error> {
                 )
             })),
         ),
-        ("node_manifests", text(manifests)),
-        ("node_install", text(install)),
-        ("node_build", text(build)),
+        ("node_manifests", text(&manifests)),
+        ("node_install", text(&install)),
+        ("node_build", text(&build)),
         ("created", list(&created)),
         ("owned", list(&owned)),
         ("storage_link", Var::Flag(inputs.storage_link)),

@@ -12,6 +12,7 @@ fn modern() -> PipelineInputs {
         frontend: Some(Frontend {
             manager: PackageManager::Pnpm,
             node_major: 24,
+            script: "build".into(),
         }),
         tools: Tools {
             phpstan: true,
@@ -292,6 +293,7 @@ fn each_database_and_package_manager_gets_its_commands() {
             frontend: Some(Frontend {
                 manager: pm,
                 node_major: 22,
+                script: "build".into(),
             }),
             ..minimal()
         })
@@ -351,6 +353,7 @@ fn unusable_inputs_are_refused() {
                 frontend: Some(Frontend {
                     manager: PackageManager::Npm,
                     node_major: 0,
+                    script: "build".into(),
                 }),
                 ..minimal()
             },
@@ -373,4 +376,36 @@ fn the_config_writer_accepts_it() {
     let text = String::from_utf8(written.bytes).unwrap();
     assert!(text.starts_with("{\n  \"schema_version\": 1,\n  \"name\": \"Laravel CI/CD\""));
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), p);
+}
+
+#[test]
+fn a_mix_app_builds_with_its_production_script() {
+    let p = laravel_pipeline(&PipelineInputs {
+        frontend: Some(Frontend {
+            manager: PackageManager::Npm,
+            node_major: 22,
+            script: "production".into(),
+        }),
+        ..minimal()
+    })
+    .unwrap();
+    assert_eq!(
+        stage(&p, "assets")["commands"],
+        json!(["npm ci", "npm run production"])
+    );
+    let bad = PipelineInputs {
+        frontend: Some(Frontend {
+            manager: PackageManager::Npm,
+            node_major: 22,
+            script: "-rf".into(),
+        }),
+        ..minimal()
+    };
+    assert!(matches!(
+        laravel_pipeline(&bad),
+        Err(Error::Input {
+            input: "frontend.script",
+            ..
+        })
+    ));
 }

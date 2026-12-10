@@ -1,0 +1,58 @@
+{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+        "This file is @generated automatically"
+    ],
+    "content-hash": "00000000000000000000000000000000",
+    "packages": [
+        {
+            "name": "laravel/framework",
+            "version": "v13.44.0",
+            "type": "library",
+            "require": {
+                "php": "^8.3",
+                "ext-mbstring": "*",
+                "ext-openssl": "*",
+                "ext-tokenizer": "*"
+            }
+        },
+        {
+            "name": "laravel/tinker",
+            "version": "v2.10.1",
+            "type": "library",
+            "require": {
+                "php": "^7.2.5|^8.0"
+            }
+        }
+    ],
+    "packages-dev": [
+        {
+            "name": "pestphp/pest",
+            "version": "v4.1.2",
+            "type": "library",
+            "require": {
+                "php": "^8.3"
+            }
+        },
+        {
+            "name": "laravel/pint",
+            "version": "v1.24.0",
+            "type": "library",
+            "require": {
+                "php": "^8.2",
+                "ext-json": "*"
+            }
+        }
+    ],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": true,
+    "prefer-lowest": false,
+    "platform": {
+        "php": "^8.3"
+    },
+    "platform-dev": {},
+    "plugin-api-version": "2.6.0"
+}

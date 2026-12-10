@@ -1,9 +1,9 @@
 {
   "$schema": "../../../schemas/discovery/v1/detector.schema.json",
   "id": "laravel.frontend",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "pack": "laravel",
-  "description": "Frontend assets: package.json with Vite, or Laravel Mix (legacy), and its build script (\u00a79.1).",
+  "description": "Frontend assets: package.json with Vite, or Laravel Mix (legacy), and its build script (§9.1). Laravel Mix builds with its production script.",
   "applies_when": {
     "all": [
       {
@@ -63,6 +63,31 @@
           "pointer": "/scripts/build",
           "exists": true
         }
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "build.frontend.script",
+      "value": "production",
+      "when": {
+        "all": [
+          {
+            "json": {
+              "file": "package.json",
+              "pointer": "/scripts/production",
+              "exists": true
+            }
+          },
+          {
+            "not": {
+              "json": {
+                "file": "package.json",
+                "pointer": "/scripts/build",
+                "exists": true
+              }
+            }
+          }
+        ]
       },
       "confidence": "high"
     }

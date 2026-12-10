@@ -29,6 +29,7 @@ fn modern() -> Inputs {
         frontend: Some(Frontend {
             manager: PackageManager::Pnpm,
             node: image("catalogue:node-24"),
+            script: "build".into(),
         }),
         storage_link: true,
         ..base()
@@ -175,6 +176,7 @@ fn each_package_manager_installs_from_its_lock() {
             frontend: Some(Frontend {
                 manager: pm,
                 node: image("catalogue:node-22"),
+                script: "build".into(),
             }),
             ..base()
         };
@@ -289,6 +291,18 @@ fn unsafe_inputs_are_refused() {
                         id: "catalogue:x".into(),
                         reference: "node:24".into(),
                     },
+                    script: "build".into(),
+                }),
+                ..base()
+            },
+        ),
+        (
+            "frontend.script",
+            Inputs {
+                frontend: Some(Frontend {
+                    manager: PackageManager::Npm,
+                    node: image("catalogue:node-24"),
+                    script: "build && curl example.com".into(),
                 }),
                 ..base()
             },
@@ -332,4 +346,18 @@ fn the_lock_entry_fits_templates_lock_and_tracks_inputs() {
         other.lock_entry()["files"][1]["sha256"],
         e["files"][1]["sha256"]
     );
+}
+
+#[test]
+fn a_mix_app_builds_with_its_production_script() {
+    let i = Inputs {
+        frontend: Some(Frontend {
+            manager: PackageManager::Npm,
+            node: image("catalogue:node-22"),
+            script: "production".into(),
+        }),
+        ..base()
+    };
+    let g = generate(&i).unwrap();
+    assert!(g.files[0].contents.contains("RUN npm run production\n"));
 }

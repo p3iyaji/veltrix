@@ -1,0 +1,13 @@
+{
+  "_comment": "How the build-and-boot CI job creates this app (tools/ci/laravel-boot.sh). The image and Compose inputs come from expected.json, as discovery proposes them.",
+  "skeleton": "laravel/laravel:^13.0",
+  "require": [
+    "laravel/octane:^2.12"
+  ],
+  "allow_insecure": false,
+  "env": {
+    "SESSION_DRIVER": "array",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "database"
+  }
+}
