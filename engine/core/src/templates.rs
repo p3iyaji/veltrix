@@ -13,6 +13,7 @@
 
 pub mod compose;
 pub mod laravel;
+pub mod node;
 pub mod pipeline;
 pub mod yaml;
 

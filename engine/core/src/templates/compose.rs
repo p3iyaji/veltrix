@@ -28,6 +28,7 @@ use super::{Error, File, Generated, Image};
 
 pub const SERVICES_TEMPLATE: &str = "docker/services";
 pub const RELEASE_TEMPLATE: &str = "laravel/compose";
+pub const NODE_RELEASE_TEMPLATE: &str = "nodejs/compose";
 pub const VERSION: &str = "1.0.0";
 
 /// The packs' service descriptions, by engine.
@@ -45,6 +46,8 @@ pub enum AppValue {
     /// The service's name, its host name on the app network.
     Host,
     Port,
+    /// `<scheme>://<host>:<port>`, for a service without credentials (Redis).
+    Url,
 }
 
 /// A pack's `service.json`.
@@ -63,6 +66,13 @@ pub struct ServiceDef {
     pub credentials: BTreeMap<String, String>,
     /// Laravel variable → what it's set to.
     pub laravel_env: BTreeMap<String, AppValue>,
+    /// Node.js variable → what it's set to (E16-05). A database's `DATABASE_URL` carries its
+    /// credentials, so the env file holds it, not the Compose file.
+    #[serde(default)]
+    pub node_env: BTreeMap<String, AppValue>,
+    /// The URL scheme, for [`AppValue::Url`].
+    #[serde(default)]
+    pub scheme: Option<String>,
 }
 
 /// The description of `engine`, if a pack has one (SQLite has none: it isn't a container).
@@ -314,6 +324,8 @@ pub struct ReleaseInputs {
     pub cpus: Option<f64>,
     /// Local environments (§22): publish web on this loopback port; no edge network.
     pub local_port: Option<u16>,
+    /// The port the web process listens on: always 8080 for Laravel; the app's for Node.js.
+    pub port: u16,
 }
 
 impl ReleaseInputs {
@@ -332,6 +344,7 @@ impl ReleaseInputs {
             memory_mb: None,
             cpus: None,
             local_port: None,
+            port: 8080,
         }
     }
 }
@@ -407,35 +420,115 @@ fn validate(i: &ReleaseInputs) -> Result<(), Error> {
     Ok(())
 }
 
+/// What differs between frameworks' release files.
+struct Flavour {
+    template: &'static str,
+    port: u16,
+    /// Volumes every process mounts: (name suffix, path).
+    volumes: &'static [(&'static str, &'static str)],
+    sqlite_dir: &'static str,
+    /// A variable pointing at the SQLite file.
+    sqlite_env: Option<(&'static str, &'static str)>,
+    node: bool,
+    health: fn(u16, &str) -> Vec<String>,
+}
+
 /// `releases/<rid>/compose.yaml` for a Laravel release.
 pub fn laravel_release(i: &ReleaseInputs) -> Result<Generated, Error> {
+    release(
+        i,
+        &Flavour {
+            template: RELEASE_TEMPLATE,
+            port: 8080,
+            volumes: &[("storage", "/app/storage")],
+            sqlite_dir: SQLITE_DIR,
+            sqlite_env: Some(("DB_DATABASE", "database.sqlite")),
+            node: false,
+            health: |port, path| {
+                vec![
+                    "CMD".into(),
+                    "php".into(),
+                    "-r".into(),
+                    format!(
+                        "exit(@file_get_contents('http://127.0.0.1:{port}{path}') === false ? 1 : 0);"
+                    ),
+                ]
+            },
+        },
+    )
+}
+
+/// `releases/<rid>/compose.yaml` for a Node.js server or SSR release (E16-05): no storage
+/// volume, the app's own port, and Node.js's `fetch` as the health probe.
+pub fn node_release(i: &ReleaseInputs) -> Result<Generated, Error> {
+    release(
+        i,
+        &Flavour {
+            template: NODE_RELEASE_TEMPLATE,
+            port: i.port,
+            volumes: &[],
+            sqlite_dir: super::node::SQLITE_DIR,
+            sqlite_env: None,
+            node: true,
+            health: |port, path| {
+                vec![
+                    "CMD".into(),
+                    "node".into(),
+                    "-e".into(),
+                    format!(
+                        "fetch('http://127.0.0.1:{port}{path}').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+                    ),
+                ]
+            },
+        },
+    )
+}
+
+fn release(i: &ReleaseInputs, f: &Flavour) -> Result<Generated, Error> {
     validate(i)?;
+    check(f.port >= 1, "port", "a port from 1 to 65535")?;
     let network = format!("{}-{}", i.project, i.environment);
     // The rid's last part, the short commit.
     let rshort = i.rid.rsplit('-').next().unwrap_or(&i.rid);
     let image = format!("veltrix.local/{}:{}", i.project, i.rid);
-    let storage = format!("{network}-storage");
     let sqlite = format!("{network}-sqlite");
 
     // Managed services' host and port, then SQLite's file.
     let mut environment = Map::new();
     for s in i.services.iter().filter(|s| s.managed) {
         if let Some(def) = service_def(&s.engine) {
-            for (var, value) in &def.laravel_env {
+            let vars = if f.node {
+                &def.node_env
+            } else {
+                &def.laravel_env
+            };
+            for (var, value) in vars {
                 let v = match value {
                     AppValue::Host => s.name.clone(),
                     AppValue::Port => def.port.to_string(),
+                    AppValue::Url => format!(
+                        "{}://{}:{}",
+                        def.scheme.as_deref().unwrap_or(&def.engine),
+                        s.name,
+                        def.port
+                    ),
                 };
                 environment.push(var, v);
             }
         }
     }
-    if i.sqlite {
-        environment.push("DB_DATABASE", format!("{SQLITE_DIR}/database.sqlite"));
+    if i.sqlite
+        && let Some((var, file)) = f.sqlite_env
+    {
+        environment.push(var, format!("{}/{file}", f.sqlite_dir));
     }
-    let mut volumes = vec![format!("{storage}:/app/storage")];
+    let mut volumes: Vec<String> = f
+        .volumes
+        .iter()
+        .map(|(suffix, path)| format!("{network}-{suffix}:{path}"))
+        .collect();
     if i.sqlite {
-        volumes.push(format!("{sqlite}:{SQLITE_DIR}"));
+        volumes.push(format!("{sqlite}:{}", f.sqlite_dir));
     }
     let limits = {
         let mut l = Map::new();
@@ -453,7 +546,9 @@ pub fn laravel_release(i: &ReleaseInputs) -> Result<Generated, Error> {
         if !environment.is_empty() {
             m.push("environment", environment.clone());
         }
-        m.push("volumes", strs(&volumes));
+        if !volumes.is_empty() {
+            m.push("volumes", strs(&volumes));
+        }
         hardening(m);
         let mut deploy = Map::new();
         if let Some(n) = replicas {
@@ -486,7 +581,7 @@ pub fn laravel_release(i: &ReleaseInputs) -> Result<Generated, Error> {
     }
     let mut networks = Map::new().with("app", Map::new());
     if let Some(port) = i.local_port {
-        web.push("ports", strs(&[format!("127.0.0.1:{port}:8080")]));
+        web.push("ports", strs(&[format!("127.0.0.1:{port}:{}", f.port)]));
     } else {
         networks.push(
             "veltrix-edge",
@@ -494,14 +589,10 @@ pub fn laravel_release(i: &ReleaseInputs) -> Result<Generated, Error> {
         );
     }
     web.push("networks", networks);
-    let probe = format!(
-        "exit(@file_get_contents('http://127.0.0.1:8080{}') === false ? 1 : 0);",
-        i.health.path
-    );
     web.push(
         "healthcheck",
         Map::new()
-            .with("test", strs(&["CMD", "php", "-r", &probe]))
+            .with("test", strs(&(f.health)(f.port, &i.health.path)))
             .with("interval", i.health.interval.as_str())
             .with("timeout", i.health.timeout.as_str())
             .with("retries", Yaml::Int(i.health.retries.into()))
@@ -558,23 +649,32 @@ pub fn laravel_release(i: &ReleaseInputs) -> Result<Generated, Error> {
             Map::new().with("external", Yaml::Bool(true)),
         );
     }
-    let mut vols = Map::new().with(&storage, Map::new().with("external", Yaml::Bool(true)));
+    let mut vols = Map::new();
+    for (suffix, _) in f.volumes {
+        vols.push(
+            &format!("{network}-{suffix}"),
+            Map::new().with("external", Yaml::Bool(true)),
+        );
+    }
     if i.sqlite {
         vols.push(&sqlite, Map::new().with("external", Yaml::Bool(true)));
     }
-    let doc = Map::new()
+    let mut doc = Map::new()
         .with("name", format!("{network}-{rshort}"))
         .with("services", services)
-        .with("networks", nets)
-        .with("volumes", vols);
+        .with("networks", nets);
+    if !vols.is_empty() {
+        doc.push("volumes", vols);
+    }
     let contents = document(
         &[&format!(
-            "generated by VELTRIX: {RELEASE_TEMPLATE} {VERSION}: do not edit"
+            "generated by VELTRIX: {} {VERSION}: do not edit",
+            f.template
         )],
         &doc.into(),
     );
     Generated::new(
-        RELEASE_TEMPLATE,
+        f.template,
         VERSION,
         i,
         vec![File {

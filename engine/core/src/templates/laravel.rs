@@ -45,7 +45,7 @@ pub enum PackageManager {
 impl PackageManager {
     /// (manifests to copy before installing, install, the runner for a script), Discovery Spec
     /// §14.3.
-    fn commands(self) -> (&'static str, &'static str, &'static str) {
+    pub(crate) fn commands(self) -> (&'static str, &'static str, &'static str) {
         match self {
             PackageManager::Npm => ("package.json package-lock.json", "npm ci", "npm run"),
             PackageManager::Pnpm => (
@@ -61,6 +61,23 @@ impl PackageManager {
             // Berry's settings and release can live anywhere under .yarn/: copy everything.
             PackageManager::YarnBerry => (".", "yarn install --immutable", "yarn run"),
         }
+    }
+
+    /// Removes development dependencies after a build (E16-05).
+    pub(crate) fn prune(self) -> &'static str {
+        match self {
+            PackageManager::Npm => "npm prune --omit=dev",
+            PackageManager::Pnpm => "pnpm prune --prod",
+            PackageManager::Yarn => {
+                "yarn install --production --frozen-lockfile --ignore-scripts --prefer-offline"
+            }
+            PackageManager::YarnBerry => "yarn workspaces focus --all --production",
+        }
+    }
+
+    /// Whether it runs through Corepack.
+    pub(crate) fn corepack(self) -> bool {
+        self != PackageManager::Npm
     }
 }
 
