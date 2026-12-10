@@ -69,7 +69,10 @@ jobs:
           # expression for engine crates.
           #   r-efi: "MIT OR Apache-2.0 OR LGPL-2.1-or-later", reached only from fuzz/ (getrandom).
           allow-dependencies-licenses: pkg:cargo/r-efi
-          # Advisories in discovery fixtures only (owner decision 2026-12-10): the out-of-support
-          # Laravel 10 fixture locks laravel/framework 10.48.29 on purpose, and nothing installs
-          # it; there's no fixed 10.x. The repository has no PHP dependencies of its own.
-          allow-ghsas: GHSA-f9x3-7vq9-cph6, GHSA-c25c-x5r7-2v5m, GHSA-8h64-cpq2-9h2g, GHSA-5vg9-5847-vvmq
+          # Advisories in discovery fixtures only (owner decisions 2026-12-10); nothing installs
+          # these lock files, and the repository has neither dependency itself:
+          # - laravel/framework 10.48.29, locked on purpose by the out-of-support Laravel 10
+          #   fixture (no fixed 10.x);
+          # - astro 5.1.1 in the hand-written Astro fixture locks (Node.js discovery reads
+          #   which lock file exists, never its versions).
+          allow-ghsas: GHSA-f9x3-7vq9-cph6, GHSA-c25c-x5r7-2v5m, GHSA-8h64-cpq2-9h2g, GHSA-5vg9-5847-vvmq, GHSA-26w7-cxv4-gfx2, GHSA-wrwg-2hg8-v723, GHSA-2pvr-wf23-7pc7, GHSA-8hv8-536x-4wqp
