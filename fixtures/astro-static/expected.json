@@ -1,0 +1,20 @@
+{
+  "description": "Astro's static output (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "app.type": "static",
+    "build.script": "build",
+    "build.static_output": "dist",
+    "env.variables": {
+      "NODE_ENV": "production"
+    },
+    "framework": "astro-static",
+    "package_managers.node": "npm"
+  },
+  "ambiguous": [
+    "env.variables"
+  ],
+  "warnings": [],
+  "code_changes": [],
+  "known_wrong": {}
+}

@@ -1,0 +1,4 @@
+{
+  "_comment": "How the build-and-boot CI job runs this app (tools/ci/node-boot.sh): the fixture itself, with a real lock file made in CI. The image and Compose inputs come from expected.json.",
+  "env": {}
+}

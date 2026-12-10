@@ -1,0 +1,10 @@
+{
+  "name": "legacy-api",
+  "private": true,
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

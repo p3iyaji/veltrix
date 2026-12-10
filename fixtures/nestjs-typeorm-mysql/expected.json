@@ -1,0 +1,62 @@
+{
+  "description": "NestJS with TypeORM on MySQL and a migration:run script, pnpm, ESLint, TypeScript, a /healthz route (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "app.type": "server",
+    "build.script": "build",
+    "env.managed": [
+      "DATABASE_URL"
+    ],
+    "env.variables": {
+      "NODE_ENV": "production"
+    },
+    "framework": "nestjs",
+    "migrations": {
+      "release_task": "migrate",
+      "tool": "typeorm"
+    },
+    "package_managers.node": "pnpm",
+    "processes.release_tasks": [
+      {
+        "command": [
+          "pnpm",
+          "run",
+          "migration:run"
+        ],
+        "name": "migrate",
+        "touches_database": true
+      }
+    ],
+    "processes.web": {
+      "command": [
+        "node",
+        "dist/main.js"
+      ],
+      "health_check": {
+        "path": "/healthz"
+      },
+      "port": 3000
+    },
+    "quality.lint": "lint",
+    "quality.typecheck": "tsc",
+    "services": [
+      {
+        "engine": "mysql",
+        "managed": true,
+        "name": "mysql",
+        "role": "primary_database"
+      }
+    ],
+    "tests.framework": "jest",
+    "tests.script": "test"
+  },
+  "ambiguous": [
+    "env.variables",
+    "migrations",
+    "processes.release_tasks",
+    "services"
+  ],
+  "warnings": [],
+  "code_changes": [],
+  "known_wrong": {}
+}

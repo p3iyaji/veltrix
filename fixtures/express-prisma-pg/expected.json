@@ -1,0 +1,69 @@
+{
+  "description": "Express with Prisma on PostgreSQL, npm, Jest; a /health route; a migration release task (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "app.type": "server",
+    "env.managed": [
+      "DATABASE_URL",
+      "PORT"
+    ],
+    "env.secrets": [
+      "STRIPE_SECRET_KEY"
+    ],
+    "env.variables": {
+      "NODE_ENV": "production"
+    },
+    "framework": "express",
+    "migrations": {
+      "paths": [
+        "prisma/migrations"
+      ],
+      "release_task": "migrate",
+      "tool": "prisma"
+    },
+    "package_managers.node": "npm",
+    "processes.release_tasks": [
+      {
+        "command": [
+          "npx",
+          "--no-install",
+          "prisma",
+          "migrate",
+          "deploy"
+        ],
+        "name": "migrate",
+        "touches_database": true
+      }
+    ],
+    "processes.web": {
+      "command": [
+        "node",
+        "src/server.js"
+      ],
+      "health_check": {
+        "path": "/health"
+      },
+      "port": 3000
+    },
+    "services": [
+      {
+        "engine": "postgresql",
+        "managed": true,
+        "name": "postgres",
+        "role": "primary_database"
+      }
+    ],
+    "tests.framework": "jest",
+    "tests.script": "test"
+  },
+  "ambiguous": [
+    "env.secrets",
+    "env.variables",
+    "migrations",
+    "processes.release_tasks",
+    "services"
+  ],
+  "warnings": [],
+  "code_changes": [],
+  "known_wrong": {}
+}

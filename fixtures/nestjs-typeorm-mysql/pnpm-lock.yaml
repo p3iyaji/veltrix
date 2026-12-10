@@ -1,0 +1,25 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      "@nestjs/common":
+        specifier: "^11.0.1"
+        version: 11.0.1
+      "@nestjs/core":
+        specifier: "^11.0.1"
+        version: 11.0.1
+      "@nestjs/platform-express":
+        specifier: "^11.0.1"
+        version: 11.0.1
+      typeorm:
+        specifier: "^0.3.20"
+        version: 0.3.20
+      mysql2:
+        specifier: "^3.11.0"
+        version: 3.11.0

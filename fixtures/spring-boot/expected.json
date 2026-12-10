@@ -1,0 +1,14 @@
+{
+  "description": "A Spring Boot project: recognised, with the Release 2 message (Discovery Spec \u00a713, \u00a719.1).",
+  "fields": {
+    "app.language": null
+  },
+  "ambiguous": [
+    "app.language"
+  ],
+  "warnings": [
+    "DISCOVERY_UNSUPPORTED"
+  ],
+  "code_changes": [],
+  "known_wrong": {}
+}

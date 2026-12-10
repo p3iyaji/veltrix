@@ -1,0 +1,82 @@
+{
+  "description": "Next.js SSR with output: 'standalone', Prisma on PostgreSQL, a BullMQ worker script, an /api/health route; runnable: the boot job builds and boots its web process (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "app.type": "ssr",
+    "build.script": "build",
+    "env.managed": [
+      "DATABASE_URL",
+      "REDIS_URL"
+    ],
+    "env.variables": {
+      "NODE_ENV": "production"
+    },
+    "framework": "nextjs",
+    "migrations": {
+      "paths": [
+        "prisma/migrations"
+      ],
+      "release_task": "migrate",
+      "tool": "prisma"
+    },
+    "package_managers.node": "npm",
+    "processes.release_tasks": [
+      {
+        "command": [
+          "npx",
+          "--no-install",
+          "prisma",
+          "migrate",
+          "deploy"
+        ],
+        "name": "migrate",
+        "touches_database": true
+      }
+    ],
+    "processes.web": {
+      "command": [
+        "node",
+        "server.js"
+      ],
+      "health_check": {
+        "path": "/api/health"
+      },
+      "port": 3000
+    },
+    "processes.workers": [
+      {
+        "command": [
+          "npm",
+          "run",
+          "worker"
+        ],
+        "count": 1,
+        "name": "worker"
+      }
+    ],
+    "services": [
+      {
+        "engine": "postgresql",
+        "managed": true,
+        "name": "postgres",
+        "role": "primary_database"
+      },
+      {
+        "engine": "redis",
+        "managed": true,
+        "name": "redis",
+        "role": "queue"
+      }
+    ]
+  },
+  "ambiguous": [
+    "env.variables",
+    "migrations",
+    "processes.release_tasks",
+    "processes.workers",
+    "services"
+  ],
+  "warnings": [],
+  "code_changes": [],
+  "known_wrong": {}
+}

@@ -1,0 +1,23 @@
+{
+  "description": "A pnpm + Turbo monorepo with two apps and a shared package: the root asks which app it is (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "env.from_source": [
+      "PORT"
+    ],
+    "env.variables": {
+      "NODE_ENV": "production"
+    },
+    "package_managers.node": "pnpm",
+    "package_managers.node.version": "9.15.2",
+    "project.root": null
+  },
+  "ambiguous": [
+    "env.from_source",
+    "env.variables",
+    "project.root"
+  ],
+  "warnings": [],
+  "code_changes": [],
+  "known_wrong": {}
+}

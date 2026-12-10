@@ -1,0 +1,13 @@
+{
+  "name": "store",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build"
+  },
+  "dependencies": {
+    "astro": "^5.1.1",
+    "@astrojs/node": "^9.0.0"
+  }
+}
