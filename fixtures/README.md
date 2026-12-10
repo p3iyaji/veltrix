@@ -50,6 +50,6 @@ Keys or certificates under `fixtures/` must be **throwaway test material**, and 
 | `conflicting-locks` | npm and Yarn lock files | no |
 | `python-django`, `spring-boot` | The Release 2 messages | no |
 
-- **Discovery:** the same `expected.json` and test as the Laravel fixtures.
+- **Discovery:** the same `expected.json` and test as the Laravel fixtures. Their lock files list no packages: Node.js discovery reads only which lock file exists (and Yarn's header), and listing hand-picked versions made dependency review flag advisories in test data (owner decision 2026-12-10).
 - **Build and boot:** the workflow's `node` job runs `tools/ci/node-boot.sh` for the three runnable fixtures. Their committed lock files are hand-written for discovery, so the job makes a real one in a container, with install scripts off. Then it renders and builds with the E16-05 templates (the `node_boot` example), runs the migration release task for server apps, starts `web`, and checks the health path and a non-root user. A server app's workers must stay up for 30 s.
 - **Next.js's standalone image** holds only the server, not its migration CLI or worker scripts, so the Next.js fixture boots `web` only. That's a known limit of the standalone template.
