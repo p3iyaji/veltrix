@@ -7,9 +7,12 @@
 //! - [`index`]: the bounded, safe walk that classifies the project's files (§5; E14-01).
 //! - [`detectors`]: declarative detectors that turn files into facts (§6; E14-02), with the
 //!   safe readers they use: [`formats`] (JSON, TOML), [`yaml`] and [`env`].
+//! - [`parsers`]: lock files, Compose files and Dockerfiles (§6.2; E14-03); they answer the
+//!   detectors' `lock` matcher.
 
 pub mod detectors;
 pub mod env;
 pub mod formats;
 pub mod index;
+pub mod parsers;
 pub mod yaml;

@@ -320,12 +320,12 @@ impl LockParsers for StubLocks {
     fn has(&self, parser: &str) -> bool {
         parser == "composer_lock"
     }
-    fn query(&self, _: &Index, _: &str, package: &str) -> Option<LockHit> {
-        (package == "laravel/framework").then(|| LockHit {
+    fn query(&self, _: &Index, _: &str, package: &str) -> Result<Option<LockHit>, String> {
+        Ok((package == "laravel/framework").then(|| LockHit {
             version: "12.3.0".into(),
             file: "composer.lock".into(),
             line: Some(42),
-        })
+        }))
     }
 }
 

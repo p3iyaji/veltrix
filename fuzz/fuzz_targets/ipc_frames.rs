@@ -10,8 +10,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use veltrix_core::ipc::connection::{self, NoOperations};
 use veltrix_core::ipc::frame::{MAX_FRAME_LEN, read_frame};
 use veltrix_core::ipc::handshake::Handshake;
-use veltrix_core::ipc::secret::SessionToken;
 use veltrix_core::ipc::jsonrpc;
+use veltrix_core::ipc::secret::SessionToken;
 
 /// Seeds start with an `engine.hello` carrying this token, so inputs can get past the handshake.
 const FUZZ_TOKEN: &str = "fuzz-token";

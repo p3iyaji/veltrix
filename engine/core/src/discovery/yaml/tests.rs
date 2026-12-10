@@ -17,7 +17,10 @@ fn values_follow_the_core_schema() {
     );
     assert_eq!(p.lines[""], 1);
     assert_eq!(p.lines["/port"], 2);
-    assert_eq!(p.lines["/list"], 12);
+    assert_eq!(
+        p.lines["/list"], 11,
+        "a nested value is placed on its key's line"
+    );
     assert_eq!(p.lines["/list/1"], 13);
 }
 
@@ -34,9 +37,10 @@ fn anchors_aliases_and_merge_keys() {
             "worker": { "image": "php:8.4", "restart": "always" }
         })
     );
-    // An alias as a key.
-    let p = parse("k: &k name\n*k : value\n").unwrap();
-    assert_eq!(p.value, json!({ "k": "name", "name": "value" }));
+    // An alias as a key, on its own line.
+    let p = parse("k: &k name\n*k :\n  nested: 1\n").unwrap();
+    assert_eq!(p.value, json!({ "k": "name", "name": { "nested": 1 } }));
+    assert_eq!(p.lines["/name"], 2);
 }
 
 #[test]
