@@ -299,3 +299,286 @@ fn voltas_node_version_is_a_pin() {
         "/volta/node"
     );
 }
+
+// Framework and app type (§10.3; E16-02).
+
+fn pkg(deps: &[&str], scripts: &[(&str, &str)]) -> String {
+    let deps: serde_json::Map<String, Value> =
+        deps.iter().map(|d| ((*d).to_owned(), json!("*"))).collect();
+    let scripts: serde_json::Map<String, Value> = scripts
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), json!(v)))
+        .collect();
+    json!({ "name": "app", "dependencies": deps, "scripts": scripts }).to_string()
+}
+
+fn kind(v: &Value) -> (Value, Value) {
+    (
+        v["fields"]["framework"]["value"].clone(),
+        v["fields"]["app.type"]["value"].clone(),
+    )
+}
+
+#[test]
+fn each_rule_names_its_framework_and_type() {
+    let t = TempDir::new("fw-rules");
+    // (fixture, package.json, other files, framework, app type)
+    type Case<'a> = (&'a str, String, Vec<(&'a str, &'a str)>, &'a str, &'a str);
+    let cases: Vec<Case> = vec![
+        (
+            "next",
+            pkg(&["next", "react"], &[("build", "next build")]),
+            vec![],
+            "nextjs",
+            "ssr",
+        ),
+        (
+            "nuxt",
+            pkg(&["nuxt"], &[("build", "nuxt build")]),
+            vec![],
+            "nuxt",
+            "ssr",
+        ),
+        (
+            "astro",
+            pkg(&["astro"], &[("build", "astro build")]),
+            vec![],
+            "astro-static",
+            "static",
+        ),
+        (
+            "nest",
+            pkg(&["@nestjs/core", "express"], &[]),
+            vec![],
+            "nestjs",
+            "server",
+        ),
+        (
+            "fastify",
+            pkg(&["fastify"], &[]),
+            vec![],
+            "fastify",
+            "server",
+        ),
+        (
+            "express",
+            pkg(&["express"], &[]),
+            vec![],
+            "express",
+            "server",
+        ),
+        ("koa", pkg(&["koa"], &[]), vec![], "koa", "server"),
+        (
+            "vite",
+            pkg(&["vite", "vue"], &[("build", "vite build")]),
+            vec![],
+            "vite-static",
+            "static",
+        ),
+        (
+            "generic",
+            pkg(&["dotenv"], &[("start", "node server.js")]),
+            vec![],
+            "node-generic",
+            "server",
+        ),
+        (
+            "static",
+            pkg(&[], &[("build", "webpack")]),
+            vec![("public/index.html", "<!doctype html>")],
+            "static-generic",
+            "static",
+        ),
+    ];
+    for (name, package, files, fw, ty) in cases {
+        let r = app(&t, name, &package);
+        write(&r, "package-lock.json", "{}");
+        for (f, text) in files {
+            write(&r, f, text);
+        }
+        let v = discover(&r);
+        assert_eq!(kind(&v), (json!(fw), json!(ty)), "{name}");
+        assert!(
+            v["fields"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .all(|k| !k.starts_with("signal.")),
+            "signals aren't fields"
+        );
+    }
+}
+
+#[test]
+fn the_first_matching_rule_wins() {
+    let t = TempDir::new("fw-order");
+    // Next with an Express custom server is Next (rule 1 before rule 6).
+    let r = app(&t, "next-express", &pkg(&["next", "express"], &[]));
+    write(&r, "package-lock.json", "{}");
+    assert_eq!(kind(&discover(&r)), (json!("nextjs"), json!("ssr")));
+    // NestJS uses Express underneath: NestJS (rule 4 before 6).
+    let r = app(&t, "nest-express", &pkg(&["express", "@nestjs/core"], &[]));
+    write(&r, "package-lock.json", "{}");
+    assert_eq!(kind(&discover(&r)).0, json!("nestjs"));
+}
+
+#[test]
+fn static_exports_are_read_from_config_and_confirmed() {
+    let t = TempDir::new("fw-static");
+    let r = app(&t, "next", &pkg(&["next"], &[("build", "next build")]));
+    write(&r, "package-lock.json", "{}");
+    write(
+        &r,
+        "next.config.mjs",
+        "const nextConfig = {\n  output: 'export',\n};\nexport default nextConfig;\n",
+    );
+    let v = discover(&r);
+    assert_eq!(kind(&v), (json!("nextjs"), json!("static")));
+    assert_eq!(v["fields"]["app.type"]["requires_confirmation"], true);
+    assert_eq!(v["fields"]["app.type"]["provenance"], "inferred");
+
+    let r = app(&t, "nuxt", &pkg(&["nuxt"], &[("build", "nuxt generate")]));
+    write(&r, "package-lock.json", "{}");
+    assert_eq!(kind(&discover(&r)), (json!("nuxt"), json!("static")));
+
+    let r = app(
+        &t,
+        "nuxt-ssr-false",
+        &pkg(
+            &["nuxt"],
+            &[("build", "nuxt build"), ("generate", "nuxt generate")],
+        ),
+    );
+    write(&r, "package-lock.json", "{}");
+    write(
+        &r,
+        "nuxt.config.ts",
+        "export default defineNuxtConfig({\n  ssr: false,\n})\n",
+    );
+    assert_eq!(kind(&discover(&r)).1, json!("static"));
+}
+
+#[test]
+fn a_server_with_a_vite_frontend_builds_it_and_asks() {
+    let t = TempDir::new("fw-combo");
+    let r = app(
+        &t,
+        "app",
+        &pkg(
+            &["express", "vite", "react"],
+            &[("build", "vite build"), ("start", "node server.js")],
+        ),
+    );
+    write(&r, "package-lock.json", "{}");
+    let v = discover(&r);
+    assert_eq!(kind(&v), (json!("express"), json!("server")));
+    assert_eq!(v["fields"]["framework"]["confidence"], "medium");
+    assert_eq!(v["fields"]["framework"]["requires_confirmation"], true);
+    assert_eq!(v["fields"]["build.script"]["value"], "build");
+}
+
+#[test]
+fn unsupported_frameworks_propose_nothing_and_say_why() {
+    let t = TempDir::new("fw-unsupported");
+    for (name, deps, files, says) in [
+        (
+            "remix",
+            vec!["@remix-run/node", "@remix-run/react", "express"],
+            vec![],
+            "Remix",
+        ),
+        (
+            "sveltekit",
+            vec!["@sveltejs/kit", "vite", "svelte"],
+            vec![],
+            "adapter-static",
+        ),
+        (
+            "astro-ssr",
+            vec!["astro", "@astrojs/node"],
+            vec![],
+            "static output",
+        ),
+        (
+            "astro-server",
+            vec!["astro"],
+            vec![(
+                "astro.config.mjs",
+                "export default defineConfig({\n  output: 'server',\n});\n",
+            )],
+            "Astro with server output",
+        ),
+    ] {
+        let r = app(&t, name, &pkg(&deps, &[]));
+        write(&r, "package-lock.json", "{}");
+        for (f, text) in files {
+            write(&r, f, text);
+        }
+        let v = discover(&r);
+        let f = &v["fields"]["framework"];
+        assert_eq!(f["value"], Value::Null, "{name}");
+        assert_eq!(f["requires_confirmation"], true, "{name}");
+        assert_eq!(v["fields"]["app.type"]["value"], Value::Null, "{name}");
+        let w = v["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["code"] == "DISCOVERY_UNSUPPORTED")
+            .unwrap();
+        assert!(w["message"].as_str().unwrap().contains(says), "{name}: {w}");
+    }
+}
+
+#[test]
+fn nothing_recognised_leaves_the_framework_open() {
+    let t = TempDir::new("fw-none");
+    let r = app(&t, "lib", &pkg(&["lodash"], &[]));
+    write(&r, "package-lock.json", "{}");
+    let v = discover(&r);
+    assert!(v["fields"].get("framework").is_none());
+    assert!(codes(&v).is_empty());
+}
+
+#[test]
+fn python_and_java_projects_are_recognised() {
+    let t = TempDir::new("fw-langs");
+    for (name, file, says) in [
+        ("django", "manage.py", "Python"),
+        ("reqs", "requirements-dev.txt", "Python"),
+        ("spring", "pom.xml", "Java"),
+        ("gradle", "build.gradle.kts", "Java"),
+        ("deno", "deno.json", "Deno"),
+    ] {
+        let r = t.path().join(name);
+        write(&r, file, "x\n");
+        let v = discover(&r);
+        let w: Vec<&str> = v["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|w| w["code"] == "DISCOVERY_UNSUPPORTED")
+            .filter_map(|w| w["message"].as_str())
+            .collect();
+        assert_eq!(w.len(), 1, "{name}: {w:?}");
+        assert!(w[0].starts_with(says), "{name}: {w:?}");
+    }
+    // Python tooling next to a Node.js app doesn't make it a Python project.
+    let r = app(&t, "node-with-py", &pkg(&["express"], &[]));
+    write(&r, "package-lock.json", "{}");
+    write(&r, "requirements.txt", "black\n");
+    assert!(codes(&discover(&r)).is_empty());
+}
+
+#[test]
+fn a_confirmed_framework_stands() {
+    let t = TempDir::new("fw-user");
+    let r = app(&t, "app", &pkg(&["express", "vite", "react"], &[]));
+    write(&r, "package-lock.json", "{}");
+    let previous = BTreeMap::from([
+        ("framework".to_owned(), json!("vite-static")),
+        ("app.type".to_owned(), json!("static")),
+    ]);
+    let v = discover_in(&r, &r, &previous);
+    assert_eq!(kind(&v), (json!("vite-static"), json!("static")));
+    assert_eq!(v["fields"]["framework"]["provenance"], "user");
+}

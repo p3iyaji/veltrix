@@ -45,6 +45,10 @@ pub const BUILT_IN: &[(&str, &str)] = &[
         include_str!("../../../../packs/core/detectors/php-runtime.json"),
     ),
     (
+        "packs/core/detectors/unsupported.json",
+        include_str!("../../../../packs/core/detectors/unsupported.json"),
+    ),
+    (
         "packs/laravel/detectors/extensions.json",
         include_str!("../../../../packs/laravel/detectors/extensions.json"),
     ),
@@ -75,6 +79,10 @@ pub const BUILT_IN: &[(&str, &str)] = &[
     (
         "packs/laravel/detectors/services.json",
         include_str!("../../../../packs/laravel/detectors/services.json"),
+    ),
+    (
+        "packs/nodejs/detectors/framework.json",
+        include_str!("../../../../packs/nodejs/detectors/framework.json"),
     ),
 ];
 

@@ -552,6 +552,18 @@ pub fn resolve(input: &Input<'_>) -> Profile {
         by_key.get("framework").map_or(&[][..], Vec::as_slice),
         input.previous.get("framework"),
     );
+    // A Node.js framework, by §10.3's ordered rules, when no pack's `framework` fact decides
+    // (E16-02).
+    let node_choice =
+        if node && framework.value.is_none() && framework.provenance != Provenance::User {
+            super::node::framework(&by_key)
+        } else {
+            None
+        };
+    let framework = match &node_choice {
+        Some(c) => c.framework.clone(),
+        None => framework,
+    };
     let php_framework = framework
         .value
         .as_ref()
@@ -618,6 +630,7 @@ pub fn resolve(input: &Input<'_>) -> Profile {
     p.fields.insert("app.language".into(), lang);
     if framework.value.is_some()
         || !framework.candidates.is_empty()
+        || framework.requires_confirmation
         || framework.provenance == Provenance::User
     {
         p.fields.insert("framework".into(), framework);
@@ -644,6 +657,19 @@ pub fn resolve(input: &Input<'_>) -> Profile {
         &types,
         input.previous.get("app.type"),
     );
+    if let Some(c) = &node_choice
+        && app_type.provenance != Provenance::User
+    {
+        app_type = c.app_type.clone();
+        if let Some(b) = &c.build_script {
+            p.fields.insert("build.script".into(), b.clone());
+        }
+        p.warnings.extend(c.warnings.iter().cloned());
+    }
+    if language.is_none() {
+        p.warnings
+            .extend(super::node::unsupported_languages(&by_key, node));
+    }
     if app_type.value.is_none()
         && app_type.candidates.is_empty()
         && language.as_deref() == Some("php")
@@ -683,6 +709,7 @@ pub fn resolve(input: &Input<'_>) -> Profile {
     for (key, facts) in &by_key {
         if *key == "framework"
             || *key == "app.type"
+            || key.starts_with("signal.")
             || (key.starts_with("runtime.php.") || key.starts_with("runtime.node."))
             || p.fields.contains_key(*key)
         {

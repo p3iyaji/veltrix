@@ -15,6 +15,11 @@
 //!   - No lock file: npm (low, confirmed), and `DISCOVERY_NO_LOCKFILE` because installs can't be
 //!     frozen.
 //!   - Bun gets `DISCOVERY_BUN_UNSUPPORTED`; with no other manager, nothing is proposed.
+//! - **Framework and app type** ([`framework`], E16-02, owner decisions 2026-12-10): §10.3's
+//!   ten rules in order over the `nodejs.framework` detector's `signal.node.*` facts; frameworks the
+//!   MVP doesn't support (Remix, SvelteKit, Astro with server output) leave the framework empty
+//!   to confirm, with `DISCOVERY_UNSUPPORTED`; so do Python, Java and Deno projects
+//!   ([`unsupported_languages`]).
 //! - **Fields:** `package_managers.node` (`npm`, `pnpm` or `yarn`, as `project.json` has it),
 //!   `package_managers.node.version` (Corepack's), and `package_managers.node.yarn` (`classic`
 //!   or `berry`), which the templates need and `project.json` doesn't hold.
@@ -24,7 +29,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::detectors::Confidence;
+use super::detectors::{Confidence, Fact};
 use super::index::Index;
 use super::parsers::read_plain;
 use super::resolve::{Candidate, Field, Profile, Provenance, Source};
@@ -349,6 +354,249 @@ pub fn propose(
             );
         }
     }
+}
+
+/// What §10.3's rules chose for a Node.js project (E16-02).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Choice {
+    /// `None` for an unsupported framework, with the reason to confirm.
+    pub framework: Field,
+    pub app_type: Field,
+    /// A server app that also builds a Vite frontend: its build script.
+    pub build_script: Option<Field>,
+    pub warnings: Vec<(String, String)>,
+}
+
+/// The `signal.node.*` facts the `nodejs.framework` detector emits, by name.
+pub type Signals<'a> = BTreeMap<&'a str, Vec<&'a Fact>>;
+
+fn fact_source(f: &Fact) -> Source {
+    Source {
+        file: f.file.clone(),
+        pointer: f.pointer.clone(),
+        line: f.line,
+        detector: f.detector.clone(),
+    }
+}
+
+const SERVERS: &[(&str, &str)] = &[
+    ("nestjs", "nestjs"),
+    ("fastify", "fastify"),
+    ("express", "express"),
+    ("koa", "koa"),
+];
+
+fn unsupported(name: &str, closest: &str) -> (String, String) {
+    (
+        "DISCOVERY_UNSUPPORTED".into(),
+        format!("{name} isn't supported in this version of VELTRIX.{closest}"),
+    )
+}
+
+/// §10.3's ten rules, in order: the first that matches decides. `None` when nothing does.
+pub fn framework(by_key: &Signals<'_>) -> Option<Choice> {
+    let has = |k: &str| by_key.contains_key(format!("signal.node.{k}").as_str());
+    let sources = |keys: &[&str]| -> Vec<Source> {
+        keys.iter()
+            .flat_map(|k| {
+                by_key
+                    .get(format!("signal.node.{k}").as_str())
+                    .into_iter()
+                    .flatten()
+                    .map(|f| fact_source(f))
+            })
+            .collect()
+    };
+    let decided = |fw: Option<&str>,
+                   ty: Option<&str>,
+                   provenance: Provenance,
+                   confidence: Confidence,
+                   keys: &[&str]| {
+        let s = sources(keys);
+        (
+            new_field(fw.map(|v| json!(v)), provenance, confidence, s.clone()),
+            new_field(ty.map(|v| json!(v)), provenance, confidence, s),
+        )
+    };
+    let mut warnings = Vec::new();
+    let mut build_script = None;
+
+    // Frameworks the MVP doesn't support come first: they often carry a server framework too.
+    let (mut fw, mut ty) = if has("remix") {
+        warnings.push(unsupported("Remix", ""));
+        decided(
+            None,
+            None,
+            Provenance::Manifest,
+            Confidence::High,
+            &["remix"],
+        )
+    } else if has("sveltekit") {
+        warnings.push(unsupported(
+            "SvelteKit",
+            " Built with @sveltejs/adapter-static, it can be deployed as a static site.",
+        ));
+        decided(
+            None,
+            None,
+            Provenance::Manifest,
+            Confidence::High,
+            &["sveltekit"],
+        )
+    } else if has("next") {
+        // 1. Next.js: a static export, read from its config as text, is confirmed.
+        if has("next.export") {
+            let (f, mut t) = decided(
+                Some("nextjs"),
+                Some("static"),
+                Provenance::Inferred,
+                Confidence::Medium,
+                &["next", "next.export"],
+            );
+            t.confirm("output: 'export' was read from next.config as text");
+            (f, t)
+        } else {
+            decided(
+                Some("nextjs"),
+                Some("ssr"),
+                Provenance::Manifest,
+                Confidence::High,
+                &["next"],
+            )
+        }
+    } else if has("nuxt") {
+        // 2. Nuxt: static when generated.
+        if has("nuxt.generate_script") || (has("nuxt.ssr_false") && has("nuxt.generate_any")) {
+            let (f, mut t) = decided(
+                Some("nuxt"),
+                Some("static"),
+                Provenance::Inferred,
+                Confidence::Medium,
+                &["nuxt", "nuxt.generate_script", "nuxt.ssr_false"],
+            );
+            t.confirm("the static build was inferred from nuxt generate and the config");
+            (f, t)
+        } else {
+            decided(
+                Some("nuxt"),
+                Some("ssr"),
+                Provenance::Manifest,
+                Confidence::High,
+                &["nuxt"],
+            )
+        }
+    } else if has("astro") {
+        // 3. Astro: static only.
+        if has("astro.ssr") {
+            warnings.push(unsupported(
+                "Astro with server output",
+                " Astro's static output (output: 'static', no SSR adapter) can be deployed as a static site.",
+            ));
+            decided(
+                None,
+                None,
+                Provenance::Manifest,
+                Confidence::High,
+                &["astro", "astro.ssr"],
+            )
+        } else {
+            decided(
+                Some("astro-static"),
+                Some("static"),
+                Provenance::Manifest,
+                Confidence::High,
+                &["astro"],
+            )
+        }
+    } else if let Some((key, name)) = SERVERS.iter().find(|(k, _)| has(k)) {
+        // 4–7. Server frameworks; with a Vite SPA as well, the server serves its build.
+        if has("vite") && has("ui") {
+            let (mut f, t) = decided(
+                Some(name),
+                Some("server"),
+                Provenance::Manifest,
+                Confidence::Medium,
+                &[key, "vite", "ui"],
+            );
+            f.confirm("a Vite frontend is here too: the server is taken to serve its build");
+            if has("build_script") {
+                build_script = Some(new_field(
+                    Some(json!("build")),
+                    Provenance::Manifest,
+                    Confidence::Medium,
+                    sources(&["build_script"]),
+                ));
+            }
+            (f, t)
+        } else {
+            decided(
+                Some(name),
+                Some("server"),
+                Provenance::Manifest,
+                Confidence::High,
+                &[key],
+            )
+        }
+    } else if has("vite") && has("ui") {
+        // 8. A Vite SPA.
+        decided(
+            Some("vite-static"),
+            Some("static"),
+            Provenance::Manifest,
+            Confidence::High,
+            &["vite", "ui"],
+        )
+    } else if has("start_node") {
+        // 9. A start script running node on a file.
+        decided(
+            Some("node-generic"),
+            Some("server"),
+            Provenance::Inferred,
+            Confidence::Medium,
+            &["start_node"],
+        )
+    } else if has("build_script") && has("index_html") {
+        // 10. A build script and an index.html.
+        let (mut f, t) = decided(
+            Some("static-generic"),
+            Some("static"),
+            Provenance::Inferred,
+            Confidence::Low,
+            &["build_script", "index_html"],
+        );
+        f.confirm("only a build script and an index.html suggest a static site");
+        (f, t)
+    } else {
+        return None;
+    };
+    if fw.value.is_none() {
+        fw.confirm(
+            "this framework isn't supported yet: choose a supported one, or use advanced mode",
+        );
+        ty.confirm("the app type follows the framework");
+    }
+    Some(Choice {
+        framework: fw,
+        app_type: ty,
+        build_script,
+        warnings,
+    })
+}
+
+/// Projects in a language VELTRIX doesn't support yet (§13), when no language was found.
+pub fn unsupported_languages(by_key: &Signals<'_>, node: bool) -> Vec<(String, String)> {
+    let has = |k: &str| by_key.contains_key(format!("signal.unsupported.{k}").as_str());
+    let mut out = Vec::new();
+    if has("python") {
+        out.push(unsupported("Python", " Python support arrives in Release 2; until then the project can use Git and custom pipeline stages."));
+    }
+    if has("java") {
+        out.push(unsupported("Java", " Java support arrives in Release 2; until then the project can use Git and custom pipeline stages."));
+    }
+    if has("deno") && !node {
+        out.push(unsupported("Deno", ""));
+    }
+    out
 }
 
 #[cfg(test)]

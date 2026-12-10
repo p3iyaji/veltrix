@@ -1,0 +1,88 @@
+{
+  "$schema": "../../../schemas/discovery/v1/detector.schema.json",
+  "id": "core.unsupported",
+  "version": "1.0.0",
+  "pack": "core",
+  "description": "Projects VELTRIX recognises but doesn't support yet (Discovery Spec \u00a713; E16-02): Python and Java (Release 2), and Deno.",
+  "applies_when": {
+    "any": [
+      {
+        "file": "pyproject.toml"
+      },
+      {
+        "file": "requirements*.txt"
+      },
+      {
+        "file": "manage.py"
+      },
+      {
+        "file": "pom.xml"
+      },
+      {
+        "file": "build.gradle"
+      },
+      {
+        "file": "build.gradle.kts"
+      },
+      {
+        "file": "deno.json"
+      },
+      {
+        "file": "deno.jsonc"
+      }
+    ]
+  },
+  "facts": [
+    {
+      "fact": "signal.unsupported.python",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "file": "pyproject.toml"
+          },
+          {
+            "file": "requirements*.txt"
+          },
+          {
+            "file": "manage.py"
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.unsupported.java",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "file": "pom.xml"
+          },
+          {
+            "file": "build.gradle"
+          },
+          {
+            "file": "build.gradle.kts"
+          }
+        ]
+      },
+      "confidence": "high"
+    },
+    {
+      "fact": "signal.unsupported.deno",
+      "value": true,
+      "when": {
+        "any": [
+          {
+            "file": "deno.json"
+          },
+          {
+            "file": "deno.jsonc"
+          }
+        ]
+      },
+      "confidence": "high"
+    }
+  ]
+}
