@@ -15,7 +15,7 @@ Keys or certificates under `fixtures/` must be **throwaway test material**, and 
 |---|---|---|
 | `laravel-13-mysql-redis` | Laravel 13, Pest, Vite, MySQL, Redis queue/cache/sessions (phpredis), scheduler, `/up` | yes |
 | `laravel-12-horizon-pgsql` | Laravel 12, Horizon, PostgreSQL, Larastan, Pint | yes |
-| `laravel-11-sqlite-eol` | Laravel 11 (out of support), SQLite, database queue | yes, with Composer's advisory block off |
+| `laravel-11-sqlite-eol` | Laravel 11 (out of support), SQLite, database queue | yes |
 | `laravel-10-sqlite-kernel` | Laravel 10, `Kernel.php` schedule, Mix, no `/up` | no (discovery only) |
 | `laravel-13-api-octane` | Laravel 13, API only, Octane installed | yes |
 
@@ -27,7 +27,7 @@ Keys or certificates under `fixtures/` must be **throwaway test material**, and 
 
   `discovery::golden_tests` checks every fixture on every change.
 - **Build and boot:** the *Laravel build and boot* workflow runs `tools/ci/laravel-boot.sh` for each fixture with a `boot.json`. It:
-  1. creates a real app from `laravel/laravel` at the fixture's version, in containers;
+  1. creates a real app from `laravel/laravel` at the fixture's version, in containers, with Composer's insecure-package block off (the pipeline audit reports advisories);
   2. renders the Dockerfile, Compose files and env files from the fixture's `expected.json` (the `laravel_boot` example);
   3. builds the image with the images in `laravel/boot-images.json` (pinned by digest);
   4. runs the migrations as a release task;

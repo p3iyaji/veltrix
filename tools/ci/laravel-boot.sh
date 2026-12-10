@@ -23,7 +23,6 @@ composer_img="$(pinned catalogue:composer-2)"
 node_img="$(pinned catalogue:node-24)"
 skeleton="$(jq -r .skeleton "$boot")"
 requires="$(jq -r '.require | join(" ")' "$boot")"
-insecure="$(jq -r .allow_insecure "$boot")"
 health="$(jq -r '.fields["processes.web"].health_check.path // "/up"' "$expected")"
 frontend="$(jq -r '.fields["build.frontend.script"] // empty' "$expected")"
 
@@ -45,12 +44,14 @@ echo "::group::Create the app ($skeleton)"
 # installs from the lock on the runtime base.
 docker run --rm -u "$(id -u):$(id -g)" -v "$work:/work" -w /work \
   -e COMPOSER_HOME=/tmp/composer -e SKELETON="$skeleton" -e REQUIRES="$requires" \
-  -e INSECURE="$insecure" "$composer_img" sh -ec '
+  "$composer_img" sh -ec '
     composer create-project --no-install --no-scripts --no-interaction "$SKELETON" app
     cd app
     composer config platform.php 8.4.0
-    # An out-of-support app: install what it locks, advisories and all (spike S10 §4.4).
-    if [ "$INSECURE" = true ]; then composer config audit.block-insecure false; fi
+    # This job tests the image and the boot, not the packages: the pipeline audit reports
+    # advisories (as warnings). Composer 2.9 would refuse any version with one, which can block
+    # every current release of a framework (spike S10 section 4.4; owner decision 2026-12-10).
+    composer config audit.block-insecure false
     if [ -n "$REQUIRES" ]; then composer require --no-update $REQUIRES; fi
     composer update --no-interaction --no-progress --no-scripts --ignore-platform-req="ext-*"
   '
