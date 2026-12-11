@@ -86,13 +86,18 @@ describe("the overview", () => {
     expect(text("[data-section=runs]")).toContain("No runs yet");
   });
 
-  it("says what's next without a button when the step isn't available yet", async () => {
+  it("analyses the project, then offers the guided review (E17-01)", async () => {
     const id = project("/work/shop");
     await open(`/projects/${id}`);
     const card = $("[data-section=next]")!;
     expect(card.textContent).toContain("Analyse your project");
-    expect(card.textContent).toContain("isn't available yet");
-    expect(card.querySelector("button")).toBeNull();
+    card.querySelector("button")!.click();
+    await settled();
+    expect(fake.methods()).toContain("discovery.run");
+    expect(router.currentRoute.value.name).toBe("discovery-review");
+    await router.push(`/projects/${id}`);
+    await settled();
+    expect(text("[data-section=next]")).toContain("Review what we found");
   });
 
   it("reviews trust as the next action, then moves on", async () => {

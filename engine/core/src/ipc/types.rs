@@ -568,6 +568,75 @@ impl ::std::convert::TryFrom<::std::string::String> for ConfigFindingSeverity {
         value.parse()
     }
 }
+#[doc = "discovery.answers.save: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryAnswersSaveInput {
+    #[doc = "Field → its value; null for not needed."]
+    pub answers: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    #[doc = "The run answered (discovery.profile.get's run_id)."]
+    pub run_id: DiscoveryAnswersSaveInputRunId,
+}
+#[doc = "The run answered (discovery.profile.get's run_id)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct DiscoveryAnswersSaveInputRunId(::std::string::String);
+impl ::std::ops::Deref for DiscoveryAnswersSaveInputRunId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<DiscoveryAnswersSaveInputRunId> for ::std::string::String {
+    fn from(value: DiscoveryAnswersSaveInputRunId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for DiscoveryAnswersSaveInputRunId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for DiscoveryAnswersSaveInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DiscoveryAnswersSaveInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for DiscoveryAnswersSaveInputRunId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "discovery.answers.save: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryAnswersSaveResult {
+    pub answered: u64,
+    #[doc = "The new profile version, which discovery.profile.get now returns."]
+    pub run_id: ::std::string::String,
+}
 #[doc = "discovery.change.dismiss: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2341,6 +2410,8 @@ pub enum KnownErrorCode {
     DeployPolicyBlocked,
     #[serde(rename = "DEPLOY_RECOVERY_FAILED")]
     DeployRecoveryFailed,
+    #[serde(rename = "DISCOVERY_ANSWERS_INCOMPLETE")]
+    DiscoveryAnswersIncomplete,
     #[serde(rename = "DISCOVERY_BUN_UNSUPPORTED")]
     DiscoveryBunUnsupported,
     #[serde(rename = "DISCOVERY_CSRF_RENAMED")]
@@ -2536,6 +2607,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DeployHealthFailed => f.write_str("DEPLOY_HEALTH_FAILED"),
             Self::DeployPolicyBlocked => f.write_str("DEPLOY_POLICY_BLOCKED"),
             Self::DeployRecoveryFailed => f.write_str("DEPLOY_RECOVERY_FAILED"),
+            Self::DiscoveryAnswersIncomplete => f.write_str("DISCOVERY_ANSWERS_INCOMPLETE"),
             Self::DiscoveryBunUnsupported => f.write_str("DISCOVERY_BUN_UNSUPPORTED"),
             Self::DiscoveryCsrfRenamed => f.write_str("DISCOVERY_CSRF_RENAMED"),
             Self::DiscoveryNextStandaloneMissing => {
@@ -2653,6 +2725,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DEPLOY_HEALTH_FAILED" => Ok(Self::DeployHealthFailed),
             "DEPLOY_POLICY_BLOCKED" => Ok(Self::DeployPolicyBlocked),
             "DEPLOY_RECOVERY_FAILED" => Ok(Self::DeployRecoveryFailed),
+            "DISCOVERY_ANSWERS_INCOMPLETE" => Ok(Self::DiscoveryAnswersIncomplete),
             "DISCOVERY_BUN_UNSUPPORTED" => Ok(Self::DiscoveryBunUnsupported),
             "DISCOVERY_CSRF_RENAMED" => Ok(Self::DiscoveryCsrfRenamed),
             "DISCOVERY_NEXT_STANDALONE_MISSING" => Ok(Self::DiscoveryNextStandaloneMissing),
@@ -3924,10 +3997,10 @@ pub struct ProjectGetResultGitCommit {
 pub struct ProjectGetResultNextAction {
     #[doc = "false when the story that does it isn't built yet: say what's next without a button."]
     pub available: bool,
-    #[doc = "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it."]
+    #[doc = "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01)."]
     pub id: ProjectGetResultNextActionId,
 }
-#[doc = "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it."]
+#[doc = "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01)."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -3945,12 +4018,15 @@ pub enum ProjectGetResultNextActionId {
     ReviewTrust,
     #[serde(rename = "analyse")]
     Analyse,
+    #[serde(rename = "review_discovery")]
+    ReviewDiscovery,
 }
 impl ::std::fmt::Display for ProjectGetResultNextActionId {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::ReviewTrust => f.write_str("review_trust"),
             Self::Analyse => f.write_str("analyse"),
+            Self::ReviewDiscovery => f.write_str("review_discovery"),
         }
     }
 }
@@ -3960,6 +4036,7 @@ impl ::std::str::FromStr for ProjectGetResultNextActionId {
         match value {
             "review_trust" => Ok(Self::ReviewTrust),
             "analyse" => Ok(Self::Analyse),
+            "review_discovery" => Ok(Self::ReviewDiscovery),
             _ => Err("invalid value".into()),
         }
     }

@@ -251,8 +251,13 @@ pub async fn get_one(database: &Database, id: [u8; 16]) -> Result<Option<Value>,
 
 /// The one suggested next step for a project (UX P1; E11-03, owner decisions 2026-12-09):
 /// `(id, available)`. `available` is false when the story that does it isn't built yet, so
-/// the page says what's next without offering a button.
-pub fn next_action(undecided_trust: bool, project: &Value) -> Option<(&'static str, bool)> {
+/// the page says what's next without offering a button. `questions` is how many fields the
+/// latest discovery result still asks about, `None` if discovery has never run (E17-01).
+pub fn next_action(
+    undecided_trust: bool,
+    project: &Value,
+    questions: Option<usize>,
+) -> Option<(&'static str, bool)> {
     // An archived project has nothing to do until it's restored.
     if project["status"] == "archived" {
         return None;
@@ -260,12 +265,13 @@ pub fn next_action(undecided_trust: bool, project: &Value) -> Option<(&'static s
     if undecided_trust {
         return Some(("review_trust", true));
     }
-    let stack = &project["stack"];
-    if stack["language"].is_null() && stack["framework"].is_null() {
-        // Discovery (E14) analyses the project.
-        return Some(("analyse", false));
+    match questions {
+        // Discovery analyses the project (E14), and the guided review asks what it couldn't
+        // tell (E17-01).
+        None => Some(("analyse", true)),
+        Some(n) if n > 0 => Some(("review_discovery", true)),
+        Some(_) => None,
     }
-    None
 }
 
 /// Whether a repository path (relative to the top folder, `/` between names) is inside the
@@ -669,9 +675,13 @@ mod tests {
         let bare = json!({ "stack": { "language": null, "framework": null, "app_type": null } });
         let known =
             json!({ "stack": { "language": "php", "framework": "laravel", "app_type": "server" } });
-        assert_eq!(next_action(true, &bare), Some(("review_trust", true)));
-        assert_eq!(next_action(false, &bare), Some(("analyse", false)));
-        assert_eq!(next_action(false, &known), None);
+        assert_eq!(next_action(true, &bare, None), Some(("review_trust", true)));
+        assert_eq!(next_action(false, &bare, None), Some(("analyse", true)));
+        assert_eq!(
+            next_action(false, &known, Some(3)),
+            Some(("review_discovery", true))
+        );
+        assert_eq!(next_action(false, &known, Some(0)), None);
     }
 
     #[test]
@@ -934,7 +944,7 @@ mod tests {
         );
         assert!(list(&d, Some(o), false).await.unwrap().is_empty());
         assert_eq!(list(&d, Some(o), true).await.unwrap().len(), 1);
-        assert_eq!(next_action(true, &archived), None);
+        assert_eq!(next_action(true, &archived, None), None);
         for c in [Change::Rename("X".into()), Change::Move(w)] {
             assert_eq!(
                 change(&d, id, c, None).await.unwrap(),

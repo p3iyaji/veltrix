@@ -67,6 +67,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "CatalogueGetInput",
     },
     Operation {
+        method: "discovery.answers.save",
+        since: "1.0",
+        class: OperationClass::RepoWrite,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "DiscoveryAnswersSaveInput",
+    },
+    Operation {
         method: "discovery.change.dismiss",
         since: "1.0",
         class: OperationClass::RepoWrite,

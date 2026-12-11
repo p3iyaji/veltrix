@@ -262,9 +262,10 @@
                   "type": "string",
                   "enum": [
                     "review_trust",
-                    "analyse"
+                    "analyse",
+                    "review_discovery"
                   ],
-                  "description": "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it."
+                  "description": "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01)."
                 },
                 "available": {
                   "type": "boolean",

@@ -32,7 +32,8 @@
     "project": "Project",
     "projectSettings": "Project settings",
     "configReview": "Configuration review",
-    "design": "Design system"
+    "design": "Design system",
+    "discoveryReview": "Review what we found"
   },
   "shell": {
     "skip": "Skip to content",
@@ -754,7 +755,13 @@
       },
       "analyse": {
         "title": "Analyse your project",
-        "description": "VELTRIX will find your app's stack and propose how to build, test and deploy it. Analysing projects isn't available yet."
+        "description": "VELTRIX will find your app's stack and propose how to build, test and deploy it. Nothing in the project is run.",
+        "action": "Analyse"
+      },
+      "review_discovery": {
+        "title": "Review what we found",
+        "description": "A few things about your app need your answer before VELTRIX writes its files.",
+        "action": "Review…"
       }
     },
     "git": {
@@ -847,5 +854,70 @@
     "restore": "Restore project",
     "restored": "Project restored",
     "restoreFailed": "The project couldn't be restored"
+  },
+  "discovery": {
+    "back": "Back to the project",
+    "analyseFailed": "The analysis couldn't start",
+    "saveFailed": "The answers couldn't be saved",
+    "saved": "Answers saved",
+    "analysing": {
+      "title": "Analysing your project…",
+      "description": "Reading its files to find the stack. Nothing in the project is run."
+    },
+    "notRun": {
+      "title": "This project hasn't been analysed",
+      "description": "VELTRIX reads the project's files to find its stack and propose how to build, test and deploy it.",
+      "action": "Analyse"
+    },
+    "summary": {
+      "title": "What we found",
+      "none": "We couldn't tell what kind of app this is."
+    },
+    "nothingToAsk": "We found everything we need: there's nothing to ask.",
+    "step": "Step {n} of {total}",
+    "previous": "Back",
+    "continue": "Continue",
+    "save": "Save answers",
+    "keep": "Keep as proposed",
+    "notNeeded": "Not needed",
+    "advancedHint": "To change a value in detail, switch this project to advanced mode.",
+    "group": {
+      "which_app": "Which app",
+      "your_app": "Your app",
+      "database": "Database",
+      "background": "Background work",
+      "migrations": "Migrations",
+      "start": "How the app starts",
+      "settings": "Settings and secrets",
+      "image": "Building the image"
+    },
+    "field": {
+      "project_root": "Which app in this repository is this project?",
+      "app_language": "Which language is the app written in?",
+      "app_type": "What kind of app is it?",
+      "framework": "Which framework does it use?",
+      "package_managers_node": "Which package manager installs its JavaScript dependencies?",
+      "runtime_php_selected": "Which PHP version should it run on?",
+      "runtime_node_selected": "Which Node.js version should it run on?",
+      "runtime_php_constraint": "Which PHP versions does it support?",
+      "runtime_node_constraint": "Which Node.js versions does it support?",
+      "build_dockerfile": "Which Dockerfile should build the image?",
+      "services_primary_database": "Which database does this app use in production?",
+      "services": "Which services does it need next to it?",
+      "services_redis": "Does it use Redis?",
+      "queue_connection": "Where does its queue keep jobs?",
+      "processes_workers": "Background workers",
+      "processes_scheduler": "Scheduled tasks",
+      "processes_release_tasks": "Steps that run before each release",
+      "migrations": "Database migrations",
+      "processes_web": "How the web process starts",
+      "build_script": "Which script builds the app?",
+      "build_static_output": "Which folder does the build produce?",
+      "env_variables": "Production settings",
+      "env_secrets": "Secrets to set for production",
+      "env_from_source": "Names the code uses that no settings file lists",
+      "php_extensions_implied": "PHP extensions its settings need",
+      "php_extensions": "PHP extensions"
+    }
   }
 }

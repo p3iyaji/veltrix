@@ -12,6 +12,8 @@ import type {
   AuditVerifyResult,
   CatalogueGetInput,
   CatalogueGetResult,
+  DiscoveryAnswersSaveInput,
+  DiscoveryAnswersSaveResult,
   DiscoveryChangeDismissInput,
   DiscoveryChangeDismissResult,
   DiscoveryProfileGetInput,
@@ -104,6 +106,7 @@ export const METHODS = {
   "audit.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "audit.verify": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "catalogue.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "discovery.answers.save": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "discovery.change.dismiss": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "discovery.profile.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "discovery.run": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -155,6 +158,7 @@ export interface MethodTypes {
   "audit.list": { input: AuditListInput; result: AuditListResult };
   "audit.verify": { input: AuditVerifyInput; result: AuditVerifyResult };
   "catalogue.get": { input: CatalogueGetInput; result: CatalogueGetResult };
+  "discovery.answers.save": { input: DiscoveryAnswersSaveInput; result: DiscoveryAnswersSaveResult };
   "discovery.change.dismiss": { input: DiscoveryChangeDismissInput; result: DiscoveryChangeDismissResult };
   "discovery.profile.get": { input: DiscoveryProfileGetInput; result: DiscoveryProfileGetResult };
   "discovery.run": { input: DiscoveryRunInput; result: DiscoveryRunResult };

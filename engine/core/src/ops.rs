@@ -434,6 +434,53 @@ impl EngineOps {
         Ok(json!({ "dismissed": true }))
     }
 
+    /// `discovery.answers.save {run_id, answers}` (Discovery Spec §15; E17-01): the user's
+    /// answers to a run's questions, kept as a new profile version.
+    async fn discovery_answers_save(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let run = call
+            .input
+            .get("run_id")
+            .and_then(Value::as_str)
+            .and_then(crate::ipc::secret::parse_uuid)
+            .ok_or_else(|| invalid_params("run_id must be a UUID"))?;
+        let answers = call
+            .input
+            .get("answers")
+            .and_then(Value::as_object)
+            .cloned()
+            .ok_or_else(|| invalid_params("answers must be an object"))?;
+        let id = crate::ipc::secret::uuid_v7_bytes()
+            .map_err(|e| RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({})))?;
+        use crate::discovery::run::AnswerError;
+        match crate::discovery::run::save_answers(
+            self.database()?,
+            project,
+            run,
+            answers,
+            id,
+            crate::catalogue::now(),
+        )
+        .await
+        {
+            Ok(v) => Ok(v),
+            Err(AnswerError::NotFound) => Err(RpcError::veltrix(
+                "DISCOVERY_NOT_RUN",
+                "there's no such discovery run for this project",
+                json!({}),
+            )),
+            Err(AnswerError::UnknownField(f)) => {
+                Err(invalid_params(&format!("`{f}` isn't a field of this run")))
+            }
+            Err(AnswerError::Missing(fields)) => Err(RpcError::veltrix(
+                "DISCOVERY_ANSWERS_INCOMPLETE",
+                format!("{} question(s) aren't answered", fields.len()),
+                json!({ "fields": fields }),
+            )),
+            Err(AnswerError::Db(e)) => Err(db_error(e)),
+        }
+    }
+
     /// `discovery.run` (Discovery Spec §3; E14-05): a discovery job for the project in
     /// `meta.project_id`.
     async fn discovery_run(&self, call: &Call) -> Result<Value, RpcError> {
@@ -689,7 +736,12 @@ impl EngineOps {
             .config_status(id, &project, &path, branches.as_deref())
             .await?;
         let discovery = self.discovery_state(id, &project, &path).await;
-        let next = crate::projects::next_action(undecided, &project)
+        // How many fields the latest discovery result still asks about (E17-01).
+        let questions = crate::discovery::run::latest(db, id, None)
+            .await
+            .map_err(db_error)?
+            .map(|v| v["requires_confirmation"].as_array().map_or(0, Vec::len));
+        let next = crate::projects::next_action(undecided, &project, questions)
             .map(|(id, available)| json!({ "id": id, "available": available }));
         Ok(json!({
             "project": project,
@@ -1540,6 +1592,7 @@ impl EngineOps {
             "project.add" => self.project_add(call).await,
             "discovery.run" => self.discovery_run(call).await,
             "discovery.change.dismiss" => self.discovery_change_dismiss(call).await,
+            "discovery.answers.save" => self.discovery_answers_save(call).await,
             "project.root.set" => self.project_root_set(call).await,
             "discovery.profile.get" => self.discovery_profile_get(call).await,
             "project.config.review" => self.project_config_review(call).await,
@@ -2914,7 +2967,7 @@ mod tests {
         let shop = ops.dispatch(&s, &get(&shop_id)).await.unwrap();
         assert_eq!(
             shop["next_action"],
-            json!({ "id": "analyse", "available": false })
+            json!({ "id": "analyse", "available": true })
         );
         let e = ops
             .dispatch(&s, &get("0190f6a0-0000-7000-8000-000000000999"))

@@ -9,7 +9,7 @@ import type { ProjectGetResult } from "@veltrix/ipc-types";
 import { CircleCheck, CircleX, GitBranch, ShieldAlert } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { RouterLink, useRoute } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import ProjectSettings from "@/components/projects/ProjectSettings.vue";
 import TrustPrompt from "@/components/projects/TrustPrompt.vue";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -24,6 +24,7 @@ import { useProjectsStore, type TrustInspection } from "@/stores/projects";
 
 const { t } = useI18n();
 const route = useRoute();
+const router = useRouter();
 const engineStore = useEngineStore();
 const projects = useProjectsStore();
 
@@ -93,7 +94,12 @@ const NEXT = {
   analyse: {
     get title() { return t("project.next.analyse.title"); },
     get description() { return t("project.next.analyse.description"); },
-    action: undefined,
+    get action() { return t("project.next.analyse.action"); },
+  },
+  review_discovery: {
+    get title() { return t("project.next.review_discovery.title"); },
+    get description() { return t("project.next.review_discovery.description"); },
+    get action() { return t("project.next.review_discovery.action"); },
   },
 } as const;
 
@@ -105,11 +111,18 @@ const next = computed(() => {
 });
 
 async function act() {
-  if (overview.value?.next_action?.id !== "review_trust" || !project.value) return;
+  const n = overview.value?.next_action?.id;
+  if (!project.value || !n) return;
   try {
-    asking.value = await projects.inspect(project.value.repository);
+    if (n === "review_trust") {
+      asking.value = await projects.inspect(project.value.repository);
+      return;
+    }
+    // Discovery (E14) analyses the project; the guided review shows the result (E17-01).
+    if (n === "analyse") await engine.call("discovery.run", {}, { project_id: id.value });
+    await router.push({ name: "discovery-review", params: { projectId: id.value } });
   } catch (e) {
-    toastError(e, t("projects.trust.failed"));
+    toastError(e, n === "review_trust" ? t("projects.trust.failed") : t("discovery.analyseFailed"));
   }
 }
 

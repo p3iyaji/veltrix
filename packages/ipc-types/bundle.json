@@ -488,6 +488,47 @@
         "explanation_id"
       ]
     },
+    "DiscoveryAnswersSaveInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "description": "The run answered (discovery.profile.get's run_id)."
+        },
+        "answers": {
+          "type": "object",
+          "description": "Field → its value; null for not needed.",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "run_id",
+        "answers"
+      ],
+      "description": "discovery.answers.save: input."
+    },
+    "DiscoveryAnswersSaveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "description": "The new profile version, which discovery.profile.get now returns."
+        },
+        "answered": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "run_id",
+        "answered"
+      ],
+      "description": "discovery.answers.save: result."
+    },
     "DiscoveryChangeDismissInput": {
       "type": "object",
       "additionalProperties": false,
@@ -1879,6 +1920,7 @@
         "DEPLOY_HEALTH_FAILED",
         "DEPLOY_POLICY_BLOCKED",
         "DEPLOY_RECOVERY_FAILED",
+        "DISCOVERY_ANSWERS_INCOMPLETE",
         "DISCOVERY_BUN_UNSUPPORTED",
         "DISCOVERY_CSRF_RENAMED",
         "DISCOVERY_NEXT_STANDALONE_MISSING",
@@ -2790,9 +2832,10 @@
                   "type": "string",
                   "enum": [
                     "review_trust",
-                    "analyse"
+                    "analyse",
+                    "review_discovery"
                   ],
-                  "description": "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it."
+                  "description": "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01)."
                 },
                 "available": {
                   "type": "boolean",
