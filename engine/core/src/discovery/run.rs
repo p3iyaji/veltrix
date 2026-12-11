@@ -185,6 +185,8 @@ pub fn discover_with(
     super::node::quality::propose(&found.facts, &mut profile);
     // Build, start, port and health, which use the package manager (E16-03).
     super::node::web::propose(&index, &mut profile);
+    // Existing Docker, CI and deploy files as hints, after the packs (E14-09).
+    super::hints::propose(&index, &mut profile);
     // Environment variables last: managed names follow the proposed services (E15-03).
     super::envvars::propose(&index, &mut profile);
     let mut mono = None;

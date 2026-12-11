@@ -14,6 +14,7 @@
 //! - [`envvars`]: environment variables and secrets for the environment skeletons (§12;
 //!   E15-03).
 //! - [`laravel`]: the Laravel pack's resolver: processes and services (§9.2–§9.3; E15-02).
+//! - [`hints`]: existing Dockerfiles, Compose, CI and deploy files as hints (§11; E14-09).
 //! - [`proxies`]: the trusted-proxies change and the CSRF rename warning (§9.2a; E15-08).
 //! - [`node`]: the Node.js package manager (§10.1; E16-01).
 //! - [`monorepo`]: workspaces and their app candidates (§8.4; E14-06).
@@ -25,6 +26,7 @@ pub mod detectors;
 pub mod env;
 pub mod envvars;
 pub mod formats;
+pub mod hints;
 pub mod hostile;
 pub mod index;
 pub mod laravel;

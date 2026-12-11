@@ -1,0 +1,92 @@
+{
+  "description": "An Express app with its own Dockerfile (root, unpinned base), a .dockerignore without the required exclusions, a Compose file with PostgreSQL and Redis, a GitHub workflow, and a Procfile worker: \u00a711's hints (Discovery Spec \u00a719.1).",
+  "fields": {
+    "app.language": "node",
+    "app.type": "server",
+    "build.dockerfile": "generated",
+    "build.dockerignore": {
+      "existing": true,
+      "missing": [
+        ".env*",
+        ".git",
+        "*.pem",
+        "*.key"
+      ]
+    },
+    "env.variables": {
+      "NODE_ENV": "production"
+    },
+    "framework": "express",
+    "hints.ci": [
+      {
+        "commands": [
+          "npm ci",
+          "npm test"
+        ],
+        "file": ".github/workflows/ci.yml"
+      }
+    ],
+    "hints.deployment": [
+      "Procfile"
+    ],
+    "hints.services": [
+      {
+        "engine": "postgresql",
+        "file": "docker-compose.yml",
+        "name": "db",
+        "version": "16"
+      },
+      {
+        "engine": "redis",
+        "file": "docker-compose.yml",
+        "name": "cache",
+        "version": "7"
+      }
+    ],
+    "package_managers.node": "npm",
+    "processes.web": {
+      "command": [
+        "node",
+        "server.js"
+      ],
+      "health_check": {
+        "path": "/healthz"
+      },
+      "port": 3000
+    },
+    "processes.workers": [
+      {
+        "command": [
+          "node",
+          "worker.js"
+        ],
+        "count": 1,
+        "name": "worker"
+      }
+    ],
+    "services": [
+      {
+        "engine": "postgresql",
+        "managed": true,
+        "name": "postgres",
+        "role": "primary_database"
+      },
+      {
+        "engine": "redis",
+        "managed": true,
+        "name": "redis",
+        "role": "cache"
+      }
+    ],
+    "tests.script": "test"
+  },
+  "ambiguous": [
+    "build.dockerfile",
+    "env.variables",
+    "processes.workers",
+    "services"
+  ],
+  "warnings": [],
+  "code_changes": [],
+  "known_wrong": {}
+}
