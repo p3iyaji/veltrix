@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/discovery.answers.save.json",
+  "title": "discovery.answers.save",
+  "description": "Saves the user's answers to a discovery run's questions, for the project in meta.project_id (required), as a new profile version: each answered field takes the answer with user provenance; the rest are accepted as proposed. Every field in the run's requires_confirmation must be answered (null means not needed). Re-runs keep the answers. Confirming, with the written files, is a later step (Discovery Spec \u00a715; E17-01).",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "description": "The run answered (discovery.profile.get's run_id)."
+        },
+        "answers": {
+          "type": "object",
+          "description": "Field \u2192 its value; null for not needed.",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "run_id",
+        "answers"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "description": "The new profile version, which discovery.profile.get now returns."
+        },
+        "answered": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "run_id",
+        "answered"
+      ]
+    }
+  }
+}

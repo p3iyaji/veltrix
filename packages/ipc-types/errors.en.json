@@ -138,6 +138,11 @@
       }
     },
     "discovery": {
+      "answers_incomplete": {
+        "title": "Some questions aren't answered",
+        "why": "Every question discovery asked needs an answer before the answers are saved.",
+        "fix": "Answer the questions listed, or mark them as not needed, then save again."
+      },
       "bun_unsupported": {
         "title": "Bun isn't supported yet",
         "why": "The project uses Bun (a bun.lock file or packageManager), which arrives in Release 2.",

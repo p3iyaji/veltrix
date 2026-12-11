@@ -99,6 +99,7 @@ export type KnownErrorCode =
   | "DEPLOY_HEALTH_FAILED"
   | "DEPLOY_POLICY_BLOCKED"
   | "DEPLOY_RECOVERY_FAILED"
+  | "DISCOVERY_ANSWERS_INCOMPLETE"
   | "DISCOVERY_BUN_UNSUPPORTED"
   | "DISCOVERY_CSRF_RENAMED"
   | "DISCOVERY_NEXT_STANDALONE_MISSING"
@@ -430,6 +431,37 @@ export interface ConfigFinding {
    * An unambiguous fix, when there is one.
    */
   fix?: {};
+}
+/**
+ * discovery.answers.save: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DiscoveryAnswersSaveInput".
+ */
+export interface DiscoveryAnswersSaveInput {
+  /**
+   * The run answered (discovery.profile.get's run_id).
+   */
+  run_id: string;
+  /**
+   * Field → its value; null for not needed.
+   */
+  answers: {
+    [k: string]: unknown | undefined;
+  };
+}
+/**
+ * discovery.answers.save: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DiscoveryAnswersSaveResult".
+ */
+export interface DiscoveryAnswersSaveResult {
+  /**
+   * The new profile version, which discovery.profile.get now returns.
+   */
+  run_id: string;
+  answered: number;
 }
 /**
  * discovery.change.dismiss: input.
@@ -1407,9 +1439,9 @@ export interface ProjectGetResult {
       };
   next_action: {
     /**
-     * review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it.
+     * review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01).
      */
-    id: "review_trust" | "analyse";
+    id: "review_trust" | "analyse" | "review_discovery";
     /**
      * false when the story that does it isn't built yet: say what's next without a button.
      */

@@ -132,6 +132,10 @@ export function createFakeEngine() {
   let deviceAuth = { supported: true, method: "local_authentication", reason: "" };
   const calls: { method: string; input: unknown; meta?: unknown }[] = [];
   const handlers = new Map<string, Set<Handler>>();
+  /** Discovery results by project (E17-01): set by discovery.run, or by a test. */
+  const profiles: Record<string, ReturnType<typeof sampleProfile>> = {};
+  /** The answers saved by discovery.answers.save, by project. */
+  const savedAnswers: Record<string, Record<string, unknown>> = {};
   const answers: Record<string, (input: never, meta?: { project_id?: string }) => unknown> = {
     "engine.status": () => ({
       state: "ready",
@@ -247,16 +251,42 @@ export function createFakeEngine() {
           behind: 0,
         },
         config: config[p.project_id] ?? { state: "missing" },
-        discovery: { state: "none" },
+        discovery: { state: profiles[p.project_id] ? "current" : "none" },
         next_action:
           p.status === "archived"
             ? null
             : i.trust === "undecided"
             ? { id: "review_trust", available: true }
-            : p.stack.language === null
-              ? { id: "analyse", available: false }
-              : null,
+            : !profiles[p.project_id]
+              ? p.stack.language === null
+                ? { id: "analyse", available: true }
+                : null
+              : profiles[p.project_id]!.requires_confirmation.length > 0
+                ? { id: "review_discovery", available: true }
+                : null,
       };
+    },
+    "discovery.run": (_input: never, meta?: { project_id?: string }) => {
+      const p = projectList.find((x) => x.project_id === meta?.project_id) ?? fail("PROJECT_NOT_FOUND");
+      profiles[p.project_id] = sampleProfile();
+      return { job_id: "0190f6a0-0000-7000-8000-0000000disc1", state: "queued", stream: "job/0190f6a0-0000-7000-8000-0000000disc1" };
+    },
+    "discovery.profile.get": (_input: never, meta?: { project_id?: string }) =>
+      profiles[meta?.project_id ?? ""] ?? fail("DISCOVERY_NOT_RUN"),
+    "discovery.answers.save": (input: { run_id: string; answers: Record<string, unknown> }, meta?: { project_id?: string }) => {
+      const id = meta?.project_id ?? "";
+      const profile = profiles[id] ?? fail("DISCOVERY_NOT_RUN");
+      const missing = profile.requires_confirmation.filter((k) => !(k in input.answers));
+      if (missing.length) fail("DISCOVERY_ANSWERS_INCOMPLETE");
+      savedAnswers[id] = input.answers;
+      for (const [k, v] of Object.entries(input.answers)) {
+        const f = profile.fields[k] as { value: unknown; provenance: string; requires_confirmation: boolean };
+        f.value = v;
+        f.provenance = "user";
+        f.requires_confirmation = false;
+      }
+      profile.requires_confirmation = [];
+      return { run_id: "0190f6a0-0000-7000-8000-0000000ans01", answered: Object.keys(input.answers).length };
     },
     "project.rename": (input: { name: string }, meta?: { project_id?: string }) => {
       const p = activeProject(meta);
@@ -378,6 +408,9 @@ export function createFakeEngine() {
     engine,
     calls,
     answers,
+    /** Discovery results by project, and the answers saved (E17-01). */
+    profiles,
+    savedAnswers,
     /** What settings.get answers (changed by settings.set). */
     settings,
     projects,
@@ -454,5 +487,61 @@ export function job(id: string, state: string, extra: Record<string, unknown> = 
     timeout_at: null,
     finished_at: null,
     ...extra,
+  };
+}
+
+const ev = (file: string, line: number) => ({ source: { file, pointer: null, line }, detector: "laravel.services@1.1.0" });
+
+/** A discovery result for a Laravel app (E17-01): settled fields, a database to choose, workers
+ *  and secrets to keep or skip, and a version to choose. */
+export function sampleProfile() {
+  const settled = (value: unknown) => ({
+    value, provenance: "detected", confidence: "high", because: [], candidates: [], requires_confirmation: false, reasons: [],
+  });
+  return {
+    run_id: "0190f6a0-0000-7000-8000-0000000disc1",
+    head: "a1b2c3d",
+    dirty: false,
+    versions: { engine: "0.1.0", packs: { core: "1.1.0", laravel: "1.1.0" }, catalogue: null },
+    summary: { language: "php", framework: "laravel", framework_version: "12.74.0", app_type: "server" },
+    fields: {
+      framework: settled("laravel"),
+      "package_managers.node": settled("npm"),
+      "tests.framework": settled("pest"),
+      "build.frontend.tool": settled("vite"),
+      "services.primary_database": {
+        value: null, provenance: "detected", confidence: "medium", because: [],
+        candidates: [
+          { value: "mysql", provenance: "detected", confidence: "medium", because: [ev(".env.example", 23)] },
+          { value: "sqlite", provenance: "detected", confidence: "low", because: [ev("config/database.php", 19)] },
+        ],
+        requires_confirmation: true, reasons: ["the files disagree about the database"],
+      },
+      "processes.workers": {
+        value: [{ name: "queue", command: ["php", "artisan", "queue:work", "--tries=3"], count: 1 }],
+        provenance: "inferred", confidence: "medium", because: [ev(".env.example", 12)], candidates: [],
+        requires_confirmation: true, reasons: ["QUEUE_CONNECTION=redis means a worker"],
+      },
+      "env.secrets": {
+        value: ["APP_KEY", "DB_PASSWORD"], provenance: "inferred", confidence: "medium", because: [ev(".env.example", 3)], candidates: [],
+        requires_confirmation: true, reasons: ["these become production secrets, set in the vault: confirm the list"],
+      },
+      "runtime.php.selected": {
+        value: "8.4", provenance: "default", confidence: "high", because: [],
+        candidates: [{ value: "8.3", provenance: "default", confidence: "high", because: [] }],
+        requires_confirmation: true, reasons: ["choose the PHP version"],
+      },
+    } as Record<string, unknown>,
+    requires_confirmation: ["services.primary_database", "processes.workers", "env.secrets", "runtime.php.selected"],
+    proposal: {},
+    code_changes: [],
+    warnings: [],
+    skipped: [],
+    index: { files: 10, total_size: 1000, categories: {}, languages: {}, manifests: [], lock_files: [], partial: null, too_large: [], links_outside: [] },
+    monorepo: null,
+    inputs: { fingerprint: "f" },
+    baseline: null,
+    changes: [],
+    dismissed: 0,
   };
 }

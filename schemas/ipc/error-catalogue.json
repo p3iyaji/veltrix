@@ -201,6 +201,14 @@
       "why": "Automatic recovery failed; manual steps are needed.",
       "fix": "Follow the steps on the deployment's page."
     },
+    "DISCOVERY_ANSWERS_INCOMPLETE": {
+      "rpc_code": -32602,
+      "retryable": false,
+      "explanation_id": "discovery.answers_incomplete",
+      "title": "Some questions aren't answered",
+      "why": "Every question discovery asked needs an answer before the answers are saved.",
+      "fix": "Answer the questions listed, or mark them as not needed, then save again."
+    },
     "DISCOVERY_BUN_UNSUPPORTED": {
       "rpc_code": -32000,
       "retryable": false,

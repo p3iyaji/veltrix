@@ -596,3 +596,130 @@ async fn staleness_compares_inputs_with_the_last_run() {
     );
     assert!(!running(&db, [3; 16]).await.unwrap());
 }
+
+#[tokio::test]
+async fn answers_are_saved_as_a_new_version_and_kept_by_re_runs() {
+    let t = TempDir::new("run-answers");
+    let r = app(&t);
+    let db = database(&t, &r).await;
+    let project = [3; 16];
+    let o = discover(
+        &r,
+        &r,
+        &detectors::built_in().unwrap(),
+        None,
+        &BTreeMap::new(),
+        later(),
+    )
+    .unwrap();
+    let run = result(
+        "0190f6a0-0000-7000-8000-000000000001",
+        &Repository::default(),
+        "0.1.0",
+        &BTreeMap::new(),
+        None,
+        &o,
+    );
+    store(
+        &db,
+        project,
+        [1; 16],
+        &run,
+        json!([]),
+        "2026-12-10T10:00:00.000Z".into(),
+    )
+    .await
+    .unwrap();
+    let asked: Vec<String> = run["requires_confirmation"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect();
+    assert!(!asked.is_empty(), "the test app asks something");
+    let now = || "2026-12-10T10:01:00.000Z".to_owned();
+
+    // Every question needs an answer.
+    match save_answers(
+        &db,
+        project,
+        [1; 16],
+        serde_json::Map::new(),
+        [7; 16],
+        now(),
+    )
+    .await
+    {
+        Err(AnswerError::Missing(m)) => assert_eq!(m, asked),
+        other => panic!("{other:?}"),
+    }
+    // Only fields the run has.
+    let mut wrong = serde_json::Map::new();
+    wrong.insert("no.such.field".into(), json!(1));
+    assert!(matches!(
+        save_answers(&db, project, [1; 16], wrong, [7; 16], now()).await,
+        Err(AnswerError::UnknownField(f)) if f == "no.such.field"
+    ));
+    // Only runs of this project.
+    assert!(matches!(
+        save_answers(
+            &db,
+            [9; 16],
+            [1; 16],
+            serde_json::Map::new(),
+            [7; 16],
+            now()
+        )
+        .await,
+        Err(AnswerError::NotFound)
+    ));
+
+    // Answer each question: the first candidate if there is one, else "not needed".
+    let mut given = serde_json::Map::new();
+    for k in &asked {
+        let f = &run["fields"][k];
+        let v = f["candidates"][0]["value"].clone();
+        given.insert(k.clone(), if v.is_null() { f["value"].clone() } else { v });
+    }
+    let saved = save_answers(&db, project, [1; 16], given.clone(), [7; 16], now())
+        .await
+        .unwrap();
+    assert_eq!(saved["answered"], asked.len());
+    let latest_v = latest(&db, project, None).await.unwrap().unwrap();
+    assert_eq!(latest_v["run_id"], saved["run_id"]);
+    assert_eq!(latest_v["requires_confirmation"], json!([]));
+    for k in &asked {
+        assert_eq!(latest_v["fields"][k]["provenance"], "user", "{k}");
+        assert_eq!(latest_v["fields"][k]["value"], given[k], "{k}");
+    }
+    // The run itself is unchanged (proposals are frozen).
+    assert_eq!(
+        latest(&db, project, Some([1; 16])).await.unwrap(),
+        Some(run.clone())
+    );
+
+    // A re-run keeps the answers.
+    let previous = answers(&db, project).await.unwrap();
+    assert_eq!(previous.len(), asked.len());
+    let again = discover(
+        &r,
+        &r,
+        &detectors::built_in().unwrap(),
+        None,
+        &previous,
+        later(),
+    )
+    .unwrap();
+    let again = result(
+        "again",
+        &Repository::default(),
+        "0.1.0",
+        &BTreeMap::new(),
+        None,
+        &again,
+    );
+    for k in previous.keys() {
+        assert_eq!(again["fields"][k]["provenance"], "user", "{k}");
+        assert_eq!(again["fields"][k]["value"], previous[k], "{k}");
+    }
+}

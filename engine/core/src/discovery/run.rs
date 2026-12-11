@@ -564,6 +564,130 @@ pub async fn latest(
         .await
 }
 
+/// Why answers couldn't be saved.
+#[derive(Debug)]
+pub enum AnswerError {
+    /// No such run for the project.
+    NotFound,
+    /// An answer names a field the run doesn't have.
+    UnknownField(String),
+    /// Fields that need an answer and didn't get one.
+    Missing(Vec<String>),
+    Db(DbError),
+}
+
+impl From<DbError> for AnswerError {
+    fn from(e: DbError) -> Self {
+        AnswerError::Db(e)
+    }
+}
+
+/// The user's answers to a run's questions (Discovery Spec §15; E17-01, owner decisions
+/// 2026-12-10), kept as a new profile version: the run's result with each answered field set to
+/// the answer, `user` provenance, high confidence and nothing left to confirm. Unanswered
+/// fields are accepted as proposed. Every field the run asks about must be answered (`null`
+/// means "not needed").
+///
+/// The version isn't *confirmed*: `confirmed_at` and the written files' hash are set together,
+/// once, when E17-03 writes the files. Re-runs keep the answers ([`answers`]).
+pub async fn save_answers(
+    database: &Database,
+    project: [u8; 16],
+    run: [u8; 16],
+    answers: serde_json::Map<String, Value>,
+    id: [u8; 16],
+    now: String,
+) -> Result<Value, AnswerError> {
+    database
+        .write(move |tx| {
+            let row: Option<(String, String)> = tx
+                .query_row(
+                    "SELECT facts, proposal FROM project_profile_versions
+                     WHERE project_id = ?1 AND id = ?2",
+                    params![project.as_slice(), run.as_slice()],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let Some((facts, proposal)) = row else {
+                return Ok(Err(AnswerError::NotFound));
+            };
+            let mut result: Value = serde_json::from_str(&proposal).unwrap_or(Value::Null);
+            let Some(fields) = result["fields"].as_object_mut() else {
+                return Ok(Err(AnswerError::NotFound));
+            };
+            if let Some(unknown) = answers.keys().find(|k| !fields.contains_key(*k)) {
+                return Ok(Err(AnswerError::UnknownField(unknown.clone())));
+            }
+            let missing: Vec<String> = fields
+                .iter()
+                .filter(|(k, f)| f["requires_confirmation"] == true && !answers.contains_key(*k))
+                .map(|(k, _)| k.clone())
+                .collect();
+            if !missing.is_empty() {
+                return Ok(Err(AnswerError::Missing(missing)));
+            }
+            for (k, v) in &answers {
+                if let Some(f) = fields.get_mut(k) {
+                    f["value"] = v.clone();
+                    f["provenance"] = json!("user");
+                    f["confidence"] = json!("high");
+                    f["requires_confirmation"] = json!(false);
+                    f["reasons"] = json!([]);
+                }
+            }
+            let id_text = crate::ipc::secret::uuid_string(&id);
+            result["run_id"] = json!(id_text);
+            result["requires_confirmation"] = json!([]);
+            tx.execute(
+                "INSERT INTO project_profile_versions
+                   (id, project_id, job_id, head_sha, dirty, engine_version, pack_versions,
+                    catalogue_version, facts, proposal, requires_confirmation, created_at)
+                 SELECT ?1, project_id, job_id, head_sha, dirty, engine_version, pack_versions,
+                        catalogue_version, ?2, ?3, '[]', ?4
+                 FROM project_profile_versions WHERE id = ?5",
+                params![
+                    id.as_slice(),
+                    facts,
+                    result.to_string(),
+                    now,
+                    run.as_slice()
+                ],
+            )?;
+            Ok(Ok(json!({ "run_id": id_text, "answered": answers.len() })))
+        })
+        .await?
+}
+
+/// The user's own values (`user` provenance) in the project's latest profile version: what a
+/// re-run keeps (E17-01).
+pub async fn answers(
+    database: &Database,
+    project: [u8; 16],
+) -> Result<BTreeMap<String, Value>, DbError> {
+    database
+        .read(move |c| {
+            let text: Option<String> = c
+                .query_row(
+                    "SELECT proposal FROM project_profile_versions WHERE project_id = ?1
+                     ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                    [project.as_slice()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let v: Value = text
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or(Value::Null);
+            Ok(v["fields"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(_, f)| f["provenance"] == "user")
+                .map(|(k, f)| (k.clone(), f["value"].clone()))
+                .collect())
+        })
+        .await
+}
+
 /// What re-discovery compares with (§16; owner decision 2026-12-10): the latest confirmed
 /// profile's values when there is one (`true`), else the latest run's (`false`).
 pub async fn baseline(
@@ -873,13 +997,15 @@ impl JobRunner for DiscoveryRunner {
                 .map_err(internal)?
                 .map(|(c, _)| c)
                 .unwrap_or_default();
+            // The user's answers stand in every re-run (E17-01).
+            let previous = answers(&database, project_id).await.map_err(internal)?;
             let outcome = tokio::task::spawn_blocking(move || {
                 discover_with(
                     &top,
                     &dir,
                     &detectors,
                     runtimes.as_ref(),
-                    &BTreeMap::new(),
+                    &previous,
                     &cache,
                     deadline,
                 )
