@@ -15,7 +15,18 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import EvidenceLink from "@/components/veltrix/EvidenceLink.vue";
 import { engine } from "@/ipc";
-import { groups as groupQuestions, initialAnswer, summary, words, type Group, type Question } from "@/lib/discovery";
+import DiscoveryFieldTable from "@/components/discovery/DiscoveryFieldTable.vue";
+import { useMode } from "@/composables/useMode";
+import {
+  advancedAnswers,
+  groups as groupQuestions,
+  initialAnswer,
+  summary,
+  unanswered,
+  words,
+  type Group,
+  type Question,
+} from "@/lib/discovery";
 import { toastError } from "@/lib/errors";
 import { useEngineStore } from "@/stores/engine";
 
@@ -33,6 +44,12 @@ const saving = ref(false);
 /** Each field's answer, as the index of its choice ("0", "1", …) or "keep" / "none". */
 const picked = ref<Record<string, string>>({});
 let timer: ReturnType<typeof setTimeout> | undefined;
+// Advanced mode shows every field in a table instead (E17-02).
+const mode = useMode(id);
+const advanced = computed(() => mode.mode.value === "advanced");
+/** The advanced table's edits: field → value. */
+const edits = ref<Record<string, unknown>>({});
+const missing = computed(() => (profile.value ? unanswered(profile.value, edits.value) : []));
 
 /** Discovery is still working: a run started, or one is going. */
 const analysing = computed(() => {
@@ -53,6 +70,7 @@ async function load() {
     profile.value = await engine.call("discovery.profile.get", {}, { project_id: id.value });
     error.value = undefined;
     step.value = 0;
+    edits.value = {};
     picked.value = Object.fromEntries(
       groups.value.flatMap((g) => g.questions.map((q) => [q.field, start(q)])),
     );
@@ -158,12 +176,22 @@ async function next() {
     step.value += 1;
     return;
   }
+  await save(answers());
+}
+
+/** Saves the advanced table: every edit, and every asked field with its current value. */
+async function saveAdvanced() {
+  if (!profile.value || missing.value.length) return;
+  await save(advancedAnswers(profile.value, edits.value));
+}
+
+async function save(given: Record<string, unknown>) {
   if (!profile.value) return;
   saving.value = true;
   try {
     await engine.call(
       "discovery.answers.save",
-      { run_id: profile.value.run_id, answers: answers() },
+      { run_id: profile.value.run_id, answers: given },
       { project_id: id.value },
     );
     toast.success(t("discovery.saved"));
@@ -256,8 +284,37 @@ async function next() {
         </p>
       </section>
 
+      <section
+        v-if="advanced"
+        class="flex flex-col gap-4"
+        data-section="table"
+      >
+        <DiscoveryFieldTable
+          :profile="profile"
+          :edits="edits"
+          :missing="missing"
+          @edit="(field, value) => (edits = { ...edits, [field]: value })"
+          @revert="(field) => { const { [field]: _, ...rest } = edits; edits = rest; }"
+        />
+        <p
+          v-if="missing.length"
+          role="alert"
+          class="text-danger"
+          data-section="missing"
+        >
+          {{ t("discovery.table.needAnswers", { fields: missing.join(", ") }) }}
+        </p>
+        <div class="flex justify-end">
+          <Button
+            :disabled="saving || missing.length > 0"
+            @click="saveAdvanced"
+          >
+            {{ t("discovery.save") }}
+          </Button>
+        </div>
+      </section>
       <p
-        v-if="!groups.length"
+        v-else-if="!groups.length"
         data-section="nothing"
         class="text-fg-secondary"
       >
@@ -356,7 +413,7 @@ async function next() {
       </section>
 
       <div
-        v-if="groups.length"
+        v-if="!advanced && groups.length"
         class="flex justify-end gap-2"
       >
         <Button

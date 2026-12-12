@@ -158,3 +158,91 @@ export function summary(profile: Profile): string[] {
   }
   return out;
 }
+
+// The advanced field table (UX S-05; E17-02, owner decisions 2026-12-10).
+
+/** Values a field can only take (the configuration schemas' enums). */
+export const OPTIONS: Record<string, string[]> = {
+  "app.language": ["php", "node"],
+  "app.type": ["server", "ssr", "static"],
+  framework: [
+    "laravel", "php-generic", "express", "fastify", "nestjs", "koa", "node-generic", "nextjs", "nuxt",
+    "vite-static", "astro-static", "static-generic",
+  ],
+  "package_managers.node": ["npm", "pnpm", "yarn"],
+  "package_managers.php": ["composer"],
+  "services.primary_database": ["mysql", "mariadb", "pgsql", "sqlite"],
+  "queue.connection": ["sync", "database", "redis", "sqs", "beanstalkd"],
+};
+
+export type Editor = "select" | "text" | "number" | "json";
+
+/** How a field's value is edited: a select for candidates or fixed options, text or number
+ *  for simple values, JSON for lists and records. */
+export function editorFor(field: string, f: Field): Editor {
+  const value = f.value as unknown;
+  if (typeof value === "object" && value !== null) return "json";
+  if (f.candidates.length > 0 || OPTIONS[field]) return "select";
+  if (typeof value === "number") return "number";
+  if (typeof value === "boolean") return "select";
+  return "text";
+}
+
+/** The select's options: the proposal, the candidates, then the fixed options, without repeats. */
+export function selectOptions(field: string, f: Field): { value: unknown; label: string }[] {
+  const out: { value: unknown; label: string }[] = [];
+  const add = (v: unknown) => {
+    if (v === null || v === undefined || out.some((o) => same(o.value, v))) return;
+    out.push({ value: v, label: words(v) });
+  };
+  add(f.value as unknown);
+  for (const c of f.candidates) add(c.value);
+  for (const o of OPTIONS[field] ?? []) add(o);
+  if (typeof (f.value as unknown) === "boolean") {
+    add(true);
+    add(false);
+  }
+  return out;
+}
+
+/** An edit's text as a value, or an error message key when it can't be one. */
+export function parseEdit(editor: Editor, text: string): { value: unknown } | { error: "json" | "number" } {
+  if (editor === "number") {
+    const n = Number(text);
+    return text.trim() !== "" && Number.isFinite(n) ? { value: n } : { error: "number" };
+  }
+  if (editor === "json") {
+    try {
+      return { value: JSON.parse(text) as unknown };
+    } catch {
+      return { error: "json" };
+    }
+  }
+  return { value: text.trim() === "" ? null : text };
+}
+
+/** The value to edit, as text. */
+export function editText(editor: Editor, value: unknown): string {
+  if (editor === "json") return JSON.stringify(value ?? null, null, 2);
+  if (value === null || value === undefined) return "";
+  return String(value);
+}
+
+/** Fields discovery asks about whose answer is still missing: no value, and choices to pick from. */
+export function unanswered(profile: Profile, edits: Record<string, unknown>): string[] {
+  return profile.requires_confirmation.filter((k) => {
+    const f = profile.fields[k];
+    if (!f) return false;
+    const v = k in edits ? edits[k] : (f.value as unknown);
+    return v === null && f.candidates.length > 0;
+  });
+}
+
+/** What saving sends: every edit, and every asked field with its current value. */
+export function advancedAnswers(profile: Profile, edits: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...edits };
+  for (const k of profile.requires_confirmation) {
+    if (!(k in out) && profile.fields[k]) out[k] = profile.fields[k]!.value as unknown;
+  }
+  return out;
+}
