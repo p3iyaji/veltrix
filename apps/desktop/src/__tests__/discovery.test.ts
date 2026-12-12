@@ -5,7 +5,19 @@ import axe from "axe-core";
 import { createPinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, type Router } from "vue-router";
-import { groupOf, groups, question, summary, words, type Profile } from "../lib/discovery";
+import {
+  advancedAnswers,
+  editorFor,
+  groupOf,
+  groups,
+  parseEdit,
+  question,
+  selectOptions,
+  summary,
+  unanswered,
+  words,
+  type Profile,
+} from "../lib/discovery";
 import { createFakeEngine, sampleProfile, settle, type FakeEngine } from "./fakeEngine";
 
 let fake: FakeEngine;
@@ -162,6 +174,111 @@ describe("the review", () => {
     fake.profiles[id] = sampleProfile();
     await open(`/projects/${id}/discovery`);
     button("Continue").click();
+    await flushPromises();
+    const r = await axe.run(document.body, { rules: { region: { enabled: false } } });
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
+  });
+});
+
+describe("the advanced table's rules (E17-02)", () => {
+  const p = sampleProfile() as unknown as Profile;
+
+  it("picks an editor by type and lists a select's options once each", () => {
+    expect(editorFor("services.primary_database", p.fields["services.primary_database"]!)).toBe("select");
+    expect(editorFor("processes.workers", p.fields["processes.workers"]!)).toBe("json");
+    expect(editorFor("framework", p.fields.framework!)).toBe("select");
+    expect(editorFor("tests.framework", p.fields["tests.framework"]!)).toBe("text");
+    expect(selectOptions("services.primary_database", p.fields["services.primary_database"]!).map((o) => o.label))
+      .toEqual(["mysql", "sqlite", "mariadb", "pgsql"]);
+  });
+
+  it("parses edits, refusing what isn't valid", () => {
+    expect(parseEdit("json", "[1, 2]")).toEqual({ value: [1, 2] });
+    expect(parseEdit("json", "[1,")).toEqual({ error: "json" });
+    expect(parseEdit("number", "3001")).toEqual({ value: 3001 });
+    expect(parseEdit("number", "x")).toEqual({ error: "number" });
+    expect(parseEdit("text", "  ")).toEqual({ value: null });
+  });
+
+  it("needs a choice where the files suggest some, and saves edits with the asked fields", () => {
+    expect(unanswered(p, {})).toEqual(["services.primary_database"]);
+    expect(unanswered(p, { "services.primary_database": "mysql" })).toEqual([]);
+    const a = advancedAnswers(p, { "services.primary_database": "mysql", "tests.framework": "phpunit" });
+    expect(Object.keys(a).sort()).toEqual(
+      ["env.secrets", "processes.workers", "runtime.php.selected", "services.primary_database", "tests.framework"],
+    );
+    expect(a["runtime.php.selected"]).toBe("8.4");
+  });
+});
+
+describe("the advanced review", () => {
+  it("shows every field, explains it, edits it and saves", async () => {
+    fake.settings.mode = "advanced";
+    const id = project("/work/shop");
+    fake.profiles[id] = sampleProfile();
+    await open(`/projects/${id}/discovery`);
+
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-row]")].map((r) => r.dataset.row);
+    expect(rows).toEqual([...rows].sort());
+    expect(rows).toContain("framework");
+    expect(document.querySelector("[data-group]")).toBeNull();
+    // The database needs an answer: saving waits for it.
+    expect($("[data-row='services.primary_database'] [data-flag=missing]")).not.toBeNull();
+    expect(text("[data-section=missing]")).toContain("services.primary_database");
+    expect(button("Save answers").disabled).toBe(true);
+
+    // Why? shows the evidence, the rule, the candidates and the reasons.
+    $<HTMLButtonElement>("[aria-label='Why services.primary_database?']")!.click();
+    await flushPromises();
+    const why = text("[data-why='services.primary_database']");
+    expect(why).toContain(".env.example:23");
+    expect(why).toContain("read by laravel.services@1.1.0");
+    expect(why).toContain("the files disagree about the database");
+
+    // Pick the database.
+    $<HTMLButtonElement>("[aria-label='Edit services.primary_database']")!.click();
+    await flushPromises();
+    const select = $<HTMLSelectElement>("[data-editor='services.primary_database'] select")!;
+    select.value = "0";
+    select.dispatchEvent(new Event("change"));
+    button("Apply").click();
+    await flushPromises();
+    expect(text("[data-row='services.primary_database'] [data-value]")).toBe("mysql");
+    expect($("[data-row='services.primary_database'] [data-flag=edited]")).not.toBeNull();
+    expect(button("Save answers").disabled).toBe(false);
+
+    // Edit the workers as JSON: bad JSON is refused, good JSON applied.
+    $<HTMLButtonElement>("[aria-label='Edit processes.workers']")!.click();
+    await flushPromises();
+    const box = $<HTMLTextAreaElement>("[data-editor='processes.workers'] textarea")!;
+    box.value = "[{";
+    box.dispatchEvent(new Event("input"));
+    button("Apply").click();
+    await flushPromises();
+    expect(text("[data-editor='processes.workers'] [role=alert]")).toBe("That isn't valid JSON.");
+    box.value = '[{"name":"mail","command":["php","artisan","queue:work","--queue=mail"],"count":2}]';
+    box.dispatchEvent(new Event("input"));
+    button("Apply").click();
+    await flushPromises();
+
+    button("Save answers").click();
+    await settled();
+    expect(fake.savedAnswers[id]).toEqual({
+      "services.primary_database": "mysql",
+      "processes.workers": [{ name: "mail", command: ["php", "artisan", "queue:work", "--queue=mail"], count: 2 }],
+      "env.secrets": ["APP_KEY", "DB_PASSWORD"],
+      "runtime.php.selected": "8.4",
+    });
+    expect(router.currentRoute.value.name).toBe("project");
+  });
+
+  it("has no accessibility violations", async () => {
+    fake.settings.mode = "advanced";
+    const id = project("/work/shop");
+    fake.profiles[id] = sampleProfile();
+    await open(`/projects/${id}/discovery`);
+    $<HTMLButtonElement>("[aria-label='Why services.primary_database?']")!.click();
+    $<HTMLButtonElement>("[aria-label='Edit processes.workers']")!.click();
     await flushPromises();
     const r = await axe.run(document.body, { rules: { region: { enabled: false } } });
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);

@@ -880,7 +880,7 @@
     "save": "Save answers",
     "keep": "Keep as proposed",
     "notNeeded": "Not needed",
-    "advancedHint": "To change a value in detail, switch this project to advanced mode.",
+    "advancedHint": "To change a value in detail, switch this project to advanced mode: it shows every field in a table.",
     "group": {
       "which_app": "Which app",
       "your_app": "Your app",
@@ -918,6 +918,44 @@
       "env_from_source": "Names the code uses that no settings file lists",
       "php_extensions_implied": "PHP extensions its settings need",
       "php_extensions": "PHP extensions"
+    },
+    "table": {
+      "caption": "Every field discovery proposes, with where it comes from",
+      "field": "Field",
+      "value": "Value",
+      "source": "From",
+      "confidenceTitle": "Confidence",
+      "actions": "Actions",
+      "provenance": {
+        "detected": "Your files",
+        "inferred": "Inferred",
+        "default": "Default",
+        "user": "You"
+      },
+      "confidence": {
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low"
+      },
+      "asked": "asked",
+      "missing": "needs an answer",
+      "edited": "edited",
+      "empty": "(none)",
+      "why": "Why?",
+      "whyFor": "Why {field}?",
+      "edit": "Edit",
+      "editFor": "Edit {field}",
+      "revert": "Undo",
+      "revertFor": "Undo the edit to {field}",
+      "noEvidence": "No file says this: it's VELTRIX's default.",
+      "rule": "read by {rule}",
+      "candidates": "Other values the files suggest",
+      "editLabel": "New value for {field}",
+      "apply": "Apply",
+      "cancel": "Cancel",
+      "badJson": "That isn't valid JSON.",
+      "badNumber": "That isn't a number.",
+      "needAnswers": "These need an answer before saving: {fields}."
     }
   }
 }
