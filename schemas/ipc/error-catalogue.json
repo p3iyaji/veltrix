@@ -385,6 +385,14 @@
       "why": "Git reported an error; the details show its message.",
       "fix": "Check the message, fix the repository if needed, then try again."
     },
+    "GIT_IDENTITY_MISSING": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "git.identity_missing",
+      "title": "Git doesn't know who you are",
+      "why": "Commits record an author name and email, and Git has none set for this repository.",
+      "fix": "Set them with git config --global user.name and user.email (or without --global for this repository only), then commit again. Your files are already written."
+    },
     "GIT_INVALID_PATH": {
       "rpc_code": -32000,
       "retryable": false,

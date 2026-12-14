@@ -36,6 +36,8 @@ import type {
   GenerateApplyResult,
   GeneratePreviewInput,
   GeneratePreviewResult,
+  GitCommitInput,
+  GitCommitResult,
   JobCancelInput,
   JobCancelResult,
   JobGetInput,
@@ -122,6 +124,7 @@ export const METHODS = {
   "events.unsubscribe": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "generate.apply": {"since":"1.0","class":"repo-write","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
   "generate.preview": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "git.commit": {"since":"1.0","class":"repo-write","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
   "job.cancel": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -176,6 +179,7 @@ export interface MethodTypes {
   "events.unsubscribe": { input: EventsUnsubscribeInput; result: EventsUnsubscribeResult };
   "generate.apply": { input: GenerateApplyInput; result: GenerateApplyResult };
   "generate.preview": { input: GeneratePreviewInput; result: GeneratePreviewResult };
+  "git.commit": { input: GitCommitInput; result: GitCommitResult };
   "job.cancel": { input: JobCancelInput; result: JobCancelResult };
   "job.get": { input: JobGetInput; result: JobGetResult };
   "job.list": { input: JobListInput; result: JobListResult };

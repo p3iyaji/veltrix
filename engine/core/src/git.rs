@@ -20,6 +20,7 @@
 //! `doctor` (E03-08) will re-run the same detection.
 
 pub mod cli;
+pub mod commit;
 pub mod trust;
 pub mod worktree;
 

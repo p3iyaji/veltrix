@@ -323,8 +323,89 @@ describe("the files review (E17-03)", () => {
     expect(call.skip_changes).toEqual(["laravel.trust_proxies"]);
     expect(call.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(toasts.success).toHaveBeenCalledWith("1 file(s) written");
+    // The commit offer (E17-04); "Not now" goes back to the project.
+    expect(text("[data-section=commit]")).toContain("Commit these changes?");
+    button("Not now").click();
+    await settled();
+    expect(fake.commits[id]).toBeUndefined();
     expect(router.currentRoute.value.name).toBe("project");
     expect(text("[data-section=next]")).not.toContain("Write your project's files");
+  });
+});
+
+describe("the commit offer (E17-04)", () => {
+  function answeredProject() {
+    const id = project("/work/shop");
+    const p = sampleProfile();
+    p.requires_confirmation = [];
+    fake.profiles[id] = p;
+    return id;
+  }
+
+  async function write(id: string) {
+    await open(`/projects/${id}/files`);
+    button("Confirm and write").click();
+    await settled();
+  }
+
+  it("commits only the files just written, with the edited message", async () => {
+    const id = answeredProject();
+    await write(id);
+    const shown = [...document.querySelectorAll("[data-section=commit] li")].map((li) => li.textContent?.trim());
+    expect(shown).toContain(".veltrix/project.json");
+    const box = $<HTMLTextAreaElement>("#files-commit-message")!;
+    expect(box.value).toBe("Add VELTRIX configuration");
+    box.value = "Add VELTRIX files";
+    box.dispatchEvent(new Event("input"));
+    await flushPromises();
+    button("Commit").click();
+    await settled();
+    const call = fake.commits[id]![0]!;
+    expect(call.message).toBe("Add VELTRIX files");
+    expect(call.paths).toContain(".veltrix/project.json");
+    expect(call.paths).toEqual(shown);
+    expect(call.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(toasts.success).toHaveBeenCalledWith("Committed 0123456");
+    expect(router.currentRoute.value.name).toBe("project");
+  });
+
+  it("can't commit an empty message", async () => {
+    const id = answeredProject();
+    await write(id);
+    const box = $<HTMLTextAreaElement>("#files-commit-message")!;
+    box.value = "   ";
+    box.dispatchEvent(new Event("input"));
+    await flushPromises();
+    expect(button("Commit").disabled).toBe(true);
+  });
+
+  it("explains a failed commit and stays on the offer", async () => {
+    const id = answeredProject();
+    fake.commitFails[id] = "GIT_IDENTITY_MISSING";
+    await write(id);
+    button("Commit").click();
+    await settled();
+    expect(router.currentRoute.value.name).toBe("files-review");
+    expect(text("[data-section=commit]")).toContain("Git doesn't know who you are");
+  });
+
+  it("explains instead of committing in an untrusted repository", async () => {
+    const id = answeredProject();
+    fake.commitOffer[id] = "untrusted";
+    await write(id);
+    expect(text("[data-section=commit-not-offered]")).toContain("Git settings aren't trusted");
+    expect($("#files-commit-message")).toBeNull();
+    button("Done").click();
+    await settled();
+    expect(fake.commits[id]).toBeUndefined();
+    expect(router.currentRoute.value.name).toBe("project");
+  });
+
+  it("has no accessibility violations", async () => {
+    const id = answeredProject();
+    await write(id);
+    const r = await axe.run(document.body, { rules: { region: { enabled: false } } });
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
   });
 
   it("has no accessibility violations", async () => {

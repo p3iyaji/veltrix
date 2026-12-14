@@ -493,6 +493,25 @@ impl GitCommand {
         self
     }
 
+    /// `<option><value>` as a single argument, before `--end-of-options`: `option` is written by
+    /// engine code and ends in `=` (`--message=`), so Git reads a user's `value` only as that
+    /// option's value, whatever it starts with. NUL can't be passed and is refused.
+    pub fn option_value(mut self, option: &'static str, value: &str) -> Result<Self, GitError> {
+        assert!(
+            option.starts_with("--") && option.ends_with('='),
+            "an option with a value is written --name="
+        );
+        assert!(
+            !self.end_of_options && !self.dashdash,
+            "options come before revisions and paths"
+        );
+        if value.contains('\0') {
+            return Err(GitError::Failed(format!("{option} can't contain NUL")));
+        }
+        self.args.push(format!("{option}{value}").into());
+        Ok(self)
+    }
+
     /// A path the engine chose (under its data directory, never from a user), after
     /// `--end-of-options`.
     pub fn engine_path(mut self, path: &Path) -> Self {

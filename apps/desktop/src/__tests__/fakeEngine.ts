@@ -139,6 +139,11 @@ export function createFakeEngine() {
   /** Projects whose files were written (generate.apply), and what each apply was asked. */
   const confirmed = new Set<string>();
   const applied: Record<string, { run_id: string; skip_changes?: string[]; key?: string }[]> = {};
+  /** What generate.apply offers for committing, by project (E17-04; "ready" when unset). */
+  const commitOffer: Record<string, "ready" | "untrusted" | "unavailable"> = {};
+  /** git.commit calls by project, and the error code a project's commit fails with. */
+  const commits: Record<string, { message: string; paths: string[]; key?: string }[]> = {};
+  const commitFails: Record<string, string> = {};
   const answers: Record<string, (input: never, meta?: { project_id?: string }) => unknown> = {
     "engine.status": () => ({
       state: "ready",
@@ -305,7 +310,19 @@ export function createFakeEngine() {
       const written = samplePreview(input.run_id)
         .files.filter((f) => (f.status === "new" || f.status === "changed") && !(f.change && input.skip_changes?.includes(f.change)))
         .map((f) => f.path);
-      return { written, skipped: [], config_hash: "abc" };
+      return {
+        written,
+        skipped: [],
+        config_hash: "abc",
+        commit_offer: { state: commitOffer[id] ?? "ready", message: "Add VELTRIX configuration" },
+      };
+    },
+    "git.commit": (input: { message: string; paths: string[] }, meta?: { project_id?: string; idempotency_key?: string }) => {
+      const id = meta?.project_id ?? "";
+      const code = commitFails[id];
+      if (code) fail(code);
+      (commits[id] ??= []).push({ ...input, key: meta?.idempotency_key });
+      return { sha: "0123456789abcdef0123456789abcdef01234567" };
     },
     "project.rename": (input: { name: string }, meta?: { project_id?: string }) => {
       const p = activeProject(meta);
@@ -432,6 +449,10 @@ export function createFakeEngine() {
     savedAnswers,
     /** generate.apply calls by project (E17-03). */
     applied,
+    /** The commit offer, git.commit calls and failures by project (E17-04). */
+    commitOffer,
+    commits,
+    commitFails,
     /** What settings.get answers (changed by settings.set). */
     settings,
     projects,
