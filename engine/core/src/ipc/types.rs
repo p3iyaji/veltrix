@@ -2780,6 +2780,8 @@ pub enum KnownErrorCode {
     AuthInvalidToken,
     #[serde(rename = "AUTH_PEER_MISMATCH")]
     AuthPeerMismatch,
+    #[serde(rename = "CACHE_IN_USE")]
+    CacheInUse,
     #[serde(rename = "CATALOGUE_INVALID")]
     CatalogueInvalid,
     #[serde(rename = "CATALOGUE_IO")]
@@ -3002,6 +3004,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::AuthClientNotAllowed => f.write_str("AUTH_CLIENT_NOT_ALLOWED"),
             Self::AuthInvalidToken => f.write_str("AUTH_INVALID_TOKEN"),
             Self::AuthPeerMismatch => f.write_str("AUTH_PEER_MISMATCH"),
+            Self::CacheInUse => f.write_str("CACHE_IN_USE"),
             Self::CatalogueInvalid => f.write_str("CATALOGUE_INVALID"),
             Self::CatalogueIo => f.write_str("CATALOGUE_IO"),
             Self::CatalogueRollback => f.write_str("CATALOGUE_ROLLBACK"),
@@ -3122,6 +3125,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "AUTH_CLIENT_NOT_ALLOWED" => Ok(Self::AuthClientNotAllowed),
             "AUTH_INVALID_TOKEN" => Ok(Self::AuthInvalidToken),
             "AUTH_PEER_MISMATCH" => Ok(Self::AuthPeerMismatch),
+            "CACHE_IN_USE" => Ok(Self::CacheInUse),
             "CATALOGUE_INVALID" => Ok(Self::CatalogueInvalid),
             "CATALOGUE_IO" => Ok(Self::CatalogueIo),
             "CATALOGUE_ROLLBACK" => Ok(Self::CatalogueRollback),
@@ -3994,6 +3998,19 @@ pub struct ProjectArchiveInput {}
 #[serde(deny_unknown_fields)]
 pub struct ProjectArchiveResult {
     pub project: Project,
+}
+#[doc = "project.caches.clear: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectCachesClearInput {}
+#[doc = "project.caches.clear: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectCachesClearResult {
+    #[doc = "Derived job images removed."]
+    pub images: u64,
+    #[doc = "Cache volumes removed."]
+    pub volumes: u64,
 }
 #[doc = "project.config.approve: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

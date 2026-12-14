@@ -80,6 +80,7 @@ mod tests {
             "ENGINE_",
             "AUDIT_",
             "DISCOVERY_",
+            "CACHE_",
         ];
         // Environment variables can share a code prefix (GIT_, DB_, SSH_) but aren't error codes.
         let not_codes = [

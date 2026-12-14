@@ -2130,6 +2130,7 @@
         "AUTH_CLIENT_NOT_ALLOWED",
         "AUTH_INVALID_TOKEN",
         "AUTH_PEER_MISMATCH",
+        "CACHE_IN_USE",
         "CATALOGUE_INVALID",
         "CATALOGUE_IO",
         "CATALOGUE_ROLLBACK",
@@ -2734,6 +2735,33 @@
         "project"
       ],
       "description": "project.archive: result."
+    },
+    "ProjectCachesClearInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "project.caches.clear: input."
+    },
+    "ProjectCachesClearResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "volumes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Cache volumes removed."
+        },
+        "images": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Derived job images removed."
+        }
+      },
+      "required": [
+        "volumes",
+        "images"
+      ],
+      "description": "project.caches.clear: result."
     },
     "ProjectConfigApproveInput": {
       "type": "object",

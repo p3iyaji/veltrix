@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.caches.clear.json",
+  "title": "project.caches.clear",
+  "description": "Clear caches for the project in meta.project_id (required): removes its package cache volumes (Composer, npm, pnpm, Yarn) and every derived job image, which are shared and rebuilt when next needed (Engine Spec §11.4; E18-03). While a container uses one of the volumes nothing is removed (CACHE_IN_USE); without a container runtime, RUNTIME_NOT_FOUND.",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "volumes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Cache volumes removed."
+        },
+        "images": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Derived job images removed."
+        }
+      },
+      "required": [
+        "volumes",
+        "images"
+      ]
+    }
+  }
+}

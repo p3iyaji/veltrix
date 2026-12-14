@@ -850,6 +850,14 @@
       "title": "Triggers and concurrency",
       "none": "What starts a pipeline run, and how many run at once, come with pipelines."
     },
+    "caches": {
+      "title": "Caches",
+      "help": "Runs keep this project's package downloads (Composer, npm, pnpm, Yarn) and the PHP job images VELTRIX builds, so later runs are faster. Clearing them frees disk space; the next run downloads and builds again.",
+      "clear": "Clear caches",
+      "confirm": "Remove this project's package caches and all PHP job images? The next run will be slower while they're rebuilt.",
+      "cleared": "Caches cleared: {volumes} cache(s) and {images} job image(s) removed",
+      "failed": "The caches couldn't be cleared"
+    },
     "danger": "Archive",
     "archiveHelp": "Archiving hides the project from the list. Nothing is deleted, in VELTRIX or in the folder, and you can restore it.",
     "archive": "Archive project",

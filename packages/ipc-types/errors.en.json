@@ -24,6 +24,13 @@
         "fix": "No action needed: the connection was refused. If you didn't expect this, check for unknown software running on this computer."
       }
     },
+    "cache": {
+      "in_use": {
+        "title": "The caches are in use",
+        "why": "A run of this project is using its package caches, so they can't be removed now.",
+        "fix": "Try again when the run has finished. Nothing was removed."
+      }
+    },
     "catalogue": {
       "invalid": {
         "title": "That catalogue bundle is damaged or incomplete",
