@@ -156,7 +156,7 @@ describe("the review", () => {
       "env.secrets": null,
     });
     expect(toasts.success).toHaveBeenCalledWith("Answers saved");
-    expect(router.currentRoute.value.name).toBe("project");
+    expect(router.currentRoute.value.name).toBe("files-review");
   });
 
   it("has nothing to ask when everything was found", async () => {
@@ -269,7 +269,7 @@ describe("the advanced review", () => {
       "env.secrets": ["APP_KEY", "DB_PASSWORD"],
       "runtime.php.selected": "8.4",
     });
-    expect(router.currentRoute.value.name).toBe("project");
+    expect(router.currentRoute.value.name).toBe("files-review");
   });
 
   it("has no accessibility violations", async () => {
@@ -280,6 +280,56 @@ describe("the advanced review", () => {
     $<HTMLButtonElement>("[aria-label='Why services.primary_database?']")!.click();
     $<HTMLButtonElement>("[aria-label='Edit processes.workers']")!.click();
     await flushPromises();
+    const r = await axe.run(document.body, { rules: { region: { enabled: false } } });
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
+  });
+});
+
+describe("the files review (E17-03)", () => {
+  function answeredProject() {
+    const id = project("/work/shop");
+    const p = sampleProfile();
+    p.requires_confirmation = [];
+    fake.profiles[id] = p;
+    return id;
+  }
+
+  it("is the next action once the answers are saved", async () => {
+    const id = answeredProject();
+    await open(`/projects/${id}`);
+    expect(text("[data-section=next]")).toContain("Write your project's files");
+    button("Review files…").click();
+    await settled();
+    expect(router.currentRoute.value.name).toBe("files-review");
+  });
+
+  it("shows what will be written, what waits and what's left alone, then writes", async () => {
+    const id = answeredProject();
+    await open(`/projects/${id}/files`);
+    expect(text("[data-section=writes]")).toContain(".veltrix/project.json");
+    expect(text("[data-file='.veltrix/project.json']")).toContain("+{}");
+    expect(text("[data-section=waiting]")).toContain(".veltrix/dependencies.json: needs the catalogue");
+    expect(text("[data-section=left-alone]")).toContain("Dockerfile: Dockerfile is your own file");
+    expect(text("[data-section=unchanged]")).toBe("1 file(s) already up to date.");
+
+    // Untick the code change, then confirm.
+    const box = $<HTMLInputElement>("[data-change='laravel.trust_proxies']")!;
+    expect(box.checked).toBe(true);
+    box.click();
+    await flushPromises();
+    button("Confirm and write").click();
+    await settled();
+    const call = fake.applied[id]![0]!;
+    expect(call.skip_changes).toEqual(["laravel.trust_proxies"]);
+    expect(call.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(toasts.success).toHaveBeenCalledWith("1 file(s) written");
+    expect(router.currentRoute.value.name).toBe("project");
+    expect(text("[data-section=next]")).not.toContain("Write your project's files");
+  });
+
+  it("has no accessibility violations", async () => {
+    const id = answeredProject();
+    await open(`/projects/${id}/files`);
     const r = await axe.run(document.body, { rules: { region: { enabled: false } } });
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
   });

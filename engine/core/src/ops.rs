@@ -481,6 +481,144 @@ impl EngineOps {
         }
     }
 
+    /// The project's folder, name and slug, its latest answered discovery result, and the plan
+    /// for its files (E17-03).
+    async fn generation_plan(
+        &self,
+        project_id: [u8; 16],
+    ) -> Result<(std::path::PathBuf, Value, crate::generate::Plan), RpcError> {
+        let db = self.database()?;
+        let project = crate::projects::get_one(db, project_id)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
+        let result = crate::discovery::run::latest(db, project_id, None)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| {
+                RpcError::veltrix(
+                    "DISCOVERY_NOT_RUN",
+                    "discovery hasn't run for this project yet",
+                    json!({}),
+                )
+            })?;
+        let asked: Vec<Value> = result["requires_confirmation"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        if !asked.is_empty() {
+            return Err(RpcError::veltrix(
+                "DISCOVERY_ANSWERS_INCOMPLETE",
+                format!("{} question(s) aren't answered", asked.len()),
+                json!({ "fields": asked }),
+            ));
+        }
+        let dir = std::path::PathBuf::from(project["path"].as_str().unwrap_or_default());
+        let catalogue = crate::catalogue::head(db)
+            .await
+            .map_err(db_error)?
+            .and_then(|h| crate::generate::Catalogue::load(&h.path, &h.version));
+        let lock: Option<Value> = std::fs::read(dir.join(".veltrix/templates.lock"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok());
+        let name = project["name"].as_str().unwrap_or_default().to_owned();
+        let slug = project["slug"].as_str().unwrap_or_default().to_owned();
+        let plan = crate::generate::plan(
+            &dir,
+            &name,
+            &slug,
+            &result,
+            catalogue.as_ref(),
+            lock.as_ref(),
+        );
+        Ok((dir, result, plan))
+    }
+
+    /// `generate.preview` (Discovery Spec §14; FR-25; E17-03): what confirming the project's
+    /// latest answered discovery result would write, as diffs.
+    async fn generate_preview(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let (_, result, plan) = self.generation_plan(project).await?;
+        Ok(json!({
+            "run_id": result["run_id"],
+            "ready": plan.findings.is_empty(),
+            "findings": plan.findings,
+            "files": plan.items.iter().map(crate::generate::Item::json).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// `generate.apply {run_id, skip_changes}` (E17-03): writes the files, then confirms the
+    /// discovery result with the configuration hash of what's now in `.veltrix/`.
+    async fn generate_apply(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let run = call
+            .input
+            .get("run_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let skip: Vec<String> = call
+            .input
+            .get("skip_changes")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect();
+        let (dir, result, plan) = self.generation_plan(project).await?;
+        if result["run_id"] != run {
+            return Err(RpcError::veltrix(
+                "DISCOVERY_RESULT_CHANGED",
+                "discovery's result changed since the preview",
+                json!({}),
+            ));
+        }
+        if !plan.findings.is_empty() {
+            return Err(RpcError::veltrix(
+                "VALIDATION_CONFIG_INVALID",
+                "the files to write aren't valid yet",
+                json!({ "findings": plan.findings }),
+            ));
+        }
+        let (written, skipped) = crate::generate::apply(&dir, &plan, &skip).map_err(|e| {
+            RpcError::veltrix(
+                "PROJECT_FOLDER_NOT_FOUND",
+                format!("the files couldn't be written: {e}"),
+                json!({}),
+            )
+        })?;
+        let hash = crate::config::drift::read_folder(&dir)
+            .ok()
+            .flatten()
+            .map(|f| crate::config::drift::config_hash(&f.files))
+            .unwrap_or_default();
+        let run_bytes = crate::ipc::secret::parse_uuid(&run)
+            .ok_or_else(|| invalid_params("run_id must be a UUID"))?;
+        let db = self.database()?;
+        crate::discovery::run::confirm(
+            db,
+            project,
+            run_bytes,
+            hash.clone(),
+            crate::catalogue::now(),
+        )
+        .await
+        .map_err(db_error)?;
+        let skipped: Vec<Value> = skipped
+            .into_iter()
+            .map(|(path, reason)| json!({ "path": path, "reason": reason }))
+            .collect();
+        let mut event = AuditEvent::new(
+            "generate.apply",
+            json!({ "written": written, "skipped": skipped.len(), "config_hash": hash }),
+        );
+        event.project_id = Some(project);
+        db.write(move |tx| audit::record(tx, &event))
+            .await
+            .map_err(db_error)?;
+        Ok(json!({ "written": written, "skipped": skipped, "config_hash": hash }))
+    }
+
     /// `discovery.run` (Discovery Spec §3; E14-05): a discovery job for the project in
     /// `meta.project_id`.
     async fn discovery_run(&self, call: &Call) -> Result<Value, RpcError> {
@@ -736,11 +874,11 @@ impl EngineOps {
             .config_status(id, &project, &path, branches.as_deref())
             .await?;
         let discovery = self.discovery_state(id, &project, &path).await;
-        // How many fields the latest discovery result still asks about (E17-01).
-        let questions = crate::discovery::run::latest(db, id, None)
+        // The latest discovery result: questions left, and whether it's confirmed (E17-01/03).
+        let questions = crate::discovery::run::state(db, id)
             .await
             .map_err(db_error)?
-            .map(|v| v["requires_confirmation"].as_array().map_or(0, Vec::len));
+            .map(|(_, n, confirmed)| (n, confirmed));
         let next = crate::projects::next_action(undecided, &project, questions)
             .map(|(id, available)| json!({ "id": id, "available": available }));
         Ok(json!({
@@ -1593,6 +1731,8 @@ impl EngineOps {
             "discovery.run" => self.discovery_run(call).await,
             "discovery.change.dismiss" => self.discovery_change_dismiss(call).await,
             "discovery.answers.save" => self.discovery_answers_save(call).await,
+            "generate.preview" => self.generate_preview(call).await,
+            "generate.apply" => self.generate_apply(call).await,
             "project.root.set" => self.project_root_set(call).await,
             "discovery.profile.get" => self.discovery_profile_get(call).await,
             "project.config.review" => self.project_config_review(call).await,

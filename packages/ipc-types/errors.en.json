@@ -188,6 +188,11 @@
         "why": "The project has more files than discovery reads, or it ran out of time.",
         "fix": "Check the proposed fields carefully, or analyse a smaller folder (for example the app in a monorepo)."
       },
+      "result_changed": {
+        "title": "Discovery's result changed",
+        "why": "The project was analysed again, or answers were saved, after these files were previewed.",
+        "fix": "Review the files again, then confirm."
+      },
       "trust_proxies_missing": {
         "title": "Laravel doesn't trust the proxy",
         "why": "VELTRIX puts its edge proxy in front of the app. Until Laravel trusts it, the app builds http:// URLs, thinks requests aren't secure, and sees the proxy's address instead of each visitor's.",

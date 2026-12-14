@@ -195,7 +195,8 @@ async function save(given: Record<string, unknown>) {
       { project_id: id.value },
     );
     toast.success(t("discovery.saved"));
-    await router.push({ name: "project", params: { projectId: id.value } });
+    // Next: preview and write the files (E17-03).
+    await router.push({ name: "files-review", params: { projectId: id.value } });
   } catch (e) {
     toastError(e, t("discovery.saveFailed"));
   } finally {

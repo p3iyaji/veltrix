@@ -1529,6 +1529,168 @@
       "properties": {},
       "description": "events.unsubscribe: result."
     },
+    "GenerateApplyInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "skip_changes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "description": "generate.apply: input."
+    },
+    "GenerateApplyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "written": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "reason"
+            ]
+          }
+        },
+        "config_hash": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "written",
+        "skipped",
+        "config_hash"
+      ],
+      "description": "generate.apply: result."
+    },
+    "GeneratePreviewInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "generate.preview: input."
+    },
+    "GeneratePreviewResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "ready": {
+          "type": "boolean",
+          "description": "Whether nothing stops confirming."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "config",
+                  "generated",
+                  "code"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "new",
+                  "changed",
+                  "unchanged",
+                  "waiting",
+                  "edited",
+                  "theirs",
+                  "stale"
+                ]
+              },
+              "diff": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "change": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "For a proposed code change: its ID, for skip_changes."
+              }
+            },
+            "required": [
+              "path",
+              "kind",
+              "status",
+              "diff",
+              "reason",
+              "change"
+            ]
+          }
+        }
+      },
+      "required": [
+        "run_id",
+        "ready",
+        "findings",
+        "files"
+      ],
+      "description": "generate.preview: result."
+    },
     "GitStatus": {
       "type": "object",
       "additionalProperties": false,
@@ -1930,6 +2092,7 @@
         "DISCOVERY_NO_LOCKFILE",
         "DISCOVERY_OCTANE_UNSUPPORTED",
         "DISCOVERY_PARTIAL",
+        "DISCOVERY_RESULT_CHANGED",
         "DISCOVERY_TRUST_PROXIES_MISSING",
         "DISCOVERY_UNSUPPORTED",
         "ENGINE_DRAINING",
@@ -2833,9 +2996,10 @@
                   "enum": [
                     "review_trust",
                     "analyse",
-                    "review_discovery"
+                    "review_discovery",
+                    "write_files"
                   ],
-                  "description": "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01)."
+                  "description": "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01). write_files: the answers are saved; the files wait to be previewed and written (E17-03)."
                 },
                 "available": {
                   "type": "boolean",

@@ -251,12 +251,13 @@ pub async fn get_one(database: &Database, id: [u8; 16]) -> Result<Option<Value>,
 
 /// The one suggested next step for a project (UX P1; E11-03, owner decisions 2026-12-09):
 /// `(id, available)`. `available` is false when the story that does it isn't built yet, so
-/// the page says what's next without offering a button. `questions` is how many fields the
-/// latest discovery result still asks about, `None` if discovery has never run (E17-01).
+/// the page says what's next without offering a button. `discovery` is the latest discovery
+/// result's questions left and whether it's confirmed, `None` if discovery has never run
+/// (E17-01, E17-03).
 pub fn next_action(
     undecided_trust: bool,
     project: &Value,
-    questions: Option<usize>,
+    discovery: Option<(usize, bool)>,
 ) -> Option<(&'static str, bool)> {
     // An archived project has nothing to do until it's restored.
     if project["status"] == "archived" {
@@ -265,12 +266,13 @@ pub fn next_action(
     if undecided_trust {
         return Some(("review_trust", true));
     }
-    match questions {
-        // Discovery analyses the project (E14), and the guided review asks what it couldn't
-        // tell (E17-01).
+    match discovery {
+        // Discovery (E14) analyses the project; the guided review asks what it couldn't tell
+        // (E17-01); then the files are previewed and written (E17-03).
         None => Some(("analyse", true)),
-        Some(n) if n > 0 => Some(("review_discovery", true)),
-        Some(_) => None,
+        Some((n, _)) if n > 0 => Some(("review_discovery", true)),
+        Some((_, false)) => Some(("write_files", true)),
+        Some((_, true)) => None,
     }
 }
 
@@ -678,10 +680,14 @@ mod tests {
         assert_eq!(next_action(true, &bare, None), Some(("review_trust", true)));
         assert_eq!(next_action(false, &bare, None), Some(("analyse", true)));
         assert_eq!(
-            next_action(false, &known, Some(3)),
+            next_action(false, &known, Some((0, false))),
+            Some(("write_files", true))
+        );
+        assert_eq!(next_action(false, &known, Some((0, true))), None);
+        assert_eq!(
+            next_action(false, &known, Some((3, false))),
             Some(("review_discovery", true))
         );
-        assert_eq!(next_action(false, &known, Some(0)), None);
     }
 
     #[test]

@@ -16,6 +16,7 @@ pub mod confirm;
 pub mod db;
 pub mod discovery;
 pub mod events;
+pub mod generate;
 pub mod git;
 pub mod hardening;
 pub mod idempotency;

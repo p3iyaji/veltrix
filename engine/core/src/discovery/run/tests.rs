@@ -723,3 +723,74 @@ async fn answers_are_saved_as_a_new_version_and_kept_by_re_runs() {
         assert_eq!(again["fields"][k]["value"], previous[k], "{k}");
     }
 }
+
+#[tokio::test]
+async fn a_version_is_confirmed_once_with_its_files_hash() {
+    let t = TempDir::new("run-confirm");
+    let r = app(&t);
+    let db = database(&t, &r).await;
+    let project = [3; 16];
+    assert_eq!(state(&db, project).await.unwrap(), None);
+    let o = discover(
+        &r,
+        &r,
+        &detectors::built_in().unwrap(),
+        None,
+        &BTreeMap::new(),
+        later(),
+    )
+    .unwrap();
+    let mut run = result(
+        "0190f6a0-0000-7000-8000-000000000001",
+        &Repository::default(),
+        "0.1.0",
+        &BTreeMap::new(),
+        None,
+        &o,
+    );
+    run["requires_confirmation"] = json!([]);
+    store(
+        &db,
+        project,
+        [1; 16],
+        &run,
+        json!([]),
+        "2026-12-14T10:00:00.000Z".into(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        state(&db, project).await.unwrap(),
+        Some(([1; 16], 0, false))
+    );
+    assert!(
+        confirm(
+            &db,
+            project,
+            [1; 16],
+            "abc".into(),
+            "2026-12-14T10:01:00.000Z".into()
+        )
+        .await
+        .unwrap()
+    );
+    assert_eq!(state(&db, project).await.unwrap(), Some(([1; 16], 0, true)));
+    // Once only: a second confirmation changes nothing.
+    assert!(
+        !confirm(
+            &db,
+            project,
+            [1; 16],
+            "def".into(),
+            "2026-12-14T10:02:00.000Z".into()
+        )
+        .await
+        .unwrap()
+    );
+    // Not another project's.
+    assert!(
+        !confirm(&db, [9; 16], [1; 16], "x".into(), "t".into())
+            .await
+            .unwrap()
+    );
+}

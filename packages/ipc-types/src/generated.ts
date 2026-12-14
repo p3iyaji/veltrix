@@ -109,6 +109,7 @@ export type KnownErrorCode =
   | "DISCOVERY_NO_LOCKFILE"
   | "DISCOVERY_OCTANE_UNSUPPORTED"
   | "DISCOVERY_PARTIAL"
+  | "DISCOVERY_RESULT_CHANGED"
   | "DISCOVERY_TRUST_PROXIES_MISSING"
   | "DISCOVERY_UNSUPPORTED"
   | "ENGINE_DRAINING"
@@ -916,6 +917,62 @@ export interface EventsUnsubscribeInput {
  */
 export interface EventsUnsubscribeResult {}
 /**
+ * generate.apply: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GenerateApplyInput".
+ */
+export interface GenerateApplyInput {
+  run_id: string;
+  skip_changes?: string[];
+}
+/**
+ * generate.apply: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GenerateApplyResult".
+ */
+export interface GenerateApplyResult {
+  written: string[];
+  skipped: {
+    path: string;
+    reason: string;
+  }[];
+  config_hash: string;
+}
+/**
+ * generate.preview: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GeneratePreviewInput".
+ */
+export interface GeneratePreviewInput {}
+/**
+ * generate.preview: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GeneratePreviewResult".
+ */
+export interface GeneratePreviewResult {
+  run_id: string;
+  /**
+   * Whether nothing stops confirming.
+   */
+  ready: boolean;
+  findings: string[];
+  files: {
+    path: string;
+    kind: "config" | "generated" | "code";
+    status: "new" | "changed" | "unchanged" | "waiting" | "edited" | "theirs" | "stale";
+    diff: string | null;
+    reason: string | null;
+    /**
+     * For a proposed code change: its ID, for skip_changes.
+     */
+    change: string | null;
+  }[];
+}
+/**
  * A job record (Engine Spec §6.1).
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -1439,9 +1496,9 @@ export interface ProjectGetResult {
       };
   next_action: {
     /**
-     * review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01).
+     * review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01). write_files: the answers are saved; the files wait to be previewed and written (E17-03).
      */
-    id: "review_trust" | "analyse" | "review_discovery";
+    id: "review_trust" | "analyse" | "review_discovery" | "write_files";
     /**
      * false when the story that does it isn't built yet: say what's next without a button.
      */

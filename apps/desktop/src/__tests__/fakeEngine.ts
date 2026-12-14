@@ -136,6 +136,9 @@ export function createFakeEngine() {
   const profiles: Record<string, ReturnType<typeof sampleProfile>> = {};
   /** The answers saved by discovery.answers.save, by project. */
   const savedAnswers: Record<string, Record<string, unknown>> = {};
+  /** Projects whose files were written (generate.apply), and what each apply was asked. */
+  const confirmed = new Set<string>();
+  const applied: Record<string, { run_id: string; skip_changes?: string[]; key?: string }[]> = {};
   const answers: Record<string, (input: never, meta?: { project_id?: string }) => unknown> = {
     "engine.status": () => ({
       state: "ready",
@@ -263,7 +266,9 @@ export function createFakeEngine() {
                 : null
               : profiles[p.project_id]!.requires_confirmation.length > 0
                 ? { id: "review_discovery", available: true }
-                : null,
+                : confirmed.has(p.project_id)
+                  ? null
+                  : { id: "write_files", available: true },
       };
     },
     "discovery.run": (_input: never, meta?: { project_id?: string }) => {
@@ -287,6 +292,20 @@ export function createFakeEngine() {
       }
       profile.requires_confirmation = [];
       return { run_id: "0190f6a0-0000-7000-8000-0000000ans01", answered: Object.keys(input.answers).length };
+    },
+    "generate.preview": (_input: never, meta?: { project_id?: string }) => {
+      const profile = profiles[meta?.project_id ?? ""] ?? fail("DISCOVERY_NOT_RUN");
+      if (profile.requires_confirmation.length) fail("DISCOVERY_ANSWERS_INCOMPLETE");
+      return samplePreview(profile.run_id);
+    },
+    "generate.apply": (input: { run_id: string; skip_changes?: string[] }, meta?: { project_id?: string; idempotency_key?: string }) => {
+      const id = meta?.project_id ?? "";
+      (applied[id] ??= []).push({ ...input, key: meta?.idempotency_key });
+      confirmed.add(id);
+      const written = samplePreview(input.run_id)
+        .files.filter((f) => (f.status === "new" || f.status === "changed") && !(f.change && input.skip_changes?.includes(f.change)))
+        .map((f) => f.path);
+      return { written, skipped: [], config_hash: "abc" };
     },
     "project.rename": (input: { name: string }, meta?: { project_id?: string }) => {
       const p = activeProject(meta);
@@ -411,6 +430,8 @@ export function createFakeEngine() {
     /** Discovery results by project, and the answers saved (E17-01). */
     profiles,
     savedAnswers,
+    /** generate.apply calls by project (E17-03). */
+    applied,
     /** What settings.get answers (changed by settings.set). */
     settings,
     projects,
@@ -543,5 +564,22 @@ export function sampleProfile() {
     baseline: null,
     changes: [],
     dismissed: 0,
+  };
+}
+
+/** What generate.preview answers (E17-03): a written config file, a proposed code change,
+ *  files waiting for the catalogue, one left alone, one up to date. */
+export function samplePreview(run_id: string) {
+  return {
+    run_id,
+    ready: true,
+    findings: [] as string[],
+    files: [
+      { path: ".veltrix/project.json", kind: "config", status: "new", diff: "--- a/.veltrix/project.json\n+++ b/.veltrix/project.json\n@@ -0,0 +1,1 @@\n+{}\n", reason: null, change: null },
+      { path: "bootstrap/app.php", kind: "code", status: "changed", diff: "+        $middleware->trustProxies(at: '*');\n", reason: null, change: "laravel.trust_proxies" },
+      { path: ".veltrix/dependencies.json", kind: "config", status: "waiting", diff: null, reason: "needs the catalogue, which isn't installed yet", change: null },
+      { path: "Dockerfile", kind: "generated", status: "theirs", diff: null, reason: "Dockerfile is your own file: VELTRIX doesn't replace it.", change: null },
+      { path: ".dockerignore", kind: "generated", status: "unchanged", diff: null, reason: null, change: null },
+    ] as { path: string; kind: string; status: string; diff: string | null; reason: string | null; change: string | null }[],
   };
 }

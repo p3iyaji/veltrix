@@ -263,9 +263,10 @@
                   "enum": [
                     "review_trust",
                     "analyse",
-                    "review_discovery"
+                    "review_discovery",
+                    "write_files"
                   ],
-                  "description": "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01)."
+                  "description": "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01). write_files: the answers are saved; the files wait to be previewed and written (E17-03)."
                 },
                 "available": {
                   "type": "boolean",
