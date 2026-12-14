@@ -1581,12 +1581,34 @@
         },
         "config_hash": {
           "type": "string"
+        },
+        "commit_offer": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Whether the written files can be committed from VELTRIX (E17-04): ready in a trusted repository, untrusted when the repository's Git settings aren't trusted, unavailable when Git can't read it; with the suggested message.",
+          "properties": {
+            "state": {
+              "enum": [
+                "ready",
+                "untrusted",
+                "unavailable"
+              ]
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "message"
+          ]
         }
       },
       "required": [
         "written",
         "skipped",
-        "config_hash"
+        "config_hash",
+        "commit_offer"
       ],
       "description": "generate.apply: result."
     },
@@ -1690,6 +1712,53 @@
         "files"
       ],
       "description": "generate.preview: result."
+    },
+    "GitCommitInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        }
+      },
+      "required": [
+        "message",
+        "paths"
+      ],
+      "description": "git.commit: input."
+    },
+    "GitCommitResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sha": {
+          "description": "The new commit; null when none of the paths had changes.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "sha"
+      ],
+      "description": "git.commit: result."
     },
     "GitStatus": {
       "type": "object",
@@ -2105,6 +2174,7 @@
         "GIT_CONFIG_CHANGED",
         "GIT_CONFLICT",
         "GIT_FAILED",
+        "GIT_IDENTITY_MISSING",
         "GIT_INVALID_PATH",
         "GIT_INVALID_REF",
         "GIT_NOT_A_REPOSITORY",

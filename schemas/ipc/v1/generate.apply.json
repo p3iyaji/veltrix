@@ -63,12 +63,34 @@
         },
         "config_hash": {
           "type": "string"
+        },
+        "commit_offer": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Whether the written files can be committed from VELTRIX (E17-04): ready in a trusted repository, untrusted when the repository's Git settings aren't trusted, unavailable when Git can't read it; with the suggested message.",
+          "properties": {
+            "state": {
+              "enum": [
+                "ready",
+                "untrusted",
+                "unavailable"
+              ]
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "message"
+          ]
         }
       },
       "required": [
         "written",
         "skipped",
-        "config_hash"
+        "config_hash",
+        "commit_offer"
       ]
     }
   }

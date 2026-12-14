@@ -49,6 +49,18 @@ pub struct EngineOps {
 /// Most records `audit.list` returns at once.
 pub const AUDIT_LIST_MAX: u32 = 500;
 
+/// The commit messages VELTRIX suggests for its files (E17-04).
+const ADD_MESSAGE: &str = "Add VELTRIX configuration";
+const UPDATE_MESSAGE: &str = "Update VELTRIX configuration";
+
+/// The project in `id`, archived or not.
+async fn project_row(db: &Database, id: [u8; 16]) -> Result<Value, RpcError> {
+    crate::projects::get_one(db, id)
+        .await
+        .map_err(db_error)?
+        .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))
+}
+
 fn invalid_params(message: &str) -> RpcError {
     RpcError::protocol(code::INVALID_PARAMS, "PROTOCOL_INVALID_PARAMS", message)
 }
@@ -616,7 +628,117 @@ impl EngineOps {
         db.write(move |tx| audit::record(tx, &event))
             .await
             .map_err(db_error)?;
-        Ok(json!({ "written": written, "skipped": skipped, "config_hash": hash }))
+        let commit_offer = self.commit_offer(&project_row(db, project).await?).await;
+        Ok(json!({
+            "written": written,
+            "skipped": skipped,
+            "config_hash": hash,
+            "commit_offer": commit_offer,
+        }))
+    }
+
+    /// Whether the files just written can be committed from VELTRIX (E17-04, owner decisions
+    /// 2026-12-14): `ready` in a trusted repository, `untrusted` otherwise (the user commits
+    /// them, or trusts the repository), `unavailable` when Git can't read it. The message
+    /// suggested is *Add* before `.veltrix/` was ever committed, *Update* after.
+    async fn commit_offer(&self, project: &Value) -> Value {
+        use crate::git::cli::{RepoPath, Rev, Trust};
+        let unavailable = json!({ "state": "unavailable", "message": ADD_MESSAGE });
+        let Ok(cli) = self.git_cli() else {
+            return unavailable;
+        };
+        let Ok(db) = self.database() else {
+            return unavailable;
+        };
+        let repository =
+            std::path::PathBuf::from(project["repository"].as_str().unwrap_or_default());
+        let Ok((repo, _)) = trust::open(&cli, db, &repository).await else {
+            return unavailable;
+        };
+        let root = project["root"].as_str().unwrap_or(".");
+        let folder = if root == "." {
+            ".veltrix".to_owned()
+        } else {
+            format!("{root}/.veltrix")
+        };
+        let token = crate::cancel::CancelToken::new();
+        let committed = match RepoPath::new(&folder) {
+            Ok(folder) => cli
+                .log(&repo, &Rev::Head, Some(&folder), 1, &token)
+                .await
+                .map(|c| !c.is_empty())
+                .unwrap_or(false),
+            Err(_) => false,
+        };
+        json!({
+            "state": if *repo.trust() == Trust::Full { "ready" } else { "untrusted" },
+            "message": if committed { UPDATE_MESSAGE } else { ADD_MESSAGE },
+        })
+    }
+
+    /// `git.commit {message, paths}` (PRD §13.8 rule 2; E17-04, owner decisions 2026-12-14):
+    /// commits only `paths` (relative to the project's folder) in the project's repository,
+    /// with the user's message and the `Veltrix-Generated: true` trailer. The repository's
+    /// hooks run; an untrusted repository is refused.
+    async fn git_commit(&self, call: &Call) -> Result<Value, RpcError> {
+        use crate::git::cli::RepoPath;
+        use crate::git::commit::{self, CommitError};
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let project = project_row(db, id).await?;
+        let message = call
+            .input
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let root = project["root"].as_str().unwrap_or(".");
+        let mut paths = Vec::new();
+        for p in call
+            .input
+            .get("paths")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let p = p.as_str().unwrap_or_default();
+            if p.split(['/', '\\'])
+                .any(|part| part.eq_ignore_ascii_case(".git"))
+            {
+                return Err(crate::git::cli::GitError::InvalidPath(format!(
+                    "{p:?} is inside Git's own folder"
+                ))
+                .into());
+            }
+            let full = if root == "." {
+                p.to_owned()
+            } else {
+                format!("{root}/{p}")
+            };
+            paths.push(RepoPath::new(&full)?);
+        }
+        let cli = self.git_cli()?;
+        let repository =
+            std::path::PathBuf::from(project["repository"].as_str().unwrap_or_default());
+        let (repo, _) = trust::open(&cli, db, &repository).await?;
+        let token = crate::cancel::CancelToken::new();
+        let sha = match commit::commit(&cli, &repo, &paths, message, &token).await {
+            Ok(sha) => sha,
+            Err(CommitError::Git(e)) => return Err(e.into()),
+            Err(CommitError::Identity(m)) => {
+                return Err(RpcError::veltrix("GIT_IDENTITY_MISSING", m, json!({})));
+            }
+            Err(CommitError::Message(m)) => return Err(invalid_params(&m)),
+        };
+        let sha = sha.map(|s| s.as_str().to_owned());
+        if let Some(sha) = &sha {
+            let mut event =
+                AuditEvent::new("git.commit", json!({ "sha": sha, "files": paths.len() }));
+            event.project_id = Some(id);
+            db.write(move |tx| audit::record(tx, &event))
+                .await
+                .map_err(db_error)?;
+        }
+        Ok(json!({ "sha": sha }))
     }
 
     /// `discovery.run` (Discovery Spec §3; E14-05): a discovery job for the project in
@@ -1733,6 +1855,7 @@ impl EngineOps {
             "discovery.answers.save" => self.discovery_answers_save(call).await,
             "generate.preview" => self.generate_preview(call).await,
             "generate.apply" => self.generate_apply(call).await,
+            "git.commit" => self.git_commit(call).await,
             "project.root.set" => self.project_root_set(call).await,
             "discovery.profile.get" => self.discovery_profile_get(call).await,
             "project.config.review" => self.project_config_review(call).await,
@@ -2566,6 +2689,151 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn git_commit_commits_the_written_files_and_offers_add_then_update() {
+        use crate::git::cli::{Repo, Trust};
+        let t = crate::test_support::TempDir::new("ops-commit");
+        let git = match crate::git::detect(&crate::git::Search::system()).await {
+            crate::git::Detection::Ready(g) => g,
+            other => panic!("tests need Git 2.34+: {other:?}"),
+        };
+        let cli = GitCli::new(git.path.clone(), t.path().join("no-hooks")).unwrap();
+        let state = Arc::new(GitState::new());
+        state.set(crate::git::Detection::Ready(git));
+        state.set_cli(cli.clone());
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::workspaces::ensure_default(&db).await.unwrap();
+        let ops = EngineOps::new(Lifecycle::new())
+            .with_database(db.clone())
+            .with_git(state);
+        let s = session();
+        let ws = ops
+            .dispatch(&s, &req("workspace.list", json!({})))
+            .await
+            .unwrap()["workspaces"][0]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        #[cfg(unix)]
+        let base = t.path().canonicalize().unwrap();
+        #[cfg(not(unix))]
+        let base = t.path().to_path_buf();
+        let repo = base.join("app");
+        std::fs::create_dir_all(&repo).unwrap();
+        let token = crate::cancel::CancelToken::new();
+        let full = Repo::new(&repo, Trust::Full);
+        cli.command(&full, "init")
+            .flag("-q")
+            .writes()
+            .run(&token)
+            .await
+            .unwrap();
+        for (k, v) in [
+            ("user.name", "Test"),
+            ("user.email", "test@example.com"),
+            ("commit.gpgsign", "false"),
+        ] {
+            let ok = tokio::process::Command::new("git")
+                .current_dir(&repo)
+                .args(["config", k, v])
+                .status()
+                .await
+                .unwrap();
+            assert!(ok.success());
+        }
+        let added = ops
+            .dispatch(
+                &s,
+                &req(
+                    "project.add",
+                    json!({ "path": repo.to_string_lossy(), "workspace_id": ws }),
+                ),
+            )
+            .await
+            .unwrap();
+        let id = added["project"]["project_id"].as_str().unwrap().to_owned();
+        let in_project = |method: &str, input: Value| Call {
+            meta: crate::registry::Meta {
+                project_id: Some(id.clone()),
+                ..Default::default()
+            },
+            ..req(method, input)
+        };
+        let project = added["project"].clone();
+        let project = project_row(&db, crate::ipc::secret::parse_uuid(&id).unwrap())
+            .await
+            .unwrap_or(project);
+
+        let offer = ops.commit_offer(&project).await;
+        assert_eq!(offer, json!({ "state": "ready", "message": ADD_MESSAGE }));
+
+        std::fs::create_dir_all(repo.join(".veltrix")).unwrap();
+        std::fs::write(repo.join(".veltrix/project.json"), "{}\n").unwrap();
+        let r = ops
+            .dispatch(
+                &s,
+                &in_project(
+                    "git.commit",
+                    json!({ "message": "Add VELTRIX configuration", "paths": [".veltrix/project.json"] }),
+                ),
+            )
+            .await
+            .unwrap();
+        let sha = r["sha"].as_str().expect("a commit").to_owned();
+        let head = cli
+            .resolve(&full, &crate::git::cli::Rev::Head, &token)
+            .await
+            .unwrap();
+        assert_eq!(head.as_str(), sha);
+        assert_eq!(ops.commit_offer(&project).await["message"], UPDATE_MESSAGE);
+
+        // Committing again: nothing changed, no commit.
+        let r = ops
+            .dispatch(
+                &s,
+                &in_project(
+                    "git.commit",
+                    json!({ "message": "Again", "paths": [".veltrix/project.json"] }),
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r["sha"], Value::Null);
+
+        // Git's own folder is never a path to commit.
+        let e = ops
+            .dispatch(
+                &s,
+                &in_project(
+                    "git.commit",
+                    json!({ "message": "x", "paths": [".git/config"] }),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "GIT_INVALID_PATH");
+        let e = ops
+            .dispatch(
+                &s,
+                &in_project(
+                    "git.commit",
+                    json!({ "message": "x", "paths": ["../out.txt"] }),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "GIT_INVALID_PATH");
+
+        // Audited once, for the one commit.
+        let q = audit::Query {
+            action_prefix: Some("git.commit".into()),
+            limit: 10,
+            ..Default::default()
+        };
+        let commits = db.read(move |c| audit::query(c, &q)).await.unwrap();
+        assert_eq!(commits.len(), 1);
+    }
+
+    #[tokio::test]
     async fn project_get_checks_the_configuration_and_sees_outside_edits() {
         use crate::git::cli::{Repo, Trust};
         let t = crate::test_support::TempDir::new("ops-config");

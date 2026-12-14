@@ -1914,9 +1914,72 @@ impl<'de> ::serde::Deserialize<'de> for GenerateApplyInputRunId {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct GenerateApplyResult {
+    pub commit_offer: GenerateApplyResultCommitOffer,
     pub config_hash: ::std::string::String,
     pub skipped: ::std::vec::Vec<GenerateApplyResultSkippedItem>,
     pub written: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "Whether the written files can be committed from VELTRIX (E17-04): ready in a trusted repository, untrusted when the repository's Git settings aren't trusted, unavailable when Git can't read it; with the suggested message."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GenerateApplyResultCommitOffer {
+    pub message: ::std::string::String,
+    pub state: GenerateApplyResultCommitOfferState,
+}
+#[doc = "`GenerateApplyResultCommitOfferState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GenerateApplyResultCommitOfferState {
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "untrusted")]
+    Untrusted,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+}
+impl ::std::fmt::Display for GenerateApplyResultCommitOfferState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Ready => f.write_str("ready"),
+            Self::Untrusted => f.write_str("untrusted"),
+            Self::Unavailable => f.write_str("unavailable"),
+        }
+    }
+}
+impl ::std::str::FromStr for GenerateApplyResultCommitOfferState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "ready" => Ok(Self::Ready),
+            "untrusted" => Ok(Self::Untrusted),
+            "unavailable" => Ok(Self::Unavailable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GenerateApplyResultCommitOfferState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GenerateApplyResultCommitOfferState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "`GenerateApplyResultSkippedItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -2079,6 +2142,125 @@ impl ::std::convert::TryFrom<::std::string::String> for GeneratePreviewResultFil
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[doc = "git.commit: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GitCommitInput {
+    pub message: GitCommitInputMessage,
+    pub paths: ::std::vec::Vec<GitCommitInputPathsItem>,
+}
+#[doc = "`GitCommitInputMessage`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct GitCommitInputMessage(::std::string::String);
+impl ::std::ops::Deref for GitCommitInputMessage {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<GitCommitInputMessage> for ::std::string::String {
+    fn from(value: GitCommitInputMessage) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for GitCommitInputMessage {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitCommitInputMessage {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 5000usize {
+            return Err("longer than 5000 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitCommitInputMessage {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for GitCommitInputMessage {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`GitCommitInputPathsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct GitCommitInputPathsItem(::std::string::String);
+impl ::std::ops::Deref for GitCommitInputPathsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<GitCommitInputPathsItem> for ::std::string::String {
+    fn from(value: GitCommitInputPathsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for GitCommitInputPathsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitCommitInputPathsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitCommitInputPathsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for GitCommitInputPathsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "git.commit: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GitCommitResult {
+    #[doc = "The new commit; null when none of the paths had changes."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub sha: ::std::option::Option<::std::string::String>,
 }
 #[doc = "Git detection (Engine Spec §10.1): the `git` field of engine.status and the data of the `git` event on the `engine` topic. \"checking\" until start-up detection finishes. When unavailable, code is GIT_NOT_INSTALLED or GIT_TOO_OLD and guidance lists ways to install or update Git on this OS, most usual first. Never includes a path."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -2686,6 +2868,8 @@ pub enum KnownErrorCode {
     GitConflict,
     #[serde(rename = "GIT_FAILED")]
     GitFailed,
+    #[serde(rename = "GIT_IDENTITY_MISSING")]
+    GitIdentityMissing,
     #[serde(rename = "GIT_INVALID_PATH")]
     GitInvalidPath,
     #[serde(rename = "GIT_INVALID_REF")]
@@ -2864,6 +3048,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::GitConfigChanged => f.write_str("GIT_CONFIG_CHANGED"),
             Self::GitConflict => f.write_str("GIT_CONFLICT"),
             Self::GitFailed => f.write_str("GIT_FAILED"),
+            Self::GitIdentityMissing => f.write_str("GIT_IDENTITY_MISSING"),
             Self::GitInvalidPath => f.write_str("GIT_INVALID_PATH"),
             Self::GitInvalidRef => f.write_str("GIT_INVALID_REF"),
             Self::GitNotARepository => f.write_str("GIT_NOT_A_REPOSITORY"),
@@ -2981,6 +3166,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "GIT_CONFIG_CHANGED" => Ok(Self::GitConfigChanged),
             "GIT_CONFLICT" => Ok(Self::GitConflict),
             "GIT_FAILED" => Ok(Self::GitFailed),
+            "GIT_IDENTITY_MISSING" => Ok(Self::GitIdentityMissing),
             "GIT_INVALID_PATH" => Ok(Self::GitInvalidPath),
             "GIT_INVALID_REF" => Ok(Self::GitInvalidRef),
             "GIT_NOT_A_REPOSITORY" => Ok(Self::GitNotARepository),

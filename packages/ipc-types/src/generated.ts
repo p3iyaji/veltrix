@@ -122,6 +122,7 @@ export type KnownErrorCode =
   | "GIT_CONFIG_CHANGED"
   | "GIT_CONFLICT"
   | "GIT_FAILED"
+  | "GIT_IDENTITY_MISSING"
   | "GIT_INVALID_PATH"
   | "GIT_INVALID_REF"
   | "GIT_NOT_A_REPOSITORY"
@@ -939,6 +940,13 @@ export interface GenerateApplyResult {
     reason: string;
   }[];
   config_hash: string;
+  /**
+   * Whether the written files can be committed from VELTRIX (E17-04): ready in a trusted repository, untrusted when the repository's Git settings aren't trusted, unavailable when Git can't read it; with the suggested message.
+   */
+  commit_offer: {
+    state: "ready" | "untrusted" | "unavailable";
+    message: string;
+  };
 }
 /**
  * generate.preview: input.
@@ -971,6 +979,32 @@ export interface GeneratePreviewResult {
      */
     change: string | null;
   }[];
+}
+/**
+ * git.commit: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GitCommitInput".
+ */
+export interface GitCommitInput {
+  message: string;
+  /**
+   * @minItems 1
+   * @maxItems 200
+   */
+  paths: [string, ...string[]];
+}
+/**
+ * git.commit: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GitCommitResult".
+ */
+export interface GitCommitResult {
+  /**
+   * The new commit; null when none of the paths had changes.
+   */
+  sha: string | null;
 }
 /**
  * A job record (Engine Spec §6.1).

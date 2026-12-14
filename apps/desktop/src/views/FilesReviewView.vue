@@ -2,9 +2,11 @@
 // Preview and confirm the generated files (UX S-05 "Confirm & write files"; Discovery Spec §14;
 // FR-25; E17-03, owner decisions 2026-12-12). What confirming writes, as diffs; proposed code
 // changes can be unticked (on by default); files that wait for the catalogue or are left alone
-// say why. Confirming writes through the engine (generate.apply) and confirms the profile. The
-// commit offer is E17-04's.
-import type { GeneratePreviewResult } from "@veltrix/ipc-types";
+// say why. Confirming writes through the engine (generate.apply) and confirms the profile.
+// Then the commit offer (PRD §13.8 rule 2; E17-04, owner decisions 2026-12-14): an editable
+// message and git.commit of only the files just written; in an untrusted repository it explains
+// instead of committing.
+import type { GenerateApplyResult, GeneratePreviewResult } from "@veltrix/ipc-types";
 import { ArrowLeft } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -29,6 +31,11 @@ const error = ref<unknown>();
 const writing = ref(false);
 /** The proposed code changes left unticked. */
 const skipped = ref<Set<string>>(new Set());
+/** What generate.apply wrote, once it has: the page then offers the commit. */
+const applied = ref<GenerateApplyResult>();
+const message = ref("");
+const committing = ref(false);
+const commitError = ref<unknown>();
 
 async function load() {
   if (!id.value || engineStore.status.state !== "connected") return;
@@ -78,11 +85,47 @@ async function confirm() {
       { project_id: id.value, idempotency_key: crypto.randomUUID() },
     );
     toast.success(t("files.written", { n: r.written.length }));
-    await router.push({ name: "project", params: { projectId: id.value } });
+    if (!r.written.length) {
+      await done();
+      return;
+    }
+    applied.value = r;
+    message.value = r.commit_offer.message;
   } catch (e) {
     toastError(e, t("files.failed"));
   } finally {
     writing.value = false;
+  }
+}
+
+async function done() {
+  await router.push({ name: "project", params: { projectId: id.value } });
+}
+
+/** Why VELTRIX won't commit here, when it won't. */
+const NOT_OFFERED: Record<"untrusted" | "unavailable", () => string> = {
+  untrusted: () => t("files.commit.untrusted"),
+  unavailable: () => t("files.commit.unavailable"),
+};
+
+async function commit() {
+  const [first, ...rest] = applied.value?.written ?? [];
+  if (first === undefined) return;
+  committing.value = true;
+  commitError.value = undefined;
+  try {
+    const r = await engine.call(
+      "git.commit",
+      { message: message.value, paths: [first, ...rest] },
+      { project_id: id.value, idempotency_key: crypto.randomUUID() },
+    );
+    if (r.sha) toast.success(t("files.commit.done", { sha: r.sha.slice(0, 7) }));
+    else toast.success(t("files.commit.nothing"));
+    await done();
+  } catch (e) {
+    commitError.value = e;
+  } finally {
+    committing.value = false;
   }
 }
 </script>
@@ -114,6 +157,75 @@ async function confirm() {
       v-else-if="error"
       :error="error"
     />
+    <section
+      v-else-if="applied"
+      aria-labelledby="files-commit"
+      class="flex flex-col gap-3"
+      data-section="commit"
+    >
+      <h2
+        id="files-commit"
+        class="text-md font-semibold"
+      >
+        {{ t("files.commit.title") }}
+      </h2>
+      <ul class="flex flex-col gap-1">
+        <li
+          v-for="p in applied.written"
+          :key="p"
+          class="font-mono text-sm"
+        >
+          {{ p }}
+        </li>
+      </ul>
+      <template v-if="applied.commit_offer.state === 'ready'">
+        <label
+          for="files-commit-message"
+          class="text-sm font-medium"
+        >{{ t("files.commit.message") }}</label>
+        <textarea
+          id="files-commit-message"
+          v-model="message"
+          rows="3"
+          maxlength="5000"
+          class="rounded-md border border-border bg-control px-3 py-2 text-sm"
+        />
+        <p class="text-sm text-fg-secondary">
+          {{ t("files.commit.hint") }}
+        </p>
+        <ErrorExplanation
+          v-if="commitError"
+          :error="commitError"
+        />
+        <div class="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            @click="done"
+          >
+            {{ t("files.commit.later") }}
+          </Button>
+          <Button
+            :disabled="committing || !message.trim()"
+            @click="commit"
+          >
+            {{ t("files.commit.confirm") }}
+          </Button>
+        </div>
+      </template>
+      <template v-else>
+        <p
+          class="text-fg-secondary"
+          data-section="commit-not-offered"
+        >
+          {{ NOT_OFFERED[applied.commit_offer.state]() }}
+        </p>
+        <div class="flex justify-end">
+          <Button @click="done">
+            {{ t("files.commit.close") }}
+          </Button>
+        </div>
+      </template>
+    </section>
     <template v-else-if="preview">
       <div
         v-if="preview.findings.length"

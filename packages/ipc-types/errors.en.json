@@ -257,6 +257,11 @@
         "why": "Git reported an error; the details show its message.",
         "fix": "Check the message, fix the repository if needed, then try again."
       },
+      "identity_missing": {
+        "title": "Git doesn't know who you are",
+        "why": "Commits record an author name and email, and Git has none set for this repository.",
+        "fix": "Set them with git config --global user.name and user.email (or without --global for this repository only), then commit again. Your files are already written."
+      },
       "invalid_path": {
         "title": "That path isn't inside the repository",
         "why": "Paths must be relative to the repository and can't use '..' to leave it.",

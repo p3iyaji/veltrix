@@ -187,6 +187,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "GeneratePreviewInput",
     },
     Operation {
+        method: "git.commit",
+        since: "1.0",
+        class: OperationClass::RepoWrite,
+        job: false,
+        idempotent: true,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "GitCommitInput",
+    },
+    Operation {
         method: "job.cancel",
         since: "1.0",
         class: OperationClass::LocalExec,

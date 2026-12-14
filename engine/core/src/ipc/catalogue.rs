@@ -84,8 +84,11 @@ mod tests {
         // Environment variables can share a code prefix (GIT_, DB_, SSH_) but aren't error codes.
         let not_codes = [
             "GIT_ASKPASS",
+            "GIT_AUTHOR_IDENT",
             "GIT_CEILING_DIRECTORIES",
+            "GIT_COMMITTER_IDENT",
             "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_NOSYSTEM",
             "GIT_DIR",
             "GIT_LITERAL_PATHSPECS",
             "GIT_OPTIONAL_LOCKS",

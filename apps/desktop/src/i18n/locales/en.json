@@ -976,6 +976,18 @@
     "confirm": "Confirm and write",
     "written": "{n} file(s) written",
     "failed": "The files couldn't be written",
+    "commit": {
+      "title": "Commit these changes?",
+      "message": "Commit message",
+      "hint": "Only the files above are committed; anything else you've staged stays as it is. Your repository's Git hooks run as usual.",
+      "confirm": "Commit",
+      "later": "Not now",
+      "close": "Done",
+      "done": "Committed {sha}",
+      "nothing": "Nothing to commit: these files are already committed.",
+      "untrusted": "This repository's Git settings aren't trusted, so VELTRIX won't commit for you: committing would run its hooks. Commit these files yourself, or trust the repository from the project page.",
+      "unavailable": "Git can't read this repository right now, so commit these files yourself."
+    },
     "status": {
       "new": "new",
       "changed": "changed",
