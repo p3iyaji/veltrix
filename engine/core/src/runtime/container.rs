@@ -453,9 +453,50 @@ pub async fn run(
     token: &CancelToken,
     output: &(dyn Fn(bool, &str) + Send + Sync),
 ) -> Result<Exit, RpcError> {
+    run_with_secrets(docker, spec, host, worktrees, name, &[], token, output).await
+}
+
+/// [`run`], releasing `secrets` to the container (Engine Spec §12.1; E18-04): a `tmpfs` at
+/// `/run/secrets`, the command behind [`crate::secrets::WRAPPER`], and, once the container
+/// runs, each value written in through `exec` and its standard input, as the container's
+/// user. Values never appear in the container's configuration, its command or on disk. The
+/// caller has registered them for masking already ([`crate::secrets::release`]).
+#[allow(clippy::too_many_arguments)]
+pub async fn run_with_secrets(
+    docker: &Docker,
+    spec: &Spec,
+    host: &Host,
+    worktrees: &Path,
+    name: &str,
+    secrets: &[crate::secrets::Released],
+    token: &CancelToken,
+    output: &(dyn Fn(bool, &str) + Send + Sync),
+) -> Result<Exit, RpcError> {
     validate(spec, worktrees, host)?;
+    for s in secrets {
+        if !crate::secrets::valid_name(&s.name) {
+            return Err(refused(format!("{:?} isn't a secret name", s.name)));
+        }
+    }
     if let Some(reason) = token.reason() {
         return Ok(Exit::Cancelled(Cancelled { reason }));
+    }
+    let mut body = create_body(spec, host);
+    if !secrets.is_empty() {
+        let mut cmd = vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            crate::secrets::WRAPPER.to_owned(),
+            "veltrix-secrets".to_owned(),
+        ];
+        cmd.extend(spec.cmd.iter().cloned());
+        body.cmd = Some(cmd);
+        if let Some(hc) = body.host_config.as_mut() {
+            hc.tmpfs.get_or_insert_with(HashMap::new).insert(
+                crate::secrets::MOUNT.to_owned(),
+                crate::secrets::TMPFS_OPTIONS.to_owned(),
+            );
+        }
     }
     docker
         .create_container(
@@ -463,7 +504,7 @@ pub async fn run(
                 name: Some(name.to_owned()),
                 ..Default::default()
             }),
-            create_body(spec, host),
+            body,
         )
         .await
         .map_err(runtime_error)?;
@@ -477,6 +518,7 @@ pub async fn run(
             .start_container(name, None)
             .await
             .map_err(runtime_error)?;
+        deliver(docker, name, secrets).await?;
         let mut logs = docker.logs(
             name,
             Some(LogsOptions {
@@ -535,6 +577,120 @@ pub async fn run(
         return Ok(Exit::Cancelled(Cancelled { reason }));
     }
     result.map(Exit::Code)
+}
+
+/// Writes each secret into the running container's `/run/secrets`, then the `ready` file the
+/// wrapper waits for. Each value goes through an `exec`'s standard input (`umask 077`, then
+/// mode 0400); the path is the only argument. A failed write stops the container's start.
+async fn deliver(
+    docker: &Docker,
+    name: &str,
+    secrets: &[crate::secrets::Released],
+) -> Result<(), RpcError> {
+    use secrecy::ExposeSecret;
+    if secrets.is_empty() {
+        return Ok(());
+    }
+    const WRITE: &str = "umask 077; mkdir -p \"${1%/*}\" && cat > \"$1\" && chmod 400 \"$1\"";
+    for s in secrets {
+        let path = if s.as_file {
+            format!("{}/{}", crate::secrets::MOUNT, s.name)
+        } else {
+            format!("{}/env/{}", crate::secrets::STAGING, s.name)
+        };
+        exec(
+            docker,
+            name,
+            &["sh", "-c", WRITE, "sh", &path],
+            Some(s.value.expose_secret().as_bytes()),
+        )
+        .await
+        .map_err(|why| failed_delivery(&s.name, &why))?;
+    }
+    let ready = format!("{}/ready", crate::secrets::STAGING);
+    exec(
+        docker,
+        name,
+        &[
+            "sh",
+            "-c",
+            "umask 077; mkdir -p \"${1%/*}\" && : > \"$1\"",
+            "sh",
+            &ready,
+        ],
+        None,
+    )
+    .await
+    .map_err(|why| failed_delivery("ready", &why))
+}
+
+fn failed_delivery(what: &str, why: &str) -> RpcError {
+    RpcError::veltrix(
+        "RUNTIME_CAPABILITY_MISSING",
+        format!("the secret {what} couldn't be given to the job container: {why}"),
+        json!({}),
+    )
+}
+
+/// Runs `cmd` in the container as its user, feeding `stdin` if given; Ok when it exits 0.
+async fn exec(
+    docker: &Docker,
+    container: &str,
+    cmd: &[&str],
+    stdin: Option<&[u8]>,
+) -> Result<(), String> {
+    use bollard::exec::{CreateExecOptions, StartExecOptions, StartExecResults};
+    use tokio::io::AsyncWriteExt;
+    let created = docker
+        .create_exec(
+            container,
+            CreateExecOptions {
+                cmd: Some(cmd.iter().map(|c| (*c).to_owned()).collect()),
+                attach_stdin: Some(stdin.is_some()),
+                attach_stdout: Some(true),
+                attach_stderr: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    match docker
+        .start_exec(&created.id, Some(StartExecOptions::default()))
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        StartExecResults::Attached {
+            mut output,
+            mut input,
+        } => {
+            if let Some(bytes) = stdin {
+                input
+                    .write_all(bytes)
+                    .await
+                    .map_err(|e| e.kind().to_string())?;
+                input.shutdown().await.map_err(|e| e.kind().to_string())?;
+            }
+            drop(input);
+            // Only the exit code matters; the output is drained and dropped (it never holds
+            // the value: the value goes to a file).
+            while output.next().await.is_some() {}
+        }
+        StartExecResults::Detached => {}
+    }
+    for _ in 0..100 {
+        let inspect = docker
+            .inspect_exec(&created.id)
+            .await
+            .map_err(|e| e.to_string())?;
+        if inspect.running != Some(true) {
+            return match inspect.exit_code {
+                Some(0) => Ok(()),
+                code => Err(format!("exit {}", code.unwrap_or(-1))),
+            };
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    Err("it didn't finish".into())
 }
 
 /// A run's networks (§11.2): `internal` (no internet) and `egress`.
