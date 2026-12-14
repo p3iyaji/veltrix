@@ -141,7 +141,7 @@ describe("the overview", () => {
       errors: 1,
       warnings: 1,
       findings: [
-        { file: ".veltrix/pipeline.json", pointer: "/stages/3/network", rule: "P019", severity: "warning", message: "Test stage 'tests' can reach the internet (`network: egress`).", explanation_id: "config.pipeline.test_egress" },
+        { file: ".veltrix/pipeline.json", pointer: "/stages/3/network", rule: "P019", severity: "warning", message: "Test stage 'tests' can reach the internet (`network: egress`).", explanation_id: "config.pipeline.network_widened" },
         { file: ".veltrix/pipeline.json", pointer: "/stages/5/environment", rule: "P012", severity: "error", message: "Deployment 'staging' targets environment 'qa', which has no file in `.veltrix/environments/`.", explanation_id: "config.pipeline.environment_missing" },
       ],
       not_checked: [{ rule: "D002", reason: "No catalogue is installed." }],

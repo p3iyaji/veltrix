@@ -142,7 +142,7 @@ pub const RULES: &[Rule] = &[
     rule("P016", E, "config.pipeline.build_type", Files),
     rule("P017", E, "config.pipeline.approvals_required", Files),
     rule("P018", E, "config.pipeline.deployment_status", Files),
-    rule("P019", W, "config.pipeline.test_egress", Files),
+    rule("P019", W, "config.pipeline.network_widened", Files),
     rule("P020", W, "config.pipeline.image_unpinned", Files),
     rule(
         "P021",

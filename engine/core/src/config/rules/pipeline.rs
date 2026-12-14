@@ -336,13 +336,27 @@ pub(super) fn check(cx: &mut Cx<'_>) {
             );
         }
 
-        // P019: tests that can reach the internet.
-        if kind == "test" && s["network"] == "egress" {
+        // P019: a stage that widens its default network (Engine Spec §11.2; E18-01, owner
+        // decision 2026-12-14: any stage may, with a warning).
+        if let Some(job) = crate::runtime::profile::JobType::of_stage(kind)
+            && let Some(asked) = s["network"]
+                .as_str()
+                .and_then(crate::runtime::profile::NetworkKind::parse)
+            && asked > job.default_network()
+        {
+            let reach = match asked {
+                crate::runtime::profile::NetworkKind::Egress => "can reach the internet",
+                _ => "can reach the run's service containers",
+            };
             cx.hit(
                 PIPELINE,
                 format!("{at}/network"),
                 "P019",
-                format!("Test stage '{id}' can reach the internet (`network: egress`)."),
+                format!(
+                    "Stage '{id}' {reach} (`network: {}`; the default for {kind} stages is {}).",
+                    asked.as_str(),
+                    job.default_network().as_str()
+                ),
             );
         }
 
