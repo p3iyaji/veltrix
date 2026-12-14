@@ -29,6 +29,7 @@ pub mod container;
 pub mod dns;
 pub mod guide;
 pub mod image;
+pub mod profile;
 pub mod sweep;
 pub mod workspace;
 
