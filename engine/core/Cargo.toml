@@ -55,7 +55,7 @@ regex = { version = "1", default-features = false, features = ["std", "unicode"]
 # 2026-12-09): only its matcher, VELTRIX walks the tree itself. Pinned to the newest release
 # BurntSushi published himself (0.4.35 was published without a named publisher), so cargo-vet's
 # trust in him covers it.
-ignore = "=0.4.34"
+ignore = "=0.4.35"
 # Globs in detectors' `file` matcher; already in the tree through `ignore` (held at 0.4.21).
 globset = { version = "0.4", default-features = false }
 # Discovery's yaml and toml matchers (Discovery Spec §4, §6; E14-02, owner decisions 2026-12-10).
