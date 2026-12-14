@@ -206,7 +206,7 @@ fn user_ids() -> Option<(u32, u32)> {
     None
 }
 
-fn runtime_error(e: bollard::errors::Error) -> RpcError {
+pub(crate) fn runtime_error(e: bollard::errors::Error) -> RpcError {
     RpcError::veltrix(
         "RUNTIME_CAPABILITY_MISSING",
         format!("the container runtime refused: {e}"),
