@@ -144,6 +144,9 @@ export function createFakeEngine() {
   /** git.commit calls by project, and the error code a project's commit fails with. */
   const commits: Record<string, { message: string; paths: string[]; key?: string }[]> = {};
   const commitFails: Record<string, string> = {};
+  /** project.caches.clear calls by project, and the error code a project's clear fails with (E18-03). */
+  const cachesCleared: Record<string, number> = {};
+  const cacheClearFails: Record<string, string> = {};
   const answers: Record<string, (input: never, meta?: { project_id?: string }) => unknown> = {
     "engine.status": () => ({
       state: "ready",
@@ -317,6 +320,14 @@ export function createFakeEngine() {
         commit_offer: { state: commitOffer[id] ?? "ready", message: "Add VELTRIX configuration" },
       };
     },
+    "project.caches.clear": (_input: never, meta?: { project_id?: string }) => {
+      const id = meta?.project_id ?? "";
+      const code = cacheClearFails[id];
+      if (code) fail(code);
+      (cachesCleared[id] ??= 0);
+      cachesCleared[id] += 1;
+      return { volumes: 2, images: 1 };
+    },
     "git.commit": (input: { message: string; paths: string[] }, meta?: { project_id?: string; idempotency_key?: string }) => {
       const id = meta?.project_id ?? "";
       const code = commitFails[id];
@@ -453,6 +464,9 @@ export function createFakeEngine() {
     commitOffer,
     commits,
     commitFails,
+    /** project.caches.clear calls and failures by project (E18-03). */
+    cachesCleared,
+    cacheClearFails,
     /** What settings.get answers (changed by settings.set). */
     settings,
     projects,

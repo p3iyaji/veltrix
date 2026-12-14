@@ -78,6 +78,7 @@ export type KnownErrorCode =
   | "AUTH_CLIENT_NOT_ALLOWED"
   | "AUTH_INVALID_TOKEN"
   | "AUTH_PEER_MISMATCH"
+  | "CACHE_IN_USE"
   | "CATALOGUE_INVALID"
   | "CATALOGUE_IO"
   | "CATALOGUE_ROLLBACK"
@@ -1361,6 +1362,29 @@ export interface ProjectArchiveInput {}
  */
 export interface ProjectArchiveResult {
   project: Project;
+}
+/**
+ * project.caches.clear: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectCachesClearInput".
+ */
+export interface ProjectCachesClearInput {}
+/**
+ * project.caches.clear: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectCachesClearResult".
+ */
+export interface ProjectCachesClearResult {
+  /**
+   * Cache volumes removed.
+   */
+  volumes: number;
+  /**
+   * Derived job images removed.
+   */
+  images: number;
 }
 /**
  * project.config.approve: input.

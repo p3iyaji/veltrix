@@ -24,6 +24,7 @@
 //! `runtime.detect` lists the candidates with their endpoints for the Settings screen.
 
 pub mod build;
+pub mod cache;
 pub mod check;
 pub mod container;
 pub mod derived;

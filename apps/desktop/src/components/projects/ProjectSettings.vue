@@ -2,7 +2,9 @@
 // Project settings (UX S-17; E11-04, owner decisions 2026-12-09): what works now (rename,
 // move to another workspace, archive and restore) and, saying so plainly, what comes later:
 // generated files with regenerate, eject and diff (templates, E15/E16), triggers and
-// concurrency (pipelines, E20). The mode is in the project's header (W-3).
+// concurrency (pipelines, E20). The mode is in the project's header (W-3). Clear caches (Engine
+// Spec §11.4; E18-03, owner decisions 2026-12-14) removes the project's package caches and the
+// derived job images, after asking.
 import type { Project } from "@veltrix/ipc-types";
 import { storeToRefs } from "pinia";
 import { computed, ref, watch } from "vue";
@@ -12,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import ConfirmBar from "@/components/veltrix/ConfirmBar.vue";
+import { engine } from "@/ipc";
 import { toastError } from "@/lib/errors";
 import { useProjectsStore } from "@/stores/projects";
 import { useWorkspacesStore } from "@/stores/workspaces";
@@ -27,6 +30,7 @@ const busy = ref(false);
 const name = ref(props.project.name);
 const target = ref(props.project.workspace_id);
 const confirming = ref(false);
+const confirmingClear = ref(false);
 watch(
   () => props.project,
   (p) => {
@@ -70,6 +74,19 @@ async function move() {
 
 async function archive() {
   if (await run("archive", t("projectSettings.archived"), t("projectSettings.archiveFailed"))) confirming.value = false;
+}
+
+async function clearCaches() {
+  busy.value = true;
+  try {
+    const r = await engine.call("project.caches.clear", {}, { project_id: props.project.project_id });
+    toast.success(t("projectSettings.caches.cleared", { volumes: r.volumes, images: r.images }));
+    confirmingClear.value = false;
+  } catch (e) {
+    toastError(e, t("projectSettings.caches.failed"));
+  } finally {
+    busy.value = false;
+  }
 }
 
 async function restore() {
@@ -197,6 +214,40 @@ async function restore() {
       <p class="text-fg-secondary">
         {{ t("projectSettings.triggers.none") }}
       </p>
+    </section>
+
+    <section
+      class="flex flex-col gap-3"
+      aria-labelledby="settings-caches"
+      data-section="caches"
+    >
+      <h2
+        id="settings-caches"
+        class="text-lg"
+      >
+        {{ t("projectSettings.caches.title") }}
+      </h2>
+      <p class="text-fg-secondary">
+        {{ t("projectSettings.caches.help") }}
+      </p>
+      <div v-if="!confirmingClear">
+        <Button
+          variant="outline"
+          :disabled="busy"
+          data-action="clear-caches"
+          @click="confirmingClear = true"
+        >
+          {{ t("projectSettings.caches.clear") }}
+        </Button>
+      </div>
+      <ConfirmBar
+        v-else
+        :message="t('projectSettings.caches.confirm')"
+        :confirm-label="t('projectSettings.caches.clear')"
+        :busy="busy"
+        @confirm="clearCaches"
+        @cancel="confirmingClear = false"
+      />
     </section>
 
     <section

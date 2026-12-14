@@ -52,6 +52,8 @@ import type {
   ProjectAddResult,
   ProjectArchiveInput,
   ProjectArchiveResult,
+  ProjectCachesClearInput,
+  ProjectCachesClearResult,
   ProjectConfigApproveInput,
   ProjectConfigApproveResult,
   ProjectConfigReviewInput,
@@ -132,6 +134,7 @@ export const METHODS = {
   "logs.read": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.add": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.archive": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "project.caches.clear": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.config.approve": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.config.review": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -187,6 +190,7 @@ export interface MethodTypes {
   "logs.read": { input: LogsReadInput; result: LogsReadResult };
   "project.add": { input: ProjectAddInput; result: ProjectAddResult };
   "project.archive": { input: ProjectArchiveInput; result: ProjectArchiveResult };
+  "project.caches.clear": { input: ProjectCachesClearInput; result: ProjectCachesClearResult };
   "project.config.approve": { input: ProjectConfigApproveInput; result: ProjectConfigApproveResult };
   "project.config.review": { input: ProjectConfigReviewInput; result: ProjectConfigReviewResult };
   "project.get": { input: ProjectGetInput; result: ProjectGetResult };

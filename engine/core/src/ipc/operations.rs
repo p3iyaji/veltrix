@@ -267,6 +267,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "ProjectArchiveInput",
     },
     Operation {
+        method: "project.caches.clear",
+        since: "1.0",
+        class: OperationClass::LocalExec,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "ProjectCachesClearInput",
+    },
+    Operation {
         method: "project.config.approve",
         since: "1.0",
         class: OperationClass::HighRisk,

@@ -676,6 +676,35 @@ impl EngineOps {
         })
     }
 
+    /// `project.caches.clear` (Engine Spec §11.4; E18-03, owner decisions 2026-12-14): the
+    /// project's cache volumes and every derived job image; refused while a container uses one
+    /// of the volumes (`CACHE_IN_USE`).
+    async fn project_caches_clear(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        project_row(db, id).await?;
+        let Some((docker, _, _)) = self.runtime()?.selected() else {
+            return Err(RpcError::veltrix(
+                "RUNTIME_NOT_FOUND",
+                "no container runtime is running, so there are no caches to clear",
+                json!({}),
+            ));
+        };
+        let install = crate::runtime::sweep::install_label(db)
+            .await
+            .map_err(db_error)?;
+        let cleared = crate::runtime::cache::clear(&docker, &install, &id).await?;
+        let mut event = AuditEvent::new(
+            "project.caches.clear",
+            json!({ "volumes": cleared.volumes.len(), "images": cleared.images.len() }),
+        );
+        event.project_id = Some(id);
+        db.write(move |tx| audit::record(tx, &event))
+            .await
+            .map_err(db_error)?;
+        Ok(json!({ "volumes": cleared.volumes.len(), "images": cleared.images.len() }))
+    }
+
     /// `git.commit {message, paths}` (PRD §13.8 rule 2; E17-04, owner decisions 2026-12-14):
     /// commits only `paths` (relative to the project's folder) in the project's repository,
     /// with the user's message and the `Veltrix-Generated: true` trailer. The repository's
@@ -1856,6 +1885,7 @@ impl EngineOps {
             "generate.preview" => self.generate_preview(call).await,
             "generate.apply" => self.generate_apply(call).await,
             "git.commit" => self.git_commit(call).await,
+            "project.caches.clear" => self.project_caches_clear(call).await,
             "project.root.set" => self.project_root_set(call).await,
             "discovery.profile.get" => self.discovery_profile_get(call).await,
             "project.config.review" => self.project_config_review(call).await,

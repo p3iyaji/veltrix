@@ -123,6 +123,35 @@ describe("the settings tab", () => {
     expect($("[data-action=archive]")).not.toBeNull();
   });
 
+  it("clears the caches after asking (E18-03)", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/settings`);
+    expect($("[data-section=caches]")!.textContent).toContain("Clear caches");
+    $("[data-action=clear-caches]")!.click();
+    await flushPromises();
+    expect(fake.cachesCleared[id]).toBeUndefined();
+    expect(document.body.textContent).toContain("Remove this project's package caches");
+    $("[data-section=caches] [data-action=confirm]")!.click();
+    await settled();
+    expect(fake.cachesCleared[id]).toBe(1);
+    expect(lastCall("project.caches.clear")?.meta).toEqual({ project_id: id });
+    expect(toasts.success).toHaveBeenCalledWith("Caches cleared: 2 cache(s) and 1 job image(s) removed");
+    expect($("[data-action=clear-caches]")).not.toBeNull();
+  });
+
+  it("explains caches in use", async () => {
+    const id = project("/work/shop");
+    fake.cacheClearFails[id] = "CACHE_IN_USE";
+    await open(`/projects/${id}/settings`);
+    $("[data-action=clear-caches]")!.click();
+    await flushPromises();
+    $("[data-section=caches] [data-action=confirm]")!.click();
+    await settled();
+    const [title, { description }] = toasts.error.mock.calls[0]! as [string, { description: string }];
+    expect(title).toBe("The caches couldn't be cleared");
+    expect(description).toContain("A run of this project is using its package caches");
+  });
+
   it("explains a restore refused because the workspace is archived", async () => {
     const id = project("/work/shop");
     fake.answers["project.archive"]!({} as never, { project_id: id });
