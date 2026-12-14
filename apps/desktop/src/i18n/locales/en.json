@@ -33,7 +33,8 @@
     "projectSettings": "Project settings",
     "configReview": "Configuration review",
     "design": "Design system",
-    "discoveryReview": "Review what we found"
+    "discoveryReview": "Review what we found",
+    "filesReview": "Review the files"
   },
   "shell": {
     "skip": "Skip to content",
@@ -762,6 +763,11 @@
         "title": "Review what we found",
         "description": "A few things about your app need your answer before VELTRIX writes its files.",
         "action": "Review…"
+      },
+      "write_files": {
+        "title": "Write your project's files",
+        "description": "Your answers are saved. Review the files VELTRIX will write into the project, then confirm.",
+        "action": "Review files…"
       }
     },
     "git": {
@@ -956,6 +962,28 @@
       "badJson": "That isn't valid JSON.",
       "badNumber": "That isn't a number.",
       "needAnswers": "These need an answer before saving: {fields}."
+    }
+  },
+  "files": {
+    "title": "The files VELTRIX will write",
+    "findings": "These need fixing before the files can be written:",
+    "writes": "Will be written",
+    "nothingToWrite": "Nothing to write: the files are already up to date.",
+    "applyChange": "Apply this change to {path}",
+    "waiting": "Waiting",
+    "leftAlone": "Left as they are",
+    "unchanged": "{n} file(s) already up to date.",
+    "confirm": "Confirm and write",
+    "written": "{n} file(s) written",
+    "failed": "The files couldn't be written",
+    "status": {
+      "new": "new",
+      "changed": "changed",
+      "unchanged": "up to date",
+      "waiting": "waiting",
+      "edited": "edited by hand",
+      "theirs": "your own file",
+      "stale": "out of date"
     }
   }
 }

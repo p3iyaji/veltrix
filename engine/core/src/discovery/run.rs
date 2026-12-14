@@ -688,6 +688,57 @@ pub async fn answers(
         .await
 }
 
+/// The project's latest profile version: its ID, how many fields it still asks about, and
+/// whether it's confirmed (E17-03).
+pub async fn state(
+    database: &Database,
+    project: [u8; 16],
+) -> Result<Option<([u8; 16], usize, bool)>, DbError> {
+    database
+        .read(move |c| {
+            let row: Option<(Vec<u8>, String, bool)> = c
+                .query_row(
+                    "SELECT id, requires_confirmation, confirmed_at IS NOT NULL
+                     FROM project_profile_versions WHERE project_id = ?1
+                     ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                    [project.as_slice()],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            Ok(row.and_then(|(id, asked, confirmed)| {
+                let id: [u8; 16] = id.try_into().ok()?;
+                let n = serde_json::from_str::<Value>(&asked)
+                    .ok()?
+                    .as_array()
+                    .map_or(0, Vec::len);
+                Some((id, n, confirmed))
+            }))
+        })
+        .await
+}
+
+/// Confirms a profile version with the configuration hash of the files written for it
+/// (E17-03). The two are set together, once (the table's trigger): `false` if it was already
+/// confirmed.
+pub async fn confirm(
+    database: &Database,
+    project: [u8; 16],
+    run: [u8; 16],
+    config_hash: String,
+    now: String,
+) -> Result<bool, DbError> {
+    database
+        .write(move |tx| {
+            let n = tx.execute(
+                "UPDATE project_profile_versions SET confirmed_at = ?1, confirmed_config_hash = ?2
+                 WHERE project_id = ?3 AND id = ?4 AND confirmed_at IS NULL",
+                params![now, config_hash, project.as_slice(), run.as_slice()],
+            )?;
+            Ok(n == 1)
+        })
+        .await
+}
+
 /// What re-discovery compares with (§16; owner decision 2026-12-10): the latest confirmed
 /// profile's values when there is one (`true`), else the latest run's (`false`).
 pub async fn baseline(

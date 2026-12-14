@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/generate.apply.json",
+  "title": "generate.apply",
+  "description": "Writes the files generate.preview lists for the project in meta.project_id (required), except the proposed code changes named in skip_changes, then confirms the discovery result run_id with the configuration hash of .veltrix/ (Discovery Spec \u00a714; E17-03).",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": true,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "skip_changes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "run_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "written": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "reason"
+            ]
+          }
+        },
+        "config_hash": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "written",
+        "skipped",
+        "config_hash"
+      ]
+    }
+  }
+}

@@ -32,6 +32,10 @@ import type {
   EventsSubscribeResult,
   EventsUnsubscribeInput,
   EventsUnsubscribeResult,
+  GenerateApplyInput,
+  GenerateApplyResult,
+  GeneratePreviewInput,
+  GeneratePreviewResult,
   JobCancelInput,
   JobCancelResult,
   JobGetInput,
@@ -116,6 +120,8 @@ export const METHODS = {
   "engine.status": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "events.subscribe": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "events.unsubscribe": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "generate.apply": {"since":"1.0","class":"repo-write","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
+  "generate.preview": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.cancel": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -168,6 +174,8 @@ export interface MethodTypes {
   "engine.status": { input: EngineStatusInput; result: EngineStatusResult };
   "events.subscribe": { input: EventsSubscribeInput; result: EventsSubscribeResult };
   "events.unsubscribe": { input: EventsUnsubscribeInput; result: EventsUnsubscribeResult };
+  "generate.apply": { input: GenerateApplyInput; result: GenerateApplyResult };
+  "generate.preview": { input: GeneratePreviewInput; result: GeneratePreviewResult };
   "job.cancel": { input: JobCancelInput; result: JobCancelResult };
   "job.get": { input: JobGetInput; result: JobGetResult };
   "job.list": { input: JobListInput; result: JobListResult };

@@ -101,6 +101,11 @@ const NEXT = {
     get description() { return t("project.next.review_discovery.description"); },
     get action() { return t("project.next.review_discovery.action"); },
   },
+  write_files: {
+    get title() { return t("project.next.write_files.title"); },
+    get description() { return t("project.next.write_files.description"); },
+    get action() { return t("project.next.write_files.action"); },
+  },
 } as const;
 
 const next = computed(() => {
@@ -119,6 +124,10 @@ async function act() {
       return;
     }
     // Discovery (E14) analyses the project; the guided review shows the result (E17-01).
+    if (n === "write_files") {
+      await router.push({ name: "files-review", params: { projectId: id.value } });
+      return;
+    }
     if (n === "analyse") await engine.call("discovery.run", {}, { project_id: id.value });
     await router.push({ name: "discovery-review", params: { projectId: id.value } });
   } catch (e) {

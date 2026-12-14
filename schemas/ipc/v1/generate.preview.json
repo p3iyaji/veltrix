@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/generate.preview.json",
+  "title": "generate.preview",
+  "description": "What confirming the latest answered discovery result of the project in meta.project_id (required) would write: each file's status (new, changed, unchanged; waiting for the catalogue; left alone: edited by hand, the user's own, or a stale code change) and a unified diff (Discovery Spec \u00a714; E17-03).",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "ready": {
+          "type": "boolean",
+          "description": "Whether nothing stops confirming."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "config",
+                  "generated",
+                  "code"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "new",
+                  "changed",
+                  "unchanged",
+                  "waiting",
+                  "edited",
+                  "theirs",
+                  "stale"
+                ]
+              },
+              "diff": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "change": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "For a proposed code change: its ID, for skip_changes."
+              }
+            },
+            "required": [
+              "path",
+              "kind",
+              "status",
+              "diff",
+              "reason",
+              "change"
+            ]
+          }
+        }
+      },
+      "required": [
+        "run_id",
+        "ready",
+        "findings",
+        "files"
+      ]
+    }
+  }
+}

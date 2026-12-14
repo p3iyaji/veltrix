@@ -1850,6 +1850,236 @@ pub struct EventsUnsubscribeInput {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct EventsUnsubscribeResult {}
+#[doc = "generate.apply: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GenerateApplyInput {
+    pub run_id: GenerateApplyInputRunId,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub skip_changes: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`GenerateApplyInputRunId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct GenerateApplyInputRunId(::std::string::String);
+impl ::std::ops::Deref for GenerateApplyInputRunId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<GenerateApplyInputRunId> for ::std::string::String {
+    fn from(value: GenerateApplyInputRunId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for GenerateApplyInputRunId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for GenerateApplyInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GenerateApplyInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for GenerateApplyInputRunId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "generate.apply: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GenerateApplyResult {
+    pub config_hash: ::std::string::String,
+    pub skipped: ::std::vec::Vec<GenerateApplyResultSkippedItem>,
+    pub written: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`GenerateApplyResultSkippedItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GenerateApplyResultSkippedItem {
+    pub path: ::std::string::String,
+    pub reason: ::std::string::String,
+}
+#[doc = "generate.preview: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GeneratePreviewInput {}
+#[doc = "generate.preview: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GeneratePreviewResult {
+    pub files: ::std::vec::Vec<GeneratePreviewResultFilesItem>,
+    pub findings: ::std::vec::Vec<::std::string::String>,
+    #[doc = "Whether nothing stops confirming."]
+    pub ready: bool,
+    pub run_id: ::std::string::String,
+}
+#[doc = "`GeneratePreviewResultFilesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GeneratePreviewResultFilesItem {
+    #[doc = "For a proposed code change: its ID, for skip_changes."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub change: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub diff: ::std::option::Option<::std::string::String>,
+    pub kind: GeneratePreviewResultFilesItemKind,
+    pub path: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    pub status: GeneratePreviewResultFilesItemStatus,
+}
+#[doc = "`GeneratePreviewResultFilesItemKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GeneratePreviewResultFilesItemKind {
+    #[serde(rename = "config")]
+    Config,
+    #[serde(rename = "generated")]
+    Generated,
+    #[serde(rename = "code")]
+    Code,
+}
+impl ::std::fmt::Display for GeneratePreviewResultFilesItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Config => f.write_str("config"),
+            Self::Generated => f.write_str("generated"),
+            Self::Code => f.write_str("code"),
+        }
+    }
+}
+impl ::std::str::FromStr for GeneratePreviewResultFilesItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "config" => Ok(Self::Config),
+            "generated" => Ok(Self::Generated),
+            "code" => Ok(Self::Code),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GeneratePreviewResultFilesItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GeneratePreviewResultFilesItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`GeneratePreviewResultFilesItemStatus`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GeneratePreviewResultFilesItemStatus {
+    #[serde(rename = "new")]
+    New,
+    #[serde(rename = "changed")]
+    Changed,
+    #[serde(rename = "unchanged")]
+    Unchanged,
+    #[serde(rename = "waiting")]
+    Waiting,
+    #[serde(rename = "edited")]
+    Edited,
+    #[serde(rename = "theirs")]
+    Theirs,
+    #[serde(rename = "stale")]
+    Stale,
+}
+impl ::std::fmt::Display for GeneratePreviewResultFilesItemStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::New => f.write_str("new"),
+            Self::Changed => f.write_str("changed"),
+            Self::Unchanged => f.write_str("unchanged"),
+            Self::Waiting => f.write_str("waiting"),
+            Self::Edited => f.write_str("edited"),
+            Self::Theirs => f.write_str("theirs"),
+            Self::Stale => f.write_str("stale"),
+        }
+    }
+}
+impl ::std::str::FromStr for GeneratePreviewResultFilesItemStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "new" => Ok(Self::New),
+            "changed" => Ok(Self::Changed),
+            "unchanged" => Ok(Self::Unchanged),
+            "waiting" => Ok(Self::Waiting),
+            "edited" => Ok(Self::Edited),
+            "theirs" => Ok(Self::Theirs),
+            "stale" => Ok(Self::Stale),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GeneratePreviewResultFilesItemStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GeneratePreviewResultFilesItemStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "Git detection (Engine Spec §10.1): the `git` field of engine.status and the data of the `git` event on the `engine` topic. \"checking\" until start-up detection finishes. When unavailable, code is GIT_NOT_INSTALLED or GIT_TOO_OLD and guidance lists ways to install or update Git on this OS, most usual first. Never includes a path."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2430,6 +2660,8 @@ pub enum KnownErrorCode {
     DiscoveryOctaneUnsupported,
     #[serde(rename = "DISCOVERY_PARTIAL")]
     DiscoveryPartial,
+    #[serde(rename = "DISCOVERY_RESULT_CHANGED")]
+    DiscoveryResultChanged,
     #[serde(rename = "DISCOVERY_TRUST_PROXIES_MISSING")]
     DiscoveryTrustProxiesMissing,
     #[serde(rename = "DISCOVERY_UNSUPPORTED")]
@@ -2619,6 +2851,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DiscoveryNoLockfile => f.write_str("DISCOVERY_NO_LOCKFILE"),
             Self::DiscoveryOctaneUnsupported => f.write_str("DISCOVERY_OCTANE_UNSUPPORTED"),
             Self::DiscoveryPartial => f.write_str("DISCOVERY_PARTIAL"),
+            Self::DiscoveryResultChanged => f.write_str("DISCOVERY_RESULT_CHANGED"),
             Self::DiscoveryTrustProxiesMissing => f.write_str("DISCOVERY_TRUST_PROXIES_MISSING"),
             Self::DiscoveryUnsupported => f.write_str("DISCOVERY_UNSUPPORTED"),
             Self::EngineDraining => f.write_str("ENGINE_DRAINING"),
@@ -2735,6 +2968,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DISCOVERY_NO_LOCKFILE" => Ok(Self::DiscoveryNoLockfile),
             "DISCOVERY_OCTANE_UNSUPPORTED" => Ok(Self::DiscoveryOctaneUnsupported),
             "DISCOVERY_PARTIAL" => Ok(Self::DiscoveryPartial),
+            "DISCOVERY_RESULT_CHANGED" => Ok(Self::DiscoveryResultChanged),
             "DISCOVERY_TRUST_PROXIES_MISSING" => Ok(Self::DiscoveryTrustProxiesMissing),
             "DISCOVERY_UNSUPPORTED" => Ok(Self::DiscoveryUnsupported),
             "ENGINE_DRAINING" => Ok(Self::EngineDraining),
@@ -3997,10 +4231,10 @@ pub struct ProjectGetResultGitCommit {
 pub struct ProjectGetResultNextAction {
     #[doc = "false when the story that does it isn't built yet: say what's next without a button."]
     pub available: bool,
-    #[doc = "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01)."]
+    #[doc = "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01). write_files: the answers are saved; the files wait to be previewed and written (E17-03)."]
     pub id: ProjectGetResultNextActionId,
 }
-#[doc = "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01)."]
+#[doc = "review_trust: the repository's Git settings wait for a trust decision. analyse: discovery hasn't analysed it. review_discovery: discovery's latest result has questions to answer (E17-01). write_files: the answers are saved; the files wait to be previewed and written (E17-03)."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -4020,6 +4254,8 @@ pub enum ProjectGetResultNextActionId {
     Analyse,
     #[serde(rename = "review_discovery")]
     ReviewDiscovery,
+    #[serde(rename = "write_files")]
+    WriteFiles,
 }
 impl ::std::fmt::Display for ProjectGetResultNextActionId {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -4027,6 +4263,7 @@ impl ::std::fmt::Display for ProjectGetResultNextActionId {
             Self::ReviewTrust => f.write_str("review_trust"),
             Self::Analyse => f.write_str("analyse"),
             Self::ReviewDiscovery => f.write_str("review_discovery"),
+            Self::WriteFiles => f.write_str("write_files"),
         }
     }
 }
@@ -4037,6 +4274,7 @@ impl ::std::str::FromStr for ProjectGetResultNextActionId {
             "review_trust" => Ok(Self::ReviewTrust),
             "analyse" => Ok(Self::Analyse),
             "review_discovery" => Ok(Self::ReviewDiscovery),
+            "write_files" => Ok(Self::WriteFiles),
             _ => Err("invalid value".into()),
         }
     }
