@@ -756,6 +756,9 @@ pub async fn remove_labelled(docker: &Docker, install: &str, id: [u8; 16]) -> us
                         &cid,
                         Some(RemoveContainerOptions {
                             force: true,
+                            // With the image's anonymous volumes (a database's `VOLUME`);
+                            // named volumes stay.
+                            v: true,
                             ..Default::default()
                         }),
                     )

@@ -1,5 +1,5 @@
 {
-  "_comment": "Images for the Laravel build-and-boot CI job (E15-07, owner decision 2026-12-10), in the shape of the catalogue's images.json (ref and index_digest). Digests looked up 2026-12-10; update by hand until the real catalogue exists (E12-07).",
+  "_comment": "Images for the Laravel build-and-boot CI job (E15-07, owner decision 2026-12-10), in the shape of the catalogue's images.json (ref and index_digest). Digests looked up 2026-12-10; update by hand until the real catalogue exists (E12-07). The service images also carry per-platform digests (2026-12-15, E18-06), for the image smoke test; mysql-8.4 was re-pinned then.",
   "catalogue:frankenphp-1-php8.4": {
     "ref": "docker.io/dunglas/frankenphp:1-php8.4-bookworm",
     "index_digest": "sha256:c5f78847952eddfc79cb9bad26068f0a8c10fa2064e87e3fd301c07689b8c22e"
@@ -18,14 +18,26 @@
   },
   "catalogue:mysql-8.4": {
     "ref": "docker.io/library/mysql:8.4",
-    "index_digest": "sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378"
+    "index_digest": "sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac",
+    "platforms": {
+      "linux/amd64": "sha256:539c92df902f18a8128404ed8f13ed30a5fb12ae6b0849187aafaa0e278cf7c0",
+      "linux/arm64": "sha256:499bc21f390219c18d05b092c84d667bbcc1dcad282fbdf5a467b90e2cf092f6"
+    }
   },
   "catalogue:postgresql-17": {
     "ref": "docker.io/library/postgres:17-bookworm",
-    "index_digest": "sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7"
+    "index_digest": "sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7",
+    "platforms": {
+      "linux/amd64": "sha256:c7a16500f728a9c09731e772f228ee7a29615585e8019772f05b620522f62d03",
+      "linux/arm64": "sha256:f3f92abad8b8105cb7e2bb5d76433640025be3221ce9758ba0ebcf0e115a73a9"
+    }
   },
   "catalogue:redis-7.4": {
     "ref": "docker.io/library/redis:7.4-bookworm",
-    "index_digest": "sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738"
+    "index_digest": "sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738",
+    "platforms": {
+      "linux/amd64": "sha256:db5f4f7bb77caf012de2902f3b4667ff020a9e6b67e4216a027b58f72ba90eb4",
+      "linux/arm64": "sha256:df04e13396da9c0e281d6aa446c9546050659f4d57c1b6b1bc5010822da37020"
+    }
   }
 }

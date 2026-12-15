@@ -33,6 +33,7 @@ pub mod guide;
 pub mod image;
 pub mod profile;
 pub mod services;
+pub mod smoke;
 pub mod sweep;
 pub mod workspace;
 
