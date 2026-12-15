@@ -128,7 +128,7 @@ fn root_is_read_from_the_image_user() {
 }
 
 #[test]
-fn capabilities_only_for_root_installs_and_services_off_native_linux() {
+fn capabilities_for_root_installs_off_native_linux_and_root_services() {
     let vm = host(false);
     let linux = host(true);
     assert_eq!(
@@ -146,6 +146,16 @@ fn capabilities_only_for_root_installs_and_services_off_native_linux() {
     );
     assert!(
         profile(JobType::DependencyInstall, None, None, &linux)
+            .extra_caps
+            .is_empty()
+    );
+    // Services keep the image's own user on native Linux too (E18-05).
+    assert_eq!(
+        profile(JobType::Service, None, None, &linux).extra_caps,
+        caps()
+    );
+    assert!(
+        profile(JobType::Service, None, Some("999"), &linux)
             .extra_caps
             .is_empty()
     );

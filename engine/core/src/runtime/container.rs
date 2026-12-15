@@ -568,7 +568,9 @@ pub async fn run_with_secrets(
             name,
             Some(RemoveContainerOptions {
                 force: true,
-                v: false,
+                // The image's anonymous volumes (a `VOLUME` in its Dockerfile) go with it;
+                // named volumes (caches, the run's dependency volumes) never do.
+                v: true,
                 ..Default::default()
             }),
         )

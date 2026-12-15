@@ -2948,6 +2948,8 @@ pub enum KnownErrorCode {
     RuntimeNotFound,
     #[serde(rename = "RUNTIME_PROFILE_REFUSED")]
     RuntimeProfileRefused,
+    #[serde(rename = "RUNTIME_SERVICE_UNHEALTHY")]
+    RuntimeServiceUnhealthy,
     #[serde(rename = "SSH_AUTH_FAILED")]
     SshAuthFailed,
     #[serde(rename = "SSH_HOSTKEY_CHANGED")]
@@ -3090,6 +3092,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::RuntimeImageSaveFailed => f.write_str("RUNTIME_IMAGE_SAVE_FAILED"),
             Self::RuntimeNotFound => f.write_str("RUNTIME_NOT_FOUND"),
             Self::RuntimeProfileRefused => f.write_str("RUNTIME_PROFILE_REFUSED"),
+            Self::RuntimeServiceUnhealthy => f.write_str("RUNTIME_SERVICE_UNHEALTHY"),
             Self::SshAuthFailed => f.write_str("SSH_AUTH_FAILED"),
             Self::SshHostkeyChanged => f.write_str("SSH_HOSTKEY_CHANGED"),
             Self::SshHostkeyUnknown => f.write_str("SSH_HOSTKEY_UNKNOWN"),
@@ -3209,6 +3212,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "RUNTIME_IMAGE_SAVE_FAILED" => Ok(Self::RuntimeImageSaveFailed),
             "RUNTIME_NOT_FOUND" => Ok(Self::RuntimeNotFound),
             "RUNTIME_PROFILE_REFUSED" => Ok(Self::RuntimeProfileRefused),
+            "RUNTIME_SERVICE_UNHEALTHY" => Ok(Self::RuntimeServiceUnhealthy),
             "SSH_AUTH_FAILED" => Ok(Self::SshAuthFailed),
             "SSH_HOSTKEY_CHANGED" => Ok(Self::SshHostkeyChanged),
             "SSH_HOSTKEY_UNKNOWN" => Ok(Self::SshHostkeyUnknown),
