@@ -6601,6 +6601,8 @@ pub enum SensitiveChangeKind {
     ProductionPolicyRelaxed,
     #[serde(rename = "pipeline_secret_added")]
     PipelineSecretAdded,
+    #[serde(rename = "secret_scan_ignore_added")]
+    SecretScanIgnoreAdded,
 }
 impl ::std::fmt::Display for SensitiveChangeKind {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -6615,6 +6617,7 @@ impl ::std::fmt::Display for SensitiveChangeKind {
             Self::EnvironmentDomains => f.write_str("environment_domains"),
             Self::ProductionPolicyRelaxed => f.write_str("production_policy_relaxed"),
             Self::PipelineSecretAdded => f.write_str("pipeline_secret_added"),
+            Self::SecretScanIgnoreAdded => f.write_str("secret_scan_ignore_added"),
         }
     }
 }
@@ -6632,6 +6635,7 @@ impl ::std::str::FromStr for SensitiveChangeKind {
             "environment_domains" => Ok(Self::EnvironmentDomains),
             "production_policy_relaxed" => Ok(Self::ProductionPolicyRelaxed),
             "pipeline_secret_added" => Ok(Self::PipelineSecretAdded),
+            "secret_scan_ignore_added" => Ok(Self::SecretScanIgnoreAdded),
             _ => Err("invalid value".into()),
         }
     }

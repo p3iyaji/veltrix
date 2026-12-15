@@ -36,6 +36,7 @@ pub mod reconcile;
 pub mod registry;
 pub mod runtime;
 pub mod secrets;
+pub mod secretscan;
 pub mod secure_fs;
 pub mod selection;
 pub mod serve;

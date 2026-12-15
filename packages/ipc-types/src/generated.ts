@@ -1457,7 +1457,8 @@ export interface SensitiveChange {
     | "environment_promote_from"
     | "environment_domains"
     | "production_policy_relaxed"
-    | "pipeline_secret_added";
+    | "pipeline_secret_added"
+    | "secret_scan_ignore_added";
   file: string;
   /**
    * RFC 6901 JSON Pointer in the new configuration.

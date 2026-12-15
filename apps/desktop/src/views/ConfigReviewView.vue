@@ -53,6 +53,7 @@ const WHY: Record<SensitiveChange["kind"], () => string> = {
   environment_domains: () => t("configReview.why.environment_domains"),
   production_policy_relaxed: () => t("configReview.why.production_policy_relaxed"),
   pipeline_secret_added: () => t("configReview.why.pipeline_secret_added"),
+  secret_scan_ignore_added: () => t("configReview.why.secret_scan_ignore_added"),
 };
 
 /** Where a change is: the file, and the place inside it. */

@@ -183,6 +183,15 @@ fn each_sensitive_change_is_found() {
             .push(json!({ "name": "RELEASE_WEBHOOK" }));
     });
     assert_eq!(kinds(&c), ["pipeline_secret_added"]);
+
+    // New paths whose committed-secret findings are ignored (E18-07).
+    let c = after(|c| {
+        c.get_mut(".veltrix/project.json").unwrap()["security"] =
+            json!({ "secret_scan": { "ignore": ["tests/fixtures/**"] } });
+    });
+    assert_eq!(kinds(&c), ["secret_scan_ignore_added"]);
+    assert_eq!(c[0].pointer, "/security/secret_scan/ignore/0");
+    assert!(c[0].message.contains("tests/fixtures/**"));
 }
 
 #[test]

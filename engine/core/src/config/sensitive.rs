@@ -9,7 +9,8 @@
 //!   gains a secret or its exposure widens (`as: file`, `build_secrets`); a stage with secrets
 //!   gets `egress`, a new image outside the catalogue, or new commands while it has egress; an
 //!   environment's `target`, `promote_from` or `domains` change, or a production policy is
-//!   relaxed; new pipeline-scoped secrets.
+//!   relaxed; new pipeline-scoped secrets; new paths whose committed-secret findings are
+//!   ignored (`security.secret_scan.ignore`, E18-07).
 //! - [`review`] compares a project's configuration with its last approved one. A project with
 //!   no approval yet is compared with an empty configuration, so its first review lists every
 //!   sensitive part (owner decision 2026-12-09).
@@ -27,7 +28,7 @@ use serde_json::{Value, json};
 
 use super::drift::{self, Status};
 use super::rules::environments::relaxed;
-use super::rules::{PIPELINE, items};
+use super::rules::{PIPELINE, PROJECT, items};
 use crate::audit::{self, AuditEvent};
 use crate::db::{Database, DbError};
 
@@ -40,7 +41,7 @@ pub struct Change {
     /// What kind of change: `stage_secret_added`, `secret_exposure_widened`,
     /// `egress_with_secrets`, `image_outside_catalogue`, `commands_with_egress`,
     /// `environment_target`, `environment_promote_from`, `environment_domains`,
-    /// `production_policy_relaxed`, `pipeline_secret_added`.
+    /// `production_policy_relaxed`, `pipeline_secret_added`, `secret_scan_ignore_added`.
     pub kind: &'static str,
     pub file: String,
     /// RFC 6901 JSON Pointer to what changed, in the new configuration.
@@ -148,12 +149,39 @@ pub fn changes(before: Option<&Config>, after: &Config) -> Vec<Change> {
     let before = before.unwrap_or(&empty);
     let mut out = Vec::new();
     pipeline(before.get(PIPELINE), after.get(PIPELINE), &mut out);
+    project(before.get(PROJECT), after.get(PROJECT), &mut out);
     for (path, env) in after {
         if path.starts_with(".veltrix/environments/") {
             environment(path, before.get(path), env, &mut out);
         }
     }
     out
+}
+
+/// New `security.secret_scan.ignore` paths: findings there would no longer block (E18-07).
+fn project(before: Option<&Value>, after: Option<&Value>, out: &mut Vec<Change>) {
+    let Some(after) = after else { return };
+    let ignored = |v: Option<&Value>| -> Vec<String> {
+        v.and_then(|v| v.pointer("/security/secret_scan/ignore"))
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|p| p.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let had = ignored(before);
+    for (i, path) in ignored(Some(after)).iter().enumerate() {
+        if !had.contains(path) {
+            out.push(Change::new(
+                "secret_scan_ignore_added",
+                PROJECT,
+                format!("/security/secret_scan/ignore/{i}"),
+                format!("Committed secrets under {path} would no longer be reported as a problem."),
+            ));
+        }
+    }
 }
 
 fn pipeline(before: Option<&Value>, after: Option<&Value>, out: &mut Vec<Change>) {
