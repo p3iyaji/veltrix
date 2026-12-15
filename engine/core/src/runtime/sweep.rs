@@ -190,6 +190,9 @@ pub async fn sweep(docker: &Docker, database: &Database, install: &str) -> Resul
                     &id,
                     Some(RemoveContainerOptions {
                         force: true,
+                        // With the image's anonymous volumes (a database's `VOLUME`);
+                        // named volumes stay.
+                        v: true,
                         ..Default::default()
                     }),
                 )

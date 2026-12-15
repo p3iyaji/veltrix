@@ -8,7 +8,7 @@
 # lock file and building download packages, so it happens on a CI runner, never a workstation.
 #
 # Usage: tools/ci/node-boot.sh <fixture>   (from the repository root, after
-#        `cargo build -p veltrix-core --example node_boot`)
+#        `cargo build -p veltrix-core --example node_boot --example smoke_boot`)
 set -euo pipefail
 
 fx="$1"
@@ -61,6 +61,11 @@ echo "::endgroup::"
 
 echo "::group::Build the image"
 docker build --build-arg VELTRIX_REVISION=ci -t "veltrix.local/golden:$rid" "$work/app"
+echo "::endgroup::"
+
+echo "::group::Image smoke test (E18-06)"
+# The engine's own smoke test of the built image: throw-away services, migrations, web health.
+target/debug/examples/smoke_boot "fixtures/$fx" "veltrix.local/golden:$rid"
 echo "::endgroup::"
 
 echo "::group::Start the services"

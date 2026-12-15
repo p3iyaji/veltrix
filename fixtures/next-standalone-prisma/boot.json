@@ -1,4 +1,9 @@
 {
   "_comment": "How the build-and-boot CI job runs this app (tools/ci/node-boot.sh): the fixture itself, with a real lock file made in CI. The image and Compose inputs come from expected.json.",
-  "env": {}
+  "env": {},
+  "smoke": {
+    "expect": "failed",
+    "step": "migrate",
+    "reason": "Known gap (owner decision 2026-12-15): the standalone Next.js image has no Prisma CLI, so `npx --no-install prisma migrate deploy` can't run in it; backlog E16-08 fixes the template. Until then CI checks the smoke test reports exactly this."
+  }
 }
