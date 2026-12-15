@@ -161,16 +161,28 @@ fn a_modern_app_gets_every_default_stage() {
         json!(["assets"])
     );
 
-    // Advisories warn rather than block.
+    // The audit never fails the stage: its JSON report is judged by the engine (E18-08).
     assert_eq!(stage(&p, "audit")["allow_failure"], true);
     assert_eq!(
         stage(&p, "audit")["commands"],
-        json!(["composer audit --no-interaction"])
+        json!([
+            "mkdir -p reports/audit && composer audit --no-interaction --format=json > reports/audit/composer.json || true"
+        ])
+    );
+    assert_eq!(
+        stage(&p, "audit")["reports"],
+        json!({"audit": ["reports/audit/*.json"]})
+    );
+    assert_eq!(
+        stage(&p, "audit-frontend")["reports"],
+        json!({"audit": ["reports/audit/*.json"]})
     );
     assert_eq!(stage(&p, "audit-frontend")["image"], "catalogue:node-24");
     assert_eq!(
         stage(&p, "audit-frontend")["commands"],
-        json!(["corepack pnpm audit --prod"])
+        json!([
+            "mkdir -p reports/audit && corepack pnpm audit --prod --json > reports/audit/frontend.json || true"
+        ])
     );
 
     let tests = stage(&p, "tests");
@@ -297,16 +309,16 @@ fn each_database_and_package_manager_gets_its_commands() {
         passes_the_rules(&p);
     }
     for (pm, install, audit) in [
-        (PackageManager::Npm, "npm ci", "npm audit --omit=dev"),
+        (PackageManager::Npm, "npm ci", "npm audit --omit=dev --json"),
         (
             PackageManager::Yarn,
             "corepack yarn install --frozen-lockfile",
-            "corepack yarn audit --groups dependencies",
+            "corepack yarn audit --groups dependencies --json",
         ),
         (
             PackageManager::YarnBerry,
             "corepack yarn install --immutable",
-            "corepack yarn npm audit --environment production",
+            "corepack yarn npm audit --environment production --json",
         ),
     ] {
         let p = laravel_pipeline(&PipelineInputs {
@@ -319,7 +331,11 @@ fn each_database_and_package_manager_gets_its_commands() {
         })
         .unwrap();
         assert_eq!(stage(&p, "assets")["commands"][0], install, "{pm:?}");
-        assert_eq!(stage(&p, "audit-frontend")["commands"][0], audit, "{pm:?}");
+        assert_eq!(
+            stage(&p, "audit-frontend")["commands"][0],
+            format!("mkdir -p reports/audit && {audit} > reports/audit/frontend.json || true"),
+            "{pm:?}"
+        );
     }
 }
 
@@ -479,7 +495,9 @@ fn a_node_app_gets_its_package_managers_commands() {
     );
     assert_eq!(
         stage(&p, "audit")["commands"],
-        json!(["corepack pnpm audit --prod"])
+        json!([
+            "mkdir -p reports/audit && corepack pnpm audit --prod --json > reports/audit/node.json || true"
+        ])
     );
     assert_eq!(stage(&p, "audit")["allow_failure"], true);
     let tests = stage(&p, "tests");

@@ -11,7 +11,9 @@
 //!   2026-12-10). pnpm and Yarn run through `corepack <pm>`, which needs no global install.
 //! - **static-analysis** (only if a tool is detected): PHPStan (or Larastan), Psalm, `pint --test`.
 //! - **audit** (`composer audit`) and **audit-frontend** (the package manager's production
-//!   audit): allowed to fail, so advisories warn rather than block (spike S10).
+//!   audit): each writes its JSON to `reports/audit/` (E18-08), where the engine judges the
+//!   findings against the environment's `vulnerabilities.block_at`; the stage itself never
+//!   fails on advisories (spike S10).
 //! - **tests:** `php artisan test` with a JUnit report and a throwaway `APP_KEY`. A confirmed
 //!   MySQL, MariaDB or PostgreSQL database runs as a service container, reachable only from the
 //!   stage, with a password the engine generates for the run and gives the stage as
@@ -81,24 +83,36 @@ fn version(v: &str) -> bool {
             .all(|p| !p.is_empty() && p.len() <= 4 && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// (install, the runner for a script, audit) for the frontend, §14.3.
+/// An audit command that writes its JSON to `reports/audit/<name>.json` for the engine
+/// (E18-08). It never fails the stage: findings are judged by the environment's policy, and a
+/// missing or unreadable report counts as "not run".
+fn audit_to_report(command: &str, name: &str) -> String {
+    format!("mkdir -p reports/audit && {command} > reports/audit/{name}.json || true")
+}
+
+/// The `reports` of an audit stage.
+fn audit_reports() -> Value {
+    json!({"audit": ["reports/audit/*.json"]})
+}
+
+/// (install, the runner for a script, audit) for the frontend, §14.3. The audit prints JSON.
 fn frontend_commands(pm: PackageManager) -> (&'static str, &'static str, &'static str) {
     match pm {
-        PackageManager::Npm => ("npm ci", "npm run", "npm audit --omit=dev"),
+        PackageManager::Npm => ("npm ci", "npm run", "npm audit --omit=dev --json"),
         PackageManager::Pnpm => (
             "corepack pnpm install --frozen-lockfile",
             "corepack pnpm run",
-            "corepack pnpm audit --prod",
+            "corepack pnpm audit --prod --json",
         ),
         PackageManager::Yarn => (
             "corepack yarn install --frozen-lockfile",
             "corepack yarn run",
-            "corepack yarn audit --groups dependencies",
+            "corepack yarn audit --groups dependencies --json",
         ),
         PackageManager::YarnBerry => (
             "corepack yarn install --immutable",
             "corepack yarn run",
-            "corepack yarn npm audit --environment production",
+            "corepack yarn npm audit --environment production --json",
         ),
     }
 }
@@ -238,8 +252,9 @@ pub fn laravel_pipeline(i: &PipelineInputs) -> Result<Value, Error> {
         "id": "audit",
         "type": "vulnerability_audit",
         "depends_on": ["install"],
-        "commands": ["composer audit --no-interaction"],
+        "commands": [audit_to_report("composer audit --no-interaction --format=json", "composer")],
         "artifacts": {"consumes": ["workspace"]},
+        "reports": audit_reports(),
         "allow_failure": true,
     }));
     checks.push("audit");
@@ -250,8 +265,9 @@ pub fn laravel_pipeline(i: &PipelineInputs) -> Result<Value, Error> {
             "type": "vulnerability_audit",
             "depends_on": ["assets"],
             "image": format!("catalogue:node-{}", f.node_major),
-            "commands": [audit],
+            "commands": [audit_to_report(audit, "frontend")],
             "artifacts": {"consumes": ["workspace"]},
+            "reports": audit_reports(),
             "allow_failure": true,
         }));
         checks.push("audit-frontend");
@@ -501,8 +517,9 @@ pub fn node_pipeline(i: &NodePipelineInputs) -> Result<Value, Error> {
         "id": "audit",
         "type": "vulnerability_audit",
         "depends_on": ["install"],
-        "commands": [audit],
+        "commands": [audit_to_report(audit, "node")],
         "artifacts": {"consumes": ["workspace"]},
+        "reports": audit_reports(),
         "allow_failure": true,
     }));
     checks.push("audit");

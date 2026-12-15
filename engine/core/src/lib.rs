@@ -48,6 +48,7 @@ mod test_support;
 pub mod validate;
 pub mod vault;
 pub mod versions;
+pub mod vulnaudit;
 #[cfg(windows)]
 pub mod win_security;
 pub mod workspaces;

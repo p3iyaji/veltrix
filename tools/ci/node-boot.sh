@@ -8,7 +8,7 @@
 # lock file and building download packages, so it happens on a CI runner, never a workstation.
 #
 # Usage: tools/ci/node-boot.sh <fixture>   (from the repository root, after
-#        `cargo build -p veltrix-core --example node_boot --example smoke_boot`)
+#        `cargo build -p veltrix-core --example node_boot --example smoke_boot --example audit_boot`)
 set -euo pipefail
 
 fx="$1"
@@ -49,6 +49,21 @@ esac
 docker run --rm -u "$(id -u):$(id -g)" -v "$work/app:/app" -w /app \
   -e HOME=/tmp -e COREPACK_HOME=/tmp/corepack -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
   -e npm_config_cache=/tmp/npm "$node_img" sh -ec "$lock"
+echo "::endgroup::"
+
+echo "::group::Vulnerability audit report (E18-08)"
+# The proposed pipeline's audit command, its JSON read by the engine's parser. Findings don't
+# fail this job; a report the parser can't read does.
+case "$pm/$flavour" in
+  npm/*)        audit='npm audit --omit=dev --json' ;;
+  pnpm/*)       audit='corepack pnpm audit --prod --json' ;;
+  yarn/berry)   audit='corepack yarn npm audit --environment production --json' ;;
+  yarn/*)       audit='corepack yarn audit --groups dependencies --json' ;;
+esac
+docker run --rm -u "$(id -u):$(id -g)" -v "$work/app:/app" -v "$work:/out" -w /app \
+  -e HOME=/tmp -e COREPACK_HOME=/tmp/corepack -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+  -e npm_config_cache=/tmp/npm "$node_img" sh -c "$audit > /out/audit.json || true"
+target/debug/examples/audit_boot "$work/audit.json"
 echo "::endgroup::"
 
 echo "::group::Render the Dockerfile, Compose and env files"

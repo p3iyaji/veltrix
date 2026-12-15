@@ -1869,6 +1869,10 @@ export interface PipelineArtifacts {
 export interface PipelineReports {
   junit?: CommonGlobPattern[];
   coverage?: CommonGlobPattern[];
+  /**
+   * JSON output of composer, npm, pnpm or Yarn audit, for the vulnerability findings and the readiness check (E18-08). A missing or unreadable report means the audit didn't run.
+   */
+  audit?: CommonGlobPattern[];
 }
 /**
  * This interface was referenced by `VeltrixConfigFiles`'s JSON-Schema
