@@ -123,6 +123,26 @@
         }
       }
     },
+    "security": {
+      "description": "Security settings for the project's own files (E18-07).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "secret_scan": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ignore": {
+              "description": "Paths whose pre-build secret scan findings are intended (test certificates, example keys). Their findings are still listed, marked as ignored, and never block. Adding one is a security-sensitive change (Engine Service Specification §6.5).",
+              "type": "array",
+              "items": { "$ref": "common.schema.json#/$defs/globPattern" },
+              "maxItems": 100,
+              "uniqueItems": true
+            }
+          }
+        }
+      }
+    },
     "migrations": {
       "description": "Database migration tool. Destructive-change analysis is Laravel-only in the MVP; other tools are 'risk unknown – review required' (FR-27).",
       "type": "object",

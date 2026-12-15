@@ -827,7 +827,8 @@
       "environment_promote_from": "This decides which releases may reach this environment.",
       "environment_domains": "These are the addresses the app is served at, with its certificates.",
       "production_policy_relaxed": "A weaker production check lets more through without stopping it.",
-      "pipeline_secret_added": "Pipeline secrets can be given to test and build stages."
+      "pipeline_secret_added": "Pipeline secrets can be given to test and build stages.",
+      "secret_scan_ignore_added": "A secret committed under this path won't be reported or block production, so only ignore test or example keys."
     }
   },
   "projectSettings": {
