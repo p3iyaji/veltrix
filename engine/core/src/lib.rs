@@ -35,6 +35,7 @@ pub mod projects;
 pub mod reconcile;
 pub mod registry;
 pub mod runtime;
+pub mod sbom;
 pub mod secrets;
 pub mod secretscan;
 pub mod secure_fs;

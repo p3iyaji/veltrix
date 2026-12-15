@@ -98,6 +98,26 @@ impl Store {
         ok.then(|| self.root.join("sha256").join(hex))
     }
 
+    /// Stores `bytes` as they are (an SBOM, a report): a private temporary file, then renamed to
+    /// its digest. Storing the same bytes again changes nothing. Returns the digest, the size
+    /// and the path.
+    pub fn put(&self, bytes: &[u8]) -> io::Result<(String, u64, PathBuf)> {
+        let digest = format!("sha256:{}", hex(&Sha256::digest(bytes)));
+        let path = self
+            .path(&digest)
+            .ok_or_else(|| io::Error::other("a digest the store can't name"))?;
+        if !path.exists() {
+            let part = self.part()?;
+            let mut f = crate::secure_fs::open_private_file(&part)?;
+            f.set_len(0)?;
+            f.write_all(bytes)?;
+            f.sync_all()?;
+            drop(f);
+            std::fs::rename(&part, &path)?;
+        }
+        Ok((digest, bytes.len() as u64, path))
+    }
+
     fn part(&self) -> io::Result<PathBuf> {
         Ok(self.root.join("tmp").join(format!("{}.part", uuid_v7()?)))
     }
