@@ -7,7 +7,7 @@
 # throwaway containers on a CI runner, never on a workstation.
 #
 # Usage: tools/ci/laravel-boot.sh <fixture>   (from the repository root, after
-#        `cargo build -p veltrix-core --example laravel_boot --example smoke_boot`)
+#        `cargo build -p veltrix-core --example laravel_boot --example smoke_boot --example audit_boot`)
 set -euo pipefail
 
 fx="$1"
@@ -60,6 +60,23 @@ if [ -n "$frontend" ]; then
     -e npm_config_cache=/tmp/npm "$node_img" \
     npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 fi
+echo "::endgroup::"
+
+echo "::group::Vulnerability audit reports (E18-08)"
+# The proposed pipeline's audit commands, their JSON read by the engine's parser. Findings don't
+# fail this job; a report the parser can't read does. `--locked` reads composer.lock, since
+# vendor/ isn't installed here.
+docker run --rm -u "$(id -u):$(id -g)" -v "$work/app:/app" -v "$work:/out" -w /app \
+  -e COMPOSER_HOME=/tmp/composer "$composer_img" \
+  sh -c 'composer audit --no-interaction --locked --format=json > /out/audit-composer.json || true'
+reports="$work/audit-composer.json"
+if [ -n "$frontend" ]; then
+  docker run --rm -u "$(id -u):$(id -g)" -v "$work/app:/app" -v "$work:/out" -w /app \
+    -e npm_config_cache=/tmp/npm "$node_img" \
+    sh -c 'npm audit --omit=dev --json > /out/audit-frontend.json || true'
+  reports="$reports $work/audit-frontend.json"
+fi
+target/debug/examples/audit_boot $reports
 echo "::endgroup::"
 
 echo "::group::Render the Dockerfile, Compose and env files"

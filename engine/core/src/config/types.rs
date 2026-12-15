@@ -2802,6 +2802,9 @@ impl ::std::convert::TryFrom<::std::string::String> for PipelineImageBuildStageT
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PipelineReports {
+    #[doc = "JSON output of composer, npm, pnpm or Yarn audit, for the vulnerability findings and the readiness check (E18-08). A missing or unreadable report means the audit didn't run."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub audit: ::std::vec::Vec<CommonGlobPattern>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub coverage: ::std::vec::Vec<CommonGlobPattern>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]

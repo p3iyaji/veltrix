@@ -227,7 +227,12 @@
       "additionalProperties": false,
       "properties": {
         "junit": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/globPattern" } },
-        "coverage": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/globPattern" } }
+        "coverage": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/globPattern" } },
+        "audit": {
+          "description": "JSON output of composer, npm, pnpm or Yarn audit, for the vulnerability findings and the readiness check (E18-08). A missing or unreadable report means the audit didn't run.",
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/globPattern" }
+        }
       }
     },
     "stageBase": {
