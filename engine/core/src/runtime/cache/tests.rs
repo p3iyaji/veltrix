@@ -102,6 +102,16 @@ async fn real_caches_are_created_written_and_cleared() {
     let host = Host::of(&docker, &info.product).await.unwrap();
     let platform = crate::runtime::image::platform(&info.os, &info.arch);
     let install = "test-install-cache";
+    // The job image, present whatever order the tests run in.
+    crate::runtime::image::ensure(
+        &docker,
+        &crate::runtime::check::probe_image(),
+        &crate::runtime::image::platform(&info.os, &info.arch),
+        &crate::cancel::CancelToken::new(),
+        &|_| {},
+    )
+    .await
+    .unwrap();
     let project = crate::ipc::secret::uuid_v7_bytes().unwrap();
     let token = CancelToken::new();
 

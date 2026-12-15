@@ -19,7 +19,10 @@
 //! - A stage's `network` may narrow or widen its default (owner decision). A widening is kept
 //!   in [`Profile::widened`], so the job log and readiness can say so.
 //! - "Runs as root" comes from the image's configured user (empty, `root`, `0`, or `0:…`). On
-//!   native Linux jobs always run as the host user, so no capabilities are added there.
+//!   native Linux job containers run as the host user, so installs get no capabilities there.
+//!   Service containers keep the image's own user everywhere (E18-05: they mount nothing of the
+//!   user's, and database images switch to their own user), so they get them on native Linux
+//!   too.
 //! - Compatibility Level 2 runs an install job, then a test job, with those profiles.
 //! - Image builds go through BuildKit, not a job container, so they have no profile here.
 
@@ -193,7 +196,12 @@ pub fn profile(
         Some(n) if job.is_stage() => n,
         _ => default,
     };
-    let extra_caps = if job.root_caps() && !host.native_linux && runs_as_root(image_user) {
+    let as_root = match job {
+        // Services keep the image's user, whatever the runtime.
+        JobType::Service => true,
+        _ => !host.native_linux,
+    };
+    let extra_caps = if job.root_caps() && as_root && runs_as_root(image_user) {
         EXTRA_CAPS.iter().map(|c| (*c).to_owned()).collect()
     } else {
         Vec::new()

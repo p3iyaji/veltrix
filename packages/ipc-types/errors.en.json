@@ -470,6 +470,11 @@
         "title": "VELTRIX won't run a container like that",
         "why": "Job containers only get the run's own worktree and volumes, a limited set of permissions, and never the container runtime's socket, which would let a job take over your computer.",
         "fix": "Remove the setting the message names from the pipeline, or ask for what you need in another way."
+      },
+      "service_unhealthy": {
+        "title": "A test service didn't start",
+        "why": "A service the stage needs (a test database or Redis) stopped, or wasn't healthy in time. Its last log lines are attached.",
+        "fix": "Read the service's log lines; check its image and env in the pipeline, then run again."
       }
     },
     "ssh": {

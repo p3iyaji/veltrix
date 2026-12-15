@@ -178,10 +178,12 @@ fn a_modern_app_gets_every_default_stage() {
     assert_eq!(
         tests["services"],
         json!([{"name": "database", "image": "catalogue:mysql-8.4",
-                "env": {"MYSQL_DATABASE": "testing", "MYSQL_ALLOW_EMPTY_PASSWORD": "yes"}}])
+                "env": {"MYSQL_DATABASE": "testing"}}])
     );
     assert_eq!(tests["env"]["DB_HOST"], "database");
     assert_eq!(tests["env"]["DB_CONNECTION"], "mysql");
+    // The engine gives the stage the run's generated password (E18-05).
+    assert!(tests["env"].get("DB_PASSWORD").is_none());
     let commands = tests["commands"].as_array().unwrap();
     assert!(
         commands[0]
@@ -260,14 +262,14 @@ fn each_database_and_package_manager_gets_its_commands() {
             "catalogue:mariadb-11.4",
             "mysql",
             "root",
-            "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD",
+            "MARIADB_DATABASE",
         ),
         (
             "postgresql",
             "catalogue:postgresql-17",
             "pgsql",
             "postgres",
-            "POSTGRES_HOST_AUTH_METHOD",
+            "POSTGRES_DB",
         ),
     ] {
         let version = image.rsplit('-').next().unwrap();
@@ -283,9 +285,14 @@ fn each_database_and_package_manager_gets_its_commands() {
         assert_eq!(t["services"][0]["image"], image);
         assert_eq!(t["env"]["DB_CONNECTION"], connection);
         assert_eq!(t["env"]["DB_USERNAME"], user);
-        assert!(
-            t["services"][0]["env"].get(service_var).is_some(),
-            "{engine}"
+        assert_eq!(
+            t["services"][0]["env"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>(),
+            [service_var],
+            "{engine}: no password settings; the engine generates one"
         );
         passes_the_rules(&p);
     }

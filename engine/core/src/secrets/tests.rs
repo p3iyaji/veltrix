@@ -369,6 +369,16 @@ async fn real_secrets_reach_the_job_and_nowhere_else() {
     }
     let host = Host::of(&docker, &info.product).await.unwrap();
     let dir = TempDir::new("secrets-real");
+    // The job image, present whatever order the tests run in.
+    crate::runtime::image::ensure(
+        &docker,
+        &crate::runtime::check::probe_image(),
+        &crate::runtime::image::platform(&info.os, &info.arch),
+        &crate::cancel::CancelToken::new(),
+        &|_| {},
+    )
+    .await
+    .unwrap();
     let worktrees = dir.path().join("worktrees");
     std::fs::create_dir_all(&worktrees).unwrap();
     let secrets = vec![

@@ -13,8 +13,9 @@
 //! - **audit** (`composer audit`) and **audit-frontend** (the package manager's production
 //!   audit): allowed to fail, so advisories warn rather than block (spike S10).
 //! - **tests:** `php artisan test` with a JUnit report and a throwaway `APP_KEY`. A confirmed
-//!   MySQL, MariaDB or PostgreSQL database runs as a service container (no password, reachable
-//!   only from the stage), and the stage waits for it; SQLite uses an in-memory database.
+//!   MySQL, MariaDB or PostgreSQL database runs as a service container, reachable only from the
+//!   stage, with a password the engine generates for the run and gives the stage as
+//!   `DB_PASSWORD` (E18-05); the stage waits for it; SQLite uses an in-memory database.
 //! - **build** (`image_build`), **staging** (on the main branch, when known), **approval**,
 //!   **production**.
 
@@ -117,7 +118,7 @@ fn database(db: &TestDatabase) -> Result<(Option<Value>, Value, Option<String>),
     check(version(v), "database.version", "a version such as 8.4")?;
     let (service_env, connection, port, user, dsn) = match engine {
         "mysql" => (
-            json!({"MYSQL_DATABASE": "testing", "MYSQL_ALLOW_EMPTY_PASSWORD": "yes"}),
+            json!({"MYSQL_DATABASE": "testing"}),
             "mysql",
             3306,
             "root",
@@ -125,14 +126,14 @@ fn database(db: &TestDatabase) -> Result<(Option<Value>, Value, Option<String>),
         ),
         // Laravel's mysql driver works with MariaDB on every supported version.
         "mariadb" => (
-            json!({"MARIADB_DATABASE": "testing", "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD": "1"}),
+            json!({"MARIADB_DATABASE": "testing"}),
             "mysql",
             3306,
             "root",
             "mysql",
         ),
         "postgresql" => (
-            json!({"POSTGRES_DB": "testing", "POSTGRES_HOST_AUTH_METHOD": "trust"}),
+            json!({"POSTGRES_DB": "testing"}),
             "pgsql",
             5432,
             "postgres",
@@ -156,10 +157,9 @@ fn database(db: &TestDatabase) -> Result<(Option<Value>, Value, Option<String>),
         "DB_PORT": port,
         "DB_DATABASE": "testing",
         "DB_USERNAME": user,
-        "DB_PASSWORD": "",
     });
     let wait = format!(
-        "for i in $(seq 1 60); do php -r \"new PDO('{dsn}:host=database;port={port};dbname=testing', '{user}', '');\" 2>/dev/null && exit 0; sleep 2; done; echo 'The test database did not start.' >&2; exit 1"
+        "for i in $(seq 1 60); do php -r \"new PDO('{dsn}:host=database;port={port};dbname=testing', '{user}', getenv('DB_PASSWORD'));\" 2>/dev/null && exit 0; sleep 2; done; echo 'The test database did not start.' >&2; exit 1"
     );
     Ok((Some(service), env, Some(wait)))
 }
@@ -374,17 +374,17 @@ fn node_database(db: &TestDatabase) -> Result<(Option<Value>, Value, Option<Stri
     check(version(v), "database.version", "a version such as 8.4")?;
     let (service_env, url, port) = match engine {
         "mysql" => (
-            json!({"MYSQL_DATABASE": "testing", "MYSQL_ALLOW_EMPTY_PASSWORD": "yes"}),
+            json!({"MYSQL_DATABASE": "testing"}),
             "mysql://root@database:3306/testing",
             3306,
         ),
         "mariadb" => (
-            json!({"MARIADB_DATABASE": "testing", "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD": "1"}),
+            json!({"MARIADB_DATABASE": "testing"}),
             "mysql://root@database:3306/testing",
             3306,
         ),
         "postgresql" => (
-            json!({"POSTGRES_DB": "testing", "POSTGRES_HOST_AUTH_METHOD": "trust"}),
+            json!({"POSTGRES_DB": "testing"}),
             "postgresql://postgres@database:5432/testing",
             5432,
         ),
