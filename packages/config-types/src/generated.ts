@@ -531,6 +531,19 @@ export type Project = {
         ];
   };
   /**
+   * Security settings for the project's own files (E18-07).
+   */
+  security?: {
+    secret_scan?: {
+      /**
+       * Paths whose pre-build secret scan findings are intended (test certificates, example keys). Their findings are still listed, marked as ignored, and never block. Adding one is a security-sensitive change (Engine Service Specification §6.5).
+       *
+       * @maxItems 100
+       */
+      ignore?: CommonGlobPattern[];
+    };
+  };
+  /**
    * Database migration tool. Destructive-change analysis is Laravel-only in the MVP; other tools are 'risk unknown – review required' (FR-27).
    */
   migrations?: {
@@ -586,6 +599,13 @@ export type CommonDescription = string;
  * via the `definition` "CommonArgv".
  */
 export type CommonArgv1 = [string, ...string[]];
+/**
+ * Glob such as src/** or *.php, relative to the project root.
+ *
+ * This interface was referenced by `VeltrixConfigFiles`'s JSON-Schema
+ * via the `definition` "CommonGlobPattern".
+ */
+export type CommonGlobPattern = string;
 /**
  * This interface was referenced by `VeltrixConfigFiles`'s JSON-Schema
  * via the `definition` "DependenciesService".
@@ -711,13 +731,6 @@ export type PipelineCommandStage = PipelineStageBase &
   PipelineContainerStageBase & {
     type?: "dependency_install" | "static_analysis" | "test" | "vulnerability_audit" | "custom";
   };
-/**
- * Glob such as src/** or *.php, relative to the project root.
- *
- * This interface was referenced by `VeltrixConfigFiles`'s JSON-Schema
- * via the `definition` "CommonGlobPattern".
- */
-export type CommonGlobPattern = string;
 /**
  * A command run with /bin/sh -ec inside the job container.
  *

@@ -4392,6 +4392,8 @@ pub struct Project {
     )]
     pub schema: ::std::option::Option<CommonSchemaRef>,
     pub schema_version: ProjectSchemaVersion,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub security: ::std::option::Option<ProjectSecurity>,
     #[doc = "Used in server paths (/srv/veltrix/<slug>/<environment>/), container and volume names. Defaults to a slug of the name."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub slug: ::std::option::Option<CommonIdentifier>,
@@ -5098,6 +5100,21 @@ impl<'de> ::serde::Deserialize<'de> for ProjectSchemaVersion {
         Self::try_from(<i64>::deserialize(deserializer)?)
             .map_err(|e| <D::Error as ::serde::de::Error>::custom(e.to_string()))
     }
+}
+#[doc = "Security settings for the project's own files (E18-07)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectSecurity {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub secret_scan: ::std::option::Option<ProjectSecuritySecretScan>,
+}
+#[doc = "`ProjectSecuritySecretScan`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectSecuritySecretScan {
+    #[doc = "Paths whose pre-build secret scan findings are intended (test certificates, example keys). Their findings are still listed, marked as ignored, and never block. Adding one is a security-sensitive change (Engine Service Specification §6.5)."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub ignore: ::std::vec::Vec<CommonGlobPattern>,
 }
 #[doc = "`ProjectWebProcess`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
