@@ -5,7 +5,9 @@
 //! fixture's `expected.json` (what discovery proposes), takes the environment's non-secret
 //! variables from its `boot.json` `env` (as the boot job does), the service images from
 //! `fixtures/laravel/boot-images.json`, runs `runtime::smoke::smoke_test` against the runtime
-//! detection finds, prints the report, and exits 0 only when it passed.
+//! detection finds, prints the report, and exits 0 only when it passed, or, for a fixture
+//! whose `boot.json` records a known failure (`smoke: {expect: "failed", step}`), only when it
+//! failed at that step: a fixed template then shows up as a CI failure, so the record goes.
 
 // A CI tool: it fails loudly.
 #![allow(
@@ -39,7 +41,8 @@ async fn main() {
     let fixture = PathBuf::from(fixture);
     let fields = read(&fixture.join("expected.json"))["fields"].clone();
     let images = read(&PathBuf::from("fixtures/laravel/boot-images.json"));
-    let variables: BTreeMap<String, String> = read(&fixture.join("boot.json"))["env"]
+    let boot = read(&fixture.join("boot.json"));
+    let variables: BTreeMap<String, String> = boot["env"]
         .as_object()
         .map(|o| {
             o.iter()
@@ -125,9 +128,23 @@ async fn main() {
     .await
     .unwrap_or_else(|e| panic!("the smoke test couldn't run: {e:?}"));
     println!("{:#}", report.json());
-    std::process::exit(if report.outcome == smoke::Outcome::Passed {
-        0
-    } else {
-        1
-    });
+    let ok = match boot["smoke"]["expect"].as_str() {
+        Some("failed") => {
+            let step = boot["smoke"]["step"].as_str().unwrap_or_default();
+            let failed_at = report.steps.last().map(|s| s.name).unwrap_or_default();
+            let as_expected = report.outcome == smoke::Outcome::Failed && failed_at == step;
+            eprintln!(
+                "known failure expected at {step} ({}): {}",
+                boot["smoke"]["reason"].as_str().unwrap_or_default(),
+                if as_expected {
+                    "reported as expected"
+                } else {
+                    "NOT as expected"
+                }
+            );
+            as_expected
+        }
+        _ => report.outcome == smoke::Outcome::Passed,
+    };
+    std::process::exit(if ok { 0 } else { 1 });
 }
