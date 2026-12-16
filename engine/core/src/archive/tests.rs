@@ -23,6 +23,7 @@ fn symlink(dir: &Path, rel: &str, target: &str) {
 }
 
 /// A small site: nested folders, an empty folder, an executable and a link.
+#[cfg(unix)]
 fn site(dir: &Path, reversed: bool) {
     let mut files = vec![
         ("index.html", b"<h1>hi</h1>".as_slice()),
@@ -37,12 +38,9 @@ fn site(dir: &Path, reversed: bool) {
         write(dir, rel, contents);
     }
     std::fs::create_dir_all(dir.join("empty")).unwrap();
-    #[cfg(unix)]
-    {
-        chmod(dir, "bin/run.sh", if reversed { 0o700 } else { 0o755 });
-        chmod(dir, "index.html", if reversed { 0o600 } else { 0o664 });
-        symlink(dir, "latest.js", "assets/app.js");
-    }
+    chmod(dir, "bin/run.sh", if reversed { 0o700 } else { 0o755 });
+    chmod(dir, "index.html", if reversed { 0o600 } else { 0o664 });
+    symlink(dir, "latest.js", "assets/app.js");
 }
 
 /// (path, type, mode, mtime, uid, gid, link target).
