@@ -118,7 +118,7 @@ impl Store {
         Ok((digest, bytes.len() as u64, path))
     }
 
-    fn part(&self) -> io::Result<PathBuf> {
+    pub(crate) fn part(&self) -> io::Result<PathBuf> {
         Ok(self.root.join("tmp").join(format!("{}.part", uuid_v7()?)))
     }
 }

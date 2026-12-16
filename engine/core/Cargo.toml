@@ -47,6 +47,9 @@ bytes = "1"
 # The engine's own tar for copy-to-volume workspaces (§11.1, S6; owner decision 2026-12-02):
 # no AppleDouble files or extended attributes (the `xattr` feature is off).
 tar = { version = "0.4", default-features = false }
+# gzip for static and release-directory archives (Deployment Spec §6.1; E18-10, owner decision
+# 2026-12-15); already in the tree through the desktop app, exempted in cargo-vet.
+flate2 = "1"
 # The catalogue (Catalogue Spec §6; E12-02, owner decisions 2026-12-09): `pattern` in the JSON
 # Schema validator (BurntSushi, trusted; already in the tree), and Ed25519 signature checks with
 # ring (ctz, trusted; already in the tree through rustls).

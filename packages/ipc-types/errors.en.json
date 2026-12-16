@@ -301,6 +301,16 @@
       }
     },
     "job": {
+      "archive_failed": {
+        "title": "The release archive couldn't be written",
+        "why": "Reading the build output or writing the archive to the artefact store failed, for example because the disk is full.",
+        "fix": "Free some disk space if needed, then run the pipeline again."
+      },
+      "archive_refused": {
+        "title": "The build output can't be archived",
+        "why": "Release archives hold only files, folders and links inside the output, up to 200,000 entries and 2 GiB. The details name what broke the rule: a device, socket or pipe, a link pointing outside the output, a name that isn't UTF-8, a file named .veltrix-manifest, a file that changed during archiving, or an output that's too big.",
+        "fix": "Change the build so its output stays within these rules, then run the pipeline again."
+      },
       "cancelled": {
         "title": "The job was cancelled",
         "why": "Someone cancelled it, or VELTRIX was shutting down.",

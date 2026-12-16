@@ -2884,6 +2884,10 @@ pub enum KnownErrorCode {
     GitRepoUntrusted,
     #[serde(rename = "GIT_TOO_OLD")]
     GitTooOld,
+    #[serde(rename = "JOB_ARCHIVE_FAILED")]
+    JobArchiveFailed,
+    #[serde(rename = "JOB_ARCHIVE_REFUSED")]
+    JobArchiveRefused,
     #[serde(rename = "JOB_CANCELLED")]
     JobCancelled,
     #[serde(rename = "JOB_LOG_UNAVAILABLE")]
@@ -3060,6 +3064,8 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::GitNotInstalled => f.write_str("GIT_NOT_INSTALLED"),
             Self::GitRepoUntrusted => f.write_str("GIT_REPO_UNTRUSTED"),
             Self::GitTooOld => f.write_str("GIT_TOO_OLD"),
+            Self::JobArchiveFailed => f.write_str("JOB_ARCHIVE_FAILED"),
+            Self::JobArchiveRefused => f.write_str("JOB_ARCHIVE_REFUSED"),
             Self::JobCancelled => f.write_str("JOB_CANCELLED"),
             Self::JobLogUnavailable => f.write_str("JOB_LOG_UNAVAILABLE"),
             Self::JobNotFound => f.write_str("JOB_NOT_FOUND"),
@@ -3180,6 +3186,8 @@ impl ::std::str::FromStr for KnownErrorCode {
             "GIT_NOT_INSTALLED" => Ok(Self::GitNotInstalled),
             "GIT_REPO_UNTRUSTED" => Ok(Self::GitRepoUntrusted),
             "GIT_TOO_OLD" => Ok(Self::GitTooOld),
+            "JOB_ARCHIVE_FAILED" => Ok(Self::JobArchiveFailed),
+            "JOB_ARCHIVE_REFUSED" => Ok(Self::JobArchiveRefused),
             "JOB_CANCELLED" => Ok(Self::JobCancelled),
             "JOB_LOG_UNAVAILABLE" => Ok(Self::JobLogUnavailable),
             "JOB_NOT_FOUND" => Ok(Self::JobNotFound),
