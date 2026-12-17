@@ -14,8 +14,8 @@
 //!    (`catalogue:php-8.4-cli` → `catalogue:php-8.5-cli`, `catalogue:mysql-8.0` →
 //!    `catalogue:mysql-8.4`). Without a pipeline, the Discovery §14.3 defaults: the frozen
 //!    install for the package manager, and the test script. A compatibility stage's `commands`
-//!    replace the test commands. PHP stages run in the derived job image for the target
-//!    (E18-02). Sandbox profiles as §11.2: installs on the egress network, static analysis on
+//!    replace the test commands. PHP and Node.js stages run in the derived job images for the
+//!    target (E18-02; Node.js's with Python, make and g++ for native modules). Sandbox profiles as §11.2: installs on the egress network, static analysis on
 //!    none, tests on the internal network with their services (E18-01, E18-05). Installs never
 //!    get platform-override flags: an install failure is exactly what Level 2 is for.
 //!    - With no static-analysis stage: `php -l` over the app's PHP files (not `vendor`), or
@@ -534,6 +534,31 @@ async fn stage_image(
             installer: need("catalogue:php-extension-installer-2")?,
             composer: need("catalogue:composer-2")?,
             extensions: strings(&deps["php_extensions"]),
+        };
+        let ensured = derived::ensure(
+            env.docker,
+            env.tool,
+            env.endpoint,
+            env.derived,
+            &recipe,
+            env.platform,
+            env.labels,
+            env.token,
+            env.out,
+        )
+        .await?;
+        return Ok(ensured.tag);
+    }
+    // Node.js stages: the derived image with the native-module toolchain.
+    if let Some(major) = image.strip_prefix("catalogue:node-")
+        && !major.is_empty()
+        && major.bytes().all(|b| b.is_ascii_digit())
+    {
+        let base = Image::from_catalogue(images, image)
+            .ok_or_else(|| invalid(format!("the catalogue has no {image}")))?;
+        let recipe = derived::NodeRecipe {
+            node_version: major.to_owned(),
+            base,
         };
         let ensured = derived::ensure(
             env.docker,
