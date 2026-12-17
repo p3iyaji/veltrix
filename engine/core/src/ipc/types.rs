@@ -2792,6 +2792,8 @@ pub enum KnownErrorCode {
     CatalogueTooNew,
     #[serde(rename = "CATALOGUE_UNTRUSTED")]
     CatalogueUntrusted,
+    #[serde(rename = "COMPAT_TARGET_UNKNOWN")]
+    CompatTargetUnknown,
     #[serde(rename = "CONFIRM_COOLDOWN")]
     ConfirmCooldown,
     #[serde(rename = "CONFIRM_DECLINED")]
@@ -3016,6 +3018,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::CatalogueRollback => f.write_str("CATALOGUE_ROLLBACK"),
             Self::CatalogueTooNew => f.write_str("CATALOGUE_TOO_NEW"),
             Self::CatalogueUntrusted => f.write_str("CATALOGUE_UNTRUSTED"),
+            Self::CompatTargetUnknown => f.write_str("COMPAT_TARGET_UNKNOWN"),
             Self::ConfirmCooldown => f.write_str("CONFIRM_COOLDOWN"),
             Self::ConfirmDeclined => f.write_str("CONFIRM_DECLINED"),
             Self::ConfirmExpired => f.write_str("CONFIRM_EXPIRED"),
@@ -3140,6 +3143,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "CATALOGUE_ROLLBACK" => Ok(Self::CatalogueRollback),
             "CATALOGUE_TOO_NEW" => Ok(Self::CatalogueTooNew),
             "CATALOGUE_UNTRUSTED" => Ok(Self::CatalogueUntrusted),
+            "COMPAT_TARGET_UNKNOWN" => Ok(Self::CompatTargetUnknown),
             "CONFIRM_COOLDOWN" => Ok(Self::ConfirmCooldown),
             "CONFIRM_DECLINED" => Ok(Self::ConfirmDeclined),
             "CONFIRM_EXPIRED" => Ok(Self::ConfirmExpired),

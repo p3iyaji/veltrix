@@ -44,6 +44,7 @@ use serde_json::{Value, json};
 use crate::versions::{composer, npm};
 
 pub mod hash;
+pub mod level2;
 pub mod node;
 pub mod rules;
 
@@ -545,8 +546,20 @@ pub fn level1(i: &Inputs<'_>) -> Report {
     out.checks
         .extend(rules::evaluate(&i.catalogue.known_issues, &facts));
 
+    let summary = summarise(&out.checks);
+    Report {
+        level: 1,
+        catalogue_version: i.catalogue.version.clone(),
+        targets,
+        summary,
+        checks: out.checks,
+    }
+}
+
+/// The count of each status.
+pub(crate) fn summarise(checks: &[Check]) -> Summary {
     let mut summary = Summary::default();
-    for c in &out.checks {
+    for c in checks {
         match c.status {
             Status::Passed => summary.passed += 1,
             Status::Failed => summary.failed += 1,
@@ -555,13 +568,7 @@ pub fn level1(i: &Inputs<'_>) -> Report {
             Status::Unknown => summary.unknown += 1,
         }
     }
-    Report {
-        level: 1,
-        catalogue_version: i.catalogue.version.clone(),
-        targets,
-        summary,
-        checks: out.checks,
-    }
+    summary
 }
 
 /// A Composer package from `composer.lock`.

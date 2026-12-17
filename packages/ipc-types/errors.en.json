@@ -58,6 +58,13 @@
         "fix": "Download the catalogue from VELTRIX again."
       }
     },
+    "compat": {
+      "target_unknown": {
+        "title": "A version to test against doesn't fit the app",
+        "why": "Compatibility tests take target versions for PHP, Node.js or one of the app's services. This target names something the app doesn't use, or isn't a version.",
+        "fix": "Choose PHP, Node.js or one of the app's services, with a version the catalogue lists."
+      }
+    },
     "confirm": {
       "cooldown": {
         "title": "Confirmations are paused for a minute",
