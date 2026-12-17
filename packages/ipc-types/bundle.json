@@ -827,6 +827,440 @@
         "explanation_id"
       ]
     },
+    "DependenciesGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "type": "boolean"
+        }
+      },
+      "description": "dependencies.get: input."
+    },
+    "DependenciesGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "catalogue": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "named": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "newest": {
+              "type": "string"
+            },
+            "named_installed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "named",
+            "newest",
+            "named_installed"
+          ]
+        },
+        "runtimes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "enum": [
+                  "php",
+                  "node"
+                ]
+              },
+              "selected": {
+                "type": "string"
+              },
+              "constraint": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "constraint_source": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "update_policy": {
+                "enum": [
+                  "patch",
+                  "minor",
+                  "manual"
+                ]
+              },
+              "line": {
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "eol": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latest_patch": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "in_catalogue": {
+                "type": "boolean"
+              },
+              "choices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "eol": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "latest_patch": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "recommended": {
+                      "type": "boolean"
+                    },
+                    "allowed": {
+                      "type": "boolean",
+                      "description": "The app's constraint allows it."
+                    },
+                    "upgrade_in_place": {
+                      "type": "boolean",
+                      "description": "Services: the current version upgrades to it in place."
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "status",
+                    "recommended",
+                    "allowed"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "selected",
+              "update_policy",
+              "choices"
+            ]
+          }
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "engine": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "managed": {
+                "type": "boolean"
+              },
+              "update_policy": {
+                "enum": [
+                  "patch",
+                  "manual"
+                ]
+              },
+              "line": {
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "eol": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latest_patch": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "in_catalogue": {
+                "type": "boolean"
+              },
+              "choices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "eol": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "latest_patch": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "recommended": {
+                      "type": "boolean"
+                    },
+                    "allowed": {
+                      "type": "boolean",
+                      "description": "The app's constraint allows it."
+                    },
+                    "upgrade_in_place": {
+                      "type": "boolean",
+                      "description": "Services: the current version upgrades to it in place."
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "status",
+                    "recommended",
+                    "allowed"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name",
+              "engine",
+              "version",
+              "role",
+              "managed",
+              "update_policy"
+            ]
+          }
+        },
+        "proposals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "An update proposal (Catalogue Spec §11.2).",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "catalogue",
+                  "runtime",
+                  "service"
+                ]
+              },
+              "key": {
+                "type": "string",
+                "description": "catalogue_version, php, node, or the service's name."
+              },
+              "from": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "to": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "level2_recommended": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "key",
+              "from",
+              "to",
+              "reason",
+              "level2_recommended"
+            ]
+          }
+        }
+      },
+      "required": [
+        "catalogue",
+        "runtimes",
+        "services",
+        "proposals"
+      ],
+      "description": "dependencies.get: result."
+    },
+    "DependenciesSetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtimes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "description": "php / node → version."
+        },
+        "services": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "description": "Service name → version."
+        },
+        "update_policy": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "description": "php / node / a service's name → patch, minor (runtimes) or manual."
+        },
+        "catalogue_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        }
+      },
+      "description": "dependencies.set: input."
+    },
+    "DependenciesSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "catalogue_moved": {
+          "type": "boolean"
+        },
+        "catalogue_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "changed",
+        "catalogue_moved",
+        "catalogue_version"
+      ],
+      "description": "dependencies.set: result."
+    },
     "DiscoveryAnswersSaveInput": {
       "type": "object",
       "additionalProperties": false,
@@ -2479,6 +2913,7 @@
         "COMPAT_NO_CATALOGUE",
         "COMPAT_REPORT_NOT_FOUND",
         "COMPAT_TARGET_UNKNOWN",
+        "COMPAT_VERSION_INVALID",
         "CONFIRM_COOLDOWN",
         "CONFIRM_DECLINED",
         "CONFIRM_EXPIRED",

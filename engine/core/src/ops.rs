@@ -1776,6 +1776,28 @@ impl EngineOps {
         self.dispatch(session, call).await
     }
 
+    /// `dependencies.get {check?}` (UX S-16; E19-05): the project's versions, choices and
+    /// update proposals.
+    async fn dependencies_get(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let db = self.database()?;
+        let row = project_row(db, project).await?;
+        let dir = std::path::PathBuf::from(row["path"].as_str().unwrap_or_default());
+        let check = call.input.get("check") == Some(&Value::Bool(true));
+        crate::compat::deps::get(db, &dir, check).await
+    }
+
+    /// `dependencies.set {runtimes?, services?, update_policy?, catalogue_version?}` (E19-05):
+    /// writes `.veltrix/dependencies.json`; committing is `git.commit`'s.
+    async fn dependencies_set(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let db = self.database()?;
+        let row = project_row(db, project).await?;
+        let dir = std::path::PathBuf::from(row["path"].as_str().unwrap_or_default());
+        let changes = crate::compat::deps::Changes::from_input(&call.input);
+        crate::compat::deps::set(db, &dir, &changes).await
+    }
+
     /// `compat.check` (Catalogue Spec §12; E19-04): Level 1 on the project folder, stored.
     async fn compat_check(&self, call: &Call) -> Result<Value, RpcError> {
         let project = required_project(call)?;
@@ -1971,6 +1993,8 @@ impl EngineOps {
             "compat.test" => self.compat_test(call).await,
             "compat.report.get" => self.compat_report_get(call).await,
             "compat.report.list" => self.compat_report_list(call).await,
+            "dependencies.get" => self.dependencies_get(call).await,
+            "dependencies.set" => self.dependencies_set(call).await,
             "project.root.set" => self.project_root_set(call).await,
             "discovery.profile.get" => self.discovery_profile_get(call).await,
             "project.config.review" => self.project_config_review(call).await,

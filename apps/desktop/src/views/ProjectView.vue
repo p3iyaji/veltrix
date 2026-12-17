@@ -10,6 +10,7 @@ import { CircleCheck, CircleX, GitBranch, ShieldAlert } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import ProjectDependencies from "@/components/projects/ProjectDependencies.vue";
 import ProjectSettings from "@/components/projects/ProjectSettings.vue";
 import TrustPrompt from "@/components/projects/TrustPrompt.vue";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -75,6 +76,7 @@ const modeChoice = computed({
 
 const TABS = [
   { name: "project", get label() { return t("project.tabs.overview"); } },
+  { name: "project-dependencies", get label() { return t("project.tabs.dependencies"); } },
   { name: "project-settings", get label() { return t("project.tabs.settings"); } },
 ] as const;
 
@@ -477,6 +479,10 @@ function trustDone() {
           </section>
         </div>
       </template>
+      <ProjectDependencies
+        v-else-if="route.name === 'project-dependencies'"
+        :project-id="id"
+      />
       <ProjectSettings
         v-else
         :project="project"

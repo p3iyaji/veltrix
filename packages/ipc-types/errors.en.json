@@ -78,6 +78,11 @@
         "title": "A version to test against doesn't fit the app",
         "why": "Compatibility tests take target versions for PHP, Node.js or one of the app's services. This target names something the app doesn't use, or isn't a version.",
         "fix": "Choose PHP, Node.js or one of the app's services, with a version the catalogue lists."
+      },
+      "version_invalid": {
+        "title": "That version can't be chosen",
+        "why": "A version must be one the catalogue lists, that the app's own constraint allows (composer.json, package.json, .nvmrc), for a runtime or service the app uses.",
+        "fix": "Choose one of the versions the screen offers, or widen the app's constraint first."
       }
     },
     "confirm": {

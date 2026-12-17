@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/dependencies.set.json",
+  "title": "dependencies.set",
+  "description": "Writes new versions, update policies or the catalogue version to .veltrix/dependencies.json of the project in meta.project_id (required), through the configuration writer (E19-05). A version must be a line of the newest catalogue that the app's constraint allows (COMPAT_VERSION_INVALID otherwise); when the named catalogue lacks it, catalogue_version moves to the newest too. The file isn't committed: git.commit does that.",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtimes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "description": "php / node → version."
+        },
+        "services": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "description": "Service name → version."
+        },
+        "update_policy": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "description": "php / node / a service's name → patch, minor (runtimes) or manual."
+        },
+        "catalogue_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "catalogue_moved": {
+          "type": "boolean"
+        },
+        "catalogue_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "changed",
+        "catalogue_moved",
+        "catalogue_version"
+      ]
+    }
+  }
+}

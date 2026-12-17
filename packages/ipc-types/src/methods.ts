@@ -20,6 +20,10 @@ import type {
   CompatReportListResult,
   CompatTestInput,
   CompatTestResult,
+  DependenciesGetInput,
+  DependenciesGetResult,
+  DependenciesSetInput,
+  DependenciesSetResult,
   DiscoveryAnswersSaveInput,
   DiscoveryAnswersSaveResult,
   DiscoveryChangeDismissInput,
@@ -126,6 +130,8 @@ export const METHODS = {
   "compat.report.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "compat.report.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "compat.test": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "dependencies.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "dependencies.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "discovery.answers.save": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "discovery.change.dismiss": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "discovery.profile.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -186,6 +192,8 @@ export interface MethodTypes {
   "compat.report.get": { input: CompatReportGetInput; result: CompatReportGetResult };
   "compat.report.list": { input: CompatReportListInput; result: CompatReportListResult };
   "compat.test": { input: CompatTestInput; result: CompatTestResult };
+  "dependencies.get": { input: DependenciesGetInput; result: DependenciesGetResult };
+  "dependencies.set": { input: DependenciesSetInput; result: DependenciesSetResult };
   "discovery.answers.save": { input: DiscoveryAnswersSaveInput; result: DiscoveryAnswersSaveResult };
   "discovery.change.dismiss": { input: DiscoveryChangeDismissInput; result: DiscoveryChangeDismissResult };
   "discovery.profile.get": { input: DiscoveryProfileGetInput; result: DiscoveryProfileGetResult };

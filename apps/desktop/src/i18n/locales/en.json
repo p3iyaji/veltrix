@@ -34,7 +34,8 @@
     "configReview": "Configuration review",
     "design": "Design system",
     "discoveryReview": "Review what we found",
-    "filesReview": "Review the files"
+    "filesReview": "Review the files",
+    "projectDependencies": "Dependencies"
   },
   "shell": {
     "skip": "Skip to content",
@@ -736,7 +737,8 @@
     "tabs": {
       "label": "Project",
       "overview": "Overview",
-      "settings": "Settings"
+      "settings": "Settings",
+      "dependencies": "Dependencies"
     },
     "mode": {
       "label": "Mode",
@@ -1005,6 +1007,82 @@
       "edited": "edited by hand",
       "theirs": "your own file",
       "stale": "out of date"
+    }
+  },
+  "dependencies": {
+    "loading": "Reading the project's versions…",
+    "catalogue": "Catalogue {named} in use; {newest} is the newest installed.",
+    "checkUpdates": "Check for updates",
+    "testWith": "Test with…",
+    "status": {
+      "supported": "Supported",
+      "eol": "End of life",
+      "endingSoon": "Ending soon ({date})",
+      "preview": "Preview",
+      "innovation": "Innovation release",
+      "notInCatalogue": "Not in the catalogue"
+    },
+    "choice": {
+      "recommended": "Recommended",
+      "notAllowed": "The app's constraint excludes it",
+      "notInPlace": "Needs export and import"
+    },
+    "versions": {
+      "title": "Runtimes and services",
+      "constraint": "Constraint {constraint} from {source}",
+      "noConstraint": "No constraint declared",
+      "managed": "Run by VELTRIX",
+      "external": "An existing service",
+      "change": "Change version",
+      "pick": "Choose a version of {name}",
+      "use": "Use {version}",
+      "test": "Test with {version}",
+      "cancel": "Cancel"
+    },
+    "saved": {
+      "plain": "Saved .veltrix/dependencies.json.",
+      "withCatalogue": "Saved. The catalogue moved to {version}, which has that version.",
+      "catalogue": "Saved: catalogue {version}."
+    },
+    "saveFailed": "The version couldn't be changed",
+    "commit": {
+      "title": "Commit the change",
+      "label": "Commit message",
+      "message": "Update dependency versions",
+      "catalogueMessage": "Use catalogue {version}",
+      "action": "Commit",
+      "later": "Later",
+      "done": "Committed {sha}.",
+      "nothing": "Nothing to commit.",
+      "failed": "The change couldn't be committed"
+    },
+    "proposals": {
+      "title": "Updates",
+      "change": "{what}: {from} → {to}",
+      "catalogue": "Catalogue",
+      "testFirst": "Test it in containers before accepting.",
+      "accept": "Accept"
+    },
+    "report": {
+      "summary": "{passed} passed, {failed} failed, {warning} warnings, {notRun} not run",
+      "all": "Show every check",
+      "problemsOnly": "Show only problems"
+    },
+    "level1": {
+      "title": "Compatibility checks",
+      "uncommitted": "includes uncommitted changes",
+      "clear": "Every check passed."
+    },
+    "level2": {
+      "title": "Tested in containers",
+      "running": "Testing in containers… This can take several minutes.",
+      "of": "{targets} at {commit}",
+      "cached": "from an earlier run",
+      "none": "Not tested in containers yet.",
+      "testCurrent": "Test current versions",
+      "started": "Testing in containers.",
+      "failed": "The test in containers didn't run",
+      "loadFailed": "The last test in containers couldn't be read"
     }
   }
 }

@@ -60,7 +60,7 @@ async fn project_row(db: &Database, id: [u8; 16]) -> Result<Value, RpcError> {
 }
 
 /// `.veltrix/project.json`, `dependencies.json` and `pipeline.json` (if any) in `dir`.
-fn config(dir: &Path) -> Result<(Value, Value, Option<Value>), RpcError> {
+pub(crate) fn config(dir: &Path) -> Result<(Value, Value, Option<Value>), RpcError> {
     let read = |name: &str| -> Result<Option<Value>, RpcError> {
         match std::fs::read(dir.join(".veltrix").join(name)) {
             Ok(b) => serde_json::from_slice(&b)
