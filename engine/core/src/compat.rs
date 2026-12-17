@@ -6,7 +6,7 @@
 //! being judged. No containers, no network; it reads a handful of files and finishes well within
 //! the 2-second budget. The result is the §15 report: each check's status (passed, failed,
 //! warning, not run, unknown), message, evidence, explanation ID and fix. Storing reports and
-//! the `compat.*` operations come with E19-04; known-issue rules (L1-1xx) with E19-02.
+//! the `compat.*` operations come with E19-04. Known-issue rules (L1-1xx) run last ([`rules`]).
 //!
 //! Checks that don't apply are left out (no PHP: no PHP checks). As built:
 //! - **L1-001** the selected runtime's latest patch satisfies the root constraint
@@ -45,6 +45,7 @@ use crate::versions::{composer, npm};
 
 pub mod hash;
 pub mod node;
+pub mod rules;
 
 use node::{GROUPS, Kind, NodeLock};
 
@@ -115,6 +116,8 @@ pub struct Catalogue {
     pub package_managers: Vec<Value>,
     /// `images.json`.
     pub images: Value,
+    /// `known-issues.json` (§14; E19-02).
+    pub known_issues: Vec<Value>,
 }
 
 impl Catalogue {
@@ -148,6 +151,7 @@ impl Catalogue {
             php_extensions: list("php-extensions.json"),
             package_managers: list("package-managers.json"),
             images: read("images.json").unwrap_or(Value::Null),
+            known_issues: list("known-issues.json"),
         })
     }
 
@@ -257,6 +261,10 @@ pub struct Inputs<'a> {
     pub production: bool,
     /// Today, `YYYY-MM-DD` (L1-008).
     pub today: &'a str,
+    /// The app's framework and type (`project.json` `app.framework`, `app.type`), for
+    /// known-issue rules; `None` when not known.
+    pub framework: Option<&'a str>,
+    pub app_type: Option<&'a str>,
 }
 
 /// Largest manifest or lock file read.
@@ -501,6 +509,42 @@ pub fn level1(i: &Inputs<'_>) -> Report {
     service_checks(i, &mut out, &mut targets);
     image_checks(i, &mut out, &runtimes);
 
+    // L1-1xx: known-issue rules.
+    let packages = lock.as_ref().map(locked_packages).unwrap_or_default();
+    let composer_packages: rules::Packages = manifest.as_ref().map(|_| {
+        lock.as_ref().map(|_| {
+            let mut by_name: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+            for p in &packages {
+                by_name
+                    .entry(p.name.to_ascii_lowercase())
+                    .or_default()
+                    .insert(p.version.to_owned());
+            }
+            by_name
+        })
+    });
+    let extensions = needed_extensions(deps, manifest.as_ref(), &packages)
+        .into_keys()
+        .collect();
+    let npm_packages: rules::Packages = package.as_ref().map(|_| {
+        node_lock(i, &member)
+            .filter(|(l, _)| l.unsupported.is_none())
+            .map(|(l, _)| l.packages)
+    });
+    let facts = rules::Facts::gather(
+        i,
+        &runtimes
+            .iter()
+            .map(|r| (r.id, r.patch.clone()))
+            .collect::<Vec<_>>(),
+        composer_packages,
+        npm_packages,
+        extensions,
+        manifest.is_none() || lock.is_some(),
+    );
+    out.checks
+        .extend(rules::evaluate(&i.catalogue.known_issues, &facts));
+
     let mut summary = Summary::default();
     for c in &out.checks {
         match c.status {
@@ -543,6 +587,46 @@ fn locked_packages(lock: &Value) -> Vec<LockedPackage<'_>> {
         }
     }
     all
+}
+
+/// The PHP extensions the app needs, each with what needs it: `ext-*` requirements in
+/// `composer.json` and locked packages, and `dependencies.json`'s `php_extensions`.
+fn needed_extensions(
+    deps: &Value,
+    manifest: Option<&Value>,
+    packages: &[LockedPackage<'_>],
+) -> BTreeMap<String, Vec<String>> {
+    let mut needed: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut need = |ext: &str, why: String| {
+        needed
+            .entry(ext.to_ascii_lowercase())
+            .or_default()
+            .push(why);
+    };
+    for key in ["require", "require-dev"] {
+        for (name, _) in manifest
+            .and_then(|m| m[key].as_object())
+            .into_iter()
+            .flatten()
+        {
+            if let Some(ext) = name.strip_prefix("ext-") {
+                need(ext, "composer.json".into());
+            }
+        }
+    }
+    for p in packages {
+        for (name, _) in p.require.as_object().into_iter().flatten() {
+            if let Some(ext) = name.strip_prefix("ext-") {
+                need(ext, p.name.to_owned());
+            }
+        }
+    }
+    for e in deps["php_extensions"].as_array().into_iter().flatten() {
+        if let Some(e) = e.as_str() {
+            need(e, "dependencies.json".into());
+        }
+    }
+    needed
 }
 
 fn php_checks(
@@ -731,40 +815,7 @@ fn php_checks(
     }
 
     // L1-005: extensions needed are available for the selected PHP.
-    let mut needed: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut need = |ext: &str, why: String| {
-        needed
-            .entry(ext.to_ascii_lowercase())
-            .or_default()
-            .push(why);
-    };
-    for key in ["require", "require-dev"] {
-        for (name, _) in manifest
-            .and_then(|m| m[key].as_object())
-            .into_iter()
-            .flatten()
-        {
-            if let Some(ext) = name.strip_prefix("ext-") {
-                need(ext, "composer.json".into());
-            }
-        }
-    }
-    for p in &packages {
-        for (name, _) in p.require.as_object().into_iter().flatten() {
-            if let Some(ext) = name.strip_prefix("ext-") {
-                need(ext, p.name.to_owned());
-            }
-        }
-    }
-    for e in i.dependencies["php_extensions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-    {
-        if let Some(e) = e.as_str() {
-            need(e, "dependencies.json".into());
-        }
-    }
+    let needed = needed_extensions(i.dependencies, manifest, &packages);
     let bundled: BTreeSet<String> = php.entry["bundled_extensions"]
         .as_array()
         .into_iter()
@@ -926,6 +977,7 @@ fn node_lock(i: &Inputs<'_>, member: &str) -> Option<(NodeLock, String)> {
                             direct: BTreeMap::new(),
                             descriptors: BTreeMap::new(),
                             engines: Vec::new(),
+                            packages: BTreeMap::new(),
                         },
                     ),
                     shown,

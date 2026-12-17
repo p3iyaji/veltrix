@@ -100,6 +100,8 @@ struct Run {
     previous: Vec<Previous>,
     production: bool,
     today: String,
+    framework: Option<String>,
+    app_type: Option<String>,
 }
 
 impl Run {
@@ -111,6 +113,8 @@ impl Run {
             previous: Vec::new(),
             production: false,
             today: "2026-12-17".into(),
+            framework: None,
+            app_type: None,
         }
     }
 
@@ -128,6 +132,8 @@ impl Run {
             previous: &self.previous,
             production: self.production,
             today: &self.today,
+            framework: self.framework.as_deref(),
+            app_type: self.app_type.as_deref(),
         })
     }
 }
@@ -179,6 +185,14 @@ fn a_healthy_app_passes() {
     assert_eq!(r.targets["mysql"], "8.4");
     assert_eq!(r.summary.failed, 0);
     assert_eq!(r.summary.not_run, 1);
+    // Redis 7.4's licence note (L1-106, info) is the only known issue.
+    let known: Vec<&str> = r
+        .checks
+        .iter()
+        .filter(|c| c.id.as_str() >= "L1-100")
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(known, ["L1-106"]);
     assert!(
         message(&r, "L1-011").contains("assumed"),
         "{}",
@@ -694,4 +708,328 @@ fn golden_fixtures_check_within_budget() {
         ran += 1;
     }
     assert!(ran >= 10, "{ran} fixtures");
+}
+
+// ---- Known-issue rules (L1-1xx; E19-02) ----
+
+fn prev(name: &str, engine: &str, version: &str) -> Previous {
+    Previous {
+        name: name.into(),
+        engine: engine.into(),
+        version: version.into(),
+        from: "production's active release".into(),
+    }
+}
+
+/// A Laravel app locked at `framework`, on `php`.
+fn laravel_at(dir: &Path, framework: &str) {
+    let manifest = r#"{ "require": { "php": ">=8.1", "laravel/framework": "*" } }"#;
+    write(dir, "composer.json", manifest);
+    write(
+        dir,
+        "composer.lock",
+        &composer_lock(
+            manifest,
+            json!([{ "name": "laravel/framework", "version": framework, "require": { "php": ">=8.1" } }]),
+            json!([]),
+        ),
+    );
+}
+
+fn laravel_run(php: &str) -> Run {
+    let mut run = Run::new(deps(php, None, json!([]), json!([])));
+    run.framework = Some("laravel".into());
+    run.app_type = Some("server".into());
+    run
+}
+
+#[test]
+fn l1_101_mysql_84_native_password() {
+    let t = TempDir::new("rule-101");
+    let services = json!([
+        { "name": "main", "engine": "mysql", "version": "8.4" },
+        { "name": "legacy", "engine": "mysql", "version": "8.4" }
+    ]);
+    // Neither an upgrade nor the plugin in .env.example: nothing.
+    let mut run = Run::new(deps("8.4", None, services.clone(), json!(["pdo_mysql"])));
+    assert!(status(&run.at(t.path()), "L1-101").is_empty());
+
+    // Upgraded from 8.0: the service upgraded is named.
+    run.previous = vec![
+        prev("main", "mysql", "8.4"),
+        prev("legacy", "mysql", "8.0.36"),
+    ];
+    let r = run.at(t.path());
+    assert_eq!(status(&r, "L1-101"), [Status::Warning]);
+    let c = r.checks("L1-101").next().unwrap();
+    assert_eq!(c.explanation_id, "compat.mysql84.native_password");
+    assert_eq!(c.evidence["service"]["name"], "legacy");
+    assert_eq!(c.evidence["service"]["from"]["version"], "8.0.36");
+    assert_eq!(c.evidence["severity"], "warning");
+    assert!(
+        c.evidence["links"][0]
+            .as_str()
+            .unwrap()
+            .starts_with("https://dev.mysql.com/")
+    );
+
+    // An upgrade from 8.4 isn't one from 8.0.
+    run.previous = vec![prev("legacy", "mysql", "8.4")];
+    assert!(status(&run.at(t.path()), "L1-101").is_empty());
+
+    // The plugin named in .env.example, with this value only.
+    run.previous.clear();
+    write(
+        t.path(),
+        ".env.example",
+        "DB_HOST=127.0.0.1\nDB_AUTH_PLUGIN=\"mysql_native_password\" # old users\n",
+    );
+    assert_eq!(status(&run.at(t.path()), "L1-101"), [Status::Warning]);
+    write(
+        t.path(),
+        ".env.example",
+        "DB_AUTH_PLUGIN=caching_sha2_password\n",
+    );
+    assert!(status(&run.at(t.path()), "L1-101").is_empty());
+
+    // MySQL 8.0 itself: not this rule.
+    let run = Run::new(deps(
+        "8.4",
+        None,
+        json!([{ "name": "main", "engine": "mysql", "version": "8.0" }]),
+        json!([]),
+    ));
+    write(
+        t.path(),
+        ".env.example",
+        "DB_AUTH_PLUGIN=mysql_native_password\n",
+    );
+    assert!(status(&run.at(t.path()), "L1-101").is_empty());
+}
+
+#[test]
+fn l1_102_and_l1_104_laravel_php_pairs() {
+    let t = TempDir::new("rule-104");
+    // Laravel 10 on PHP 8.4: L1-102 fails.
+    laravel_at(t.path(), "v10.48.25");
+    let r = laravel_run("8.4").at(t.path());
+    assert_eq!(status(&r, "L1-102"), [Status::Failed]);
+    assert!(status(&r, "L1-104").is_empty());
+    assert!(message(&r, "L1-102").contains("Laravel 10 supports PHP 8.1 to 8.3"));
+    // Laravel 10 on 8.3: neither.
+    let r = laravel_run("8.3").at(t.path());
+    assert!(status(&r, "L1-102").is_empty() && status(&r, "L1-104").is_empty());
+
+    // Laravel 9 on 8.3: L1-104 fails.
+    laravel_at(t.path(), "v9.52.16");
+    let r = laravel_run("8.3").at(t.path());
+    assert_eq!(status(&r, "L1-104"), [Status::Failed]);
+    assert!(status(&r, "L1-102").is_empty());
+    // Laravel 12: neither.
+    laravel_at(t.path(), "v12.3.0");
+    let r = laravel_run("8.4").at(t.path());
+    assert!(status(&r, "L1-102").is_empty() && status(&r, "L1-104").is_empty());
+
+    // The framework's version unknown (no lock), or the framework unknown: nothing raised.
+    std::fs::remove_file(t.path().join("composer.lock")).unwrap();
+    assert!(status(&laravel_run("8.4").at(t.path()), "L1-102").is_empty());
+    laravel_at(t.path(), "v10.48.25");
+    let mut run = laravel_run("8.4");
+    run.framework = None;
+    assert!(status(&run.at(t.path()), "L1-102").is_empty());
+    // Another framework.
+    run.framework = Some("php-generic".into());
+    assert!(status(&run.at(t.path()), "L1-102").is_empty());
+}
+
+#[test]
+fn l1_103_postgresql_15_public_schema() {
+    let t = TempDir::new("rule-103");
+    let mut run = Run::new(deps(
+        "8.4",
+        None,
+        json!([{ "name": "db", "engine": "postgresql", "version": "16" }]),
+        json!(["pdo_pgsql"]),
+    ));
+    assert!(status(&run.at(t.path()), "L1-103").is_empty());
+    run.previous = vec![prev("db", "postgresql", "14")];
+    let r = run.at(t.path());
+    // info: passed, with the note.
+    assert_eq!(status(&r, "L1-103"), [Status::Passed]);
+    let c = r.checks("L1-103").next().unwrap();
+    assert_eq!(c.evidence["severity"], "info");
+    assert!(c.message.contains("CREATE on schema public"));
+    run.previous = vec![prev("db", "postgresql", "16")];
+    assert!(status(&run.at(t.path()), "L1-103").is_empty());
+}
+
+#[test]
+fn l1_105_node_sass_on_node_21_and_later() {
+    let t = TempDir::new("rule-105");
+    write(
+        t.path(),
+        "package.json",
+        r#"{ "dependencies": { "sass-loader": "^8.0.0" } }"#,
+    );
+    // node-sass installed below another package.
+    write(
+        t.path(),
+        "package-lock.json",
+        r#"{ "lockfileVersion": 3, "packages": {
+            "": { "dependencies": { "sass-loader": "^8.0.0" } },
+            "node_modules/sass-loader": { "version": "8.0.2" },
+            "node_modules/sass-loader/node_modules/node-sass": { "version": "9.0.0" }
+        } }"#,
+    );
+    let r = Run::new(node_deps("24")).at(t.path());
+    assert_eq!(status(&r, "L1-105"), [Status::Failed]);
+    assert!(
+        r.checks("L1-105")
+            .next()
+            .unwrap()
+            .evidence
+            .get("service")
+            .is_none()
+    );
+    // A Node.js line the catalogue lacks: its version is unknown, nothing raised.
+    assert!(status(&Run::new(node_deps("20")).at(t.path()), "L1-105").is_empty());
+
+    // Without node-sass: nothing.
+    write(
+        t.path(),
+        "package-lock.json",
+        r#"{ "lockfileVersion": 3, "packages": {
+            "": { "dependencies": { "sass-loader": "^8.0.0" } },
+            "node_modules/sass-loader": { "version": "8.0.2" },
+            "node_modules/sass": { "version": "1.83.0" }
+        } }"#,
+    );
+    assert!(status(&Run::new(node_deps("24")).at(t.path()), "L1-105").is_empty());
+
+    // pnpm and Yarn locks list every package too.
+    std::fs::remove_file(t.path().join("package-lock.json")).unwrap();
+    write(
+        t.path(),
+        "pnpm-lock.yaml",
+        "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      sass-loader:\n        specifier: ^8.0.0\n        version: 8.0.2(node-sass@9.0.0)\n\npackages:\n\n  sass-loader@8.0.2:\n    resolution: {integrity: sha512-a}\n\n  node-sass@9.0.0:\n    resolution: {integrity: sha512-b}\n",
+    );
+    assert_eq!(
+        status(&Run::new(node_deps("22")).at(t.path()), "L1-105"),
+        [Status::Failed]
+    );
+    std::fs::remove_file(t.path().join("pnpm-lock.yaml")).unwrap();
+    write(
+        t.path(),
+        "yarn.lock",
+        "# yarn lockfile v1\n\nsass-loader@^8.0.0:\n  version \"8.0.2\"\n\nnode-sass@^9.0.0:\n  version \"9.0.0\"\n",
+    );
+    assert_eq!(
+        status(&Run::new(node_deps("24")).at(t.path()), "L1-105"),
+        [Status::Failed]
+    );
+    // No lock: whether node-sass is installed is unknown.
+    std::fs::remove_file(t.path().join("yarn.lock")).unwrap();
+    assert!(status(&Run::new(node_deps("24")).at(t.path()), "L1-105").is_empty());
+}
+
+#[test]
+fn l1_106_redis_licence() {
+    let t = TempDir::new("rule-106");
+    let r = Run::new(deps(
+        "8.4",
+        None,
+        mysql_redis(),
+        json!(["pdo_mysql", "redis"]),
+    ))
+    .at(t.path());
+    assert_eq!(status(&r, "L1-106"), [Status::Passed]);
+    let c = r.checks("L1-106").next().unwrap();
+    assert_eq!(c.evidence["severity"], "info");
+    assert_eq!(c.evidence["service"]["name"], "redis");
+    assert_eq!(c.explanation_id, "compat.redis74.licence");
+    let r = Run::new(deps(
+        "8.4",
+        None,
+        json!([{ "name": "mysql", "engine": "mysql", "version": "8.4" }]),
+        json!(["pdo_mysql"]),
+    ))
+    .at(t.path());
+    assert!(status(&r, "L1-106").is_empty());
+}
+
+/// The rule engine's own logic, with rules made up for it.
+#[test]
+fn rule_logic_is_three_valued() {
+    let t = TempDir::new("rule-logic");
+    laravel_at(t.path(), "v12.3.0");
+    write(
+        t.path(),
+        ".env.example",
+        "export QUEUE_CONNECTION=redis\n# SESSION_DRIVER=file\n",
+    );
+    let rule = |id: &str, when: Value| json!({ "id": id, "title": "t", "when": when, "severity": "warning", "message": id, "explanation_id": "compat.test.rule" });
+    let mut run = laravel_run("8.4");
+    run.deps["php_extensions"] = json!(["intl"]);
+    run.catalogue.known_issues = vec![
+        rule("L1-901", json!({ "app_type": "server" })),
+        rule("L1-902", json!({ "app_type": "static" })),
+        rule("L1-903", json!({ "php_extension": { "name": "intl" } })),
+        rule("L1-904", json!({ "php_extension": { "name": "imagick" } })),
+        rule(
+            "L1-905",
+            json!({ "env_example": { "name": "QUEUE_CONNECTION" } }),
+        ),
+        rule(
+            "L1-906",
+            json!({ "env_example": { "name": "SESSION_DRIVER" } }),
+        ),
+        rule("L1-907", json!({ "not": { "runtime": { "id": "node" } } })),
+        rule(
+            "L1-908",
+            json!({ "package": { "ecosystem": "composer", "name": "Laravel/Framework", "version": "^12.0" } }),
+        ),
+        rule(
+            "L1-909",
+            json!({ "package": { "ecosystem": "npm", "name": "vite" } }),
+        ),
+        // Unknown facts and malformed conditions never fire, not even negated.
+        rule("L1-910", json!({ "not": { "weather": "rain" } })),
+        rule(
+            "L1-911",
+            json!({ "any": [{ "runtime": { "id": "php", "version": "not a constraint" } }] }),
+        ),
+        rule("L1-912", json!({ "not": { "upgrade_from": "8.0" } })),
+        json!({ "id": "L1-913", "title": "t", "when": { "app_type": "server" }, "severity": "error", "message": "m", "explanation_id": "compat.test.rule", "retired": true }),
+    ];
+    let r = run.at(t.path());
+    let fired: Vec<&str> = r
+        .checks
+        .iter()
+        .filter(|c| c.id.starts_with("L1-9"))
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(
+        fired,
+        ["L1-901", "L1-903", "L1-905", "L1-907", "L1-908", "L1-912"]
+    );
+
+    // The app type unknown: not(app_type) stays unknown.
+    run.app_type = None;
+    run.catalogue.known_issues = vec![rule("L1-921", json!({ "not": { "app_type": "static" } }))];
+    assert!(status(&run.at(t.path()), "L1-921").is_empty());
+    run.app_type = Some("server".into());
+    assert_eq!(status(&run.at(t.path()), "L1-921"), [Status::Warning]);
+
+    // Extensions without a Composer lock: only the listed ones are known.
+    std::fs::remove_file(t.path().join("composer.lock")).unwrap();
+    run.catalogue.known_issues = vec![
+        rule("L1-931", json!({ "php_extension": { "name": "intl" } })),
+        rule(
+            "L1-932",
+            json!({ "not": { "php_extension": { "name": "gd" } } }),
+        ),
+    ];
+    let r = run.at(t.path());
+    assert_eq!(status(&r, "L1-931"), [Status::Warning]);
+    assert!(status(&r, "L1-932").is_empty());
 }

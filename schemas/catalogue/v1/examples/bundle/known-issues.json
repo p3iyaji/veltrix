@@ -54,5 +54,106 @@
     "severity": "error",
     "message": "Laravel 10 supports PHP 8.1 to 8.3. Upgrade Laravel, or choose PHP 8.3.",
     "explanation_id": "compat.laravel10.php84"
+  },
+  {
+    "id": "L1-103",
+    "title": "PostgreSQL 15 and later don't let every user create tables in the public schema",
+    "when": {
+      "all": [
+        {
+          "service": {
+            "engine": "postgresql",
+            "version": ">=15"
+          }
+        },
+        {
+          "any": [
+            {
+              "upgrade_from": "14"
+            },
+            {
+              "upgrade_from": "13"
+            },
+            {
+              "upgrade_from": "12"
+            }
+          ]
+        }
+      ]
+    },
+    "severity": "info",
+    "message": "Upgrading from PostgreSQL 14 or earlier keeps the public schema's old permissions, but databases created on 15 or later only let the database owner create tables there. If the app's user doesn't own its database, grant it CREATE on schema public so new environments behave like upgraded ones.",
+    "explanation_id": "compat.postgresql15.public_schema",
+    "links": [
+      "https://www.postgresql.org/docs/release/15.0/"
+    ]
+  },
+  {
+    "id": "L1-104",
+    "title": "Laravel 9 doesn't support PHP 8.3 or later",
+    "when": {
+      "all": [
+        {
+          "framework": {
+            "name": "laravel",
+            "version": "^9.0"
+          }
+        },
+        {
+          "runtime": {
+            "id": "php",
+            "version": ">=8.3"
+          }
+        }
+      ]
+    },
+    "severity": "error",
+    "message": "Laravel 9 supports PHP 8.0 to 8.2. Upgrade Laravel, or choose PHP 8.2.",
+    "explanation_id": "compat.laravel9.php83",
+    "links": [
+      "https://laravel.com/docs/12.x/releases#support-policy"
+    ]
+  },
+  {
+    "id": "L1-105",
+    "title": "node-sass doesn't support Node.js 21 or later",
+    "when": {
+      "all": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "node-sass"
+          }
+        },
+        {
+          "runtime": {
+            "id": "node",
+            "version": ">=21"
+          }
+        }
+      ]
+    },
+    "severity": "error",
+    "message": "node-sass is deprecated and has no builds for Node.js 21 or later, so installing it fails. Replace it with sass (Dart Sass), or choose Node.js 20.",
+    "explanation_id": "compat.node_sass.node21",
+    "links": [
+      "https://github.com/sass/node-sass#node-version-support-policy"
+    ]
+  },
+  {
+    "id": "L1-106",
+    "title": "Redis 7.4 and later have a new licence",
+    "when": {
+      "service": {
+        "engine": "redis",
+        "version": ">=7.4"
+      }
+    },
+    "severity": "info",
+    "message": "Redis 7.4 and later are licensed under RSALv2 or SSPLv1 (and Redis 8 also under AGPLv3), not BSD. Using Redis with your own app is allowed; offering Redis itself as a service to others may not be.",
+    "explanation_id": "compat.redis74.licence",
+    "links": [
+      "https://redis.io/legal/licenses/"
+    ]
   }
 ]

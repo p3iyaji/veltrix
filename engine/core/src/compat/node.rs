@@ -10,7 +10,7 @@
 //! - `yarn.lock` (Yarn 1 and 2+): the descriptors each entry was resolved for (`left-pad@^1.0.0`,
 //!   `left-pad@npm:^1.0.0`) and their version. Yarn records no `engines`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
@@ -56,6 +56,8 @@ pub struct NodeLock {
     pub descriptors: BTreeMap<String, String>,
     /// `engines.node` of locked packages: (package, version, range).
     pub engines: Vec<(String, String, String)>,
+    /// Every locked package, direct or not, with its versions (known-issue rules, E19-02).
+    pub packages: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// The groups of `package.json` dependencies a lock must match.
@@ -82,6 +84,7 @@ pub fn read(kind: Kind, bytes: &[u8], member: &str) -> Result<NodeLock, String> 
         direct: BTreeMap::new(),
         descriptors: BTreeMap::new(),
         engines: Vec::new(),
+        packages: BTreeMap::new(),
     };
     match kind {
         Kind::Npm => npm(bytes, member, &mut lock)?,
@@ -126,16 +129,19 @@ fn npm(bytes: &[u8], member: &str, lock: &mut NodeLock) -> Result<(), String> {
         if path.is_empty() || entry["link"] == true {
             continue;
         }
+        // Workspace members' own folders aren't installed packages.
+        let Some((_, tail)) = path.rsplit_once("node_modules/") else {
+            continue;
+        };
+        let name = entry["name"].as_str().unwrap_or(tail).to_owned();
+        let version = entry["version"].as_str().unwrap_or("").to_owned();
+        if !version.is_empty() {
+            lock.packages
+                .entry(name.clone())
+                .or_default()
+                .insert(version.clone());
+        }
         if let Some(range) = entry["engines"]["node"].as_str() {
-            let name = entry["name"]
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or_else(|| {
-                    path.rsplit_once("node_modules/")
-                        .map_or(path.as_str(), |(_, n)| n)
-                        .to_owned()
-                });
-            let version = entry["version"].as_str().unwrap_or("").to_owned();
             lock.engines.push((name, version, range.to_owned()));
         }
     }
@@ -150,7 +156,8 @@ fn pnpm(bytes: &[u8], member: &str, lock: &mut NodeLock) -> Result<(), String> {
             || p.starts_with("/dependencies/")
             || p.starts_with("/devDependencies/")
             || p.starts_with("/optionalDependencies/")
-            || (p.starts_with("/packages/") && p.ends_with("/engines/node"))
+            || (p.starts_with("/packages/")
+                && (p.ends_with("/engines/node") || p.contains("/resolution/")))
     })
     .map_err(|e| format!("pnpm-lock.yaml: {e}"))?;
     let v = &doc.value;
@@ -182,9 +189,14 @@ fn pnpm(bytes: &[u8], member: &str, lock: &mut NodeLock) -> Result<(), String> {
         }
     }
     for (key, entry) in v["packages"].as_object().into_iter().flatten() {
-        if let (Some(range), Some((name, version))) =
-            (entry["engines"]["node"].as_str(), split_at_version(key))
-        {
+        let Some((name, version)) = split_at_version(key) else {
+            continue;
+        };
+        lock.packages
+            .entry(name.clone())
+            .or_default()
+            .insert(version.clone());
+        if let Some(range) = entry["engines"]["node"].as_str() {
             lock.engines.push((name, version, range.to_owned()));
         }
     }
@@ -218,6 +230,12 @@ fn yarn(bytes: &[u8], lock: &mut NodeLock) -> Result<(), String> {
                 .map(|v| v.trim().trim_matches('"').to_owned());
             if let Some(version) = version {
                 for d in current.drain(..) {
+                    if let Some(at) = d.get(1..).and_then(|rest| rest.find('@')) {
+                        lock.packages
+                            .entry(d[..at + 1].to_owned())
+                            .or_default()
+                            .insert(version.clone());
+                    }
                     lock.descriptors.insert(d, version.clone());
                 }
             }

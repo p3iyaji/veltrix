@@ -61,6 +61,8 @@ fn main() {
         previous: &[],
         production: false,
         today: "2026-12-17",
+        framework: None,
+        app_type: None,
     });
     println!("{:#}", report.json());
     for c in report.checks("L1-004") {
