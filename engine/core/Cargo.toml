@@ -59,8 +59,10 @@ regex = { version = "1", default-features = false, features = ["std", "unicode"]
 # BurntSushi published himself (0.4.35 was published without a named publisher), so cargo-vet's
 # trust in him covers it.
 ignore = "=0.4.34"
-# Globs in detectors' `file` matcher; already in the tree through `ignore` (held at 0.4.21).
-globset = { version = "0.4", default-features = false }
+# Globs in detectors' `file` matcher; already in the tree through `ignore`. Pinned to 0.4.21, the
+# newest release BurntSushi published himself: 0.4.22 came through GitHub trusted publishing with
+# no named publisher, which cargo-vet's trust in him doesn't cover (as for `ignore`, 2026-12-17).
+globset = { version = "=0.4.21", default-features = false }
 # Discovery's yaml and toml matchers (Discovery Spec §4, §6; E14-02, owner decisions 2026-12-10).
 # YAML: only saphyr-parser's event stream; VELTRIX builds the tree itself, so aliases are capped
 # (1,000 nodes), depth is capped (64) and custom tags are refused as it goes.
@@ -88,8 +90,10 @@ apple-native-keyring-store = { version = "1", features = ["keychain"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 # The vault key in the Secret Service (GNOME Keyring, KWallet) over D-Bus, used directly: no
 # transfer encryption, since the session bus belongs to the user (owner decision, E05-04).
-# (The keyring store crate for it requires an encryption feature.) Needs libdbus.
-dbus-secret-service = "4"
+# (The keyring store crate for it requires an encryption feature.) Needs libdbus. Pinned to
+# 4.2.0, the newest release Daniel Brotsky published himself: 4.2.1 came through GitHub trusted
+# publishing with no named publisher, which cargo-vet's trust in him doesn't cover (2026-12-17).
+dbus-secret-service = "=4.2.0"
 
 [target.'cfg(unix)'.dependencies]
 # Effective UID for the owner checks on <data> and <run> (§3.2). Later: SR-11, SR-12, peer credentials.
