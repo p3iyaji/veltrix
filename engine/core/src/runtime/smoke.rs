@@ -78,7 +78,7 @@ impl Outcome {
 pub struct Step {
     /// `services`, `migrate`, `web` or `health`.
     pub name: &'static str,
-    /// `passed`, `failed` or `skipped`.
+    /// `passed`, `failed` or `skipped` (`warning` for `rollback`).
     pub status: &'static str,
     pub detail: String,
     pub log: Vec<String>,
@@ -188,6 +188,10 @@ pub struct Plan {
     pub health: Health,
     /// SQLite: the folder a fresh volume is mounted at.
     pub sqlite_dir: Option<&'static str>,
+    /// After migrating: roll the last batch back with this command and migrate again, to
+    /// catch a broken `down()` (Compatibility Level 2, Laravel; Catalogue Spec §13.2 step 5).
+    /// A failure is the step `rollback` with status `warning`; the smoke test goes on.
+    pub rollback: Option<Vec<String>>,
 }
 
 fn argv(v: &Value) -> Option<Vec<String>> {
@@ -367,6 +371,7 @@ pub fn plan(
         port,
         health: Health::from_project(&web["health_check"]),
         sqlite_dir,
+        rollback: None,
     }))
 }
 
@@ -612,6 +617,46 @@ async fn steps(
                 detail: "migrated an empty database".into(),
                 log: tail,
             });
+
+            // 2a. Roll the last batch back and migrate again (warning only).
+            if let Some(rollback) = &plan.rollback {
+                let mut log_lines = Vec::new();
+                let mut problem = None;
+                for (n, (what, cmd)) in [("rollback", rollback), ("migrate again", cmd)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    log(&format!("{what}: {}", cmd.join(" ")));
+                    let (spec, body) = app(Some(cmd.clone()), None);
+                    validate(&spec, worktrees, host)?;
+                    let name = format!("veltrix-{tag}-smoke-rollback-{n}");
+                    create_start(docker, &name, body).await?;
+                    let code = wait_exit(docker, &name, MIGRATE_TIMEOUT, token).await?;
+                    log_lines.extend(logs(docker, &name).await);
+                    remove(docker, &name).await;
+                    if code != Some(0) {
+                        problem = Some(match code {
+                            Some(c) => format!("{what} exited with {c}"),
+                            None => format!(
+                                "{what} took longer than {} min",
+                                MIGRATE_TIMEOUT.as_secs() / 60
+                            ),
+                        });
+                        break;
+                    }
+                }
+                report.steps.push(Step {
+                    name: "rollback",
+                    status: if problem.is_some() {
+                        "warning"
+                    } else {
+                        "passed"
+                    },
+                    detail: problem
+                        .unwrap_or_else(|| "rolled the last batch back and migrated again".into()),
+                    log: log_lines,
+                });
+            }
         }
     }
 

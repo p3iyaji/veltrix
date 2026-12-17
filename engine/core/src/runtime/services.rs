@@ -311,6 +311,47 @@ pub fn container_name(labels: &Labels, name: &str) -> String {
     format!("veltrix-{run}-svc-{name}")
 }
 
+/// Pulls `reference` (`<name>@sha256:…`, outside the catalogue) for `platform` unless the
+/// runtime has it.
+pub async fn pull_pinned(
+    docker: &Docker,
+    reference: &str,
+    platform: &str,
+    token: &CancelToken,
+    log: &(dyn Fn(&str) + Send + Sync),
+) -> Result<(), RpcError> {
+    if docker
+        .inspect_image(
+            reference,
+            None::<bollard::query_parameters::InspectImageOptions>,
+        )
+        .await
+        .is_err()
+    {
+        log(&format!("pulling {reference}"));
+        let mut s = docker.create_image(
+            Some(bollard::query_parameters::CreateImageOptions {
+                from_image: Some(reference.to_owned()),
+                platform: platform.to_owned(),
+                ..Default::default()
+            }),
+            None,
+            None,
+        );
+        while let Some(r) = s.next().await {
+            token.checkpoint()?;
+            r.map_err(|e| {
+                RpcError::veltrix(
+                    "RUNTIME_IMAGE_PULL_FAILED",
+                    format!("{reference} couldn't be pulled: {e}"),
+                    json!({}),
+                )
+            })?;
+        }
+    }
+    Ok(())
+}
+
 /// Pulls (or finds) a service's image; the ID or reference to run.
 async fn image_for(
     docker: &Docker,
@@ -326,35 +367,7 @@ async fn image_for(
                 .image_id)
         }
         ImageRef::Pinned(reference) => {
-            if docker
-                .inspect_image(
-                    reference,
-                    None::<bollard::query_parameters::InspectImageOptions>,
-                )
-                .await
-                .is_err()
-            {
-                log(&format!("pulling {reference}"));
-                let mut s = docker.create_image(
-                    Some(bollard::query_parameters::CreateImageOptions {
-                        from_image: Some(reference.clone()),
-                        platform: platform.to_owned(),
-                        ..Default::default()
-                    }),
-                    None,
-                    None,
-                );
-                while let Some(r) = s.next().await {
-                    token.checkpoint()?;
-                    r.map_err(|e| {
-                        RpcError::veltrix(
-                            "RUNTIME_IMAGE_PULL_FAILED",
-                            format!("{reference} couldn't be pulled: {e}"),
-                            json!({}),
-                        )
-                    })?;
-                }
-            }
+            pull_pinned(docker, reference, platform, token, log).await?;
             Ok(reference.clone())
         }
     }

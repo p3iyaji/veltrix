@@ -1,6 +1,7 @@
 {
-  "_comment": "How the build-and-boot CI job runs this app (tools/ci/node-boot.sh): the fixture itself, with a real lock file made in CI. The image and Compose inputs come from expected.json.",
+  "_comment": "How the build-and-boot CI job runs this app (tools/ci/node-boot.sh): the fixture itself, with a real lock file made in CI. The image and Compose inputs come from expected.json. level2: this fixture also gets a Compatibility Level 2 run (E19-03).",
   "env": {
     "SQLITE_PATH": "/app/data/notes.sqlite"
-  }
+  },
+  "level2": true
 }

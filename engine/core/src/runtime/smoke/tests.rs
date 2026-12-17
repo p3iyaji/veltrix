@@ -187,14 +187,15 @@ impl Output for Captured {
 
 /// A tiny "app" image: PostgreSQL's client, busybox (the static musl build, which runs on any
 /// libc) for a web server. `app-migrate` creates a
-/// table with the credentials it was given; `app-web` refuses to start without that table,
+/// table with the credentials it was given (`app-rollback` drops it); `app-web` refuses to start without that table,
 /// then serves `/up`.
 const APP_DOCKERFILE: &str = r#"FROM docker.io/library/postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
 COPY --from=docker.io/library/busybox:1.37-musl@sha256:76e21d467a658d1a75691e72c2d0c093473635a8ae3a8eb4f7bd5b26954d5f7f /bin/busybox /usr/local/bin/busybox
 RUN mkdir -p /www && echo ok > /www/up \
  && printf '#!/bin/sh\nexec psql "postgresql://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_DATABASE" -v ON_ERROR_STOP=1 -c "create table smoke_ok (x int)"\n' > /usr/local/bin/app-migrate \
  && printf '#!/bin/sh\npsql "postgresql://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_DATABASE" -v ON_ERROR_STOP=1 -c "select * from smoke_ok" || exit 3\nexec busybox httpd -f -p 8080 -h /www\n' > /usr/local/bin/app-web \
- && chmod 755 /usr/local/bin/app-migrate /usr/local/bin/app-web
+ && printf '#!/bin/sh\nexec psql "postgresql://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_DATABASE" -v ON_ERROR_STOP=1 -c "drop table smoke_ok"\n' > /usr/local/bin/app-rollback \
+ && chmod 755 /usr/local/bin/app-migrate /usr/local/bin/app-web /usr/local/bin/app-rollback
 "#;
 
 fn app_project(migrate: &str, health: &str) -> Value {
@@ -283,7 +284,7 @@ async fn a_real_image_is_smoke_tested() {
     .unwrap_or_else(|e| panic!("{e:?}\n{}", out.0.lock().unwrap().join("\n")));
 
     let deps = json!({ "services": [{ "name": "database", "engine": "postgresql", "version": "17", "role": "primary_database" }] });
-    let run = |project: Value, n: u8| {
+    let run_with = |project: Value, n: u8, rollback: Option<Vec<String>>| {
         let (docker, host, worktrees, tag, platform, deps) = (
             docker.clone(),
             host.clone(),
@@ -301,15 +302,17 @@ async fn a_real_image_is_smoke_tested() {
                 run: Some(id),
                 project: None,
             };
-            let r = smoke_test(
+            let catalogue = real_catalogue();
+            let mut p = plan(&project, &deps, &BTreeMap::new(), Some(&catalogue))
+                .unwrap()
+                .unwrap();
+            p.rollback = rollback;
+            let r = super::run(
                 &docker,
                 &host,
                 &worktrees,
                 &tag,
-                &project,
-                &deps,
-                &BTreeMap::new(),
-                Some(&real_catalogue()),
+                &p,
                 &labels,
                 &platform,
                 None,
@@ -335,7 +338,7 @@ async fn a_real_image_is_smoke_tested() {
         }
     };
 
-    let ok = run(app_project("/usr/local/bin/app-migrate", "/up"), 1).await;
+    let ok = run_with(app_project("/usr/local/bin/app-migrate", "/up"), 1, None).await;
     assert_eq!(ok.outcome, Outcome::Passed, "{:#}", ok.json());
     let names: Vec<(&str, &str)> = ok.steps.iter().map(|s| (s.name, s.status)).collect();
     assert_eq!(
@@ -348,6 +351,43 @@ async fn a_real_image_is_smoke_tested() {
         ]
     );
 
+    // The rollback check (Level 2): migrating again over an existing table fails, which is a
+    // warning; the web still starts and the smoke test passes.
+    let rolled = run_with(
+        app_project("/usr/local/bin/app-migrate", "/up"),
+        4,
+        Some(vec!["/bin/true".into()]),
+    )
+    .await;
+    assert_eq!(rolled.outcome, Outcome::Passed, "{:#}", rolled.json());
+    let step = rolled.steps.iter().find(|s| s.name == "rollback").unwrap();
+    assert_eq!(step.status, "warning", "{:#}", rolled.json());
+    assert!(
+        step.detail.contains("migrate again exited"),
+        "{}",
+        step.detail
+    );
+    let dropped = run_with(
+        app_project("/usr/local/bin/app-migrate", "/up"),
+        5,
+        Some(vec!["/usr/local/bin/app-rollback".into()]),
+    )
+    .await;
+    let names: Vec<(&str, &str)> = dropped.steps.iter().map(|s| (s.name, s.status)).collect();
+    assert_eq!(
+        names,
+        [
+            ("services", "passed"),
+            ("migrate", "passed"),
+            ("rollback", "passed"),
+            ("web", "passed"),
+            ("health", "passed")
+        ],
+        "{:#}",
+        dropped.json()
+    );
+
+    let run = |project: Value, n: u8| run_with(project, n, None);
     let bad_migrate = run(app_project("/bin/false", "/up"), 2).await;
     assert_eq!(bad_migrate.outcome, Outcome::Failed);
     assert_eq!(bad_migrate.steps.last().unwrap().name, "migrate");

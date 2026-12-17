@@ -1,5 +1,6 @@
 # Builds and boots the golden Laravel and Node.js apps with the generated Dockerfiles and Compose
-# files, and runs the engine's image smoke test on each built image (E15-07, E16-07, E18-06; Discovery Spec §19, Catalogue Spec §17.1–§17.2, Deployment Spec §12.1;
+# files, and runs the engine's image smoke test on each built image, and Compatibility Level 2 on
+# one app of each (E15-07, E16-07, E18-06, E19-03; Discovery Spec §19, Catalogue Spec §17.1–§17.2, Deployment Spec §12.1;
 # owner decisions 2026-12-10). Runs when the templates, packs or fixtures change, weekly, and by hand. Not a
 # required check: it depends on Docker Hub, Packagist and npm.
 # Hardening (SR-18): actions pinned by commit SHA, read-only token, no secrets, no
@@ -17,11 +18,16 @@ on:
       - engine/core/examples/smoke_boot.rs
       - engine/core/examples/audit_boot.rs
       - engine/core/examples/compat_boot.rs
+      - engine/core/examples/level2_boot.rs
       - engine/core/src/compat.rs
       - engine/core/src/compat/**
       - engine/core/src/vulnaudit.rs
       - engine/core/src/runtime/smoke.rs
       - engine/core/src/runtime/services.rs
+      - engine/core/src/runtime/derived.rs
+      - engine/core/src/runtime/workspace.rs
+      - engine/core/src/runtime/profile.rs
+      - engine/core/src/generate.rs
       - fixtures/**
       - tools/ci/laravel-boot.sh
       - tools/ci/node-boot.sh
@@ -65,7 +71,7 @@ jobs:
       - name: Install pinned toolchain (rust-toolchain.toml)
         run: rustup toolchain install
       - name: Build the renderer
-        run: cargo build -p veltrix-core --example laravel_boot --example smoke_boot --example audit_boot --example compat_boot --locked
+        run: cargo build -p veltrix-core --example laravel_boot --example smoke_boot --example audit_boot --example compat_boot --example level2_boot --locked
       - name: Build and boot
         run: bash tools/ci/laravel-boot.sh "${{ matrix.fixture }}"
 
@@ -91,6 +97,6 @@ jobs:
       - name: Install pinned toolchain (rust-toolchain.toml)
         run: rustup toolchain install
       - name: Build the renderer
-        run: cargo build -p veltrix-core --example node_boot --example smoke_boot --example audit_boot --locked
+        run: cargo build -p veltrix-core --example node_boot --example smoke_boot --example audit_boot --example level2_boot --locked
       - name: Build and boot
         run: bash tools/ci/node-boot.sh "${{ matrix.fixture }}"

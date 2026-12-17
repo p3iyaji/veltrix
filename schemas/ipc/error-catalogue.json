@@ -81,6 +81,14 @@
       "why": "Only catalogues signed with VELTRIX's catalogue key are used, so the versions and images VELTRIX picks can't be tampered with.",
       "fix": "Download the catalogue from VELTRIX again."
     },
+    "COMPAT_TARGET_UNKNOWN": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "compat.target_unknown",
+      "title": "A version to test against doesn't fit the app",
+      "why": "Compatibility tests take target versions for PHP, Node.js or one of the app's services. This target names something the app doesn't use, or isn't a version.",
+      "fix": "Choose PHP, Node.js or one of the app's services, with a version the catalogue lists."
+    },
     "CONFIRM_COOLDOWN": {
       "rpc_code": -32000,
       "retryable": true,

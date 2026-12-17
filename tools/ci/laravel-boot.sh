@@ -7,7 +7,7 @@
 # throwaway containers on a CI runner, never on a workstation.
 #
 # Usage: tools/ci/laravel-boot.sh <fixture>   (from the repository root, after
-#        `cargo build -p veltrix-core --example laravel_boot --example smoke_boot --example audit_boot --example compat_boot`)
+#        `cargo build -p veltrix-core --example laravel_boot --example smoke_boot --example audit_boot --example compat_boot --example level2_boot`)
 set -euo pipefail
 
 fx="$1"
@@ -134,5 +134,17 @@ for id in $(docker compose -f "$rel" --profile workers ps -aq); do
 done
 [ "$bad" = 0 ] || { logs; exit 1; }
 echo "::endgroup::"
+
+if [ "$(jq -r '.level2 // false' "$boot")" = true ]; then
+  echo "::group::Compatibility Level 2 (E19-03)"
+  # The engine's Level 2 on a fresh copy of the app (no vendor/ or node_modules/, as a worktree
+  # at a commit): install, checks and tests from the proposed pipeline, then the production
+  # image built and smoke-tested with the rollback check.
+  mkdir -p "$work/l2"
+  cp -a "$work/app" "$work/l2/app"
+  rm -rf "$work/l2/app/vendor" "$work/l2/app/node_modules" "$work/l2/app/public/build"
+  target/debug/examples/level2_boot "fixtures/$fx" "$work/l2/app" > "$work/level2.json"
+  echo "::endgroup::"
+fi
 
 echo "$fx: built and booted"
