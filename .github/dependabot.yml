@@ -19,6 +19,16 @@ updates:
         versions: [">=0.57.0"]
       - dependency-name: windows-core
         versions: [">=0.57.0"]
+      # Published through GitHub trusted publishing with no named publisher, which cargo-vet's
+      # trust in their authors doesn't cover (owner decisions 2026-12-09 and 2026-12-17). Held on
+      # the last author-published releases (pinned in engine/core/Cargo.toml); lift an entry
+      # once its crate is trusted another way or its author publishes a release again.
+      - dependency-name: ignore
+        versions: [">=0.4.35"]
+      - dependency-name: globset
+        versions: [">=0.4.22"]
+      - dependency-name: dbus-secret-service
+        versions: [">=4.2.1"]
     groups:
       rust-minor-and-patch:
         update-types: [minor, patch]
