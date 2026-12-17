@@ -274,6 +274,14 @@ async fn serve(
             database: Arc::clone(&database),
             git: Arc::clone(&git),
         }),
+        // Compatibility Level 2 (E19-04).
+        Arc::new(crate::compat::service::Level2Runner {
+            database: Arc::clone(&database),
+            git: Arc::clone(&git),
+            runtime: Arc::clone(&runtime),
+            data: started.paths.data.clone(),
+            install: install.clone(),
+        }),
     ];
     // A new install starts with one workspace (E11-01).
     match crate::workspaces::ensure_default(&database).await {

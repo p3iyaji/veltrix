@@ -47,6 +47,8 @@ pub mod hash;
 pub mod level2;
 pub mod node;
 pub mod rules;
+pub mod service;
+pub mod store;
 
 use node::{GROUPS, Kind, NodeLock};
 

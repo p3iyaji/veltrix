@@ -1263,6 +1263,215 @@
         "requires_confirmation",
         "reasons"
       ]
+    },
+    "CompatStatus": {
+      "enum": [
+        "passed",
+        "failed",
+        "warning",
+        "not_run",
+        "unknown"
+      ],
+      "description": "A check's status, as readiness's; not run is never passed (Catalogue Spec §15)."
+    },
+    "CompatSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warning": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_run": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "passed",
+        "failed",
+        "warning",
+        "not_run",
+        "unknown"
+      ]
+    },
+    "CompatCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One compatibility check (Catalogue Spec §15): L1-001…013, a known issue L1-1xx, or a Level 2 step L2-*.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/CompatStatus"
+        },
+        "message": {
+          "type": "string"
+        },
+        "evidence": {
+          "description": "What the check found: files, packages, constraints, log lines."
+        },
+        "explanation_id": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "object",
+          "description": "A suggested fix, when there is one."
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "message",
+        "explanation_id"
+      ]
+    },
+    "CompatReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A stored compatibility report (Catalogue Spec §15; E19-04).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "level": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The commit judged; null when Level 1 judged a folder with uncommitted changes."
+        },
+        "catalogue_version": {
+          "type": "string"
+        },
+        "targets": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The versions judged: php, node and each service's name."
+        },
+        "summary": {
+          "$ref": "#/$defs/CompatSummary"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CompatCheck"
+          }
+        },
+        "config_hash": {
+          "type": "string",
+          "description": "SHA-256 over project.json, dependencies.json and pipeline.json."
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Level 2 job that made it."
+        },
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "limits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Level 2: what it doesn't prove (§13.3)."
+        }
+      },
+      "required": [
+        "id",
+        "level",
+        "commit",
+        "catalogue_version",
+        "targets",
+        "summary",
+        "checks",
+        "config_hash",
+        "job_id",
+        "created_at"
+      ]
+    },
+    "CompatReportSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A stored report without its checks (compat.report.list).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "level": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "catalogue_version": {
+          "type": "string"
+        },
+        "targets": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The versions judged: php, node and each service's name."
+        },
+        "summary": {
+          "$ref": "#/$defs/CompatSummary"
+        },
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "level",
+        "commit",
+        "catalogue_version",
+        "targets",
+        "summary",
+        "created_at"
+      ]
     }
   }
 }

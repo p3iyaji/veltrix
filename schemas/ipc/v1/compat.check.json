@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/compat.check.json",
+  "title": "compat.check",
+  "description": "Compatibility Level 1 for the project in meta.project_id (required), on its folder as it is, uncommitted edits included (Catalogue Spec §12; E19-04, owner decisions 2026-12-17). The report is stored and returned; one equal to the latest Level 1 report is that report again. COMPAT_NOT_CONFIGURED without .veltrix/dependencies.json; COMPAT_NO_CATALOGUE without a catalogue.",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "report": {
+          "$ref": "common.json#/$defs/CompatReport"
+        }
+      },
+      "required": [
+        "report"
+      ]
+    }
+  }
+}

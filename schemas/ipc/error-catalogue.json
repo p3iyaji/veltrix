@@ -81,6 +81,30 @@
       "why": "Only catalogues signed with VELTRIX's catalogue key are used, so the versions and images VELTRIX picks can't be tampered with.",
       "fix": "Download the catalogue from VELTRIX again."
     },
+    "COMPAT_NOT_CONFIGURED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "compat.not_configured",
+      "title": "The project's versions aren't set up yet",
+      "why": "Compatibility checks judge the versions in .veltrix/dependencies.json, and the project doesn't have that file yet, or it can't be read.",
+      "fix": "Confirm the project's setup, so VELTRIX writes its configuration, then check again."
+    },
+    "COMPAT_NO_CATALOGUE": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "compat.no_catalogue",
+      "title": "No catalogue is installed",
+      "why": "Versions are judged against the catalogue of supported runtimes, services and images, and none is installed.",
+      "fix": "Install the catalogue from VELTRIX, then check again."
+    },
+    "COMPAT_REPORT_NOT_FOUND": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "compat.report_not_found",
+      "title": "There's no compatibility report",
+      "why": "The report asked for doesn't exist for this project, or no check has run yet.",
+      "fix": "Run a compatibility check first."
+    },
     "COMPAT_TARGET_UNKNOWN": {
       "rpc_code": -32000,
       "retryable": false,

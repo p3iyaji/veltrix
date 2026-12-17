@@ -1776,6 +1776,87 @@ impl EngineOps {
         self.dispatch(session, call).await
     }
 
+    /// `compat.check` (Catalogue Spec §12; E19-04): Level 1 on the project folder, stored.
+    async fn compat_check(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let db = self.database()?;
+        project_row(db, project).await?;
+        let git = self
+            .git
+            .clone()
+            .unwrap_or_else(|| Arc::new(GitState::new()));
+        let report = crate::compat::service::check(db, &git, project).await?;
+        Ok(json!({ "report": report }))
+    }
+
+    /// `compat.test {commit?, targets?, force?}` (Catalogue Spec §13; E19-04): the Level 2 job.
+    async fn compat_test(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        project_row(self.database()?, project).await?;
+        let input = call.input.clone();
+        let mut submission = crate::compat::service::submission(project, input)?;
+        if let Some(id) = call
+            .meta
+            .operation_id
+            .as_deref()
+            .and_then(crate::ipc::secret::parse_uuid)
+        {
+            submission.id = id;
+            submission.correlation_id = id;
+        }
+        let (job_id, state) = self.jobs()?.submit(submission).await?;
+        Ok(json!({ "job_id": job_id, "state": state, "stream": format!("job/{job_id}") }))
+    }
+
+    /// `compat.report.get {report_id?, level?}` (Catalogue Spec §15; E19-04).
+    async fn compat_report_get(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let db = self.database()?;
+        let found = match call.input.get("report_id").and_then(Value::as_str) {
+            Some(r) => {
+                let id = crate::ipc::secret::parse_uuid(r)
+                    .ok_or_else(|| invalid_params("report_id must be a UUID"))?;
+                crate::compat::store::get(db, project, id).await
+            }
+            None => {
+                let level = call.input.get("level").and_then(Value::as_u64).unwrap_or(1);
+                crate::compat::store::latest(db, project, u8::try_from(level).unwrap_or(1)).await
+            }
+        }
+        .map_err(db_error)?;
+        let stored = found.ok_or_else(|| {
+            RpcError::veltrix(
+                "COMPAT_REPORT_NOT_FOUND",
+                "there's no such compatibility report for this project",
+                json!({}),
+            )
+        })?;
+        Ok(json!({ "report": stored.json() }))
+    }
+
+    /// `compat.report.list {level?, limit?}` (E19-04): the newest reports, without checks.
+    async fn compat_report_list(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let level = call
+            .input
+            .get("level")
+            .and_then(Value::as_u64)
+            .and_then(|l| u8::try_from(l).ok());
+        let limit = call
+            .input
+            .get("limit")
+            .and_then(Value::as_u64)
+            .map_or(20, |l| {
+                u32::try_from(l).unwrap_or(crate::compat::store::LIST_MAX)
+            });
+        let reports = crate::compat::store::list(self.database()?, project, level, limit)
+            .await
+            .map_err(db_error)?;
+        Ok(
+            json!({ "reports": reports.iter().map(crate::compat::store::Stored::summary_json).collect::<Vec<_>>() }),
+        )
+    }
+
     fn git_cli(&self) -> Result<GitCli, RpcError> {
         match &self.git {
             Some(g) => g.cli(),
@@ -1886,6 +1967,10 @@ impl EngineOps {
             "generate.apply" => self.generate_apply(call).await,
             "git.commit" => self.git_commit(call).await,
             "project.caches.clear" => self.project_caches_clear(call).await,
+            "compat.check" => self.compat_check(call).await,
+            "compat.test" => self.compat_test(call).await,
+            "compat.report.get" => self.compat_report_get(call).await,
+            "compat.report.list" => self.compat_report_list(call).await,
             "project.root.set" => self.project_root_set(call).await,
             "discovery.profile.get" => self.discovery_profile_get(call).await,
             "project.config.review" => self.project_config_review(call).await,
@@ -3676,5 +3761,224 @@ mod tests {
         let params = json!({"meta": {"operation_id": "0190f6a0-0000-7000-8000-000000000001"},
                             "input": set.input});
         assert!(crate::registry::prepare(op, params.as_object().unwrap(), "c".into()).is_err());
+    }
+
+    /// `compat.check`, `compat.report.get` and `compat.report.list` on a real repository
+    /// (E19-04): Level 1 judges the folder as it is, records HEAD only when it's clean, reuses
+    /// an equal report, and reads earlier service versions from HEAD.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn compat_reports_are_checked_stored_and_served() {
+        use crate::git::cli::{Repo, Rev, Trust};
+        let t = crate::test_support::TempDir::new("ops-compat");
+        let git = match crate::git::detect(&crate::git::Search::system()).await {
+            crate::git::Detection::Ready(g) => g,
+            other => panic!("tests need Git 2.34+: {other:?}"),
+        };
+        let cli = GitCli::new(git.path.clone(), t.path().join("no-hooks")).unwrap();
+        let state = Arc::new(GitState::new());
+        state.set(crate::git::Detection::Ready(git));
+        state.set_cli(cli.clone());
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::workspaces::ensure_default(&db).await.unwrap();
+        let bundle = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schemas/catalogue/v1/examples/bundle");
+        let path = bundle.to_string_lossy().into_owned();
+        db.write(move |tx| {
+            tx.execute(
+                "INSERT INTO catalogue_versions (version, sequence, published_at, expires_at, key_id,
+                   manifest_sha256, local_path, is_head, source, fetched_at)
+                 VALUES ('2026.12.1', 1, 't', 't', 'k', 'h', ?1, 1, 'baseline', 't')",
+                [path],
+            )
+        })
+        .await
+        .unwrap();
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l)
+            .with_database(Arc::clone(&db))
+            .with_git(state);
+        let ws = ops
+            .handle(&session(), &req("workspace.list", json!({})))
+            .await
+            .unwrap()["workspaces"][0]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let repo = t.path().join("shop");
+        let write = |rel: &str, text: &str| {
+            let p = repo.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        let manifest = r#"{ "require": { "php": "^8.2" } }"#;
+        write("composer.json", manifest);
+        write(
+            "composer.lock",
+            &json!({
+                "content-hash": crate::compat::hash::content_hash(manifest.as_bytes()).unwrap(),
+                "packages": [], "packages-dev": [],
+            })
+            .to_string(),
+        );
+        write(
+            ".veltrix/project.json",
+            r#"{ "schema_version": 1, "app": { "language": "php", "framework": "laravel", "type": "server" } }"#,
+        );
+        let deps = |mysql: &str| {
+            json!({
+                "schema_version": 1, "catalogue_version": "2026.12.1",
+                "runtimes": { "php": { "selected": "8.4" } },
+                "php_extensions": ["pdo_mysql"],
+                "services": [{ "name": "mysql", "engine": "mysql", "version": mysql, "role": "primary_database" }],
+            })
+            .to_string()
+        };
+        write(".veltrix/dependencies.json", &deps("8.4"));
+        let full = Repo::new(&repo, Trust::Full);
+        let token = crate::cancel::CancelToken::new();
+        for args in [
+            &["init", "-q"][..],
+            &["config", "user.name", "Test"],
+            &["config", "user.email", "test@example.com"],
+            &["config", "commit.gpgsign", "false"],
+            &["add", "-A"],
+            &["commit", "-q", "-m", "first"],
+        ] {
+            let mut c = cli.command(&full, args[0]).writes();
+            for a in &args[1..] {
+                c = c.flag(a);
+            }
+            c.run(&token).await.unwrap();
+        }
+        let head = cli.resolve(&full, &Rev::Head, &token).await.unwrap();
+        let added = ops
+            .handle(
+                &session(),
+                &req(
+                    "project.add",
+                    json!({ "path": repo.to_string_lossy(), "workspace_id": ws }),
+                ),
+            )
+            .await
+            .unwrap();
+        let id = added["project"]["project_id"].as_str().unwrap().to_owned();
+        let call = |method: &str, input: Value| Call {
+            meta: crate::registry::Meta {
+                project_id: Some(id.clone()),
+                ..Default::default()
+            },
+            ..req(method, input)
+        };
+
+        // Nothing stored yet.
+        let e = ops
+            .handle(&session(), &call("compat.report.get", json!({})))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "COMPAT_REPORT_NOT_FOUND");
+
+        // A clean folder: HEAD is recorded; checking again gives the same report.
+        let first = ops
+            .handle(&session(), &call("compat.check", json!({})))
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("CompatCheckResult", &first).is_empty(),
+            "{:?}",
+            crate::validate::validate_ipc("CompatCheckResult", &first)
+        );
+        let r1 = &first["report"];
+        assert_eq!(
+            (r1["level"].clone(), r1["commit"].clone()),
+            (json!(1), json!(head.as_str()))
+        );
+        assert_eq!(r1["catalogue_version"], "2026.12.1");
+        assert_eq!(r1["targets"]["mysql"], "8.4");
+        let ids: Vec<&str> = r1["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_str().unwrap())
+            .collect();
+        assert!(
+            ids.contains(&"L1-001") && ids.contains(&"L1-013"),
+            "{ids:?}"
+        );
+        let again = ops
+            .handle(&session(), &call("compat.check", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(
+            again["report"]["id"], r1["id"],
+            "an equal report isn't stored twice"
+        );
+
+        // An uncommitted downgrade: no commit, judged against HEAD's 8.4.
+        write(".veltrix/dependencies.json", &deps("8.0"));
+        let second = ops
+            .handle(&session(), &call("compat.check", json!({})))
+            .await
+            .unwrap();
+        let r2 = &second["report"];
+        assert_ne!(r2["id"], r1["id"]);
+        assert_eq!(r2["commit"], Value::Null);
+        let upgrade = r2["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == "L1-013")
+            .unwrap();
+        assert_eq!(upgrade["status"], "failed", "{upgrade}");
+        assert_eq!(upgrade["evidence"]["from"]["version"], "8.4");
+        assert_eq!(upgrade["evidence"]["from"]["source"], "the last commit");
+
+        // Served: the latest, by ID, and listed newest first.
+        let latest = ops
+            .handle(
+                &session(),
+                &call("compat.report.get", json!({ "level": 1 })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(latest["report"]["id"], r2["id"]);
+        assert!(crate::validate::validate_ipc("CompatReportGetResult", &latest).is_empty());
+        let by_id = ops
+            .handle(
+                &session(),
+                &call("compat.report.get", json!({ "report_id": r1["id"] })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(by_id["report"], *r1);
+        let listed = ops
+            .handle(&session(), &call("compat.report.list", json!({})))
+            .await
+            .unwrap();
+        assert!(crate::validate::validate_ipc("CompatReportListResult", &listed).is_empty());
+        let order: Vec<&Value> = listed["reports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| &r["id"])
+            .collect();
+        assert_eq!(order, [&r2["id"], &r1["id"]]);
+        assert!(listed["reports"][0].get("checks").is_none());
+        let e = ops
+            .handle(
+                &session(),
+                &call("compat.report.get", json!({ "level": 2 })),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "COMPAT_REPORT_NOT_FOUND");
+
+        // Without dependencies.json: not configured.
+        std::fs::remove_file(repo.join(".veltrix/dependencies.json")).unwrap();
+        let e = ops
+            .handle(&session(), &call("compat.check", json!({})))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "COMPAT_NOT_CONFIGURED");
     }
 }

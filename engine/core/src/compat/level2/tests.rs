@@ -461,106 +461,11 @@ async fn level_1_failures_skip_level_2() {
     assert_eq!(report.summary.not_run, 6);
 }
 
-#[tokio::test]
-async fn reports_are_stored_and_reused_by_key() {
-    let t = TempDir::new("l2-cache");
-    let db = Database::open(t.path()).unwrap();
-    let project: [u8; 16] = [3; 16];
-    db.write(|tx| {
-        tx.execute_batch(
-            "INSERT INTO workspaces VALUES (X'01010101010101010101010101010101', 'W', 't', NULL);
-             INSERT INTO repositories (id, path, created_at)
-               VALUES (X'02020202020202020202020202020202', '/r', 't');
-             INSERT INTO projects (id, workspace_id, repository_id, name, slug, created_at)
-               VALUES (X'03030303030303030303030303030303', X'01010101010101010101010101010101',
-                       X'02020202020202020202020202020202', 'App', 'app', 't');",
-        )
-    })
-    .await
-    .unwrap();
-    let mut report = empty_report();
-    report.targets = targets(&[("php", "8.3"), ("mysql", "8.4")]);
-    report.checks = vec![
-        check(
-            "L1-001",
-            Status::Passed,
-            "ok".into(),
-            json!({ "runtime": "php" }),
-            "runtime_constraint",
-        ),
-        check(
-            "L2-install",
-            Status::Passed,
-            "installed".into(),
-            json!({ "stages": [] }),
-            "l2_install",
-        ),
-        Check {
-            fix: Some(json!({ "kind": "suggest", "text": "t" })),
-            ..check(
-                "L2-tests",
-                Status::Failed,
-                "red".into(),
-                Value::Null,
-                "l2_tests",
-            )
-        },
-    ];
-    report.summary = super::super::summarise(&report.checks);
-    let key = Key::new(project, "abc123", &report);
-    assert_eq!(key.targets, r#"{"mysql":"8.4","php":"8.3"}"#);
-    assert_eq!(lookup(&db, &key).await.unwrap(), None);
-    store(
-        &db,
-        &key,
-        &"0".repeat(64),
-        None,
-        &report,
-        "2026-12-17T10:00:00.000Z".into(),
-    )
-    .await
-    .unwrap();
-    let back = lookup(&db, &key).await.unwrap().unwrap();
-    assert_eq!(back, report);
-    // Another commit, other targets or another catalogue: not reused.
-    for other in [
-        Key {
-            commit: "def456".into(),
-            ..key.clone()
-        },
-        Key {
-            targets: r#"{"mysql":"8.4","php":"8.4"}"#.into(),
-            ..key.clone()
-        },
-        Key {
-            catalogue_version: "2027.01.1".into(),
-            ..key.clone()
-        },
-    ] {
-        assert_eq!(lookup(&db, &other).await.unwrap(), None);
-    }
-    // The newest wins.
-    let mut newer = report.clone();
-    newer.checks.truncate(2);
-    newer.summary = super::super::summarise(&newer.checks);
-    store(
-        &db,
-        &key,
-        &"0".repeat(64),
-        None,
-        &newer,
-        "2026-12-17T11:00:00.000Z".into(),
-    )
-    .await
-    .unwrap();
-    assert_eq!(lookup(&db, &key).await.unwrap().unwrap(), newer);
-}
-
 // ---- A real run ----
 
 /// The example bundle with real Node.js images (its own digests are illustrative), looked up
 /// 2026-12-17.
-fn real_bundle() -> Catalogue {
+pub(crate) fn real_bundle() -> Catalogue {
     let mut cat = bundle();
     for (id, tag, index, amd64, arm64) in [
         (
@@ -590,7 +495,7 @@ fn real_bundle() -> Catalogue {
 /// A tiny Node.js app that needs no package downloads: a test script, a TypeScript-free web
 /// server answering `/up`, and the generated-style Dockerfile pinned to the catalogue's
 /// Node.js 24 image.
-fn node_app(dir: &Path, cat: &Catalogue, test_exit: u8) {
+pub(crate) fn node_app(dir: &Path, cat: &Catalogue, test_exit: u8) {
     let node24 = Image::from_catalogue(&cat.images, "catalogue:node-24")
         .unwrap()
         .reference;

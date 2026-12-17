@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/compat.report.get.json",
+  "title": "compat.report.get",
+  "description": "A stored compatibility report of the project in meta.project_id (required): the one named by report_id, else the latest at level (default 1). COMPAT_REPORT_NOT_FOUND when there's none (Catalogue Spec §15; E19-04).",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "report_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "level": {
+          "enum": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "report": {
+          "$ref": "common.json#/$defs/CompatReport"
+        }
+      },
+      "required": [
+        "report"
+      ]
+    }
+  }
+}
