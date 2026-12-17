@@ -5,6 +5,7 @@
 
 use std::fmt;
 
+pub mod archive;
 pub mod artefacts;
 pub mod audit;
 pub mod cancel;
