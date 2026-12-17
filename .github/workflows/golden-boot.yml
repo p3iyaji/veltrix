@@ -16,6 +16,9 @@ on:
       - engine/core/examples/node_boot.rs
       - engine/core/examples/smoke_boot.rs
       - engine/core/examples/audit_boot.rs
+      - engine/core/examples/compat_boot.rs
+      - engine/core/src/compat.rs
+      - engine/core/src/compat/**
       - engine/core/src/vulnaudit.rs
       - engine/core/src/runtime/smoke.rs
       - engine/core/src/runtime/services.rs
@@ -62,7 +65,7 @@ jobs:
       - name: Install pinned toolchain (rust-toolchain.toml)
         run: rustup toolchain install
       - name: Build the renderer
-        run: cargo build -p veltrix-core --example laravel_boot --example smoke_boot --example audit_boot --locked
+        run: cargo build -p veltrix-core --example laravel_boot --example smoke_boot --example audit_boot --example compat_boot --locked
       - name: Build and boot
         run: bash tools/ci/laravel-boot.sh "${{ matrix.fixture }}"
 

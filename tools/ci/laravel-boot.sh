@@ -7,7 +7,7 @@
 # throwaway containers on a CI runner, never on a workstation.
 #
 # Usage: tools/ci/laravel-boot.sh <fixture>   (from the repository root, after
-#        `cargo build -p veltrix-core --example laravel_boot --example smoke_boot --example audit_boot`)
+#        `cargo build -p veltrix-core --example laravel_boot --example smoke_boot --example audit_boot --example compat_boot`)
 set -euo pipefail
 
 fx="$1"
@@ -60,6 +60,12 @@ if [ -n "$frontend" ]; then
     -e npm_config_cache=/tmp/npm "$node_img" \
     npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 fi
+echo "::endgroup::"
+
+echo "::group::Level 1 lock checks on the locks Composer and npm just wrote (E19-01)"
+# The engine's Composer content-hash must equal the one Composer wrote, and the fresh locks must
+# be judged in sync with their manifests.
+target/debug/examples/compat_boot "$work/app" schemas/catalogue/v1/examples/bundle > "$work/compat.json"
 echo "::endgroup::"
 
 echo "::group::Vulnerability audit reports (E18-08)"
