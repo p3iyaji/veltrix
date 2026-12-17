@@ -758,3 +758,40 @@ mod hardening {
         drop(dir);
     }
 }
+
+#[tokio::test]
+async fn file_at_reads_a_committed_file() {
+    let (_dir, repo, cli) = repo("file-at").await;
+    let t = CancelToken::new();
+    std::fs::create_dir_all(repo.join(".veltrix")).unwrap();
+    std::fs::write(repo.join(".veltrix/dependencies.json"), "{\"v\":1}\n").unwrap();
+    commit(&cli, &repo, "config").await;
+    // Changed on disk after the commit: the committed version is read.
+    std::fs::write(repo.join(".veltrix/dependencies.json"), "{\"v\":2}\n").unwrap();
+    let head = cli.resolve(&full(&repo), &Rev::Head, &t).await.unwrap();
+    let got = cli
+        .file_at(
+            &full(&repo),
+            &head,
+            &RepoPath::new(".veltrix/dependencies.json").unwrap(),
+            &t,
+        )
+        .await;
+    assert_eq!(got.as_deref(), Some(&b"{\"v\":1}\n"[..]));
+    assert_eq!(
+        cli.file_at(
+            &full(&repo),
+            &head,
+            &RepoPath::new("missing.json").unwrap(),
+            &t
+        )
+        .await,
+        None
+    );
+    // A path that would read as an option is still a path.
+    assert_eq!(
+        cli.file_at(&full(&repo), &head, &RepoPath::new("--help").unwrap(), &t)
+            .await,
+        None
+    );
+}

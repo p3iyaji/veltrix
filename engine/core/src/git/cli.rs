@@ -390,6 +390,22 @@ impl GitCli {
     }
 
     /// The commit `rev` names.
+    /// The file at `path` in `commit` (`git cat-file blob <commit>:<path>`); `None` when the
+    /// commit has no such file (or it can't be read).
+    pub async fn file_at(
+        &self,
+        repo: &Repo,
+        commit: &Oid,
+        path: &RepoPath,
+        token: &CancelToken,
+    ) -> Option<Vec<u8>> {
+        let mut cmd = self.command(repo, "cat-file").flag("blob");
+        cmd.mark_end_of_options();
+        cmd.args
+            .push(format!("{}:{}", commit.as_str(), path.as_str()).into());
+        cmd.run(token).await.ok()
+    }
+
     pub async fn resolve(
         &self,
         repo: &Repo,

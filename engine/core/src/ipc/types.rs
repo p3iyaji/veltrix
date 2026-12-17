@@ -501,6 +501,478 @@ impl ::std::convert::TryFrom<::std::string::String> for ClientKind {
         value.parse()
     }
 }
+#[doc = "One compatibility check (Catalogue Spec §15): L1-001…013, a known issue L1-1xx, or a Level 2 step L2-*."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompatCheck {
+    #[doc = "What the check found: files, packages, constraints, log lines."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub evidence: ::std::option::Option<::serde_json::Value>,
+    pub explanation_id: ::std::string::String,
+    #[doc = "A suggested fix, when there is one."]
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub fix: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub id: ::std::string::String,
+    pub message: ::std::string::String,
+    pub status: CompatStatus,
+}
+#[doc = "compat.check: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CompatCheckInput {}
+#[doc = "compat.check: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompatCheckResult {
+    pub report: CompatReport,
+}
+#[doc = "A stored compatibility report (Catalogue Spec §15; E19-04)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompatReport {
+    pub catalogue_version: ::std::string::String,
+    pub checks: ::std::vec::Vec<CompatCheck>,
+    #[doc = "The commit judged; null when Level 1 judged a folder with uncommitted changes."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub commit: ::std::option::Option<::std::string::String>,
+    #[doc = "SHA-256 over project.json, dependencies.json and pipeline.json."]
+    pub config_hash: ::std::string::String,
+    pub created_at: Timestamp,
+    pub id: Uuid,
+    #[doc = "The Level 2 job that made it."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub job_id: ::std::option::Option<Uuid>,
+    pub level: CompatReportLevel,
+    #[doc = "Level 2: what it doesn't prove (§13.3)."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub limits: ::std::vec::Vec<::std::string::String>,
+    pub summary: CompatSummary,
+    #[doc = "The versions judged: php, node and each service's name."]
+    pub targets: ::std::collections::HashMap<::std::string::String, ::std::string::String>,
+}
+#[doc = "compat.report.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CompatReportGetInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub level: ::std::option::Option<CompatReportGetInputLevel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub report_id: ::std::option::Option<Uuid>,
+}
+#[doc = "`CompatReportGetInputLevel`"]
+#[derive(:: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct CompatReportGetInputLevel(f64);
+impl ::std::ops::Deref for CompatReportGetInputLevel {
+    type Target = f64;
+    fn deref(&self) -> &f64 {
+        &self.0
+    }
+}
+impl ::std::convert::From<CompatReportGetInputLevel> for f64 {
+    fn from(value: CompatReportGetInputLevel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for CompatReportGetInputLevel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value
+            .parse::<f64>()
+            .map_err(|e| ::std::string::ToString::to_string(&e).into())
+            .and_then(Self::try_from)
+    }
+}
+impl ::std::convert::TryFrom<f64> for CompatReportGetInputLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: f64) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if ![1_f64, 2_f64].contains(&value) {
+            Err("invalid value".into())
+        } else {
+            Ok(Self(value))
+        }
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for CompatReportGetInputLevel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        Self::try_from(<f64>::deserialize(deserializer)?)
+            .map_err(|e| <D::Error as ::serde::de::Error>::custom(e.to_string()))
+    }
+}
+#[doc = "compat.report.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompatReportGetResult {
+    pub report: CompatReport,
+}
+#[doc = "`CompatReportLevel`"]
+#[derive(:: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct CompatReportLevel(f64);
+impl ::std::ops::Deref for CompatReportLevel {
+    type Target = f64;
+    fn deref(&self) -> &f64 {
+        &self.0
+    }
+}
+impl ::std::convert::From<CompatReportLevel> for f64 {
+    fn from(value: CompatReportLevel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for CompatReportLevel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value
+            .parse::<f64>()
+            .map_err(|e| ::std::string::ToString::to_string(&e).into())
+            .and_then(Self::try_from)
+    }
+}
+impl ::std::convert::TryFrom<f64> for CompatReportLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: f64) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if ![1_f64, 2_f64].contains(&value) {
+            Err("invalid value".into())
+        } else {
+            Ok(Self(value))
+        }
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for CompatReportLevel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        Self::try_from(<f64>::deserialize(deserializer)?)
+            .map_err(|e| <D::Error as ::serde::de::Error>::custom(e.to_string()))
+    }
+}
+#[doc = "compat.report.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompatReportListInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub level: ::std::option::Option<CompatReportListInputLevel>,
+    #[serde(default = "defaults::default_nzu64::<::std::num::NonZeroU64, 20>")]
+    pub limit: ::std::num::NonZeroU64,
+}
+impl ::std::default::Default for CompatReportListInput {
+    fn default() -> Self {
+        Self {
+            level: Default::default(),
+            limit: defaults::default_nzu64::<::std::num::NonZeroU64, 20>(),
+        }
+    }
+}
+#[doc = "`CompatReportListInputLevel`"]
+#[derive(:: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct CompatReportListInputLevel(f64);
+impl ::std::ops::Deref for CompatReportListInputLevel {
+    type Target = f64;
+    fn deref(&self) -> &f64 {
+        &self.0
+    }
+}
+impl ::std::convert::From<CompatReportListInputLevel> for f64 {
+    fn from(value: CompatReportListInputLevel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for CompatReportListInputLevel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value
+            .parse::<f64>()
+            .map_err(|e| ::std::string::ToString::to_string(&e).into())
+            .and_then(Self::try_from)
+    }
+}
+impl ::std::convert::TryFrom<f64> for CompatReportListInputLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: f64) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if ![1_f64, 2_f64].contains(&value) {
+            Err("invalid value".into())
+        } else {
+            Ok(Self(value))
+        }
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for CompatReportListInputLevel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        Self::try_from(<f64>::deserialize(deserializer)?)
+            .map_err(|e| <D::Error as ::serde::de::Error>::custom(e.to_string()))
+    }
+}
+#[doc = "compat.report.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompatReportListResult {
+    pub reports: ::std::vec::Vec<CompatReportSummary>,
+}
+#[doc = "A stored report without its checks (compat.report.list)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompatReportSummary {
+    pub catalogue_version: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub commit: ::std::option::Option<::std::string::String>,
+    pub created_at: Timestamp,
+    pub id: Uuid,
+    pub level: CompatReportSummaryLevel,
+    pub summary: CompatSummary,
+    #[doc = "The versions judged: php, node and each service's name."]
+    pub targets: ::std::collections::HashMap<::std::string::String, ::std::string::String>,
+}
+#[doc = "`CompatReportSummaryLevel`"]
+#[derive(:: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct CompatReportSummaryLevel(f64);
+impl ::std::ops::Deref for CompatReportSummaryLevel {
+    type Target = f64;
+    fn deref(&self) -> &f64 {
+        &self.0
+    }
+}
+impl ::std::convert::From<CompatReportSummaryLevel> for f64 {
+    fn from(value: CompatReportSummaryLevel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for CompatReportSummaryLevel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value
+            .parse::<f64>()
+            .map_err(|e| ::std::string::ToString::to_string(&e).into())
+            .and_then(Self::try_from)
+    }
+}
+impl ::std::convert::TryFrom<f64> for CompatReportSummaryLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: f64) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if ![1_f64, 2_f64].contains(&value) {
+            Err("invalid value".into())
+        } else {
+            Ok(Self(value))
+        }
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for CompatReportSummaryLevel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        Self::try_from(<f64>::deserialize(deserializer)?)
+            .map_err(|e| <D::Error as ::serde::de::Error>::custom(e.to_string()))
+    }
+}
+#[doc = "A check's status, as readiness's; not run is never passed (Catalogue Spec §15)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum CompatStatus {
+    #[serde(rename = "passed")]
+    Passed,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "warning")]
+    Warning,
+    #[serde(rename = "not_run")]
+    NotRun,
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+impl ::std::fmt::Display for CompatStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Passed => f.write_str("passed"),
+            Self::Failed => f.write_str("failed"),
+            Self::Warning => f.write_str("warning"),
+            Self::NotRun => f.write_str("not_run"),
+            Self::Unknown => f.write_str("unknown"),
+        }
+    }
+}
+impl ::std::str::FromStr for CompatStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "passed" => Ok(Self::Passed),
+            "failed" => Ok(Self::Failed),
+            "warning" => Ok(Self::Warning),
+            "not_run" => Ok(Self::NotRun),
+            "unknown" => Ok(Self::Unknown),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for CompatStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for CompatStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`CompatSummary`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompatSummary {
+    pub failed: u64,
+    pub not_run: u64,
+    pub passed: u64,
+    pub unknown: u64,
+    pub warning: u64,
+}
+#[doc = "compat.test: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CompatTestInput {
+    #[doc = "The full commit ID to test; HEAD when left out (VALIDATION_SCHEMA when it isn't one)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub commit: ::std::option::Option<CompatTestInputCommit>,
+    #[doc = "Run Level 2 even when Level 1 has failures, to see how it fails."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub force: ::std::option::Option<bool>,
+    #[doc = "Versions to test instead of the selections: php, node, or a service's name (COMPAT_TARGET_UNKNOWN otherwise, or for a value that isn't a version)."]
+    #[serde(default, skip_serializing_if = "::std::collections::HashMap::is_empty")]
+    pub targets: ::std::collections::HashMap<::std::string::String, CompatTestInputTargetsValue>,
+}
+#[doc = "The full commit ID to test; HEAD when left out (VALIDATION_SCHEMA when it isn't one)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct CompatTestInputCommit(::std::string::String);
+impl ::std::ops::Deref for CompatTestInputCommit {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<CompatTestInputCommit> for ::std::string::String {
+    fn from(value: CompatTestInputCommit) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for CompatTestInputCommit {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for CompatTestInputCommit {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 40usize {
+            return Err("shorter than 40 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for CompatTestInputCommit {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for CompatTestInputCommit {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`CompatTestInputTargetsValue`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct CompatTestInputTargetsValue(::std::string::String);
+impl ::std::ops::Deref for CompatTestInputTargetsValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<CompatTestInputTargetsValue> for ::std::string::String {
+    fn from(value: CompatTestInputTargetsValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for CompatTestInputTargetsValue {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for CompatTestInputTargetsValue {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 32usize {
+            return Err("longer than 32 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for CompatTestInputTargetsValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for CompatTestInputTargetsValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "compat.test: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompatTestResult {
+    pub job_id: Uuid,
+    pub state: JobState,
+    pub stream: ::std::string::String,
+}
 #[doc = "A problem in a configuration file (Config Spec §7)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2792,6 +3264,12 @@ pub enum KnownErrorCode {
     CatalogueTooNew,
     #[serde(rename = "CATALOGUE_UNTRUSTED")]
     CatalogueUntrusted,
+    #[serde(rename = "COMPAT_NOT_CONFIGURED")]
+    CompatNotConfigured,
+    #[serde(rename = "COMPAT_NO_CATALOGUE")]
+    CompatNoCatalogue,
+    #[serde(rename = "COMPAT_REPORT_NOT_FOUND")]
+    CompatReportNotFound,
     #[serde(rename = "COMPAT_TARGET_UNKNOWN")]
     CompatTargetUnknown,
     #[serde(rename = "CONFIRM_COOLDOWN")]
@@ -3018,6 +3496,9 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::CatalogueRollback => f.write_str("CATALOGUE_ROLLBACK"),
             Self::CatalogueTooNew => f.write_str("CATALOGUE_TOO_NEW"),
             Self::CatalogueUntrusted => f.write_str("CATALOGUE_UNTRUSTED"),
+            Self::CompatNotConfigured => f.write_str("COMPAT_NOT_CONFIGURED"),
+            Self::CompatNoCatalogue => f.write_str("COMPAT_NO_CATALOGUE"),
+            Self::CompatReportNotFound => f.write_str("COMPAT_REPORT_NOT_FOUND"),
             Self::CompatTargetUnknown => f.write_str("COMPAT_TARGET_UNKNOWN"),
             Self::ConfirmCooldown => f.write_str("CONFIRM_COOLDOWN"),
             Self::ConfirmDeclined => f.write_str("CONFIRM_DECLINED"),
@@ -3143,6 +3624,9 @@ impl ::std::str::FromStr for KnownErrorCode {
             "CATALOGUE_ROLLBACK" => Ok(Self::CatalogueRollback),
             "CATALOGUE_TOO_NEW" => Ok(Self::CatalogueTooNew),
             "CATALOGUE_UNTRUSTED" => Ok(Self::CatalogueUntrusted),
+            "COMPAT_NOT_CONFIGURED" => Ok(Self::CompatNotConfigured),
+            "COMPAT_NO_CATALOGUE" => Ok(Self::CompatNoCatalogue),
+            "COMPAT_REPORT_NOT_FOUND" => Ok(Self::CompatReportNotFound),
             "COMPAT_TARGET_UNKNOWN" => Ok(Self::CompatTargetUnknown),
             "CONFIRM_COOLDOWN" => Ok(Self::ConfirmCooldown),
             "CONFIRM_DECLINED" => Ok(Self::ConfirmDeclined),

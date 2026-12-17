@@ -29,6 +29,13 @@ export type Hash32 = string;
  */
 export type ClientKind = "desktop" | "git-credential" | "trigger";
 /**
+ * A check's status, as readiness's; not run is never passed (Catalogue Spec §15).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatStatus".
+ */
+export type CompatStatus = "passed" | "failed" | "warning" | "not_run" | "unknown";
+/**
  * Job state (Engine Spec §7.2).
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -84,6 +91,9 @@ export type KnownErrorCode =
   | "CATALOGUE_ROLLBACK"
   | "CATALOGUE_TOO_NEW"
   | "CATALOGUE_UNTRUSTED"
+  | "COMPAT_NOT_CONFIGURED"
+  | "COMPAT_NO_CATALOGUE"
+  | "COMPAT_REPORT_NOT_FOUND"
   | "COMPAT_TARGET_UNKNOWN"
   | "CONFIRM_COOLDOWN"
   | "CONFIRM_DECLINED"
@@ -414,6 +424,182 @@ export interface CatalogueGetResult {
      */
     source: "baseline" | "download";
   };
+}
+/**
+ * One compatibility check (Catalogue Spec §15): L1-001…013, a known issue L1-1xx, or a Level 2 step L2-*.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatCheck".
+ */
+export interface CompatCheck {
+  id: string;
+  status: CompatStatus;
+  message: string;
+  /**
+   * What the check found: files, packages, constraints, log lines.
+   */
+  evidence?: {
+    [k: string]: unknown | undefined;
+  };
+  explanation_id: string;
+  /**
+   * A suggested fix, when there is one.
+   */
+  fix?: {};
+}
+/**
+ * compat.check: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatCheckInput".
+ */
+export interface CompatCheckInput {}
+/**
+ * compat.check: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatCheckResult".
+ */
+export interface CompatCheckResult {
+  report: CompatReport;
+}
+/**
+ * A stored compatibility report (Catalogue Spec §15; E19-04).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatReport".
+ */
+export interface CompatReport {
+  id: Uuid;
+  level: 1 | 2;
+  /**
+   * The commit judged; null when Level 1 judged a folder with uncommitted changes.
+   */
+  commit: string | null;
+  catalogue_version: string;
+  /**
+   * The versions judged: php, node and each service's name.
+   */
+  targets: {
+    [k: string]: string | undefined;
+  };
+  summary: CompatSummary;
+  checks: CompatCheck[];
+  /**
+   * SHA-256 over project.json, dependencies.json and pipeline.json.
+   */
+  config_hash: string;
+  /**
+   * The Level 2 job that made it.
+   */
+  job_id: Uuid | null;
+  created_at: Timestamp;
+  /**
+   * Level 2: what it doesn't prove (§13.3).
+   */
+  limits?: string[];
+}
+/**
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatSummary".
+ */
+export interface CompatSummary {
+  passed: number;
+  failed: number;
+  warning: number;
+  not_run: number;
+  unknown: number;
+}
+/**
+ * compat.report.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatReportGetInput".
+ */
+export interface CompatReportGetInput {
+  report_id?: Uuid;
+  level?: 1 | 2;
+}
+/**
+ * compat.report.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatReportGetResult".
+ */
+export interface CompatReportGetResult {
+  report: CompatReport;
+}
+/**
+ * compat.report.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatReportListInput".
+ */
+export interface CompatReportListInput {
+  level?: 1 | 2;
+  limit?: number;
+}
+/**
+ * compat.report.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatReportListResult".
+ */
+export interface CompatReportListResult {
+  reports: CompatReportSummary[];
+}
+/**
+ * A stored report without its checks (compat.report.list).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatReportSummary".
+ */
+export interface CompatReportSummary {
+  id: Uuid;
+  level: 1 | 2;
+  commit: string | null;
+  catalogue_version: string;
+  /**
+   * The versions judged: php, node and each service's name.
+   */
+  targets: {
+    [k: string]: string | undefined;
+  };
+  summary: CompatSummary;
+  created_at: Timestamp;
+}
+/**
+ * compat.test: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatTestInput".
+ */
+export interface CompatTestInput {
+  /**
+   * The full commit ID to test; HEAD when left out (VALIDATION_SCHEMA when it isn't one).
+   */
+  commit?: string;
+  /**
+   * Versions to test instead of the selections: php, node, or a service's name (COMPAT_TARGET_UNKNOWN otherwise, or for a value that isn't a version).
+   */
+  targets?: {
+    [k: string]: string | undefined;
+  };
+  /**
+   * Run Level 2 even when Level 1 has failures, to see how it fails.
+   */
+  force?: boolean;
+}
+/**
+ * compat.test: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatTestResult".
+ */
+export interface CompatTestResult {
+  job_id: Uuid;
+  state: JobState;
+  stream: string;
 }
 /**
  * A problem in a configuration file (Config Spec §7).

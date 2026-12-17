@@ -22,7 +22,8 @@
 //!   aren't finished (including `interrupted`, which may resume) keep theirs.
 //!
 //! The run's `pipeline_runs` row must exist before its worktree is created; otherwise a sweep
-//! could take the folder for an orphan.
+//! could take the folder for an orphan. A job may own a worktree too, named by its ID (Level 2,
+//! E19-04): it's kept while the job is active.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -224,7 +225,8 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Whether the run still needs its worktree: not finished, or pinned.
+/// Whether the run still needs its worktree: not finished, or pinned; or, for a job's own
+/// worktree, the job is active.
 async fn needed(database: &Database, run: [u8; 16]) -> Result<bool, DbError> {
     let row = database
         .read(move |c| {
@@ -237,12 +239,29 @@ async fn needed(database: &Database, run: [u8; 16]) -> Result<bool, DbError> {
             .optional()
         })
         .await?;
-    Ok(match row {
-        None => false,
-        Some((state, until)) => {
-            !PIPELINE_RUN.is_terminal(&state) || until.is_some_and(|u| u > now())
-        }
-    })
+    if let Some((state, until)) = row {
+        return Ok(!PIPELINE_RUN.is_terminal(&state) || until.is_some_and(|u| u > now()));
+    }
+    // A job that owns a worktree outside a pipeline run (Compatibility Level 2, E19-04): kept
+    // while the job is active. Each attempt checks its worktree out again, so a failed or
+    // interrupted job that may be retried doesn't need the old one.
+    let job = database
+        .read(move |c| {
+            use rusqlite::OptionalExtension;
+            c.query_row(
+                "SELECT state FROM jobs WHERE id = ?1",
+                [run.as_slice()],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+        })
+        .await?;
+    Ok(job.is_some_and(|state| {
+        matches!(
+            state.as_str(),
+            "queued" | "preparing" | "running" | "waiting_approval" | "cancelling"
+        )
+    }))
 }
 
 /// The repository folder of `project`, if known.

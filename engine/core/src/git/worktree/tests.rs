@@ -126,6 +126,24 @@ impl Setup {
         id
     }
 
+    /// A job `n` in `state` with no pipeline run.
+    async fn job(&self, n: u8, state: &'static str) -> [u8; 16] {
+        let id = run_id(n);
+        self.db
+            .write(move |tx| {
+                tx.execute(
+                    "INSERT INTO jobs (id, kind, project_id, state, input_hash, input,
+                       correlation_id, created_at)
+                     VALUES (?1, 'compat.level2', ?2, ?3, 'h', '{}', ?1, 't')",
+                    rusqlite::params![id.as_slice(), PROJECT.as_slice(), state],
+                )
+                .map(drop)
+            })
+            .await
+            .unwrap();
+        id
+    }
+
     async fn create(&self, run: &[u8; 16], sha: &Oid) -> Result<PathBuf, GitError> {
         self.worktrees
             .create(
@@ -304,7 +322,19 @@ async fn the_sweep_keeps_only_what_runs_need() {
     let pinned = s.run(4, "failed", Some(later)).await;
     let expired = s.run(5, "cancelled", Some(earlier)).await;
     let no_row = run_id(6);
-    for r in [&running, &interrupted, &done, &pinned, &expired, &no_row] {
+    // Jobs owning a worktree without a pipeline run (Level 2).
+    let job_running = s.job(7, "running").await;
+    let job_done = s.job(8, "succeeded").await;
+    for r in [
+        &running,
+        &interrupted,
+        &done,
+        &pinned,
+        &expired,
+        &no_row,
+        &job_running,
+        &job_done,
+    ] {
         s.create(r, &one).await.unwrap();
     }
     // Stray entries: a non-UUID folder in the project, a folder for an unknown project.
@@ -318,8 +348,8 @@ async fn the_sweep_keeps_only_what_runs_need() {
     assert_eq!(
         swept,
         Swept {
-            removed: 5,
-            kept: 3
+            removed: 6,
+            kept: 4
         }
     );
     for (r, kept) in [
@@ -329,6 +359,8 @@ async fn the_sweep_keeps_only_what_runs_need() {
         (&done, false),
         (&expired, false),
         (&no_row, false),
+        (&job_running, true),
+        (&job_done, false),
     ] {
         assert_eq!(
             s.worktrees.path(&PROJECT, r).exists(),
@@ -342,7 +374,7 @@ async fn the_sweep_keeps_only_what_runs_need() {
         !unknown.parent().unwrap().exists(),
         "empty project folders go"
     );
-    assert_eq!(s.registered().await, 3, "removed ones are unregistered");
+    assert_eq!(s.registered().await, 4, "removed ones are unregistered");
 
     // A repository that vanished: the folders still go.
     std::fs::remove_dir_all(&s.repo).unwrap();
@@ -350,7 +382,8 @@ async fn the_sweep_keeps_only_what_runs_need() {
         tx.execute(
             "UPDATE pipeline_runs SET state = 'succeeded', pinned_until = NULL",
             [],
-        )
+        )?;
+        tx.execute("UPDATE jobs SET state = 'failed'", [])
     })
     .await
     .unwrap();
@@ -358,10 +391,14 @@ async fn the_sweep_keeps_only_what_runs_need() {
     assert_eq!(
         swept,
         Swept {
-            removed: 3,
+            removed: 4,
             kept: 0
         }
     );
     assert!(!s.worktrees.path(&PROJECT, &running).exists());
+    assert!(
+        !s.worktrees.path(&PROJECT, &job_running).exists(),
+        "a failed job's goes"
+    );
     drop(s.dir);
 }

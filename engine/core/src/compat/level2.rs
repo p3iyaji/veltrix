@@ -33,9 +33,10 @@
 //! No secret of the user's is released: an app that needs one to install, test or boot fails,
 //! and the evidence says that's a likely cause. [`LIMITS`] go with every report (§13.3).
 //!
-//! **Cache** ([`lookup`], [`store`]): a report is stored in `compatibility_reports` and
-//! `compatibility_checks`, and a stored one for the same project, commit, targets (the
-//! report's, canonical JSON) and catalogue version is reused rather than running again.
+//! **Cache** ([`run_cached`], through [`super::store`]): a report is stored in
+//! `compatibility_reports` and `compatibility_checks`, and a stored one for the same project,
+//! commit, targets (the report's, canonical JSON) and catalogue version is reused rather than
+//! running again.
 //! Reports whose Level 2 was skipped because Level 1 failed aren't stored: they cost nothing
 //! to make again, and a forced run must not get them back.
 
@@ -44,7 +45,6 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use bollard::Docker;
-use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -1344,27 +1344,6 @@ fn smoke_checks(s: &smoke::Report, report: &mut Report) {
 
 // ---- The cache ----
 
-/// What a stored report is reused for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Key {
-    pub project_id: [u8; 16],
-    pub commit: String,
-    pub catalogue_version: String,
-    /// The report's targets, canonical JSON.
-    pub targets: String,
-}
-
-impl Key {
-    pub fn new(project_id: [u8; 16], commit: &str, report: &Report) -> Self {
-        Self {
-            project_id,
-            commit: commit.to_owned(),
-            catalogue_version: report.catalogue_version.clone(),
-            targets: crate::canonical::canonical_json(&json!(report.targets)),
-        }
-    }
-}
-
 /// SHA-256 (hex) over the configuration a report was made from.
 pub fn config_hash(project: &Value, dependencies: &Value, pipeline: Option<&Value>) -> String {
     let all = json!({ "project": project, "dependencies": dependencies, "pipeline": pipeline });
@@ -1372,131 +1351,9 @@ pub fn config_hash(project: &Value, dependencies: &Value, pipeline: Option<&Valu
     d.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn parse_status(s: &str) -> Status {
-    match s {
-        "passed" => Status::Passed,
-        "failed" => Status::Failed,
-        "warning" => Status::Warning,
-        "not_run" => Status::NotRun,
-        _ => Status::Unknown,
-    }
-}
-
-/// The newest stored Level 2 report for `key`, if any.
-pub async fn lookup(db: &Database, key: &Key) -> Result<Option<Report>, DbError> {
-    let key = key.clone();
-    db.read(move |conn| {
-        let row: Option<(Vec<u8>, String)> = conn
-            .query_row(
-                "SELECT id, targets FROM compatibility_reports
-                 WHERE project_id = ?1 AND level = 2 AND commit_sha = ?2
-                   AND catalogue_version = ?3 AND targets = ?4
-                 ORDER BY created_at DESC, id DESC LIMIT 1",
-                params![
-                    key.project_id.as_slice(),
-                    key.commit,
-                    key.catalogue_version,
-                    key.targets
-                ],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        let Some((id, targets)) = row else {
-            return Ok(None);
-        };
-        let mut stmt = conn.prepare(
-            "SELECT check_id, status, message, evidence, explanation_id, fix
-             FROM compatibility_checks WHERE report_id = ?1 ORDER BY rowid",
-        )?;
-        let checks = stmt
-            .query_map(params![id], |r| {
-                let json_of =
-                    |s: Option<String>| s.and_then(|s| serde_json::from_str::<Value>(&s).ok());
-                Ok(Check {
-                    id: r.get(0)?,
-                    status: parse_status(&r.get::<_, String>(1)?),
-                    message: r.get(2)?,
-                    evidence: json_of(r.get(3)?).unwrap_or(Value::Null),
-                    explanation_id: r.get::<_, Option<String>>(4)?.unwrap_or_default(),
-                    fix: json_of(r.get(5)?),
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        let targets: BTreeMap<String, String> = serde_json::from_str(&targets).unwrap_or_default();
-        Ok(Some(Report {
-            level: 2,
-            catalogue_version: key.catalogue_version.clone(),
-            targets,
-            summary: super::summarise(&checks),
-            checks,
-        }))
-    })
-    .await
-}
-
-/// Stores `report` (append-only) for `key`; returns its ID.
-pub async fn store(
-    db: &Database,
-    key: &Key,
-    config_hash: &str,
-    job_id: Option<[u8; 16]>,
-    report: &Report,
-    now: String,
-) -> Result<[u8; 16], DbError> {
-    let id = crate::ipc::secret::uuid_v7_bytes().map_err(DbError::Io)?;
-    let mut ids = Vec::new();
-    for _ in &report.checks {
-        ids.push(crate::ipc::secret::uuid_v7_bytes().map_err(DbError::Io)?);
-    }
-    let key = key.clone();
-    let hash = config_hash.to_owned();
-    let report = report.clone();
-    db.write(move |tx| {
-        let s = report.summary;
-        tx.execute(
-            "INSERT INTO compatibility_reports (id, project_id, job_id, level, commit_sha, config_hash,
-               catalogue_version, targets, passed, failed, warning, not_run, unknown, created_at)
-             VALUES (?1, ?2, ?3, 2, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-            params![
-                id.as_slice(),
-                key.project_id.as_slice(),
-                job_id.as_ref().map(|j| j.as_slice()),
-                key.commit,
-                hash,
-                key.catalogue_version,
-                key.targets,
-                s.passed,
-                s.failed,
-                s.warning,
-                s.not_run,
-                s.unknown,
-                now
-            ],
-        )?;
-        for (c, cid) in report.checks.iter().zip(&ids) {
-            let status = serde_json::to_value(c.status)
-                .ok()
-                .and_then(|v| v.as_str().map(str::to_owned))
-                .unwrap_or_else(|| "unknown".into());
-            tx.execute(
-                "INSERT INTO compatibility_checks (id, report_id, check_id, status, message, evidence, explanation_id, fix)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    cid.as_slice(),
-                    id.as_slice(),
-                    c.id,
-                    status,
-                    c.message,
-                    (!c.evidence.is_null()).then(|| c.evidence.to_string()),
-                    c.explanation_id,
-                    c.fix.as_ref().map(Value::to_string)
-                ],
-            )?;
-        }
-        Ok(())
-    })
-    .await?;
-    Ok(id)
+/// The canonical JSON of a report's targets: the cache key's targets.
+pub fn targets_key(report: &Report) -> String {
+    crate::canonical::canonical_json(&json!(report.targets))
 }
 
 /// Whether Level 2 actually ran (not skipped because Level 1 failed): only then is a report
@@ -1507,8 +1364,9 @@ pub fn ran(report: &Report) -> bool {
         .any(|c| c.message != "Skipped because Level 1 failed")
 }
 
-/// [`run`] through the cache: a stored report for the same key comes back as is (`true`);
-/// otherwise Level 2 runs and, when it got past Level 1, is stored.
+/// [`run`] through the cache (§13.2): the stored report for the same project, commit, targets
+/// and catalogue version comes back as is (`true`); otherwise Level 2 runs and, when it got
+/// past Level 1, is stored. Either way the stored (or unstored) report is returned.
 pub async fn run_cached(
     db: &Database,
     project_id: [u8; 16],
@@ -1516,11 +1374,11 @@ pub async fn run_cached(
     env: &Env<'_>,
     r: &Request<'_>,
     now: impl Fn() -> String,
-) -> Result<(Report, bool), RpcError> {
+) -> Result<(Value, bool), RpcError> {
     let db_err = |e: DbError| {
         RpcError::veltrix(
             "ENGINE_INTERNAL",
-            format!("the compatibility cache failed: {e}"),
+            format!("the compatibility reports couldn't be read or written: {e}"),
             json!({}),
         )
     };
@@ -1538,29 +1396,46 @@ pub async fn run_cached(
         framework: None,
         app_type: None,
     });
-    let key = Key::new(project_id, r.commit, &probe);
-    if let Some(cached) = lookup(db, &key).await.map_err(db_err)? {
+    if let Some(stored) = super::store::find_level2(
+        db,
+        project_id,
+        r.commit,
+        &probe.catalogue_version,
+        &targets_key(&probe),
+    )
+    .await
+    .map_err(db_err)?
+    {
         env.out.line(
             Stream::System,
             "using the stored Level 2 report for this commit, these targets and this catalogue",
         );
-        return Ok((cached, true));
+        return Ok((stored.json(), true));
     }
     let report = run(env, r).await?;
-    if ran(&report) {
-        store(
-            db,
-            &key,
-            &config_hash(r.project, r.dependencies, r.pipeline),
-            job_id,
-            &report,
-            now(),
-        )
-        .await
-        .map_err(db_err)?;
+    if !ran(&report) {
+        let mut v = report.json();
+        v["limits"] = json!(LIMITS);
+        return Ok((v, false));
     }
-    Ok((report, false))
+    let hash = config_hash(r.project, r.dependencies, r.pipeline);
+    let id = super::store::put(
+        db,
+        project_id,
+        Some(r.commit),
+        &hash,
+        job_id,
+        &report,
+        now(),
+    )
+    .await
+    .map_err(db_err)?;
+    let stored = super::store::get(db, project_id, id)
+        .await
+        .map_err(db_err)?
+        .ok_or_else(|| db_err(DbError::WriterGone))?;
+    Ok((stored.json(), false))
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

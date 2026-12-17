@@ -330,7 +330,7 @@ pub async fn ensure(
     tool: &Tool,
     endpoint: &str,
     derived: &Path,
-    recipe: &dyn Recipe,
+    recipe: &(dyn Recipe + Sync),
     platform: &str,
     labels: &Labels,
     token: &CancelToken,
