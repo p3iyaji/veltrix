@@ -95,6 +95,7 @@ export type KnownErrorCode =
   | "COMPAT_NO_CATALOGUE"
   | "COMPAT_REPORT_NOT_FOUND"
   | "COMPAT_TARGET_UNKNOWN"
+  | "COMPAT_VERSION_INVALID"
   | "CONFIRM_COOLDOWN"
   | "CONFIRM_DECLINED"
   | "CONFIRM_EXPIRED"
@@ -624,6 +625,136 @@ export interface ConfigFinding {
    * An unambiguous fix, when there is one.
    */
   fix?: {};
+}
+/**
+ * dependencies.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DependenciesGetInput".
+ */
+export interface DependenciesGetInput {
+  check?: boolean;
+}
+/**
+ * dependencies.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DependenciesGetResult".
+ */
+export interface DependenciesGetResult {
+  catalogue: {
+    named: string | null;
+    newest: string;
+    named_installed: boolean;
+  };
+  runtimes: {
+    id: "php" | "node";
+    selected: string;
+    constraint?: string | null;
+    constraint_source?: string | null;
+    update_policy: "patch" | "minor" | "manual";
+    line?: string;
+    status?: string | null;
+    eol?: string | null;
+    latest_patch?: string | null;
+    in_catalogue?: boolean;
+    choices: {
+      version: string;
+      status: string;
+      eol?: string | null;
+      latest_patch?: string | null;
+      recommended: boolean;
+      /**
+       * The app's constraint allows it.
+       */
+      allowed: boolean;
+      /**
+       * Services: the current version upgrades to it in place.
+       */
+      upgrade_in_place?: boolean;
+    }[];
+  }[];
+  services: {
+    name: string;
+    engine: string;
+    version: string;
+    role: string;
+    managed: boolean;
+    update_policy: "patch" | "manual";
+    line?: string;
+    status?: string | null;
+    eol?: string | null;
+    latest_patch?: string | null;
+    in_catalogue?: boolean;
+    choices?: {
+      version: string;
+      status: string;
+      eol?: string | null;
+      latest_patch?: string | null;
+      recommended: boolean;
+      /**
+       * The app's constraint allows it.
+       */
+      allowed: boolean;
+      /**
+       * Services: the current version upgrades to it in place.
+       */
+      upgrade_in_place?: boolean;
+    }[];
+  }[];
+  /**
+   * Items: An update proposal (Catalogue Spec §11.2).
+   */
+  proposals: {
+    kind: "catalogue" | "runtime" | "service";
+    /**
+     * catalogue_version, php, node, or the service's name.
+     */
+    key: string;
+    from: string | null;
+    to: string;
+    reason: string;
+    level2_recommended: boolean;
+  }[];
+}
+/**
+ * dependencies.set: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DependenciesSetInput".
+ */
+export interface DependenciesSetInput {
+  /**
+   * php / node → version.
+   */
+  runtimes?: {
+    [k: string]: string | undefined;
+  };
+  /**
+   * Service name → version.
+   */
+  services?: {
+    [k: string]: string | undefined;
+  };
+  /**
+   * php / node / a service's name → patch, minor (runtimes) or manual.
+   */
+  update_policy?: {
+    [k: string]: string | undefined;
+  };
+  catalogue_version?: string;
+}
+/**
+ * dependencies.set: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DependenciesSetResult".
+ */
+export interface DependenciesSetResult {
+  path: string;
+  changed: boolean;
+  catalogue_moved: boolean;
+  catalogue_version: string | null;
 }
 /**
  * discovery.answers.save: input.

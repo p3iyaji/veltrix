@@ -7,6 +7,7 @@ use crate::compat::Summary;
 use crate::test_support::TempDir;
 
 pub(crate) async fn db_with_project(dir: &std::path::Path) -> (Database, [u8; 16]) {
+    std::fs::create_dir_all(dir).unwrap();
     let db = Database::open(dir).unwrap();
     db.write(|tx| {
         tx.execute_batch(

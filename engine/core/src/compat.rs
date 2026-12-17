@@ -43,6 +43,7 @@ use serde_json::{Value, json};
 
 use crate::versions::{composer, npm};
 
+pub mod deps;
 pub mod hash;
 pub mod level2;
 pub mod node;

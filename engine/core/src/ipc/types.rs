@@ -1040,6 +1040,577 @@ impl ::std::convert::TryFrom<::std::string::String> for ConfigFindingSeverity {
         value.parse()
     }
 }
+#[doc = "dependencies.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct DependenciesGetInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub check: ::std::option::Option<bool>,
+}
+#[doc = "dependencies.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DependenciesGetResult {
+    pub catalogue: DependenciesGetResultCatalogue,
+    pub proposals: ::std::vec::Vec<DependenciesGetResultProposalsItem>,
+    pub runtimes: ::std::vec::Vec<DependenciesGetResultRuntimesItem>,
+    pub services: ::std::vec::Vec<DependenciesGetResultServicesItem>,
+}
+#[doc = "`DependenciesGetResultCatalogue`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DependenciesGetResultCatalogue {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub named: ::std::option::Option<::std::string::String>,
+    pub named_installed: bool,
+    pub newest: ::std::string::String,
+}
+#[doc = "An update proposal (Catalogue Spec §11.2)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DependenciesGetResultProposalsItem {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub from: ::std::option::Option<::std::string::String>,
+    #[doc = "catalogue_version, php, node, or the service's name."]
+    pub key: ::std::string::String,
+    pub kind: DependenciesGetResultProposalsItemKind,
+    pub level2_recommended: bool,
+    pub reason: ::std::string::String,
+    pub to: ::std::string::String,
+}
+#[doc = "`DependenciesGetResultProposalsItemKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DependenciesGetResultProposalsItemKind {
+    #[serde(rename = "catalogue")]
+    Catalogue,
+    #[serde(rename = "runtime")]
+    Runtime,
+    #[serde(rename = "service")]
+    Service,
+}
+impl ::std::fmt::Display for DependenciesGetResultProposalsItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Catalogue => f.write_str("catalogue"),
+            Self::Runtime => f.write_str("runtime"),
+            Self::Service => f.write_str("service"),
+        }
+    }
+}
+impl ::std::str::FromStr for DependenciesGetResultProposalsItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "catalogue" => Ok(Self::Catalogue),
+            "runtime" => Ok(Self::Runtime),
+            "service" => Ok(Self::Service),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DependenciesGetResultProposalsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DependenciesGetResultProposalsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`DependenciesGetResultRuntimesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DependenciesGetResultRuntimesItem {
+    pub choices: ::std::vec::Vec<DependenciesGetResultRuntimesItemChoicesItem>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub constraint: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub constraint_source: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub eol: ::std::option::Option<::std::string::String>,
+    pub id: DependenciesGetResultRuntimesItemId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub in_catalogue: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub latest_patch: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub line: ::std::option::Option<::std::string::String>,
+    pub selected: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<::std::string::String>,
+    pub update_policy: DependenciesGetResultRuntimesItemUpdatePolicy,
+}
+#[doc = "`DependenciesGetResultRuntimesItemChoicesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DependenciesGetResultRuntimesItemChoicesItem {
+    #[doc = "The app's constraint allows it."]
+    pub allowed: bool,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub eol: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub latest_patch: ::std::option::Option<::std::string::String>,
+    pub recommended: bool,
+    pub status: ::std::string::String,
+    #[doc = "Services: the current version upgrades to it in place."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub upgrade_in_place: ::std::option::Option<bool>,
+    pub version: ::std::string::String,
+}
+#[doc = "`DependenciesGetResultRuntimesItemId`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DependenciesGetResultRuntimesItemId {
+    #[serde(rename = "php")]
+    Php,
+    #[serde(rename = "node")]
+    Node,
+}
+impl ::std::fmt::Display for DependenciesGetResultRuntimesItemId {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Php => f.write_str("php"),
+            Self::Node => f.write_str("node"),
+        }
+    }
+}
+impl ::std::str::FromStr for DependenciesGetResultRuntimesItemId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "php" => Ok(Self::Php),
+            "node" => Ok(Self::Node),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DependenciesGetResultRuntimesItemId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DependenciesGetResultRuntimesItemId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`DependenciesGetResultRuntimesItemUpdatePolicy`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DependenciesGetResultRuntimesItemUpdatePolicy {
+    #[serde(rename = "patch")]
+    Patch,
+    #[serde(rename = "minor")]
+    Minor,
+    #[serde(rename = "manual")]
+    Manual,
+}
+impl ::std::fmt::Display for DependenciesGetResultRuntimesItemUpdatePolicy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Patch => f.write_str("patch"),
+            Self::Minor => f.write_str("minor"),
+            Self::Manual => f.write_str("manual"),
+        }
+    }
+}
+impl ::std::str::FromStr for DependenciesGetResultRuntimesItemUpdatePolicy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "patch" => Ok(Self::Patch),
+            "minor" => Ok(Self::Minor),
+            "manual" => Ok(Self::Manual),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DependenciesGetResultRuntimesItemUpdatePolicy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for DependenciesGetResultRuntimesItemUpdatePolicy
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`DependenciesGetResultServicesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DependenciesGetResultServicesItem {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub choices: ::std::vec::Vec<DependenciesGetResultServicesItemChoicesItem>,
+    pub engine: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub eol: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub in_catalogue: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub latest_patch: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub line: ::std::option::Option<::std::string::String>,
+    pub managed: bool,
+    pub name: ::std::string::String,
+    pub role: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<::std::string::String>,
+    pub update_policy: DependenciesGetResultServicesItemUpdatePolicy,
+    pub version: ::std::string::String,
+}
+#[doc = "`DependenciesGetResultServicesItemChoicesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DependenciesGetResultServicesItemChoicesItem {
+    #[doc = "The app's constraint allows it."]
+    pub allowed: bool,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub eol: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub latest_patch: ::std::option::Option<::std::string::String>,
+    pub recommended: bool,
+    pub status: ::std::string::String,
+    #[doc = "Services: the current version upgrades to it in place."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub upgrade_in_place: ::std::option::Option<bool>,
+    pub version: ::std::string::String,
+}
+#[doc = "`DependenciesGetResultServicesItemUpdatePolicy`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum DependenciesGetResultServicesItemUpdatePolicy {
+    #[serde(rename = "patch")]
+    Patch,
+    #[serde(rename = "manual")]
+    Manual,
+}
+impl ::std::fmt::Display for DependenciesGetResultServicesItemUpdatePolicy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Patch => f.write_str("patch"),
+            Self::Manual => f.write_str("manual"),
+        }
+    }
+}
+impl ::std::str::FromStr for DependenciesGetResultServicesItemUpdatePolicy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "patch" => Ok(Self::Patch),
+            "manual" => Ok(Self::Manual),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DependenciesGetResultServicesItemUpdatePolicy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for DependenciesGetResultServicesItemUpdatePolicy
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "dependencies.set: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct DependenciesSetInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub catalogue_version: ::std::option::Option<DependenciesSetInputCatalogueVersion>,
+    #[doc = "php / node → version."]
+    #[serde(default, skip_serializing_if = "::std::collections::HashMap::is_empty")]
+    pub runtimes:
+        ::std::collections::HashMap<::std::string::String, DependenciesSetInputRuntimesValue>,
+    #[doc = "Service name → version."]
+    #[serde(default, skip_serializing_if = "::std::collections::HashMap::is_empty")]
+    pub services:
+        ::std::collections::HashMap<::std::string::String, DependenciesSetInputServicesValue>,
+    #[doc = "php / node / a service's name → patch, minor (runtimes) or manual."]
+    #[serde(default, skip_serializing_if = "::std::collections::HashMap::is_empty")]
+    pub update_policy:
+        ::std::collections::HashMap<::std::string::String, DependenciesSetInputUpdatePolicyValue>,
+}
+#[doc = "`DependenciesSetInputCatalogueVersion`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct DependenciesSetInputCatalogueVersion(::std::string::String);
+impl ::std::ops::Deref for DependenciesSetInputCatalogueVersion {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<DependenciesSetInputCatalogueVersion> for ::std::string::String {
+    fn from(value: DependenciesSetInputCatalogueVersion) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for DependenciesSetInputCatalogueVersion {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for DependenciesSetInputCatalogueVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 32usize {
+            return Err("longer than 32 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DependenciesSetInputCatalogueVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for DependenciesSetInputCatalogueVersion {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`DependenciesSetInputRuntimesValue`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct DependenciesSetInputRuntimesValue(::std::string::String);
+impl ::std::ops::Deref for DependenciesSetInputRuntimesValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<DependenciesSetInputRuntimesValue> for ::std::string::String {
+    fn from(value: DependenciesSetInputRuntimesValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for DependenciesSetInputRuntimesValue {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for DependenciesSetInputRuntimesValue {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 32usize {
+            return Err("longer than 32 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DependenciesSetInputRuntimesValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for DependenciesSetInputRuntimesValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`DependenciesSetInputServicesValue`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct DependenciesSetInputServicesValue(::std::string::String);
+impl ::std::ops::Deref for DependenciesSetInputServicesValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<DependenciesSetInputServicesValue> for ::std::string::String {
+    fn from(value: DependenciesSetInputServicesValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for DependenciesSetInputServicesValue {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for DependenciesSetInputServicesValue {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 32usize {
+            return Err("longer than 32 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DependenciesSetInputServicesValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for DependenciesSetInputServicesValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`DependenciesSetInputUpdatePolicyValue`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct DependenciesSetInputUpdatePolicyValue(::std::string::String);
+impl ::std::ops::Deref for DependenciesSetInputUpdatePolicyValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<DependenciesSetInputUpdatePolicyValue> for ::std::string::String {
+    fn from(value: DependenciesSetInputUpdatePolicyValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for DependenciesSetInputUpdatePolicyValue {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for DependenciesSetInputUpdatePolicyValue {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 32usize {
+            return Err("longer than 32 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for DependenciesSetInputUpdatePolicyValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for DependenciesSetInputUpdatePolicyValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "dependencies.set: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DependenciesSetResult {
+    pub catalogue_moved: bool,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub catalogue_version: ::std::option::Option<::std::string::String>,
+    pub changed: bool,
+    pub path: ::std::string::String,
+}
 #[doc = "discovery.answers.save: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -3272,6 +3843,8 @@ pub enum KnownErrorCode {
     CompatReportNotFound,
     #[serde(rename = "COMPAT_TARGET_UNKNOWN")]
     CompatTargetUnknown,
+    #[serde(rename = "COMPAT_VERSION_INVALID")]
+    CompatVersionInvalid,
     #[serde(rename = "CONFIRM_COOLDOWN")]
     ConfirmCooldown,
     #[serde(rename = "CONFIRM_DECLINED")]
@@ -3500,6 +4073,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::CompatNoCatalogue => f.write_str("COMPAT_NO_CATALOGUE"),
             Self::CompatReportNotFound => f.write_str("COMPAT_REPORT_NOT_FOUND"),
             Self::CompatTargetUnknown => f.write_str("COMPAT_TARGET_UNKNOWN"),
+            Self::CompatVersionInvalid => f.write_str("COMPAT_VERSION_INVALID"),
             Self::ConfirmCooldown => f.write_str("CONFIRM_COOLDOWN"),
             Self::ConfirmDeclined => f.write_str("CONFIRM_DECLINED"),
             Self::ConfirmExpired => f.write_str("CONFIRM_EXPIRED"),
@@ -3628,6 +4202,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "COMPAT_NO_CATALOGUE" => Ok(Self::CompatNoCatalogue),
             "COMPAT_REPORT_NOT_FOUND" => Ok(Self::CompatReportNotFound),
             "COMPAT_TARGET_UNKNOWN" => Ok(Self::CompatTargetUnknown),
+            "COMPAT_VERSION_INVALID" => Ok(Self::CompatVersionInvalid),
             "CONFIRM_COOLDOWN" => Ok(Self::ConfirmCooldown),
             "CONFIRM_DECLINED" => Ok(Self::ConfirmDeclined),
             "CONFIRM_EXPIRED" => Ok(Self::ConfirmExpired),
