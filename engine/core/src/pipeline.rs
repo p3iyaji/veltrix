@@ -425,6 +425,83 @@ async fn catalogue(
     }))
 }
 
+/// The configuration of the project at `root` in `commit`, read from Git objects and checked as
+/// for a run (`pipeline.json` required), with the repository's local branches for P021.
+pub(crate) async fn checked(
+    db: &Database,
+    cli: &GitCli,
+    repo: &Repo,
+    commit: &Oid,
+    root: &str,
+    local: &[String],
+    token: &CancelToken,
+) -> Result<(Loaded, drift::Status), RpcError> {
+    let Some(loaded) = load(cli, repo, commit, &clean(root), token).await? else {
+        return Err(RpcError::veltrix(
+            "VALIDATION_SCHEMA",
+            "The commit has no .veltrix/ folder for this project.",
+            json!({}),
+        ));
+    };
+    let cat = catalogue(db, &loaded.folder.files).await?;
+    let status = drift::check(
+        &loaded.folder,
+        &Context {
+            repo: Some(&loaded.repo),
+            catalogue: cat.as_ref(),
+            branches: Some(local),
+            today: crate::catalogue::now().chars().take(10).collect(),
+            for_run: true,
+        },
+    );
+    Ok((loaded, status))
+}
+
+/// The local branch names, and the branch HEAD is on.
+pub(crate) async fn local_branches(
+    cli: &GitCli,
+    repo: &Repo,
+    token: &CancelToken,
+) -> Result<(Vec<String>, Option<String>), RpcError> {
+    let branches = cli.branches(repo, token).await.map_err(git_error)?;
+    let local = branches
+        .iter()
+        .filter_map(|b| b.name.strip_prefix("refs/heads/").map(str::to_owned))
+        .collect();
+    let current = branches
+        .iter()
+        .find(|b| b.current)
+        .and_then(|b| b.name.strip_prefix("refs/heads/").map(str::to_owned));
+    Ok((local, current))
+}
+
+/// A Config Spec duration (`30s`, `5m`, `1h`, `1m30s`); `None` when it isn't one.
+pub fn parse_duration(s: &str) -> Option<std::time::Duration> {
+    let mut total = 0u64;
+    let mut n: Option<u64> = None;
+    for c in s.chars() {
+        match c {
+            '0'..='9' => {
+                n = Some(
+                    n.unwrap_or(0)
+                        .checked_mul(10)?
+                        .checked_add(u64::from(c as u8 - b'0'))?,
+                )
+            }
+            'h' | 'm' | 's' => {
+                let unit = match c {
+                    'h' => 3600,
+                    'm' => 60,
+                    _ => 1,
+                };
+                total = total.checked_add(n.take()?.checked_mul(unit)?)?;
+            }
+            _ => return None,
+        }
+    }
+    (n.is_none() && total > 0).then(|| std::time::Duration::from_secs(total))
+}
+
 /// `pipeline.plan {ref?, trigger?}` for `project_id` (see the module documentation).
 pub async fn preview(
     db: &Database,
@@ -488,25 +565,9 @@ pub async fn preview(
         }
     };
 
-    let root_rel = clean(&root);
-    let Some(loaded) = load(&cli, &repo, &commit, &root_rel, &token).await? else {
-        return Err(RpcError::veltrix(
-            "VALIDATION_SCHEMA",
-            "The commit has no .veltrix/ folder for this project.",
-            json!({}),
-        ));
-    };
-    let cat = catalogue(db, &loaded.folder.files).await?;
-    let status = drift::check(
-        &loaded.folder,
-        &Context {
-            repo: Some(&loaded.repo),
-            catalogue: cat.as_ref(),
-            branches: Some(&local),
-            today: crate::catalogue::now().chars().take(10).collect(),
-            for_run: true,
-        },
-    );
+    let status = checked(db, &cli, &repo, &commit, &root, &local, &token)
+        .await?
+        .1;
     let findings: Vec<Value> = status
         .findings
         .iter()
@@ -550,6 +611,8 @@ pub async fn preview(
     out["layers"] = p["layers"].clone();
     Ok(out)
 }
+
+pub mod run;
 
 #[cfg(test)]
 mod tests;

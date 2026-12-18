@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.run.start.json",
+  "title": "pipeline.run.start",
+  "description": "Starts a manual run of the pipeline of the project in meta.project_id (required) at a ref (a branch, tag, commit ID, or HEAD by default): the pipeline.run job and its pipeline_runs row, numbered per project (Engine Spec §6.4, §7.1; E20-02, owner decisions 2026-12-18). The configuration at the commit must be valid (VALIDATION_CONFIG_INVALID, with the findings); sensitive changes hold the run in waiting_approval until project.config.approve approves that hash. Stages run as pipeline.step jobs under it; follow run/<id> and job/<id>.",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": true,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The run's job (its ID is the run's), its number, state and the run's event topic.",
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "run_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "$ref": "common.json#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "run_id",
+        "number",
+        "state",
+        "stream"
+      ]
+    }
+  }
+}

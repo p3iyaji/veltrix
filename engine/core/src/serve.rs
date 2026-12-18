@@ -261,6 +261,16 @@ async fn serve(
         .map_err(|e| failed(format!("can't read the install ID: {e}")))?;
     // Git (§10.1, E07-01): detected in the background below; discovery reads through it.
     let git = Arc::new(GitState::new());
+    // Pipeline runs (E20-02): shared by the run and step runners and pipeline.run.start.
+    let pipelines = crate::pipeline::run::Shared::new(
+        Arc::clone(&database),
+        Arc::clone(&git),
+        Arc::clone(&runtime),
+        Arc::clone(&vault),
+        started.paths.data.clone(),
+        install.clone(),
+        Some(Arc::clone(&bus)),
+    );
     // Jobs (§6, E06-01). Job kinds register their runners in their own stories.
     let runners: Vec<Arc<dyn crate::jobs::JobRunner>> = vec![
         Arc::new(crate::runtime::check::CheckRunner {
@@ -274,6 +284,9 @@ async fn serve(
             database: Arc::clone(&database),
             git: Arc::clone(&git),
         }),
+        // Pipeline runs and their steps (E20-02).
+        Arc::new(crate::pipeline::run::RunRunner(Arc::clone(&pipelines))),
+        Arc::new(crate::pipeline::run::StepRunner(Arc::clone(&pipelines))),
         // Compatibility Level 2 (E19-04).
         Arc::new(crate::compat::service::Level2Runner {
             database: Arc::clone(&database),
@@ -305,6 +318,7 @@ async fn serve(
         limits,
     );
     jobs.attach_logs(job_logs);
+    pipelines.attach(&jobs);
     // Restart recovery (§8.3, E06-04), before the engine is ready. Containers, networks and
     // volumes labelled with interrupted jobs are removed (E08-03): the runtime isn't detected
     // yet, so their IDs wait until it is.
@@ -402,6 +416,7 @@ async fn serve(
     let mut ops = EngineOps::new(Arc::clone(&lifecycle))
         .with_database(Arc::clone(&database))
         .with_jobs(jobs)
+        .with_pipelines(Arc::clone(&pipelines))
         .with_vault(vault)
         .with_git(git)
         .with_runtime(runtime)

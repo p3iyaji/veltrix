@@ -169,6 +169,7 @@ pub static JOB: Machine = Machine {
         // Restart recovery (§8.3): resume re-queues, cancel abandons.
         ("preparing", "interrupted"),
         ("running", "interrupted"),
+        ("waiting_approval", "interrupted"),
         ("cancelling", "interrupted"),
         ("interrupted", "queued"),
         ("interrupted", "cancelled"),

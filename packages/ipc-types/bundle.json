@@ -2971,6 +2971,8 @@
         "LOCK_HELD",
         "LOCK_LOST",
         "LOCK_STALE",
+        "PIPELINE_RUN_FAILED",
+        "PIPELINE_STEP_FAILED",
         "PROJECT_ARCHIVED",
         "PROJECT_EXISTS",
         "PROJECT_FOLDER_NOT_FOUND",
@@ -3415,6 +3417,48 @@
         "layers"
       ],
       "description": "pipeline.plan: result."
+    },
+    "PipelineRunStartInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      },
+      "description": "pipeline.run.start: input."
+    },
+    "PipelineRunStartResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "pipeline.run.start: result.",
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "run_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "run_id",
+        "number",
+        "state",
+        "stream"
+      ]
     },
     "Project": {
       "type": "object",

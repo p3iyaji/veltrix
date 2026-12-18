@@ -252,6 +252,34 @@ pub async fn record(
         .await
 }
 
+/// Keeps `status`'s parsed files as the snapshot of its hash (once per hash), without the
+/// working folder's findings: for configuration read from a commit (runs, E20-02), so a later
+/// review can compare with it once it's approved.
+pub async fn keep_snapshot(
+    database: &Database,
+    status: &Status,
+    now: String,
+) -> Result<(), DbError> {
+    let Some((parsed, versions)) = status.snapshot.as_ref() else {
+        return Ok(());
+    };
+    let (hash, parsed, versions) = (
+        status.hash.clone(),
+        json!(parsed).to_string(),
+        json!(versions).to_string(),
+    );
+    database
+        .write(move |tx| {
+            tx.execute(
+                "INSERT OR IGNORE INTO config_snapshots (config_hash, schema_versions, parsed, created_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![hash, versions, parsed, now],
+            )
+            .map(drop)
+        })
+        .await
+}
+
 /// The parsed files cached for `hash`, if any (path → value, upgraded to current versions).
 pub async fn snapshot(
     database: &Database,

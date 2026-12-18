@@ -42,6 +42,7 @@ pub struct EngineOps {
     events: Option<Arc<EventBus>>,
     idempotency: Option<Arc<Idempotency>>,
     jobs: Option<Arc<Scheduler>>,
+    pipelines: Option<Arc<crate::pipeline::run::Shared>>,
     /// `<data>`, for paths the runtime guide names.
     data: Option<std::path::PathBuf>,
 }
@@ -78,6 +79,7 @@ impl EngineOps {
             database: None,
             vault: None,
             git: None,
+            pipelines: None,
             runtime: None,
             reconciliation: None,
             events: None,
@@ -94,6 +96,12 @@ impl EngineOps {
     }
 
     /// Adds the job scheduler (`job.get`, `job.list`, `job.cancel`, `job.resume`).
+    /// Adds pipeline runs (`pipeline.run.start`, E20-02).
+    pub fn with_pipelines(mut self, pipelines: Arc<crate::pipeline::run::Shared>) -> Self {
+        self.pipelines = Some(pipelines);
+        self
+    }
+
     pub fn with_jobs(mut self, jobs: Arc<Scheduler>) -> Self {
         self.jobs = Some(jobs);
         self
@@ -1776,6 +1784,31 @@ impl EngineOps {
         self.dispatch(session, call).await
     }
 
+    /// `pipeline.run.start {ref?}` (Engine Spec §6.4; E20-02): a manual run.
+    async fn pipeline_run_start(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        project_row(self.database()?, project).await?;
+        let pipelines = self.pipelines.as_ref().ok_or_else(|| {
+            RpcError::veltrix(
+                "ENGINE_INTERNAL",
+                "pipeline runs aren't available",
+                json!({}),
+            )
+        })?;
+        let op = call
+            .meta
+            .operation_id
+            .as_deref()
+            .and_then(crate::ipc::secret::parse_uuid);
+        crate::pipeline::run::start(
+            pipelines,
+            project,
+            call.input.get("ref").and_then(Value::as_str),
+            op,
+        )
+        .await
+    }
+
     /// `pipeline.plan {ref?, trigger?}` (Engine Spec §6.4–6.5; E20-01): what a run would do.
     async fn pipeline_plan(&self, call: &Call) -> Result<Value, RpcError> {
         let project = required_project(call)?;
@@ -2013,6 +2046,7 @@ impl EngineOps {
             "compat.report.list" => self.compat_report_list(call).await,
             "dependencies.get" => self.dependencies_get(call).await,
             "pipeline.plan" => self.pipeline_plan(call).await,
+            "pipeline.run.start" => self.pipeline_run_start(call).await,
             "dependencies.set" => self.dependencies_set(call).await,
             "project.root.set" => self.project_root_set(call).await,
             "discovery.profile.get" => self.discovery_profile_get(call).await,

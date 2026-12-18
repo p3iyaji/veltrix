@@ -448,6 +448,31 @@ impl GitCli {
         Ok(Some(entries))
     }
 
+    /// The files that differ between commits `from` and `to` (`git diff --name-only -z`),
+    /// from the repository root.
+    pub async fn changed_paths(
+        &self,
+        repo: &Repo,
+        from: &Oid,
+        to: &Oid,
+        token: &CancelToken,
+    ) -> Result<Vec<String>, GitError> {
+        let mut cmd = self
+            .command(repo, "diff")
+            .flag("--name-only")
+            .flag("-z")
+            .flag("--no-renames");
+        cmd.mark_end_of_options();
+        cmd.args.push(from.as_str().into());
+        cmd.args.push(to.as_str().into());
+        let out = cmd.run(token).await?;
+        Ok(out
+            .split(|b| *b == 0)
+            .filter(|p| !p.is_empty())
+            .map(|p| String::from_utf8_lossy(p).into_owned())
+            .collect())
+    }
+
     /// The file at `path` in `commit` (`git cat-file blob <commit>:<path>`); `None` when the
     /// commit has no such file (or it can't be read).
     pub async fn file_at(

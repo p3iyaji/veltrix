@@ -825,3 +825,27 @@ async fn tree_lists_files_and_links() {
         "over the limit"
     );
 }
+
+#[tokio::test]
+async fn changed_paths_between_commits() {
+    let (_dir, repo, cli) = repo("changed").await;
+    let t = CancelToken::new();
+    let first = cli.resolve(&full(&repo), &Rev::Head, &t).await.unwrap();
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::write(repo.join("src/x y.php"), "<?php\n").unwrap();
+    std::fs::write(repo.join("a.txt"), "two\n").unwrap();
+    commit(&cli, &repo, "second").await;
+    let second = cli.resolve(&full(&repo), &Rev::Head, &t).await.unwrap();
+    let mut got = cli
+        .changed_paths(&full(&repo), &first, &second, &t)
+        .await
+        .unwrap();
+    got.sort();
+    assert_eq!(got, ["a.txt", "src/x y.php"]);
+    assert!(
+        cli.changed_paths(&full(&repo), &second, &second, &t)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}

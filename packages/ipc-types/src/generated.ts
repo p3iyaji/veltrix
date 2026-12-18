@@ -153,6 +153,8 @@ export type KnownErrorCode =
   | "LOCK_HELD"
   | "LOCK_LOST"
   | "LOCK_STALE"
+  | "PIPELINE_RUN_FAILED"
+  | "PIPELINE_STEP_FAILED"
   | "PROJECT_ARCHIVED"
   | "PROJECT_EXISTS"
   | "PROJECT_FOLDER_NOT_FOUND"
@@ -1644,6 +1646,28 @@ export interface SensitiveChange {
    */
   pointer: string;
   message: string;
+}
+/**
+ * pipeline.run.start: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineRunStartInput".
+ */
+export interface PipelineRunStartInput {
+  ref?: string;
+}
+/**
+ * pipeline.run.start: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineRunStartResult".
+ */
+export interface PipelineRunStartResult {
+  job_id: Uuid;
+  run_id: Uuid;
+  number: number;
+  state: JobState;
+  stream: string;
 }
 /**
  * A project (FR-01; E11-02): a folder in a Git repository, in a workspace.

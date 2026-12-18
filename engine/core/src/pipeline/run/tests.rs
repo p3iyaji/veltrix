@@ -1,0 +1,462 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use super::*;
+use crate::git::cli::{GitCli, Trust};
+use crate::test_support::TempDir;
+
+fn examples() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../schemas/veltrix/v1/examples/nextjs")
+}
+
+fn bundle() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../schemas/catalogue/v1/examples/bundle")
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let p = e.unwrap().path();
+        let t = to.join(p.file_name().unwrap());
+        if p.is_dir() {
+            copy(&p, &t);
+        } else {
+            std::fs::copy(&p, &t).unwrap();
+        }
+    }
+}
+
+fn leak(s: &str) -> &'static str {
+    Box::leak(s.to_owned().into_boxed_str())
+}
+
+async fn git(cli: &GitCli, repo: &Path, args: &[&str]) {
+    let mut c = cli
+        .command(&Repo::new(repo, Trust::Full), leak(args[0]))
+        .writes();
+    for a in &args[1..] {
+        c = c.flag(leak(a));
+    }
+    c.run(&CancelToken::new()).await.unwrap();
+}
+
+/// The tiny pipeline: a stage of each kind of outcome.
+fn pipeline(tests_exit: u8) -> Value {
+    json!({ "schema_version": 1, "name": "Tiny", "defaults": { "image": "catalogue:node-24" }, "stages": [
+        { "id": "install", "type": "dependency_install", "cache": ["node_modules"], "commands": ["npm ci --no-audit --no-fund"] },
+        { "id": "tests", "type": "test", "depends_on": ["install"], "commands": [
+            format!("node -e \"require('fs').writeFileSync('ran-tests', process.version); process.exit({tests_exit})\"")
+        ] },
+        { "id": "lint", "type": "static_analysis", "depends_on": ["install"], "allow_failure": true, "commands": ["exit 3"] },
+        { "id": "notify", "type": "custom", "depends_on": ["lint"], "when": { "status": "on_failure" }, "commands": ["echo never"] },
+        { "id": "cleanup", "type": "custom", "depends_on": ["tests"], "when": { "status": "always" }, "commands": ["echo always"] },
+        { "id": "nightly", "type": "custom", "depends_on": ["install"], "when": { "events": ["schedule"] }, "commands": ["echo nightly"] },
+        { "id": "build", "type": "image_build", "depends_on": ["tests", "lint"] },
+        { "id": "after", "type": "custom", "depends_on": ["build"], "commands": ["echo after"] }
+    ] })
+}
+
+struct Fixture {
+    t: TempDir,
+    repo: PathBuf,
+    cli: GitCli,
+    db: Arc<Database>,
+    shared: Arc<Shared>,
+    jobs: Arc<Scheduler>,
+}
+
+const PROJECT: [u8; 16] = [3; 16];
+
+/// A repository with the example Next.js configuration and the tiny pipeline committed, a
+/// database that knows it, the catalogue at `catalogue`, and the runners.
+async fn fixture(
+    name: &str,
+    catalogue: &Path,
+    runtime: Arc<RuntimeState>,
+    app: impl Fn(&Path),
+) -> Fixture {
+    let t = TempDir::new(name);
+    let detected = match crate::git::detect(&crate::git::Search::system()).await {
+        crate::git::Detection::Ready(g) => g,
+        other => panic!("tests need Git 2.34+: {other:?}"),
+    };
+    let cli = GitCli::new(detected.path.clone(), t.path().join("no-hooks")).unwrap();
+    let state = Arc::new(GitState::new());
+    state.set(crate::git::Detection::Ready(detected));
+    state.set_cli(cli.clone());
+    let repo = t.path().join("tiny");
+    app(&repo);
+    copy(&examples(), &repo.join(".veltrix"));
+    let mut deps: Value =
+        serde_json::from_slice(&std::fs::read(repo.join(".veltrix/dependencies.json")).unwrap())
+            .unwrap();
+    deps["catalogue_version"] = json!("2026.12.1");
+    deps["runtimes"]["node"]["selected"] = json!("24");
+    deps["services"] = json!([]);
+    std::fs::write(
+        repo.join(".veltrix/dependencies.json"),
+        serde_json::to_string_pretty(&deps).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(
+        repo.join(".veltrix/pipeline.json"),
+        serde_json::to_string_pretty(&pipeline(0)).unwrap(),
+    )
+    .unwrap();
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "Test"],
+        &["config", "user.email", "test@example.com"],
+        &["config", "commit.gpgsign", "false"],
+        &["add", "-A"],
+        &["commit", "-q", "-m", "first"],
+    ] {
+        git(&cli, &repo, args).await;
+    }
+    let data = t.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let db = Arc::new(Database::open(&data).unwrap());
+    let (path, cat) = (
+        repo.to_string_lossy().into_owned(),
+        catalogue.to_string_lossy().into_owned(),
+    );
+    db.write(move |tx| {
+        tx.execute_batch("INSERT INTO workspaces VALUES (X'01010101010101010101010101010101', 'W', 't', NULL);")?;
+        tx.execute(
+            "INSERT INTO repositories (id, path, created_at) VALUES (X'02020202020202020202020202020202', ?1, 't')",
+            [path],
+        )?;
+        tx.execute_batch(
+            "INSERT INTO projects (id, workspace_id, repository_id, name, slug, created_at)
+               VALUES (X'03030303030303030303030303030303', X'01010101010101010101010101010101',
+                       X'02020202020202020202020202020202', 'Tiny', 'tiny', 't');",
+        )?;
+        tx.execute(
+            "INSERT INTO catalogue_versions (version, sequence, published_at, expires_at, key_id,
+               manifest_sha256, local_path, is_head, source, fetched_at)
+             VALUES ('2026.12.1', 1, 't', 't', 'k', 'h', ?1, 1, 'baseline', 't')",
+            [cat],
+        )
+        .map(drop)
+    })
+    .await
+    .unwrap();
+    let shared = Shared::new(
+        Arc::clone(&db),
+        state,
+        runtime,
+        Arc::new(VaultState::Unavailable(
+            crate::vault::VaultError::KeychainUnavailable("test".into()),
+        )),
+        data,
+        "test-install-runs".into(),
+        None,
+    );
+    let lifecycle = crate::lifecycle::Lifecycle::new();
+    lifecycle.mark_ready();
+    let jobs = crate::jobs::Scheduler::new(
+        Arc::clone(&db),
+        lifecycle,
+        None,
+        vec![
+            Arc::new(RunRunner(Arc::clone(&shared))),
+            Arc::new(StepRunner(Arc::clone(&shared))),
+        ],
+        crate::jobs::Limits::default(),
+    );
+    shared.attach(&jobs);
+    Fixture {
+        t,
+        repo,
+        cli,
+        db,
+        shared,
+        jobs,
+    }
+}
+
+async fn run_state(db: &Database, id: [u8; 16]) -> String {
+    db.read(move |c| {
+        c.query_row(
+            "SELECT state FROM pipeline_runs WHERE id = ?1",
+            [id.as_slice()],
+            |r| r.get(0),
+        )
+    })
+    .await
+    .unwrap()
+}
+
+async fn finished(jobs: &Scheduler, id: [u8; 16]) -> Value {
+    for _ in 0..3000 {
+        let j = jobs.get(id).await.unwrap().unwrap();
+        if j["finished_at"].is_string() {
+            return j;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let (children, _) = jobs
+        .list(crate::jobs::ListFilter {
+            limit: 50,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    panic!(
+        "the job didn't finish: {:#}\n{:#}",
+        jobs.get(id).await.unwrap().unwrap(),
+        json!(children)
+    );
+}
+
+async fn approve_current(f: &Fixture) {
+    let token = CancelToken::new();
+    let (repo, _) = crate::git::trust::open(&f.cli, &f.db, &f.repo)
+        .await
+        .unwrap();
+    let head = f
+        .cli
+        .resolve(&repo, &crate::git::cli::Rev::Head, &token)
+        .await
+        .unwrap();
+    let (_, status) = checked(
+        &f.db,
+        &f.cli,
+        &repo,
+        &head,
+        "",
+        &["main".to_owned()],
+        &token,
+    )
+    .await
+    .unwrap();
+    let review = crate::config::sensitive::review(&f.db, PROJECT, &status)
+        .await
+        .unwrap()
+        .unwrap();
+    crate::config::sensitive::approve(&f.db, PROJECT, &review, None, now())
+        .await
+        .unwrap();
+}
+
+/// A first configuration is held until approved; then the run goes on (and here fails, with no
+/// container runtime). An invalid configuration doesn't start.
+#[tokio::test(flavor = "multi_thread")]
+async fn runs_are_held_for_review_and_released_by_approval() {
+    let f = fixture("run-held", &bundle(), Arc::new(RuntimeState::new()), |r| {
+        std::fs::create_dir_all(r).unwrap();
+        std::fs::write(
+            r.join("package.json"),
+            r#"{ "engines": { "node": ">=20 <25" } }"#,
+        )
+        .unwrap();
+    })
+    .await;
+    let r = start(&f.shared, PROJECT, None, None).await.unwrap();
+    assert!(
+        crate::validate::validate_ipc("PipelineRunStartResult", &r).is_empty(),
+        "{:?}",
+        crate::validate::validate_ipc("PipelineRunStartResult", &r)
+    );
+    assert_eq!(r["number"], 1);
+    let id = crate::ipc::secret::parse_uuid(r["run_id"].as_str().unwrap()).unwrap();
+    let mut held = false;
+    for _ in 0..100 {
+        if run_state(&f.db, id).await == "waiting_approval" {
+            held = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(held, "the run waits for the first review");
+    assert_eq!(
+        f.jobs.get(id).await.unwrap().unwrap()["state"],
+        "waiting_approval"
+    );
+    approve_current(&f).await;
+    let job = finished(&f.jobs, id).await;
+    assert_eq!(job["state"], "failed", "{job}");
+    assert_eq!(job["error"]["data"]["code"], "RUNTIME_NOT_FOUND", "{job}");
+    assert_eq!(run_state(&f.db, id).await, "failed");
+
+    // Numbers go up; an invalid configuration is refused before anything starts.
+    std::fs::write(
+        f.repo.join(".veltrix/pipeline.json"),
+        r#"{ "schema_version": 1, "name": "x", "stages": [{ "id": "a", "type": "nope" }] }"#,
+    )
+    .unwrap();
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(&f.cli, &f.repo, &["commit", "-q", "-m", "broken"]).await;
+    let e = start(&f.shared, PROJECT, None, None).await.unwrap_err();
+    assert_eq!(e.data["code"], "VALIDATION_CONFIG_INVALID");
+    git(&f.cli, &f.repo, &["revert", "--no-edit", "HEAD"]).await;
+    let again = start(&f.shared, PROJECT, None, None).await.unwrap();
+    assert_eq!(again["number"], 2);
+    let id2 = crate::ipc::secret::parse_uuid(again["run_id"].as_str().unwrap()).unwrap();
+    finished(&f.jobs, id2).await;
+    drop(f.t);
+}
+
+/// The DAG on a real runtime: every kind of stage outcome, a shared workspace, the run's
+/// verdict; then a failing test fails the run. Nothing is left on the runtime but the
+/// project's package cache, which the test removes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_real_run_executes_the_dag() {
+    let detected = crate::test_support::test_runtime().await;
+    let Some((i, docker)) = detected.selected.clone() else {
+        eprintln!("no container runtime: skipped");
+        return;
+    };
+    let Some(info) = detected.reports[i].info.clone() else {
+        return;
+    };
+    if info.os != "linux"
+        || Tool::find(&info.product, &detected.reports[i].candidate.url)
+            .await
+            .is_none()
+    {
+        eprintln!("no Linux runtime with a build CLI: skipped");
+        return;
+    }
+    // The catalogue with real Node.js images.
+    let tmp = TempDir::new("run-real-catalogue");
+    let cat_dir = tmp.path().join("catalogue");
+    copy(&bundle(), &cat_dir);
+    let real = crate::compat::level2::tests::real_bundle();
+    std::fs::write(cat_dir.join("images.json"), real.images.to_string()).unwrap();
+    let runtime = Arc::new(RuntimeState::new());
+    runtime.set(detected.clone());
+    let f = fixture("run-real", &cat_dir, runtime, |r| {
+        crate::compat::level2::tests::node_app(r, &real, 0)
+    })
+    .await;
+    crate::runtime::check::store(
+        &f.db,
+        json!({
+            "runtime": { "product": info.product, "version": info.version, "api_version": info.api_version },
+            "capabilities": [{ "id": "dns_isolation", "status": "passed" }],
+        }),
+    )
+    .await
+    .unwrap();
+    approve_current(&f).await;
+
+    let r = start(&f.shared, PROJECT, None, None).await.unwrap();
+    let id = crate::ipc::secret::parse_uuid(r["run_id"].as_str().unwrap()).unwrap();
+    let job = finished(&f.jobs, id).await;
+    assert_eq!(job["state"], "succeeded", "{job:#}");
+    assert_eq!(run_state(&f.db, id).await, "succeeded");
+    let result = &job["result"];
+    let state = |sid: &str| {
+        result["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == sid)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(state("install")["state"], "succeeded");
+    assert_eq!(state("tests")["state"], "succeeded");
+    assert_eq!(
+        (
+            state("lint")["state"].as_str(),
+            state("lint")["reason"].as_str()
+        ),
+        (Some("failed"), Some("allowed to fail"))
+    );
+    assert_eq!(
+        state("notify")["reason"],
+        "runs only when an earlier stage fails"
+    );
+    assert_eq!(state("cleanup")["state"], "succeeded");
+    assert_eq!(
+        state("nightly")["reason"],
+        "runs only when started by schedule, not manual"
+    );
+    assert_eq!(state("build")["state"], "not_run");
+    assert_eq!(
+        state("after")["reason"],
+        "build wasn't run, so this stage isn't run"
+    );
+    assert_eq!(result["incomplete"], json!(["build"]));
+    assert_eq!(result["warnings"], json!(["lint"]));
+    // The steps are jobs under the run, recorded in pipeline_jobs.
+    let rows: Vec<(String, String, Option<i64>)> = f
+        .db
+        .read(move |c| {
+            let mut s = c.prepare("SELECT stage_id, state, exit_code FROM pipeline_jobs WHERE run_id = ?1 ORDER BY stage_id")?;
+            s.query_map([id.as_slice()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        rows,
+        [
+            ("cleanup".to_owned(), "succeeded".to_owned(), Some(0)),
+            ("install".into(), "succeeded".into(), Some(0)),
+            ("lint".into(), "failed".into(), Some(3)),
+            ("tests".into(), "succeeded".into(), Some(0)),
+        ]
+    );
+    let worktree = f
+        .shared
+        .data
+        .join("worktrees")
+        .join(uuid_string(&PROJECT))
+        .join(uuid_string(&id));
+    assert!(!worktree.exists(), "the worktree goes");
+
+    // A failing test fails the run; what depends on it is skipped, `always` still runs.
+    std::fs::write(
+        f.repo.join(".veltrix/pipeline.json"),
+        serde_json::to_string_pretty(&pipeline(1)).unwrap(),
+    )
+    .unwrap();
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(&f.cli, &f.repo, &["commit", "-q", "-m", "red"]).await;
+    let r2 = start(&f.shared, PROJECT, Some("main"), None).await.unwrap();
+    let id2 = crate::ipc::secret::parse_uuid(r2["run_id"].as_str().unwrap()).unwrap();
+    let job2 = finished(&f.jobs, id2).await;
+    assert_eq!(job2["state"], "failed", "{job2:#}");
+    assert_eq!(job2["error"]["data"]["code"], "PIPELINE_RUN_FAILED");
+    let stages = &job2["error"]["data"]["details"]["stages"];
+    let st = |sid: &str| {
+        stages
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == sid)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(st("tests")["state"], "failed");
+    assert_eq!(st("cleanup")["state"], "succeeded");
+    assert_eq!(st("build")["reason"], "an earlier stage failed");
+    assert_eq!(run_state(&f.db, id2).await, "failed");
+
+    // Nothing of either run is left.
+    for run in [id, id2] {
+        let left = docker
+            .list_containers(Some(bollard::query_parameters::ListContainersOptions {
+                all: true,
+                filters: Some(std::collections::HashMap::from([(
+                    "label".to_owned(),
+                    vec![format!("dev.veltrix.run={}", uuid_string(&run))],
+                )])),
+                ..Default::default()
+            }))
+            .await
+            .unwrap();
+        assert!(left.is_empty(), "{left:?}");
+    }
+    let _ = docker
+        .remove_volume(
+            &cache::volume(&PROJECT, cache::Manager::Npm),
+            None::<bollard::query_parameters::RemoveVolumeOptions>,
+        )
+        .await;
+}
