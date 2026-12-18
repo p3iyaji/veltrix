@@ -1563,6 +1563,89 @@ export interface LogTruncatedData {
   limit_bytes: number;
 }
 /**
+ * pipeline.plan: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelinePlanInput".
+ */
+export interface PipelinePlanInput {
+  ref?: string;
+  /**
+   * How the run would start (default manual).
+   */
+  trigger?: "manual" | "git_poll" | "git_hook" | "schedule";
+}
+/**
+ * pipeline.plan: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelinePlanResult".
+ */
+export interface PipelinePlanResult {
+  commit: string;
+  /**
+   * The branch the commit was named by, or HEAD's; null otherwise.
+   */
+  branch: string | null;
+  trigger: string;
+  config_hash: string;
+  valid: boolean;
+  findings: ConfigFinding[];
+  gate: null | {
+    needed: boolean;
+    first: boolean;
+    changes: SensitiveChange[];
+  };
+  pipeline_name: string | null;
+  stages: {
+    id: string;
+    name?: string | null;
+    type: string;
+    depends_on: string[];
+    /**
+     * 0 for stages with no dependencies; one more than the deepest dependency otherwise.
+     */
+    layer: number;
+    decision: "planned" | "skipped";
+    /**
+     * Why a stage is skipped: the when.branches or when.events it didn't meet.
+     */
+    reason: string | null;
+    /**
+     * Conditions decided when the run gets there (E20-02).
+     */
+    deferred: ("status" | "paths_changed")[];
+    allow_failure: boolean;
+  }[];
+  layers: string[][];
+}
+/**
+ * A security-sensitive configuration change (Engine Spec §6.5).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SensitiveChange".
+ */
+export interface SensitiveChange {
+  kind:
+    | "stage_secret_added"
+    | "secret_exposure_widened"
+    | "egress_with_secrets"
+    | "image_outside_catalogue"
+    | "commands_with_egress"
+    | "environment_target"
+    | "environment_promote_from"
+    | "environment_domains"
+    | "production_policy_relaxed"
+    | "pipeline_secret_added"
+    | "secret_scan_ignore_added";
+  file: string;
+  /**
+   * RFC 6901 JSON Pointer in the new configuration.
+   */
+  pointer: string;
+  message: string;
+}
+/**
  * A project (FR-01; E11-02): a folder in a Git repository, in a workspace.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -1759,32 +1842,6 @@ export interface ProjectConfigReviewResult {
    */
   first: boolean;
   changes: SensitiveChange[];
-}
-/**
- * A security-sensitive configuration change (Engine Spec §6.5).
- *
- * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "SensitiveChange".
- */
-export interface SensitiveChange {
-  kind:
-    | "stage_secret_added"
-    | "secret_exposure_widened"
-    | "egress_with_secrets"
-    | "image_outside_catalogue"
-    | "commands_with_egress"
-    | "environment_target"
-    | "environment_promote_from"
-    | "environment_domains"
-    | "production_policy_relaxed"
-    | "pipeline_secret_added"
-    | "secret_scan_ignore_added";
-  file: string;
-  /**
-   * RFC 6901 JSON Pointer in the new configuration.
-   */
-  pointer: string;
-  message: string;
 }
 /**
  * project.get: input.

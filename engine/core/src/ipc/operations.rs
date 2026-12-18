@@ -307,6 +307,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "LogsReadInput",
     },
     Operation {
+        method: "pipeline.plan",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "PipelinePlanInput",
+    },
+    Operation {
         method: "project.add",
         since: "1.0",
         class: OperationClass::RepoWrite,

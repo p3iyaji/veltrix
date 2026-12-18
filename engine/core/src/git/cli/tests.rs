@@ -795,3 +795,33 @@ async fn file_at_reads_a_committed_file() {
         None
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn tree_lists_files_and_links() {
+    let (_dir, repo, cli) = repo("tree").await;
+    let t = CancelToken::new();
+    std::fs::create_dir_all(repo.join("sub dir")).unwrap();
+    std::fs::write(repo.join("sub dir/b.txt"), "b\n").unwrap();
+    std::os::unix::fs::symlink("../outside", repo.join("link")).unwrap();
+    commit(&cli, &repo, "more").await;
+    let head = cli.resolve(&full(&repo), &Rev::Head, &t).await.unwrap();
+    let entries = cli
+        .tree(&full(&repo), &head, 100, &t)
+        .await
+        .unwrap()
+        .unwrap();
+    let got: Vec<(&str, bool)> = entries
+        .iter()
+        .map(|e| (e.path.as_str(), e.symlink))
+        .collect();
+    assert_eq!(
+        got,
+        [("a.txt", false), ("link", true), ("sub dir/b.txt", false)]
+    );
+    assert_eq!(
+        cli.tree(&full(&repo), &head, 2, &t).await.unwrap(),
+        None,
+        "over the limit"
+    );
+}
