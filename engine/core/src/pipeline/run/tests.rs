@@ -387,13 +387,32 @@ async fn a_real_run_executes_the_dag() {
         state("nightly")["reason"],
         "runs only when started by schedule, not manual"
     );
-    assert_eq!(state("build")["state"], "not_run");
-    assert_eq!(
-        state("after")["reason"],
-        "build wasn't run, so this stage isn't run"
+    // The image builds (E20-07); the example's health check (port 3000) doesn't match the tiny
+    // app, so its smoke test fails: a warning, not a failure.
+    assert_eq!(state("build")["state"], "succeeded");
+    assert!(
+        state("build")["reason"]
+            .as_str()
+            .is_some_and(|r| r.contains("smoke test")),
+        "{:#}",
+        state("build")
     );
-    assert_eq!(result["incomplete"], json!(["build"]));
-    assert_eq!(result["warnings"], json!(["lint"]));
+    assert_eq!(state("after")["state"], "succeeded");
+    let release = rows_job(&f, id, "build").await["result"]["release"].clone();
+    assert_eq!(release["platform"], "linux/amd64");
+    assert_eq!(release["platform_assumed"], true);
+    let _ = docker
+        .remove_image(
+            release["digest"].as_str().unwrap(),
+            Some(bollard::query_parameters::RemoveImageOptions {
+                force: true,
+                ..Default::default()
+            }),
+            None,
+        )
+        .await;
+    assert_eq!(result["incomplete"], json!([]));
+    assert_eq!(result["warnings"], json!(["lint", "build"]));
     // The steps are jobs under the run, recorded in pipeline_jobs.
     let rows: Vec<(String, String, Option<i64>)> = f
         .db
@@ -406,7 +425,9 @@ async fn a_real_run_executes_the_dag() {
     assert_eq!(
         rows,
         [
-            ("cleanup".to_owned(), "succeeded".to_owned(), Some(0)),
+            ("after".to_owned(), "succeeded".to_owned(), Some(0)),
+            ("build".into(), "succeeded".into(), None),
+            ("cleanup".into(), "succeeded".into(), Some(0)),
             ("install".into(), "succeeded".into(), Some(0)),
             ("lint".into(), "failed".into(), Some(3)),
             ("tests".into(), "succeeded".into(), Some(0)),
@@ -639,6 +660,22 @@ async fn a_real_run_passes_artefacts() {
     assert_eq!(step_job["result"]["archive"]["files"], 1);
     let hex = digest.trim_start_matches("sha256:");
     assert!(f.shared.data.join("artefacts/sha256").join(hex).exists());
+    // It's the run's release (E20-07), with its archive and SBOM linked.
+    let release = &step_job["result"]["release"];
+    assert_eq!(release["digest"], digest.as_str());
+    assert_eq!(release["digest_kind"], "archive_sha256");
+    assert_eq!(release["smoke_test"], "not_run");
+    let rel = crate::ipc::secret::parse_uuid(release["release_id"].as_str().unwrap()).unwrap();
+    let roles: Vec<String> =
+        f.db.read(move |c| {
+            let mut q = c.prepare(
+                "SELECT role FROM release_artifacts WHERE release_id = ?1 ORDER BY role",
+            )?;
+            q.query_map([rel.as_slice()], |r| r.get(0))?.collect()
+        })
+        .await
+        .unwrap();
+    assert_eq!(roles, ["archive", "sbom"]);
     // The workspace copies are gone, and so is everything on the runtime.
     let project_dir = f.shared.data.join("worktrees").join(uuid_string(&PROJECT));
     let left: Vec<_> = std::fs::read_dir(&project_dir)
@@ -1068,4 +1105,164 @@ async fn a_real_run_waits_at_gates() {
             .unwrap();
         assert!(left.is_empty(), "{left:?}");
     }
+}
+
+/// Releases on a real runtime (E20-07): an image build for an inspected server's platform,
+/// smoke-tested, with its SBOM, recorded with every FR-10 field and tagged so cleanup keeps it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_real_run_creates_a_release() {
+    let detected = crate::test_support::test_runtime().await;
+    let Some((i, docker)) = detected.selected.clone() else {
+        eprintln!("no container runtime: skipped");
+        return;
+    };
+    let Some(info) = detected.reports[i].info.clone() else {
+        return;
+    };
+    if info.os != "linux"
+        || Tool::find(&info.product, &detected.reports[i].candidate.url)
+            .await
+            .is_none()
+    {
+        eprintln!("no Linux runtime with a build CLI: skipped");
+        return;
+    }
+    let tmp = TempDir::new("run-release-catalogue");
+    let cat_dir = tmp.path().join("catalogue");
+    copy(&bundle(), &cat_dir);
+    let real = crate::compat::level2::tests::real_bundle();
+    std::fs::write(cat_dir.join("images.json"), real.images.to_string()).unwrap();
+    let runtime = Arc::new(RuntimeState::new());
+    runtime.set(detected.clone());
+    let f = fixture("run-release", &cat_dir, runtime, |r| {
+        crate::compat::level2::tests::node_app(r, &real, 0)
+    })
+    .await;
+    crate::runtime::check::store(
+        &f.db,
+        json!({
+            "runtime": { "product": info.product, "version": info.version, "api_version": info.api_version },
+            "capabilities": [{ "id": "dns_isolation", "status": "passed" }],
+        }),
+    )
+    .await
+    .unwrap();
+    // The tiny app's web process, and a build deployed to staging.
+    let mut project: Value =
+        serde_json::from_slice(&std::fs::read(f.repo.join(".veltrix/project.json")).unwrap())
+            .unwrap();
+    project["processes"] = json!({ "web": { "port": 8080, "health_check": {
+        "path": "/up", "interval": "1s", "retries": 20, "start_period": "1s", "timeout": "2s" } } });
+    project.as_object_mut().unwrap().remove("migrations");
+    std::fs::write(
+        f.repo.join(".veltrix/project.json"),
+        serde_json::to_string_pretty(&project).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(
+        f.repo.join(".veltrix/pipeline.json"),
+        serde_json::to_string_pretty(&json!({ "schema_version": 1, "name": "Release", "stages": [
+            { "id": "build", "type": "image_build" },
+            { "id": "staging", "type": "deployment", "environment": "staging", "depends_on": ["build"] }
+        ] }))
+        .unwrap(),
+    )
+    .unwrap();
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(&f.cli, &f.repo, &["commit", "-q", "-m", "release"]).await;
+    approve_current(&f).await;
+    // Staging's target, web-1, is an inspected server of this machine's architecture.
+    let platform = crate::runtime::image::platform(&info.os, &info.arch);
+    let arch = if platform == "linux/arm64" {
+        "arm64"
+    } else {
+        "x86_64"
+    };
+    f.db.write(move |tx| {
+        tx.execute(
+            "INSERT INTO servers (id, label, host, arch, created_at)
+             VALUES (X'05050505050505050505050505050505', 'web-1', 'web-1.example.com', ?1, 't')",
+            [arch],
+        )
+        .map(drop)
+    })
+    .await
+    .unwrap();
+
+    let id = run_id(&start(&f.shared, PROJECT, None, None).await.unwrap());
+    let job = finished(&f.jobs, id).await;
+    assert_eq!(
+        job["state"],
+        "succeeded",
+        "{:#}",
+        rows_job(&f, id, "build").await["error"]
+    );
+    assert_eq!(stage_of(&job, "build")["state"], "succeeded");
+    assert_eq!(stage_of(&job, "build")["reason"], Value::Null, "no warning");
+    assert_eq!(stage_of(&job, "staging")["state"], "not_run");
+    let build = rows_job(&f, id, "build").await;
+    let release = &build["result"]["release"];
+    assert_eq!(release["platform"], platform);
+    assert_eq!(release["platform_assumed"], false);
+    assert_eq!(release["smoke_test"], "passed", "{build:#}");
+    assert_eq!(release["author"], "Test <test@example.com>");
+    let digest = release["digest"].as_str().unwrap().to_owned();
+    let rid = release["rid"].as_str().unwrap().to_owned();
+    assert!(digest.starts_with("sha256:"));
+    assert!(rid.ends_with(&digest[7..15]), "{rid} {digest}");
+
+    // The release row, the run's link to it, and its SBOM.
+    let rel = crate::ipc::secret::parse_uuid(release["release_id"].as_str().unwrap()).unwrap();
+    type R = (
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        Option<Vec<u8>>,
+        String,
+        Option<Vec<u8>>,
+    );
+    let row: R = f
+        .db
+        .read(move |c| {
+            c.query_row(
+                "SELECT r.digest, r.digest_kind, r.platform, r.catalogue_version, r.resolved_images,
+                        r.commit_sha, r.sbom_artifact_id, r.smoke_test, p.release_id
+                   FROM releases r JOIN pipeline_runs p ON p.id = r.run_id WHERE r.id = ?1",
+                [rel.as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        (row.0.as_str(), row.1.as_str(), row.2.as_str()),
+        (digest.as_str(), "image_id", platform.as_str())
+    );
+    assert_eq!(row.3, "2026.12.1");
+    assert!(row.4.contains("catalogue:node-24"), "{}", row.4);
+    assert_eq!(row.5, release["commit"].as_str().unwrap());
+    assert!(row.6.is_some());
+    assert_eq!(row.7, "passed");
+    assert_eq!(row.8.as_deref(), Some(rel.as_slice()));
+
+    // Tagged, so cleanup keeps it; this test removes it.
+    let tag = format!("veltrix.local/tiny:{rid}");
+    let image = docker
+        .inspect_image(&tag, None::<bollard::query_parameters::InspectImageOptions>)
+        .await
+        .unwrap();
+    assert_eq!(image.id.as_deref(), Some(digest.as_str()));
+    let _ = docker
+        .remove_image(
+            &digest,
+            Some(bollard::query_parameters::RemoveImageOptions {
+                force: true,
+                ..Default::default()
+            }),
+            None,
+        )
+        .await;
 }
