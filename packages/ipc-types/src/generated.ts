@@ -1655,6 +1655,38 @@ export interface PipelineGateRejectResult {
   decided_at: string;
 }
 /**
+ * pipeline.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineGetInput".
+ */
+export interface PipelineGetInput {}
+/**
+ * pipeline.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineGetResult".
+ */
+export interface PipelineGetResult {
+  state: "present" | "missing" | "unreadable";
+  pipeline: {} | null;
+  layout: {
+    nodes: {
+      [k: string]:
+        | {
+            x: number;
+            y: number;
+          }
+        | undefined;
+    };
+  } | null;
+  /**
+   * Why the layout file was ignored; null when it was used or is absent.
+   */
+  layout_note: ("unreadable" | "not_json" | "unknown_version" | "invalid") | null;
+  findings: ConfigFinding[];
+}
+/**
  * pipeline.plan: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema

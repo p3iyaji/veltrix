@@ -1796,6 +1796,75 @@ impl EngineOps {
         })
     }
 
+    /// `pipeline.get` (E21-01): the project folder's `pipeline.json` as it is on disk, for the
+    /// editor, with its findings and the editor's layout file (Config Spec §8.3; ignored when
+    /// it isn't valid).
+    async fn pipeline_get(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let project = crate::projects::get_one(db, id)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
+        let path = std::path::PathBuf::from(project["path"].as_str().unwrap_or_default());
+        let veltrix = path.join(".veltrix");
+        let file = veltrix.join("pipeline.json");
+        let bytes = match std::fs::read(&file) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(
+                    json!({ "state": "missing", "pipeline": null, "layout": null,
+                    "layout_note": null, "findings": [] }),
+                );
+            }
+            Err(e) => {
+                return Ok(
+                    json!({ "state": "unreadable", "pipeline": null, "layout": null,
+                    "layout_note": null, "findings": [crate::config::Finding::error(
+                        "pipeline.json", "", "S:file", "config.unreadable",
+                        format!("pipeline.json couldn't be read: {}.", e.kind()),
+                    ).json()] }),
+                );
+            }
+        };
+        let Ok(pipeline) = serde_json::from_slice::<Value>(&bytes) else {
+            return Ok(
+                json!({ "state": "unreadable", "pipeline": null, "layout": null,
+                "layout_note": null, "findings": [crate::config::Finding::error(
+                    "pipeline.json", "", "S:json", "config.not_json",
+                    "pipeline.json isn't valid JSON.",
+                ).json()] }),
+            );
+        };
+        // Its findings, from checking the whole folder as project.get does.
+        let branches = self.git_summary(&project).await.ok().map(|(_, _, b)| b);
+        let findings: Vec<Value> = match self
+            .check_config(id, &project, &path, branches.as_deref())
+            .await?
+        {
+            Ok(status) => status.json()["findings"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|f| {
+                    f["file"]
+                        .as_str()
+                        .is_some_and(|p| p.trim_start_matches(".veltrix/") == "pipeline.json")
+                })
+                .cloned()
+                .collect(),
+            Err(shown) => shown["findings"].as_array().cloned().unwrap_or_default(),
+        };
+        let (layout, note) = crate::pipeline::layout(&veltrix.join("ui/pipeline.layout.json"));
+        Ok(json!({
+            "state": "present",
+            "pipeline": pipeline,
+            "layout": layout,
+            "layout_note": note,
+            "findings": findings,
+        }))
+    }
+
     /// `pipeline.gate.list` (E20-06): the project's gates waiting for a decision.
     async fn pipeline_gate_list(&self, call: &Call) -> Result<Value, RpcError> {
         let project = required_project(call)?;
@@ -2099,6 +2168,7 @@ impl EngineOps {
             "pipeline.plan" => self.pipeline_plan(call).await,
             "pipeline.run.start" => self.pipeline_run_start(call).await,
             "pipeline.gate.list" => self.pipeline_gate_list(call).await,
+            "pipeline.get" => self.pipeline_get(call).await,
             "pipeline.gate.approve" => self.pipeline_gate_approve(call).await,
             "pipeline.gate.reject" => self.pipeline_gate_reject(call).await,
             "dependencies.set" => self.dependencies_set(call).await,
@@ -3077,6 +3147,151 @@ mod tests {
         };
         let commits = db.read(move |c| audit::query(c, &q)).await.unwrap();
         assert_eq!(commits.len(), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pipeline_get_reads_the_working_pipeline() {
+        use crate::git::cli::{Repo, Trust};
+        let t = crate::test_support::TempDir::new("ops-pipeline-get");
+        let git = match crate::git::detect(&crate::git::Search::system()).await {
+            crate::git::Detection::Ready(g) => g,
+            other => panic!("tests need Git 2.34+: {other:?}"),
+        };
+        let cli = GitCli::new(git.path.clone(), t.path().join("no-hooks")).unwrap();
+        let state = Arc::new(GitState::new());
+        state.set(crate::git::Detection::Ready(git));
+        state.set_cli(cli.clone());
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::workspaces::ensure_default(&db).await.unwrap();
+        let ops = EngineOps::new(Lifecycle::new())
+            .with_database(db.clone())
+            .with_git(state);
+        let s = session();
+        let ws = ops
+            .dispatch(&s, &req("workspace.list", json!({})))
+            .await
+            .unwrap()["workspaces"][0]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let repo = t.path().join("app");
+        std::fs::create_dir_all(&repo).unwrap();
+        cli.command(&Repo::new(&repo, Trust::Full), "init")
+            .flag("-q")
+            .writes()
+            .run(&crate::cancel::CancelToken::new())
+            .await
+            .unwrap();
+        let added = ops
+            .dispatch(
+                &s,
+                &req(
+                    "project.add",
+                    json!({ "path": repo.to_string_lossy(), "workspace_id": ws }),
+                ),
+            )
+            .await
+            .unwrap();
+        let id = added["project"]["project_id"].as_str().unwrap().to_owned();
+        let get = || async {
+            let r = ops
+                .dispatch(
+                    &s,
+                    &Call {
+                        meta: crate::registry::Meta {
+                            project_id: Some(id.clone()),
+                            ..Default::default()
+                        },
+                        ..req("pipeline.get", json!({}))
+                    },
+                )
+                .await
+                .unwrap();
+            assert!(
+                crate::validate::validate_ipc("PipelineGetResult", &r).is_empty(),
+                "{r:#}"
+            );
+            r
+        };
+        assert_eq!(get().await["state"], "missing");
+
+        // The Laravel example.
+        let examples = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schemas/veltrix/v1/examples/laravel");
+        std::fs::create_dir_all(repo.join(".veltrix/environments")).unwrap();
+        for f in [
+            "project.json",
+            "dependencies.json",
+            "pipeline.json",
+            "templates.lock",
+        ] {
+            std::fs::copy(examples.join(f), repo.join(".veltrix").join(f)).unwrap();
+        }
+        for f in ["staging.json", "production.json"] {
+            std::fs::copy(
+                examples.join("environments").join(f),
+                repo.join(".veltrix/environments").join(f),
+            )
+            .unwrap();
+        }
+        let ok = get().await;
+        assert_eq!(ok["state"], "present");
+        assert!(ok["pipeline"]["stages"].as_array().unwrap().len() > 3);
+        // Only the warning that `main` doesn't exist yet in this empty repository.
+        assert!(
+            ok["findings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|f| f["severity"] == "warning"),
+            "{:#}",
+            ok["findings"]
+        );
+        assert_eq!(
+            (ok["layout"].clone(), ok["layout_note"].clone()),
+            (Value::Null, Value::Null)
+        );
+
+        // A layout file is used; a broken one is ignored, with why.
+        std::fs::create_dir_all(repo.join(".veltrix/ui")).unwrap();
+        let layout = repo.join(".veltrix/ui/pipeline.layout.json");
+        std::fs::write(
+            &layout,
+            r#"{ "schema_version": 1, "nodes": { "install": { "x": 0, "y": 0 }, "tests": { "x": 240, "y": 80.5 } } }"#,
+        )
+        .unwrap();
+        assert_eq!(get().await["layout"]["nodes"]["tests"]["y"], 80.5);
+        std::fs::write(
+            &layout,
+            r#"{ "schema_version": 1, "nodes": { "a": { "x": "0" } } }"#,
+        )
+        .unwrap();
+        let r = get().await;
+        assert_eq!(
+            (r["layout"].clone(), r["layout_note"].clone()),
+            (Value::Null, json!("invalid"))
+        );
+        std::fs::write(&layout, "nope").unwrap();
+        assert_eq!(get().await["layout_note"], "not_json");
+
+        // Findings are the pipeline's own.
+        let mut p = ok["pipeline"].clone();
+        p["stages"][1]["depends_on"] = json!(["nowhere"]);
+        std::fs::write(repo.join(".veltrix/pipeline.json"), p.to_string()).unwrap();
+        let bad = get().await;
+        assert_eq!(bad["state"], "present");
+        let findings = bad["findings"].as_array().unwrap();
+        assert!(!findings.is_empty());
+        assert!(
+            findings
+                .iter()
+                .all(|f| f["file"].as_str().unwrap().ends_with("pipeline.json"))
+        );
+
+        std::fs::write(repo.join(".veltrix/pipeline.json"), "{").unwrap();
+        let broken = get().await;
+        assert_eq!(broken["state"], "unreadable");
+        assert_eq!(broken["findings"][0]["rule"], "S:json");
     }
 
     #[tokio::test]

@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.get.json",
+  "title": "pipeline.get",
+  "description": "The pipeline.json of the project in meta.project_id (required) as it is in the project's folder, for the pipeline editor (E21-01; UX S-08, owner decisions 2026-12-18): the file as parsed, its findings from checking the whole .veltrix/ folder, and the editor's layout file .veltrix/ui/pipeline.layout.json (Config Spec §8.3), which is null when absent and ignored, with layout_note saying why, when it isn't valid. state is missing without a pipeline.json, unreadable when it can't be read or isn't JSON.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "present",
+            "missing",
+            "unreadable"
+          ]
+        },
+        "pipeline": {
+          "anyOf": [
+            {
+              "type": "object",
+              "description": "pipeline.json as parsed; it may not be valid (see findings)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "nodes": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "nodes"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "layout_note": {
+          "anyOf": [
+            {
+              "enum": [
+                "unreadable",
+                "not_json",
+                "unknown_version",
+                "invalid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the layout file was ignored; null when it was used or is absent."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/ConfigFinding"
+          }
+        }
+      },
+      "required": [
+        "state",
+        "pipeline",
+        "layout",
+        "layout_note",
+        "findings"
+      ]
+    }
+  }
+}

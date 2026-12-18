@@ -23,3 +23,12 @@ if (!window.matchMedia) {
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {};
 }
+
+// jsdom has no ResizeObserver; the pipeline graph (Vue Flow) measures its pane and nodes with
+// it. Tests don't lay out, so nothing is ever observed.
+const withObserver = window as unknown as { ResizeObserver?: unknown };
+withObserver.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};

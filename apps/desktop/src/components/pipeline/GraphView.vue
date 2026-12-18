@@ -1,0 +1,132 @@
+<script setup lang="ts">
+// The pipeline's graph (UX §12.3; spike S7; E21-01). The only file that imports Vue Flow
+// (`@xyflow/vue`), so it can be replaced (ADR-003): it renders the model and sends it intents
+// (select, move). Vue Flow's own keyboard handling, deletion and connecting are off; the
+// editor's one key handler drives both views. Edges join the right side of a stage to the
+// left side of the next, the view pans to a stage selected off screen, fit-to-view never
+// zooms below a readable minimum, and larger pipelines get a minimap. The small attribution
+// link stays, as the library asks (owner decision 2026-12-18).
+import "@xyflow/vue/dist/style.css";
+import { Handle, MiniMap, Position, VueFlow, type Node, type VueFlowInstance } from "@xyflow/vue";
+import { computed, ref, shallowRef, unref, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { NODE_HEIGHT, NODE_WIDTH } from "./layout";
+import { MINIMAP_FROM, type PipelineModel } from "./model";
+
+const props = defineProps<{ model: PipelineModel; typeLabel: (type: string) => string }>();
+const emit = defineEmits<{ inspect: [id: string] }>();
+const { t } = useI18n();
+
+/** Below this zoom, stage names stop being readable. */
+const MIN_ZOOM = 0.6;
+
+// Vue Flow writes its measurements onto the nodes it's given, so they're rebuilt only when the
+// model's stages or positions change, never as a computed it would keep invalidating.
+const nodes = shallowRef<Node[]>([]);
+watch(
+  [() => props.model.stages.value, () => props.model.positions.value],
+  ([stages, positions]) => {
+    nodes.value = stages.map((s) => ({
+      id: s.id,
+      type: "stage",
+      position: { ...(positions[s.id] ?? { x: 0, y: 0 }) },
+      data: { name: s.name, type: s.type },
+      width: NODE_WIDTH,
+      height: NODE_HEIGHT,
+    }));
+  },
+  { immediate: true },
+);
+const edges = computed(() => props.model.edges.value.map((e) => ({ ...e, type: "smoothstep" })));
+
+const flow = ref<VueFlowInstance>();
+const box = ref<HTMLElement>();
+
+function init(instance: VueFlowInstance) {
+  flow.value = instance;
+  void instance.fitView({ minZoom: MIN_ZOOM, padding: 0.1 });
+}
+
+// Pan to a stage selected off screen (by keyboard), keeping the zoom.
+watch(
+  () => props.model.selected.value,
+  (id) => {
+    const f = flow.value;
+    const p = id ? props.model.positions.value[id] : undefined;
+    if (!f || !p || !box.value) return;
+    // Typed as a ref, but the instance unwraps it.
+    const vp = unref(f.viewport);
+    if (!vp) return;
+    const { x, y, zoom } = vp;
+    const left = p.x * zoom + x;
+    const top = p.y * zoom + y;
+    const w = box.value.clientWidth;
+    const h = box.value.clientHeight;
+    // Not laid out (hidden, or no layout at all): nothing to pan.
+    if (!w || !h || !Number.isFinite(x) || !Number.isFinite(y) || !zoom) return;
+    const inside = left >= 0 && top >= 0 && left + NODE_WIDTH * zoom <= w && top + NODE_HEIGHT * zoom <= h;
+    if (!inside) void f.setCenter(p.x + NODE_WIDTH / 2, p.y + NODE_HEIGHT / 2, { zoom, duration: 200 });
+  },
+);
+
+function fit() {
+  void flow.value?.fitView({ minZoom: MIN_ZOOM, padding: 0.1, duration: 200 });
+}
+defineExpose({ fit });
+</script>
+
+<template>
+  <div
+    ref="box"
+    class="h-full min-h-80 w-full"
+    data-view="graph"
+  >
+    <VueFlow
+      :nodes="nodes"
+      :edges="edges"
+      :min-zoom="MIN_ZOOM"
+      :max-zoom="1.5"
+      :nodes-connectable="false"
+      :nodes-focusable="false"
+      :edges-focusable="false"
+      :elements-selectable="false"
+      :delete-key-code="null"
+      :disable-keyboard-a11y="true"
+      :aria-label-config="{ 'handle.ariaLabel': undefined }"
+      @init="init"
+      @node-click="({ node }) => model.select(node.id)"
+      @node-double-click="({ node }) => emit('inspect', node.id)"
+      @node-drag-stop="({ node }) => model.move(node.id, node.position)"
+    >
+      <template #node-stage="{ id, data }">
+        <div
+          class="flex h-full w-full flex-col justify-center rounded-md border bg-surface-raised px-3 text-left"
+          :class="model.selected.value === id ? 'border-accent ring-2 ring-accent' : 'border-border'"
+          :data-node="id"
+          :data-selected="model.selected.value === id ? 'true' : undefined"
+        >
+          <Handle
+            aria-hidden="true"
+            type="target"
+            :position="Position.Left"
+            :connectable="false"
+          />
+          <span class="truncate text-sm font-medium">{{ data.name }}</span>
+          <span class="truncate text-xs text-fg-secondary">{{ typeLabel(String(data.type)) }}</span>
+          <Handle
+            aria-hidden="true"
+            type="source"
+            :position="Position.Right"
+            :connectable="false"
+          />
+        </div>
+      </template>
+      <MiniMap
+        v-if="model.stages.value.length >= MINIMAP_FROM"
+        pannable
+        zoomable
+        :aria-label="t('pipeline.minimap')"
+      />
+    </VueFlow>
+  </div>
+</template>

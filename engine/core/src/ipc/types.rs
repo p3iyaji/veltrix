@@ -5447,6 +5447,153 @@ impl ::std::convert::TryFrom<::std::string::String> for PipelineGateRejectResult
         value.parse()
     }
 }
+#[doc = "pipeline.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineGetInput {}
+#[doc = "pipeline.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineGetResult {
+    pub findings: ::std::vec::Vec<ConfigFinding>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub layout: ::std::option::Option<PipelineGetResultLayout>,
+    #[doc = "Why the layout file was ignored; null when it was used or is absent."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub layout_note: ::std::option::Option<PipelineGetResultLayoutNote>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pipeline:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub state: PipelineGetResultState,
+}
+#[doc = "`PipelineGetResultLayout`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineGetResultLayout {
+    pub nodes:
+        ::std::collections::HashMap<::std::string::String, PipelineGetResultLayoutNodesValue>,
+}
+#[doc = "`PipelineGetResultLayoutNodesValue`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineGetResultLayoutNodesValue {
+    pub x: f64,
+    pub y: f64,
+}
+#[doc = "`PipelineGetResultLayoutNote`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PipelineGetResultLayoutNote {
+    #[serde(rename = "unreadable")]
+    Unreadable,
+    #[serde(rename = "not_json")]
+    NotJson,
+    #[serde(rename = "unknown_version")]
+    UnknownVersion,
+    #[serde(rename = "invalid")]
+    Invalid,
+}
+impl ::std::fmt::Display for PipelineGetResultLayoutNote {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Unreadable => f.write_str("unreadable"),
+            Self::NotJson => f.write_str("not_json"),
+            Self::UnknownVersion => f.write_str("unknown_version"),
+            Self::Invalid => f.write_str("invalid"),
+        }
+    }
+}
+impl ::std::str::FromStr for PipelineGetResultLayoutNote {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "unreadable" => Ok(Self::Unreadable),
+            "not_json" => Ok(Self::NotJson),
+            "unknown_version" => Ok(Self::UnknownVersion),
+            "invalid" => Ok(Self::Invalid),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGetResultLayoutNote {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGetResultLayoutNote {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`PipelineGetResultState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PipelineGetResultState {
+    #[serde(rename = "present")]
+    Present,
+    #[serde(rename = "missing")]
+    Missing,
+    #[serde(rename = "unreadable")]
+    Unreadable,
+}
+impl ::std::fmt::Display for PipelineGetResultState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Present => f.write_str("present"),
+            Self::Missing => f.write_str("missing"),
+            Self::Unreadable => f.write_str("unreadable"),
+        }
+    }
+}
+impl ::std::str::FromStr for PipelineGetResultState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "present" => Ok(Self::Present),
+            "missing" => Ok(Self::Missing),
+            "unreadable" => Ok(Self::Unreadable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGetResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGetResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "pipeline.plan: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]

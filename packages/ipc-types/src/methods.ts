@@ -66,6 +66,8 @@ import type {
   PipelineGateListResult,
   PipelineGateRejectInput,
   PipelineGateRejectResult,
+  PipelineGetInput,
+  PipelineGetResult,
   PipelinePlanInput,
   PipelinePlanResult,
   PipelineRunStartInput,
@@ -163,6 +165,7 @@ export const METHODS = {
   "pipeline.gate.approve": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "pipeline.gate.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "pipeline.gate.reject": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "pipeline.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "pipeline.plan": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "pipeline.run.start": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.add": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -230,6 +233,7 @@ export interface MethodTypes {
   "pipeline.gate.approve": { input: PipelineGateApproveInput; result: PipelineGateApproveResult };
   "pipeline.gate.list": { input: PipelineGateListInput; result: PipelineGateListResult };
   "pipeline.gate.reject": { input: PipelineGateRejectInput; result: PipelineGateRejectResult };
+  "pipeline.get": { input: PipelineGetInput; result: PipelineGetResult };
   "pipeline.plan": { input: PipelinePlanInput; result: PipelinePlanResult };
   "pipeline.run.start": { input: PipelineRunStartInput; result: PipelineRunStartResult };
   "project.add": { input: ProjectAddInput; result: ProjectAddResult };
