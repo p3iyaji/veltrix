@@ -189,6 +189,14 @@
               "type": "string"
             }
           }
+        },
+        "concurrency": {
+          "enum": [
+            "queue",
+            "cancel_previous",
+            "skip"
+          ],
+          "description": "What a run started while another is active does (Config Spec §5.4)."
         }
       },
       "required": [
@@ -201,7 +209,8 @@
         "gate",
         "pipeline_name",
         "stages",
-        "layers"
+        "layers",
+        "concurrency"
       ]
     }
   }

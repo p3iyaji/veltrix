@@ -585,6 +585,7 @@ pub async fn preview(
         "pipeline_name": null,
         "stages": [],
         "layers": [],
+        "concurrency": "queue",
     });
     if !valid {
         return Ok(out);
@@ -606,6 +607,7 @@ pub async fn preview(
         .cloned()
         .unwrap_or(Value::Null);
     out["pipeline_name"] = pipeline["name"].clone();
+    out["concurrency"] = json!(pipeline["concurrency"].as_str().unwrap_or("queue"));
     let p = plan(&pipeline, branch.as_deref(), trigger);
     out["stages"] = p["stages"].clone();
     out["layers"] = p["layers"].clone();

@@ -370,6 +370,8 @@ pub struct Shared {
     machines: StateMachines,
     scheduler: OnceLock<Weak<Scheduler>>,
     runs: Mutex<HashMap<[u8; 16], Arc<RunContext>>>,
+    /// Runs being cancelled by a newer one (`cancel_previous`): why, for their record.
+    replaced: Mutex<HashMap<[u8; 16], String>>,
 }
 
 impl std::fmt::Debug for Shared {
@@ -399,6 +401,7 @@ impl Shared {
             install,
             scheduler: OnceLock::new(),
             runs: Mutex::new(HashMap::new()),
+            replaced: Mutex::new(HashMap::new()),
         })
     }
 
@@ -475,6 +478,36 @@ pub async fn start(
         Some(i) => i,
         None => crate::ipc::secret::uuid_v7_bytes().map_err(internal)?,
     };
+    // Concurrency (Config Spec §5.4; E20-04): what to do with the project's active runs.
+    let concurrency = preview["concurrency"]
+        .as_str()
+        .unwrap_or("queue")
+        .to_owned();
+    let active = active_runs(db, project).await?;
+    if concurrency == "skip"
+        && let Some((other, number, _)) = active.first()
+    {
+        return skipped(shared, project, id, reference, &preview, *other, *number).await;
+    }
+    let mut cancelled = Vec::new();
+    if concurrency == "cancel_previous" {
+        let scheduler = shared.scheduler()?;
+        for (other, number, state) in &active {
+            let why = "replaced by a newer run (concurrency: cancel_previous)".to_owned();
+            if let Ok(mut r) = shared.replaced.lock() {
+                r.insert(*other, why.clone());
+            }
+            scheduler.cancel(*other, id).await?;
+            if state == "queued" {
+                // It never started, so no runner ends its record.
+                let _ = shared.run_state(*other, "cancelled", Some(&why), id).await;
+                if let Ok(mut r) = shared.replaced.lock() {
+                    r.remove(other);
+                }
+            }
+            cancelled.push(json!({ "run_id": uuid_string(other), "number": number }));
+        }
+    }
     let commit = preview["commit"].as_str().unwrap_or_default().to_owned();
     let hash = preview["config_hash"]
         .as_str()
@@ -531,6 +564,113 @@ pub async fn start(
         "number": number,
         "state": "queued",
         "stream": format!("run/{job_id}"),
+        "skipped": false,
+        "active_run": null,
+        "cancelled": cancelled,
+    }))
+}
+
+/// The project's runs that haven't finished: ID, number and state, oldest first.
+async fn active_runs(
+    db: &Database,
+    project: [u8; 16],
+) -> Result<Vec<([u8; 16], i64, String)>, RpcError> {
+    db.read(move |c| {
+        let mut stmt = c.prepare(
+            "SELECT id, number, state FROM pipeline_runs
+             WHERE project_id = ?1 AND state IN ('queued', 'preparing', 'running', 'waiting_approval', 'cancelling')
+             ORDER BY number",
+        )?;
+        stmt.query_map([project.as_slice()], |r| {
+            let id: Vec<u8> = r.get(0)?;
+            let mut a = [0u8; 16];
+            if id.len() == 16 {
+                a.copy_from_slice(&id);
+            }
+            Ok((a, r.get(1)?, r.get(2)?))
+        })?
+        .collect()
+    })
+    .await
+    .map_err(db_error)
+}
+
+/// `concurrency: skip` while `other` is active: the run's job, recorded as skipped at once
+/// (no `pipeline_runs` row: a run that never started has no number).
+async fn skipped(
+    shared: &Shared,
+    project: [u8; 16],
+    id: [u8; 16],
+    reference: Option<&str>,
+    preview: &Value,
+    other: [u8; 16],
+    number: i64,
+) -> Result<Value, RpcError> {
+    let input = json!({
+        "commit": preview["commit"],
+        "branch": preview["branch"],
+        "ref": reference,
+        "trigger": "manual",
+        "config_hash": preview["config_hash"],
+    })
+    .to_string();
+    let hash = crate::canonical::canonical_json(
+        &serde_json::from_str::<Value>(&input).unwrap_or(Value::Null),
+    );
+    let input_hash = {
+        use sha2::Digest;
+        sha2::Sha256::digest(hash.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    shared
+        .machines
+        .create(Entity::Job, id, "queued", id, move |tx| {
+            tx.execute(
+                "INSERT INTO jobs (id, kind, project_id, state, input_hash, input, correlation_id, created_at,
+                   max_attempts, timeout_ms)
+                 VALUES (?1, ?2, ?3, 'queued', ?4, ?5, ?1, ?6, 1, NULL)",
+                rusqlite::params![id.as_slice(), RUN_KIND, project.as_slice(), input_hash, input, now()],
+            )
+            .map(drop)
+        })
+        .await
+        .map_err(RpcError::from)?;
+    let result = json!({
+        "skipped": true,
+        "reason": format!("run {number} is still active (concurrency: skip)"),
+        "active_run": uuid_string(&other),
+    })
+    .to_string();
+    let at = now();
+    shared
+        .machines
+        .transition(
+            Entity::Job,
+            id,
+            "skipped",
+            Some("concurrency_skip".into()),
+            id,
+            move |tx| {
+                tx.execute(
+                    "UPDATE jobs SET finished_at = ?1, result = ?2 WHERE id = ?3",
+                    rusqlite::params![at, result, id.as_slice()],
+                )
+                .map(drop)
+            },
+        )
+        .await
+        .map_err(RpcError::from)?;
+    Ok(json!({
+        "job_id": uuid_string(&id),
+        "run_id": null,
+        "number": null,
+        "state": "skipped",
+        "stream": format!("job/{}", uuid_string(&id)),
+        "skipped": true,
+        "active_run": uuid_string(&other),
+        "cancelled": [],
     }))
 }
 
@@ -643,16 +783,24 @@ async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
     if state == "queued" {
         shared.run_state(id, "preparing", None, corr).await?;
     }
-    let fail = |e: RpcError| async move {
-        let _ = shared
-            .run_state(
-                id,
-                "failed",
-                Some(e.data["code"].as_str().unwrap_or("error")),
-                corr,
-            )
-            .await;
-        Err::<Value, RpcError>(e)
+    let token = ctx.token.clone();
+    let fail = |e: RpcError| {
+        let token = token.clone();
+        async move {
+            // Cancelled (a user, a newer run, shutdown): whatever failed on the way, it ends so.
+            if token.reason().is_some() {
+                return end_cancelled(shared, id, &token).await;
+            }
+            let _ = shared
+                .run_state(
+                    id,
+                    "failed",
+                    Some(e.data["code"].as_str().unwrap_or("error")),
+                    corr,
+                )
+                .await;
+            Err::<Value, RpcError>(e)
+        }
     };
 
     // 1. The configuration at the commit, checked again, and the gate.
@@ -1005,10 +1153,15 @@ async fn end_cancelled(
             .run_state(id, "interrupted", Some("shutdown"), id)
             .await;
     } else {
+        let reason = shared.replaced.lock().ok().and_then(|mut r| r.remove(&id));
         if current != "cancelling" {
-            let _ = shared.run_state(id, "cancelling", None, id).await;
+            let _ = shared
+                .run_state(id, "cancelling", reason.as_deref(), id)
+                .await;
         }
-        let _ = shared.run_state(id, "cancelled", None, id).await;
+        let _ = shared
+            .run_state(id, "cancelled", reason.as_deref(), id)
+            .await;
     }
     Err(RpcError::veltrix(
         "JOB_CANCELLED",
