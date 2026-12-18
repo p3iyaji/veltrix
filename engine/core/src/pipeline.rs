@@ -614,6 +614,41 @@ pub async fn preview(
     Ok(out)
 }
 
+/// The editor's layout file (`.veltrix/ui/pipeline.layout.json`, Config Spec §8.3): node
+/// positions `{schema_version: 1, nodes: {<stage>: {x, y}}}`, or `None` with why it's
+/// ignored (absent: no note). It's never configuration: anything unexpected is ignored.
+pub fn layout(path: &std::path::Path) -> (Option<Value>, Option<&'static str>) {
+    const LIMIT: u64 = 1024 * 1024;
+    match std::fs::metadata(path) {
+        Err(_) => return (None, None),
+        Ok(m) if !m.is_file() || m.len() > LIMIT => return (None, Some("unreadable")),
+        Ok(_) => {}
+    }
+    let Some(v) = std::fs::read(path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+    else {
+        return (None, Some("not_json"));
+    };
+    if v["schema_version"] != 1 {
+        return (None, Some("unknown_version"));
+    }
+    let Some(nodes) = v["nodes"].as_object() else {
+        return (None, Some("invalid"));
+    };
+    let mut out = serde_json::Map::new();
+    for (id, p) in nodes {
+        let (Some(x), Some(y)) = (p["x"].as_f64(), p["y"].as_f64()) else {
+            return (None, Some("invalid"));
+        };
+        if !x.is_finite() || !y.is_finite() || id.len() > 64 {
+            return (None, Some("invalid"));
+        }
+        out.insert(id.clone(), json!({ "x": x, "y": y }));
+    }
+    (Some(json!({ "nodes": out })), None)
+}
+
 pub mod reports;
 pub mod run;
 

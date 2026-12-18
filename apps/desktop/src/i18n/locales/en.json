@@ -35,7 +35,8 @@
     "design": "Design system",
     "discoveryReview": "Review what we found",
     "filesReview": "Review the files",
-    "projectDependencies": "Dependencies"
+    "projectDependencies": "Dependencies",
+    "projectPipeline": "Pipeline"
   },
   "shell": {
     "skip": "Skip to content",
@@ -737,6 +738,7 @@
     "tabs": {
       "label": "Project",
       "overview": "Overview",
+      "pipeline": "Pipeline",
       "settings": "Settings",
       "dependencies": "Dependencies"
     },
@@ -1083,6 +1085,47 @@
       "started": "Testing in containers.",
       "failed": "The test in containers didn't run",
       "loadFailed": "The last test in containers couldn't be read"
+    }
+  },
+  "pipeline": {
+    "loading": "Reading the pipeline…",
+    "missing": "This project has no pipeline yet.",
+    "valid": "The pipeline is valid.",
+    "findings": "{errors, plural, =0 {No errors} one {# error} other {# errors}}, {warnings, plural, =0 {no warnings} one {# warning} other {# warnings}} in pipeline.json.",
+    "layoutIgnored": "The saved layout couldn't be used, so the stages are laid out automatically.",
+    "editor": "Pipeline, {count, plural, one {# stage} other {# stages}}",
+    "keys": "Arrow keys move between stages, Enter shows a stage's details, Escape closes them.",
+    "minimap": "Overview of the pipeline",
+    "tidy": "Tidy up",
+    "tidied": "Stages laid out again.",
+    "view": {
+      "label": "View",
+      "graph": "Graph",
+      "list": "List"
+    },
+    "list": {
+      "step": "Step {n}",
+      "after": "after {stages}"
+    },
+    "inspector": {
+      "id": "ID",
+      "type": "Type",
+      "after": "Runs after",
+      "first": "Nothing: it runs first",
+      "later": "Editing a stage's settings comes in a later version.",
+      "close": "Close"
+    },
+    "types": {
+      "dependency_install": "Install dependencies",
+      "static_analysis": "Static analysis",
+      "test": "Tests",
+      "vulnerability_audit": "Vulnerability audit",
+      "custom": "Custom commands",
+      "static_build": "Static build",
+      "compatibility_check": "Compatibility check",
+      "image_build": "Image build",
+      "deployment": "Deployment",
+      "manual_approval": "Approval"
     }
   }
 }

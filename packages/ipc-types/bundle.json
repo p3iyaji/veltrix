@@ -3434,6 +3434,101 @@
       ],
       "description": "pipeline.gate.reject: result."
     },
+    "PipelineGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "pipeline.get: input."
+    },
+    "PipelineGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "present",
+            "missing",
+            "unreadable"
+          ]
+        },
+        "pipeline": {
+          "anyOf": [
+            {
+              "type": "object",
+              "description": "pipeline.json as parsed; it may not be valid (see findings)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "nodes": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "nodes"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "layout_note": {
+          "anyOf": [
+            {
+              "enum": [
+                "unreadable",
+                "not_json",
+                "unknown_version",
+                "invalid"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the layout file was ignored; null when it was used or is absent."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfigFinding"
+          }
+        }
+      },
+      "required": [
+        "state",
+        "pipeline",
+        "layout",
+        "layout_note",
+        "findings"
+      ],
+      "description": "pipeline.get: result."
+    },
     "PipelinePlanInput": {
       "type": "object",
       "additionalProperties": false,
