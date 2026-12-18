@@ -23,7 +23,8 @@
 //!
 //! The run's `pipeline_runs` row must exist before its worktree is created; otherwise a sweep
 //! could take the folder for an orphan. A job may own a worktree too, named by its ID (Level 2,
-//! E19-04): it's kept while the job is active.
+//! E19-04): it's kept while the job is active. A run's workspace copies sit next to its
+//! worktree as `<run>.ws-<n>` (E20-03) and are kept and swept with it.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -179,7 +180,9 @@ impl Worktrees {
                 None => None,
             };
             for run_dir in runs {
-                let run = parse_uuid(&file_name(&run_dir));
+                // A run's workspace copies (`<run>.ws-<n>`, E20-03) live and go with the run.
+                let name = file_name(&run_dir);
+                let run = parse_uuid(name.split_once(".ws-").map_or(name.as_str(), |(r, _)| r));
                 let keep = match (project, run) {
                     (Some(_), Some(run)) => needed(database, run).await?,
                     _ => false,

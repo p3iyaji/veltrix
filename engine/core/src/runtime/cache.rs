@@ -160,8 +160,10 @@ pub async fn ensure(
     Ok(created)
 }
 
-/// Runs the one-off helper that makes `volume`'s top folder `owner`'s.
-async fn chown(
+/// Runs the one-off helper that makes `volume`'s top folder `owner`'s (native Linux, where
+/// jobs run as the user and new volumes belong to root). Also for a run's artefacts volume
+/// (E20-03).
+pub(crate) async fn chown(
     docker: &Docker,
     install: &str,
     volume: &str,

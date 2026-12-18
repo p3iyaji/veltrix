@@ -10,9 +10,8 @@
 //!      sensitive-change gate (§6.5). When it's held, the run (and its job) wait in
 //!      `waiting_approval` (reason `config_review`) until that configuration hash is approved,
 //!      which releases every run held for it, or until cancelled.
-//!   2. The run's worktree at the commit, one workspace for every stage (owner decision: the
-//!      worktree with the dependency volumes on VM runtimes; artefacts come with E20-03), and
-//!      the run's networks.
+//!   2. The run's worktree at the commit, never used by a stage, the run's networks, a volume
+//!      for its named artefacts, and the helper image that copies them.
 //!   3. The DAG: a stage starts once its dependencies have finished and its conditions hold.
 //!      `when.branches` and `when.events` were decided by the plan; `when.status` (default
 //!      `on_success`) and `when.paths_changed` are decided now. `on_success` needs every
@@ -24,9 +23,20 @@
 //!      container-step slot, with the stage's timeout (else `defaults.timeout`, else 60 min) and
 //!      retries (`retry.max`; `on: infrastructure` retries only retryable errors, the default;
 //!      `on: failure` any failure). Stages of types not executable yet (`image_build`,
-//!      `static_build`, `deployment`, `manual_approval`) are *not run* (owner decision): the run
-//!      result lists them under `incomplete`, so it's never shown as fully passed.
-//!   5. The run succeeds when every stage succeeded, was skipped by a condition, or failed with
+//!      `deployment`, `manual_approval`) are *not run* (owner decision): the run result lists
+//!      them under `incomplete`, so it's never shown as fully passed.
+//!   5. **Workspaces** (E20-03, owner decisions 2026-12-18): every workspace is a copy of the
+//!      checkout (`<run>.ws-<n>` next to it, with its own dependency volumes). A stage that
+//!      consumes `workspace` takes the one its nearest producing ancestor left; with no
+//!      `consumes` at all, its nearest dependency's (so pipelines that don't declare artefacts
+//!      keep working); with `consumes` but not `workspace`, a clean copy. A stage that produces
+//!      a workspace works on its own copy of what it takes, so the producer's stays as it was;
+//!      one that doesn't uses it directly.
+//!   6. **Named artefacts** (`{name, path}`): after the producing stage succeeds its path is
+//!      copied into the run's artefacts volume (nothing there fails the stage); a stage that
+//!      consumes it gets it restored at the same path before it starts (not produced in this
+//!      run fails it). They go with the run.
+//!   7. The run succeeds when every stage succeeded, was skipped by a condition, or failed with
 //!      `allow_failure` (listed under `warnings`). A cancel cancels the running steps.
 //!      Everything the run made (containers, networks, volumes, the worktree) goes at the end.
 //! - [`StepRunner`] (`pipeline.step`): command stages (`dependency_install`,
@@ -34,7 +44,9 @@
 //!   `sh -c` and `set -e` in the stage's image (the derived job images for the catalogue's PHP
 //!   CLI and Node.js images), with the §11.2 profile, the package caches, the stage's services
 //!   and the pipeline-scope secrets it declares (E18-04). A non-zero exit is
-//!   `PIPELINE_STEP_FAILED`. `compatibility_check` runs Level 1 on the worktree, or Level 2
+//!   `PIPELINE_STEP_FAILED`. `static_build` runs its commands the same way, then archives its
+//!   `output` deterministically (E18-10) into the artefact store; the step's result has the
+//!   digest. `compatibility_check` runs Level 1 on the worktree, or Level 2
 //!   (with the stage's `targets` and `commands`) on a worktree of its own, so its changes never
 //!   reach the run's workspace; a failed check fails the step.
 
@@ -79,7 +91,6 @@ const POLL: Duration = Duration::from_millis(300);
 /// Stage types not executable yet, and the story that brings each.
 pub const NOT_YET: &[(&str, &str)] = &[
     ("image_build", "E20-07"),
-    ("static_build", "E20-03"),
     ("manual_approval", "E20-06"),
     ("deployment", "E20-08"),
 ];
@@ -100,19 +111,251 @@ fn now() -> String {
 struct RunContext {
     project: [u8; 16],
     commit: Oid,
+    /// The run's checkout of the commit, never used by a stage: every workspace is a copy.
     worktree: PathBuf,
     /// The app's root inside the worktree (`""` for the top).
     root: String,
     pipeline: Value,
     catalogue: compat::Catalogue,
     extensions: Vec<String>,
-    prepared: workspace::Prepared,
     networks: RunNetworks,
     docker: bollard::Docker,
     host: Host,
     tool: Tool,
     endpoint: String,
     platform: String,
+    labels: Labels,
+    /// The stages' dependency directories (`vendor`, `node_modules`), from the worktree top.
+    dependency_dirs: Vec<String>,
+    /// The workspaces made so far; a step names its own by index.
+    workspaces: Mutex<Vec<Arc<Ws>>>,
+    /// The run's named artefacts: one volume, `/artefacts/<name>/content` in it.
+    artefacts: String,
+    /// The image the copying helpers run in (the pinned busybox probe).
+    helper: String,
+}
+
+/// One workspace: a copy of the run's checkout at `dir`, with its dependency volumes.
+#[derive(Debug)]
+struct Ws {
+    dir: PathBuf,
+    prepared: workspace::Prepared,
+}
+
+impl RunContext {
+    fn ws(&self, n: usize) -> Option<Arc<Ws>> {
+        self.workspaces.lock().ok()?.get(n).cloned()
+    }
+
+    fn all_ws(&self) -> Vec<Arc<Ws>> {
+        self.workspaces
+            .lock()
+            .map(|w| w.clone())
+            .unwrap_or_default()
+    }
+
+    /// Where workspace `n` goes: next to the checkout, `<run>.ws-<n>`, so the worktree sweep
+    /// keeps it while the run is active.
+    fn ws_dir(&self, n: usize) -> PathBuf {
+        let name = self
+            .worktree
+            .file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.worktree.with_file_name(format!("{name}.ws-{n}"))
+    }
+
+    /// Runs `script` in the helper image with `mounts`, no network; its exit code.
+    async fn helper(
+        &self,
+        worktrees: &std::path::Path,
+        mounts: Vec<container::Mount>,
+        script: &str,
+        token: &CancelToken,
+    ) -> Result<i64, RpcError> {
+        let spec = container::Spec {
+            image: self.helper.clone(),
+            cmd: vec!["sh".into(), "-c".into(), script.to_owned()],
+            env: Vec::new(),
+            workdir: None,
+            mounts,
+            network: container::Network::None,
+            // Root in the helper reads and keeps every owner's files (VM runtimes); on native
+            // Linux it runs as the user, whose files they are.
+            extra_caps: if self.host.native_linux {
+                Vec::new()
+            } else {
+                container::EXTRA_CAPS
+                    .iter()
+                    .map(|c| (*c).to_owned())
+                    .collect()
+            },
+            memory: None,
+            nano_cpus: None,
+            labels: self.labels.clone(),
+            dns: None,
+        };
+        let name = format!(
+            "veltrix-{}-copy-{}",
+            uuid_string(&self.labels.run.unwrap_or(self.labels.job)),
+            uuid_string(&crate::ipc::secret::uuid_v7_bytes().map_err(internal)?)
+        );
+        match container::run(
+            &self.docker,
+            &spec,
+            &self.host,
+            worktrees,
+            &name,
+            token,
+            &|_, _| {},
+        )
+        .await?
+        {
+            Exit::Code(c) => Ok(c),
+            Exit::Cancelled(_) => Err(RpcError::veltrix(
+                "JOB_CANCELLED",
+                "the run was cancelled",
+                json!({}),
+            )),
+        }
+    }
+
+    /// A new workspace: a copy of the checkout (`from: None`) or of workspace `from`, with
+    /// its dependency volumes' contents. Returns its index.
+    async fn new_ws(
+        &self,
+        worktrees: &std::path::Path,
+        from: Option<usize>,
+        token: &CancelToken,
+        log: &(dyn Fn(&str) + Send + Sync),
+    ) -> Result<usize, RpcError> {
+        let n = self.workspaces.lock().map(|w| w.len()).unwrap_or(0);
+        let dir = self.ws_dir(n);
+        let source = match from {
+            Some(f) => self.ws(f).ok_or_else(|| internal("no such workspace"))?,
+            None => Arc::new(Ws {
+                dir: self.worktree.clone(),
+                prepared: workspace::Prepared::default(),
+            }),
+        };
+        let (src, dst) = (source.dir.clone(), dir.clone());
+        tokio::task::spawn_blocking(move || copy_tree(&src, &dst))
+            .await
+            .map_err(internal)?
+            .map_err(|e| internal(format!("the workspace couldn't be copied: {e}")))?;
+        let dirs: Vec<&str> = self.dependency_dirs.iter().map(String::as_str).collect();
+        let prepared = workspace::prepare(
+            &self.docker,
+            &self.host,
+            &workspace::Request {
+                run: crate::ipc::secret::uuid_v7_bytes().map_err(internal)?,
+                worktree: &dir,
+                dependency_dirs: &dirs,
+                layout: workspace::Layout::Bind,
+                image: "",
+                owner: None,
+                labels: &self.labels,
+            },
+            token,
+            log,
+        )
+        .await?;
+        // Dependency volumes: their contents, from the source's volume at the same place.
+        for to in prepared.mounts.iter().skip(1) {
+            let Some(from) = source.prepared.mounts.iter().find(|m| {
+                m.target == to.target && matches!(m.source, container::Source::Volume(_))
+            }) else {
+                continue;
+            };
+            let mounts = vec![
+                container::Mount {
+                    source: from.source.clone(),
+                    target: "/from".into(),
+                    read_only: true,
+                },
+                container::Mount {
+                    source: to.source.clone(),
+                    target: "/to".into(),
+                    read_only: false,
+                },
+            ];
+            let code = self
+                .helper(worktrees, mounts, "cp -a /from/. /to/", token)
+                .await?;
+            if code != 0 {
+                return Err(internal(format!(
+                    "copying {} into the new workspace exited with {code}",
+                    to.target
+                )));
+            }
+        }
+        if let Ok(mut w) = self.workspaces.lock() {
+            w.push(Arc::new(Ws { dir, prepared }));
+            return Ok(w.len() - 1);
+        }
+        Err(internal("the workspaces are unavailable"))
+    }
+
+    /// The path of a named artefact inside a workspace container.
+    fn in_workspace(&self, path: &str) -> String {
+        let mut p = workspace::WORKSPACE.to_owned();
+        if !self.root.is_empty() {
+            p = format!("{p}/{}", self.root);
+        }
+        format!("{p}/{}", super::clean(path))
+    }
+
+    fn artefact_mounts(
+        &self,
+        ws: &Ws,
+        workspace_read_only: bool,
+        artefacts_read_only: bool,
+    ) -> Vec<container::Mount> {
+        let mut mounts: Vec<container::Mount> = ws
+            .prepared
+            .mounts
+            .iter()
+            .map(|m| container::Mount {
+                read_only: workspace_read_only || m.read_only,
+                ..m.clone()
+            })
+            .collect();
+        mounts.push(container::Mount {
+            source: container::Source::Volume(self.artefacts.clone()),
+            target: "/artefacts".into(),
+            read_only: artefacts_read_only,
+        });
+        mounts
+    }
+}
+
+/// Copies `from` to the new folder `to`: folders, files (with their permissions) and links.
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let (src, dst) = (e.path(), to.join(e.file_name()));
+        let kind = e.file_type()?;
+        if kind.is_symlink() {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(std::fs::read_link(&src)?, &dst)?;
+            #[cfg(not(unix))]
+            {
+                let target = std::fs::read_link(&src)?;
+                let _ = std::fs::write(&dst, target.to_string_lossy().as_bytes());
+            }
+        } else if kind.is_dir() {
+            copy_tree(&src, &dst)?;
+        } else {
+            std::fs::copy(&src, &dst)?;
+        }
+    }
+    Ok(())
+}
+
+/// A shell word: `'…'` with any `'` inside escaped.
+fn quoted(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
 }
 
 /// What the run and step runners share.
@@ -581,35 +824,51 @@ async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
             }
         })
         .collect();
-    let dir_refs: Vec<&str> = dirs.iter().map(String::as_str).collect();
-    let log = |l: &str| ctx.log(Stream::System, Some("prepare"), l);
-    let prepared = match workspace::prepare(
-        &docker,
-        &host,
-        &workspace::Request {
-            run: id,
-            worktree: &worktree,
-            dependency_dirs: &dir_refs,
-            layout: workspace::Layout::Bind,
-            image: "",
-            owner: None,
-            labels: &labels,
-        },
-        &ctx.token,
-        &log,
-    )
-    .await
-    {
-        Ok(p) => p,
+    let networks = match create_run_networks(&docker, &labels).await {
+        Ok(n) => n,
         Err(e) => {
             let _ = worktrees.finish(db, &cli, &repo, &project, &id).await;
             return fail(e).await;
         }
     };
-    let networks = match create_run_networks(&docker, &labels).await {
-        Ok(n) => n,
+    // The run's artefacts volume, and the helper that copies workspaces and artefacts.
+    let artefacts = format!("veltrix-run-{}-artefacts", uuid_string(&id));
+    let setup = async {
+        docker
+            .create_volume(bollard::models::VolumeCreateRequest {
+                name: Some(artefacts.clone()),
+                labels: Some(labels.map()),
+                ..Default::default()
+            })
+            .await
+            .map_err(container::runtime_error)?;
+        // On native Linux the helper runs as the user: the new volume must be theirs.
+        if let (true, Some(owner)) = (host.native_linux, host.uid_gid) {
+            cache::chown(
+                &docker,
+                &shared.install,
+                &artefacts,
+                owner,
+                &platform,
+                &ctx.token,
+            )
+            .await?;
+        }
+        let log = |l: &str| ctx.log(Stream::System, Some("prepare"), l);
+        crate::runtime::image::ensure(
+            &docker,
+            &crate::runtime::check::probe_image(),
+            &platform,
+            &ctx.token,
+            &log,
+        )
+        .await
+        .map(|e| e.image_id)
+    };
+    let helper = match setup.await {
+        Ok(h) => h,
         Err(e) => {
-            workspace::release(&docker, &prepared).await;
+            remove_labelled(&docker, &shared.install, id).await;
             let _ = worktrees.finish(db, &cli, &repo, &project, &id).await;
             return fail(e).await;
         }
@@ -622,13 +881,17 @@ async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
         pipeline: pipeline.clone(),
         catalogue,
         extensions: level2::strings(&dependencies["php_extensions"]),
-        prepared: prepared.clone(),
         networks,
         docker: docker.clone(),
         host,
         tool,
         endpoint,
         platform,
+        labels: labels.clone(),
+        dependency_dirs: dirs.into_iter().collect(),
+        workspaces: Mutex::new(Vec::new()),
+        artefacts,
+        helper,
     });
     if let Ok(mut runs) = shared.runs.lock() {
         runs.insert(id, Arc::clone(&context));
@@ -650,8 +913,11 @@ async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
     if let Ok(mut runs) = shared.runs.lock() {
         runs.remove(&id);
     }
-    workspace::release(&docker, &prepared).await;
     remove_labelled(&docker, &shared.install, id).await;
+    for ws in context.all_ws() {
+        let dir = ws.dir.clone();
+        let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
+    }
     let _ = worktrees.finish(db, &cli, &repo, &project, &id).await;
 
     let outcomes = match result {
@@ -793,6 +1059,10 @@ async fn execute(
             .unwrap_or(Value::Null)
     };
     let mut outcomes: BTreeMap<String, Outcome> = BTreeMap::new();
+    // The workspace each stage that ran used (an index into the run's workspaces).
+    let mut ws_of: HashMap<String, usize> = HashMap::new();
+    let worktrees_root = shared.data.join("worktrees");
+    let log = |l: &str| ctx.log(Stream::System, Some("workspace"), l);
     let defaults_timeout = run.pipeline["defaults"]["timeout"]
         .as_str()
         .map(str::to_owned);
@@ -922,11 +1192,36 @@ async fn execute(
                     continue;
                 }
             }
+            // Its workspace: from the producer it consumes (or, with no `consumes`, its
+            // nearest dependency's); its own copy when it produces a workspace too; a clean copy
+            // of the checkout when it consumes none.
+            let produces_ws = stage["artifacts"]["produces"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|p| p == "workspace"));
+            let consumes: Option<Vec<String>> =
+                stage["artifacts"]["consumes"].as_array().map(|a| {
+                    a.iter()
+                        .filter_map(|c| c.as_str().map(str::to_owned))
+                        .collect()
+                });
+            let source = match &consumes {
+                Some(c) if c.iter().any(|x| x == "workspace") => {
+                    nearest(&deps, &stage_of, &ws_of, true)
+                }
+                Some(_) => None,
+                None => nearest(&deps, &stage_of, &ws_of, false),
+            };
+            let ws = match (source, produces_ws) {
+                (Some(src), false) => src,
+                (from, _) => run.new_ws(&worktrees_root, from, &ctx.token, &log).await?,
+            };
+            ws_of.insert(sid.clone(), ws);
             // A step job.
             let step = crate::ipc::secret::uuid_v7_bytes().map_err(internal)?;
             let mut input = Map::new();
             input.insert("run_id".into(), json!(uuid_string(&ctx.id)));
             input.insert("stage_id".into(), json!(sid));
+            input.insert("workspace".into(), json!(ws));
             let mut s = Submission::new(step, STEP_KIND, input);
             s.project_id = Some(run.project);
             s.parent_id = Some(ctx.id);
@@ -988,6 +1283,34 @@ async fn execute(
             )
         })
         .collect())
+}
+
+/// The workspace a stage takes from its ancestors (breadth first from `deps`): the nearest
+/// that produced one (`producers_only`), or the nearest that ran in one.
+fn nearest(
+    deps: &[String],
+    stage_of: &dyn Fn(&str) -> Value,
+    ws_of: &HashMap<String, usize>,
+    producers_only: bool,
+) -> Option<usize> {
+    let mut queue: std::collections::VecDeque<String> = deps.iter().cloned().collect();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    while let Some(d) = queue.pop_front() {
+        if !seen.insert(d.clone()) {
+            continue;
+        }
+        let stage = stage_of(&d);
+        let produced = stage["artifacts"]["produces"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|p| p == "workspace"));
+        if let Some(ws) = ws_of.get(&d)
+            && (produced || !producers_only)
+        {
+            return Some(*ws);
+        }
+        queue.extend(deps_of(&stage));
+    }
+    None
 }
 
 /// `when.paths_changed`: why the stage is skipped, when no file matching `globs` changed since
@@ -1175,6 +1498,51 @@ async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
         caches = mounts;
         vars.extend(cache_env);
     }
+    // The stage's workspace, with the named artefacts it consumes restored into it.
+    let ws_index = ctx
+        .input
+        .get("workspace")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
+    let ws = run
+        .ws(ws_index)
+        .ok_or_else(|| internal("the step's workspace is gone"))?;
+    let worktrees_root = shared.data.join("worktrees");
+    for (name, path) in consumed_artefacts(&run.pipeline, &stage) {
+        let script = format!(
+            "test -e /artefacts/{name}/content || exit 3\ndst={dst}\nrm -rf \"$dst\"\nmkdir -p \"$(dirname \"$dst\")\"\ncp -a /artefacts/{name}/content \"$dst\"",
+            dst = quoted(&run.in_workspace(&path)),
+        );
+        match run
+            .helper(
+                &worktrees_root,
+                run.artefact_mounts(&ws, false, true),
+                &script,
+                &ctx.token,
+            )
+            .await?
+        {
+            0 => ctx.log(
+                Stream::System,
+                Some(&sid),
+                &format!("restored the artefact {name} at {path}"),
+            ),
+            3 => {
+                return Err(step_failed(
+                    &stage,
+                    format!(
+                        "{sid} consumes the artefact {name}, which wasn't produced in this run."
+                    ),
+                    json!({ "stage": sid, "artefact": name }),
+                ));
+            }
+            c => {
+                return Err(internal(format!(
+                    "restoring the artefact {name} exited with {c}"
+                )));
+            }
+        }
+    }
     let workdir = {
         let mut w = workspace::WORKSPACE.to_owned();
         if !run.root.is_empty() {
@@ -1198,7 +1566,7 @@ async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
             ],
             env: vars,
             workdir: Some(workdir),
-            workspace: run.prepared.mounts.clone(),
+            workspace: ws.prepared.mounts.clone(),
             caches,
             memory: None,
             nano_cpus: None,
@@ -1298,7 +1666,50 @@ async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
         })
         .await;
     match result? {
-        Exit::Code(0) => Ok(json!({ "stage": sid, "exit_code": 0 })),
+        Exit::Code(0) => {
+            let mut out = json!({ "stage": sid, "exit_code": 0 });
+            // The named artefacts it produces, into the run's artefacts volume.
+            for (name, path) in produced_artefacts(&stage) {
+                let script = format!(
+                    "src={src}\ntest -e \"$src\" || exit 3\nrm -rf /artefacts/{name}\nmkdir -p /artefacts/{name}\ncp -a \"$src\" /artefacts/{name}/content",
+                    src = quoted(&run.in_workspace(&path)),
+                );
+                match run
+                    .helper(
+                        &worktrees_root,
+                        run.artefact_mounts(&ws, true, false),
+                        &script,
+                        &ctx.token,
+                    )
+                    .await?
+                {
+                    0 => ctx.log(
+                        Stream::System,
+                        Some(&sid),
+                        &format!("kept the artefact {name} ({path})"),
+                    ),
+                    3 => {
+                        return Err(step_failed(
+                            &stage,
+                            format!(
+                                "{sid} produces the artefact {name} at {path}, but there's nothing there."
+                            ),
+                            json!({ "stage": sid, "artefact": name, "path": path }),
+                        ));
+                    }
+                    c => {
+                        return Err(internal(format!(
+                            "keeping the artefact {name} exited with {c}"
+                        )));
+                    }
+                }
+            }
+            // A static build: its output, archived into the artefact store with its digest.
+            if kind == "static_build" {
+                out["archive"] = archive_output(shared, &run, &ws, &stage, &ctx.token).await?;
+            }
+            Ok(out)
+        }
         Exit::Code(c) => Err(step_failed(
             &stage,
             format!("{sid} exited with {c}."),
@@ -1310,6 +1721,93 @@ async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
             json!({}),
         )),
     }
+}
+
+/// The named artefacts `stage` consumes, with the path their producer gave them.
+fn consumed_artefacts(pipeline: &Value, stage: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for name in stage["artifacts"]["consumes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        if name == "workspace" {
+            continue;
+        }
+        let path = pipeline["stages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|s| {
+                s["artifacts"]["produces"].as_array()?.iter().find_map(|p| {
+                    (p["name"] == name)
+                        .then(|| p["path"].as_str().map(str::to_owned))
+                        .flatten()
+                })
+            });
+        if let Some(path) = path {
+            out.push((name.to_owned(), path));
+        }
+    }
+    out
+}
+
+/// The named artefacts `stage` produces.
+fn produced_artefacts(stage: &Value) -> Vec<(String, String)> {
+    stage["artifacts"]["produces"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            Some((
+                p["name"].as_str()?.to_owned(),
+                p["path"].as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
+/// A `static_build`'s `output`, archived deterministically (E18-10) into the artefact store.
+async fn archive_output(
+    shared: &Shared,
+    run: &RunContext,
+    ws: &Ws,
+    stage: &Value,
+    token: &CancelToken,
+) -> Result<Value, RpcError> {
+    let output = super::clean(stage["output"].as_str().unwrap_or(""));
+    let mut dir = ws.dir.clone();
+    if !run.root.is_empty() {
+        dir = dir.join(&run.root);
+    }
+    let dir = dir.join(&output);
+    if output.is_empty() || !dir.is_dir() {
+        return Err(step_failed(
+            stage,
+            format!("The build's output folder {output} doesn't exist."),
+            json!({ "output": output }),
+        ));
+    }
+    let store = crate::artefacts::Store::open(&shared.data).map_err(|e| {
+        RpcError::veltrix(
+            "JOB_ARCHIVE_FAILED",
+            format!("the artefact store couldn't be opened: {e}"),
+            json!({}),
+        )
+    })?;
+    let token = token.clone();
+    let archive =
+        tokio::task::spawn_blocking(move || crate::archive::from_dir(&store, &dir, &token))
+            .await
+            .map_err(internal)??;
+    Ok(json!({
+        "digest": archive.digest,
+        "size": archive.size,
+        "files": archive.files,
+        "bytes": archive.bytes,
+        "output": output,
+    }))
 }
 
 /// A `compatibility_check` stage: Level 1 on the run's worktree, or Level 2 on a worktree of
