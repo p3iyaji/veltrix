@@ -577,6 +577,38 @@
       "why": "It hasn't been renewed for a long time.",
       "fix": "Check with whoever holds it, then take it over if it's safe."
     },
+    "PIPELINE_GATE_EXPIRED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "pipeline.gate_expired",
+      "title": "Nobody approved the stage in time",
+      "why": "An approval stage waits 24 hours for a decision. Nobody approved or rejected it, so it failed and the stages after it didn't run.",
+      "fix": "Start the run again, then approve or reject the stage within 24 hours."
+    },
+    "PIPELINE_GATE_NOT_WAITING": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "pipeline.gate_not_waiting",
+      "title": "That stage isn't waiting for approval",
+      "why": "It was already approved or rejected, it expired, its run ended, or the run has no such approval stage.",
+      "fix": "Refresh the list of approvals waiting to see what still needs a decision."
+    },
+    "PIPELINE_GATE_REJECTED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "pipeline.gate_rejected",
+      "title": "The stage was rejected",
+      "why": "Someone rejected the approval stage, so the stages after it didn't run.",
+      "fix": "Fix whatever led to the rejection, then start the run again."
+    },
+    "PIPELINE_GATE_SELF_APPROVAL": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "pipeline.gate_self_approval",
+      "title": "You can't approve your own run here",
+      "why": "The stage says the person who started the run may not approve it (self_approval: forbidden), and nobody else can approve in this version.",
+      "fix": "Change self_approval to allowed_when_solo or allowed in pipeline.json, or reject the stage."
+    },
     "PIPELINE_RUN_FAILED": {
       "rpc_code": -32000,
       "retryable": false,

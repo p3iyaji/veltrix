@@ -3959,6 +3959,14 @@ pub enum KnownErrorCode {
     LockLost,
     #[serde(rename = "LOCK_STALE")]
     LockStale,
+    #[serde(rename = "PIPELINE_GATE_EXPIRED")]
+    PipelineGateExpired,
+    #[serde(rename = "PIPELINE_GATE_NOT_WAITING")]
+    PipelineGateNotWaiting,
+    #[serde(rename = "PIPELINE_GATE_REJECTED")]
+    PipelineGateRejected,
+    #[serde(rename = "PIPELINE_GATE_SELF_APPROVAL")]
+    PipelineGateSelfApproval,
     #[serde(rename = "PIPELINE_RUN_FAILED")]
     PipelineRunFailed,
     #[serde(rename = "PIPELINE_STEP_FAILED")]
@@ -4137,6 +4145,10 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::LockHeld => f.write_str("LOCK_HELD"),
             Self::LockLost => f.write_str("LOCK_LOST"),
             Self::LockStale => f.write_str("LOCK_STALE"),
+            Self::PipelineGateExpired => f.write_str("PIPELINE_GATE_EXPIRED"),
+            Self::PipelineGateNotWaiting => f.write_str("PIPELINE_GATE_NOT_WAITING"),
+            Self::PipelineGateRejected => f.write_str("PIPELINE_GATE_REJECTED"),
+            Self::PipelineGateSelfApproval => f.write_str("PIPELINE_GATE_SELF_APPROVAL"),
             Self::PipelineRunFailed => f.write_str("PIPELINE_RUN_FAILED"),
             Self::PipelineStepFailed => f.write_str("PIPELINE_STEP_FAILED"),
             Self::ProjectArchived => f.write_str("PROJECT_ARCHIVED"),
@@ -4266,6 +4278,10 @@ impl ::std::str::FromStr for KnownErrorCode {
             "LOCK_HELD" => Ok(Self::LockHeld),
             "LOCK_LOST" => Ok(Self::LockLost),
             "LOCK_STALE" => Ok(Self::LockStale),
+            "PIPELINE_GATE_EXPIRED" => Ok(Self::PipelineGateExpired),
+            "PIPELINE_GATE_NOT_WAITING" => Ok(Self::PipelineGateNotWaiting),
+            "PIPELINE_GATE_REJECTED" => Ok(Self::PipelineGateRejected),
+            "PIPELINE_GATE_SELF_APPROVAL" => Ok(Self::PipelineGateSelfApproval),
             "PIPELINE_RUN_FAILED" => Ok(Self::PipelineRunFailed),
             "PIPELINE_STEP_FAILED" => Ok(Self::PipelineStepFailed),
             "PROJECT_ARCHIVED" => Ok(Self::ProjectArchived),
@@ -4729,6 +4745,701 @@ impl ::std::convert::TryFrom<&str> for OperationClass {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for OperationClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "pipeline.gate.approve: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineGateApproveInput {
+    #[doc = "The run, from pipeline.gate.list or pipeline.run.start."]
+    pub run_id: PipelineGateApproveInputRunId,
+    #[doc = "The manual_approval stage's id."]
+    pub stage_id: PipelineGateApproveInputStageId,
+}
+#[doc = "The run, from pipeline.gate.list or pipeline.run.start."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineGateApproveInputRunId(::std::string::String);
+impl ::std::ops::Deref for PipelineGateApproveInputRunId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineGateApproveInputRunId> for ::std::string::String {
+    fn from(value: PipelineGateApproveInputRunId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineGateApproveInputRunId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateApproveInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGateApproveInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineGateApproveInputRunId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "The manual_approval stage's id."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineGateApproveInputStageId(::std::string::String);
+impl ::std::ops::Deref for PipelineGateApproveInputStageId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineGateApproveInputStageId> for ::std::string::String {
+    fn from(value: PipelineGateApproveInputStageId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineGateApproveInputStageId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateApproveInputStageId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGateApproveInputStageId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineGateApproveInputStageId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "pipeline.gate.approve: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineGateApproveResult {
+    pub approval_id: PipelineGateApproveResultApprovalId,
+    pub decided_at: ::std::string::String,
+    pub decision: PipelineGateApproveResultDecision,
+}
+#[doc = "`PipelineGateApproveResultApprovalId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineGateApproveResultApprovalId(::std::string::String);
+impl ::std::ops::Deref for PipelineGateApproveResultApprovalId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineGateApproveResultApprovalId> for ::std::string::String {
+    fn from(value: PipelineGateApproveResultApprovalId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineGateApproveResultApprovalId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateApproveResultApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGateApproveResultApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineGateApproveResultApprovalId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`PipelineGateApproveResultDecision`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PipelineGateApproveResultDecision {
+    #[serde(rename = "approved")]
+    Approved,
+    #[serde(rename = "rejected")]
+    Rejected,
+}
+impl ::std::fmt::Display for PipelineGateApproveResultDecision {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Approved => f.write_str("approved"),
+            Self::Rejected => f.write_str("rejected"),
+        }
+    }
+}
+impl ::std::str::FromStr for PipelineGateApproveResultDecision {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "approved" => Ok(Self::Approved),
+            "rejected" => Ok(Self::Rejected),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateApproveResultDecision {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGateApproveResultDecision {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "pipeline.gate.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineGateListInput {}
+#[doc = "pipeline.gate.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineGateListResult {
+    pub gates: ::std::vec::Vec<PipelineGateListResultGatesItem>,
+}
+#[doc = "`PipelineGateListResultGatesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineGateListResultGatesItem {
+    pub approval_id: PipelineGateListResultGatesItemApprovalId,
+    pub commit: ::std::string::String,
+    #[doc = "24 hours after the request; undecided by then, the gate fails (PIPELINE_GATE_EXPIRED)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    pub gate_job_id: PipelineGateListResultGatesItemGateJobId,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub instructions: ::std::option::Option<::std::string::String>,
+    #[serde(
+        rename = "ref",
+        deserialize_with = "::std::option::Option::deserialize"
+    )]
+    pub ref_: ::std::option::Option<::std::string::String>,
+    pub requested_at: ::std::string::String,
+    pub run_id: PipelineGateListResultGatesItemRunId,
+    pub run_number: ::std::num::NonZeroU64,
+    pub self_approval: PipelineGateListResultGatesItemSelfApproval,
+    pub stage_id: ::std::string::String,
+    pub stage_name: ::std::string::String,
+}
+#[doc = "`PipelineGateListResultGatesItemApprovalId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineGateListResultGatesItemApprovalId(::std::string::String);
+impl ::std::ops::Deref for PipelineGateListResultGatesItemApprovalId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineGateListResultGatesItemApprovalId> for ::std::string::String {
+    fn from(value: PipelineGateListResultGatesItemApprovalId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineGateListResultGatesItemApprovalId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateListResultGatesItemApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGateListResultGatesItemApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineGateListResultGatesItemApprovalId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`PipelineGateListResultGatesItemGateJobId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineGateListResultGatesItemGateJobId(::std::string::String);
+impl ::std::ops::Deref for PipelineGateListResultGatesItemGateJobId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineGateListResultGatesItemGateJobId> for ::std::string::String {
+    fn from(value: PipelineGateListResultGatesItemGateJobId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineGateListResultGatesItemGateJobId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateListResultGatesItemGateJobId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGateListResultGatesItemGateJobId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineGateListResultGatesItemGateJobId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`PipelineGateListResultGatesItemRunId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineGateListResultGatesItemRunId(::std::string::String);
+impl ::std::ops::Deref for PipelineGateListResultGatesItemRunId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineGateListResultGatesItemRunId> for ::std::string::String {
+    fn from(value: PipelineGateListResultGatesItemRunId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineGateListResultGatesItemRunId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateListResultGatesItemRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGateListResultGatesItemRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineGateListResultGatesItemRunId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`PipelineGateListResultGatesItemSelfApproval`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PipelineGateListResultGatesItemSelfApproval {
+    #[serde(rename = "allowed")]
+    Allowed,
+    #[serde(rename = "allowed_when_solo")]
+    AllowedWhenSolo,
+    #[serde(rename = "forbidden")]
+    Forbidden,
+}
+impl ::std::fmt::Display for PipelineGateListResultGatesItemSelfApproval {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Allowed => f.write_str("allowed"),
+            Self::AllowedWhenSolo => f.write_str("allowed_when_solo"),
+            Self::Forbidden => f.write_str("forbidden"),
+        }
+    }
+}
+impl ::std::str::FromStr for PipelineGateListResultGatesItemSelfApproval {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "allowed" => Ok(Self::Allowed),
+            "allowed_when_solo" => Ok(Self::AllowedWhenSolo),
+            "forbidden" => Ok(Self::Forbidden),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateListResultGatesItemSelfApproval {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for PipelineGateListResultGatesItemSelfApproval
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "pipeline.gate.reject: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineGateRejectInput {
+    #[doc = "The run, from pipeline.gate.list or pipeline.run.start."]
+    pub run_id: PipelineGateRejectInputRunId,
+    #[doc = "The manual_approval stage's id."]
+    pub stage_id: PipelineGateRejectInputStageId,
+}
+#[doc = "The run, from pipeline.gate.list or pipeline.run.start."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineGateRejectInputRunId(::std::string::String);
+impl ::std::ops::Deref for PipelineGateRejectInputRunId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineGateRejectInputRunId> for ::std::string::String {
+    fn from(value: PipelineGateRejectInputRunId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineGateRejectInputRunId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateRejectInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGateRejectInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineGateRejectInputRunId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "The manual_approval stage's id."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineGateRejectInputStageId(::std::string::String);
+impl ::std::ops::Deref for PipelineGateRejectInputStageId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineGateRejectInputStageId> for ::std::string::String {
+    fn from(value: PipelineGateRejectInputStageId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineGateRejectInputStageId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateRejectInputStageId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGateRejectInputStageId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineGateRejectInputStageId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "pipeline.gate.reject: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineGateRejectResult {
+    pub approval_id: PipelineGateRejectResultApprovalId,
+    pub decided_at: ::std::string::String,
+    pub decision: PipelineGateRejectResultDecision,
+}
+#[doc = "`PipelineGateRejectResultApprovalId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineGateRejectResultApprovalId(::std::string::String);
+impl ::std::ops::Deref for PipelineGateRejectResultApprovalId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineGateRejectResultApprovalId> for ::std::string::String {
+    fn from(value: PipelineGateRejectResultApprovalId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineGateRejectResultApprovalId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateRejectResultApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGateRejectResultApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineGateRejectResultApprovalId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`PipelineGateRejectResultDecision`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PipelineGateRejectResultDecision {
+    #[serde(rename = "approved")]
+    Approved,
+    #[serde(rename = "rejected")]
+    Rejected,
+}
+impl ::std::fmt::Display for PipelineGateRejectResultDecision {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Approved => f.write_str("approved"),
+            Self::Rejected => f.write_str("rejected"),
+        }
+    }
+}
+impl ::std::str::FromStr for PipelineGateRejectResultDecision {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "approved" => Ok(Self::Approved),
+            "rejected" => Ok(Self::Rejected),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineGateRejectResultDecision {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineGateRejectResultDecision {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,

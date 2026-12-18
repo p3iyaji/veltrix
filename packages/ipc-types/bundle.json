@@ -2971,6 +2971,10 @@
         "LOCK_HELD",
         "LOCK_LOST",
         "LOCK_STALE",
+        "PIPELINE_GATE_EXPIRED",
+        "PIPELINE_GATE_NOT_WAITING",
+        "PIPELINE_GATE_REJECTED",
+        "PIPELINE_GATE_SELF_APPROVAL",
         "PIPELINE_RUN_FAILED",
         "PIPELINE_STEP_FAILED",
         "PROJECT_ARCHIVED",
@@ -3223,6 +3227,212 @@
         "high-risk"
       ],
       "description": "Permission class, fixed per operation (Engine Spec §4.11, §4.12)."
+    },
+    "PipelineGateApproveInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "description": "The run, from pipeline.gate.list or pipeline.run.start."
+        },
+        "stage_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The manual_approval stage's id."
+        }
+      },
+      "required": [
+        "run_id",
+        "stage_id"
+      ],
+      "description": "pipeline.gate.approve: input."
+    },
+    "PipelineGateApproveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "decision": {
+          "enum": [
+            "approved",
+            "rejected"
+          ]
+        },
+        "decided_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "decision",
+        "decided_at"
+      ],
+      "description": "pipeline.gate.approve: result."
+    },
+    "PipelineGateListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "pipeline.gate.list: input."
+    },
+    "PipelineGateListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "approval_id": {
+                "type": "string",
+                "minLength": 36,
+                "maxLength": 36
+              },
+              "gate_job_id": {
+                "type": "string",
+                "minLength": 36,
+                "maxLength": 36
+              },
+              "run_id": {
+                "type": "string",
+                "minLength": 36,
+                "maxLength": 36
+              },
+              "run_number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "stage_id": {
+                "type": "string"
+              },
+              "stage_name": {
+                "type": "string"
+              },
+              "instructions": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "self_approval": {
+                "enum": [
+                  "allowed",
+                  "allowed_when_solo",
+                  "forbidden"
+                ]
+              },
+              "commit": {
+                "type": "string"
+              },
+              "ref": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "requested_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "24 hours after the request; undecided by then, the gate fails (PIPELINE_GATE_EXPIRED)."
+              }
+            },
+            "required": [
+              "approval_id",
+              "gate_job_id",
+              "run_id",
+              "run_number",
+              "stage_id",
+              "stage_name",
+              "instructions",
+              "self_approval",
+              "commit",
+              "ref",
+              "requested_at",
+              "expires_at"
+            ]
+          }
+        }
+      },
+      "required": [
+        "gates"
+      ],
+      "description": "pipeline.gate.list: result."
+    },
+    "PipelineGateRejectInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "description": "The run, from pipeline.gate.list or pipeline.run.start."
+        },
+        "stage_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The manual_approval stage's id."
+        }
+      },
+      "required": [
+        "run_id",
+        "stage_id"
+      ],
+      "description": "pipeline.gate.reject: input."
+    },
+    "PipelineGateRejectResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "decision": {
+          "enum": [
+            "approved",
+            "rejected"
+          ]
+        },
+        "decided_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "decision",
+        "decided_at"
+      ],
+      "description": "pipeline.gate.reject: result."
     },
     "PipelinePlanInput": {
       "type": "object",

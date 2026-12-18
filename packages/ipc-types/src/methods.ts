@@ -60,6 +60,12 @@ import type {
   JobResumeResult,
   LogsReadInput,
   LogsReadResult,
+  PipelineGateApproveInput,
+  PipelineGateApproveResult,
+  PipelineGateListInput,
+  PipelineGateListResult,
+  PipelineGateRejectInput,
+  PipelineGateRejectResult,
   PipelinePlanInput,
   PipelinePlanResult,
   PipelineRunStartInput,
@@ -154,6 +160,9 @@ export const METHODS = {
   "job.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.resume": {"since":"1.0","class":"local-exec","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
   "logs.read": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "pipeline.gate.approve": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "pipeline.gate.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "pipeline.gate.reject": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "pipeline.plan": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "pipeline.run.start": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.add": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -218,6 +227,9 @@ export interface MethodTypes {
   "job.list": { input: JobListInput; result: JobListResult };
   "job.resume": { input: JobResumeInput; result: JobResumeResult };
   "logs.read": { input: LogsReadInput; result: LogsReadResult };
+  "pipeline.gate.approve": { input: PipelineGateApproveInput; result: PipelineGateApproveResult };
+  "pipeline.gate.list": { input: PipelineGateListInput; result: PipelineGateListResult };
+  "pipeline.gate.reject": { input: PipelineGateRejectInput; result: PipelineGateRejectResult };
   "pipeline.plan": { input: PipelinePlanInput; result: PipelinePlanResult };
   "pipeline.run.start": { input: PipelineRunStartInput; result: PipelineRunStartResult };
   "project.add": { input: ProjectAddInput; result: ProjectAddResult };

@@ -170,6 +170,7 @@ async fn fixture(
         vec![
             Arc::new(RunRunner(Arc::clone(&shared))),
             Arc::new(StepRunner(Arc::clone(&shared))),
+            Arc::new(super::gate::GateRunner(Arc::clone(&shared))),
         ],
         crate::jobs::Limits::default(),
     );
@@ -811,4 +812,260 @@ async fn rows_job(f: &Fixture, run: [u8; 16], stage: &'static str) -> Value {
         .await
         .unwrap()
         .unwrap()
+}
+
+/// A pipeline with an approval gate between two stages, and a stage for when it fails.
+fn gated(self_approval: &str) -> Value {
+    json!({ "schema_version": 1, "name": "Gated", "defaults": { "image": "catalogue:node-24" }, "stages": [
+        { "id": "hello", "type": "custom", "commands": ["echo hello"] },
+        { "id": "approve", "name": "Ship it", "type": "manual_approval", "depends_on": ["hello"],
+          "allow_failure": true,
+          "approval": { "self_approval": self_approval, "instructions": "Check staging first." } },
+        { "id": "after", "type": "custom", "depends_on": ["approve"], "commands": ["echo after"] },
+        { "id": "rescue", "type": "custom", "depends_on": ["approve"], "when": { "status": "on_failure" }, "commands": ["echo rescue"] }
+    ] })
+}
+
+async fn commit_gated(f: &Fixture, self_approval: &str) {
+    std::fs::write(
+        f.repo.join(".veltrix/pipeline.json"),
+        serde_json::to_string_pretty(&gated(self_approval)).unwrap(),
+    )
+    .unwrap();
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(
+        &f.cli,
+        &f.repo,
+        &[
+            "commit",
+            "-q",
+            "-m",
+            leak(&format!("gated {self_approval}")),
+        ],
+    )
+    .await;
+    approve_current(f).await;
+}
+
+/// The gate of a run once it waits, from `pipeline.gate.list`.
+async fn waiting_gate(f: &Fixture, run: [u8; 16]) -> Value {
+    for _ in 0..600 {
+        let l = gate::list(&f.shared, PROJECT).await.unwrap();
+        if let Some(g) = l["gates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["run_id"] == uuid_string(&run))
+        {
+            return g.clone();
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!(
+        "the run's gate never waited: {}",
+        run_state(&f.db, run).await
+    );
+}
+
+fn gate_input(run: [u8; 16]) -> serde_json::Map<String, Value> {
+    json!({ "run_id": uuid_string(&run), "stage_id": "approve" })
+        .as_object()
+        .cloned()
+        .unwrap()
+}
+
+async fn approval_row(f: &Fixture, id: &str) -> (String, Option<i64>) {
+    let id = crate::ipc::secret::parse_uuid(id).unwrap();
+    f.db.read(move |c| {
+        c.query_row(
+            "SELECT state, native_dialog FROM approvals WHERE id = ?1",
+            [id.as_slice()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    })
+    .await
+    .unwrap()
+}
+
+fn stage_of(job: &Value, sid: &str) -> Value {
+    let stages = if job["result"]["stages"].is_array() {
+        &job["result"]["stages"]
+    } else {
+        &job["error"]["data"]["details"]["stages"]
+    };
+    stages
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == sid)
+        .unwrap()
+        .clone()
+}
+
+/// Approval gates on a real runtime (E20-06): approved, the run goes on; rejected or expired,
+/// the stages after it are skipped and the run fails (`allow_failure` doesn't apply); a cancel
+/// closes the gate; `self_approval: forbidden` can't be approved.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_real_run_waits_at_gates() {
+    let detected = crate::test_support::test_runtime().await;
+    let Some((i, docker)) = detected.selected.clone() else {
+        eprintln!("no container runtime: skipped");
+        return;
+    };
+    let Some(info) = detected.reports[i].info.clone() else {
+        return;
+    };
+    if info.os != "linux"
+        || Tool::find(&info.product, &detected.reports[i].candidate.url)
+            .await
+            .is_none()
+    {
+        eprintln!("no Linux runtime with a build CLI: skipped");
+        return;
+    }
+    let tmp = TempDir::new("run-gate-catalogue");
+    let cat_dir = tmp.path().join("catalogue");
+    copy(&bundle(), &cat_dir);
+    let real = crate::compat::level2::tests::real_bundle();
+    std::fs::write(cat_dir.join("images.json"), real.images.to_string()).unwrap();
+    let runtime = Arc::new(RuntimeState::new());
+    runtime.set(detected.clone());
+    let f = fixture("run-gate", &cat_dir, runtime, |r| {
+        crate::compat::level2::tests::node_app(r, &real, 0)
+    })
+    .await;
+    crate::runtime::check::store(
+        &f.db,
+        json!({
+            "runtime": { "product": info.product, "version": info.version, "api_version": info.api_version },
+            "capabilities": [{ "id": "dns_isolation", "status": "passed" }],
+        }),
+    )
+    .await
+    .unwrap();
+    commit_gated(&f, "allowed_when_solo").await;
+
+    // 1. Approved: the run waits (its clock stopped), then goes on.
+    let one = run_id(&start(&f.shared, PROJECT, None, None).await.unwrap());
+    let g = waiting_gate(&f, one).await;
+    assert_eq!(g["stage_name"], "Ship it");
+    assert_eq!(g["instructions"], "Check staging first.");
+    assert_eq!(g["run_number"], 1);
+    wait_run(&f.db, one, "waiting_approval").await;
+    assert_eq!(
+        f.jobs.get(one).await.unwrap().unwrap()["state"],
+        "waiting_approval"
+    );
+    let req = gate::approve_requirement(&f.shared, PROJECT, &gate_input(one))
+        .await
+        .unwrap();
+    assert!(
+        req.summary
+            .starts_with("Approve “Ship it” in run #1 of Tiny?")
+            && req.summary.ends_with("Check staging first."),
+        "{}",
+        req.summary
+    );
+    assert_eq!(req.binds["approval_id"], g["approval_id"]);
+    let d = gate::approve(&f.shared, PROJECT, &gate_input(one), Some(true), None)
+        .await
+        .unwrap();
+    assert_eq!(d["decision"], "approved");
+    let job = finished(&f.jobs, one).await;
+    assert_eq!(job["state"], "succeeded", "{job:#}");
+    assert_eq!(stage_of(&job, "approve")["state"], "succeeded");
+    assert_eq!(stage_of(&job, "after")["state"], "succeeded");
+    assert_eq!(stage_of(&job, "rescue")["state"], "skipped");
+    assert_eq!(
+        approval_row(&f, g["approval_id"].as_str().unwrap()).await,
+        ("consumed".to_owned(), Some(1))
+    );
+    let audited: i64 =
+        f.db.read(|c| {
+            c.query_row(
+                "SELECT count(*) FROM audit_logs WHERE action IN ('pipeline.gate.request', 'pipeline.gate.approve')",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(audited, 2);
+    // Decided once.
+    let e = gate::reject(&f.shared, PROJECT, &gate_input(one), None)
+        .await
+        .unwrap_err();
+    assert_eq!(e.data["code"], "PIPELINE_GATE_NOT_WAITING");
+
+    // 2. Rejected: what follows is skipped, on_failure runs, the run fails.
+    let two = run_id(&start(&f.shared, PROJECT, None, None).await.unwrap());
+    waiting_gate(&f, two).await;
+    let d = gate::reject(&f.shared, PROJECT, &gate_input(two), None)
+        .await
+        .unwrap();
+    assert_eq!(d["decision"], "rejected");
+    let job = finished(&f.jobs, two).await;
+    assert_eq!(job["state"], "failed", "{job:#}");
+    assert_eq!(stage_of(&job, "after")["state"], "skipped");
+    assert_eq!(stage_of(&job, "rescue")["state"], "succeeded");
+    assert_eq!(
+        rows_job(&f, two, "approve").await["error"]["data"]["code"],
+        "PIPELINE_GATE_REJECTED"
+    );
+
+    // 3. Undecided until it expires.
+    let three = run_id(&start(&f.shared, PROJECT, None, None).await.unwrap());
+    let g = waiting_gate(&f, three).await;
+    let a = crate::ipc::secret::parse_uuid(g["approval_id"].as_str().unwrap()).unwrap();
+    f.db.write(move |tx| {
+        tx.execute(
+            "UPDATE approvals SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = ?1",
+            [a.as_slice()],
+        )
+        .map(drop)
+    })
+    .await
+    .unwrap();
+    let job = finished(&f.jobs, three).await;
+    assert_eq!(job["state"], "failed", "{job:#}");
+    assert_eq!(
+        rows_job(&f, three, "approve").await["error"]["data"]["code"],
+        "PIPELINE_GATE_EXPIRED"
+    );
+    assert_eq!(
+        approval_row(&f, g["approval_id"].as_str().unwrap()).await.0,
+        "expired"
+    );
+
+    // 4. Forbidden self-approval can't be approved; cancelling the run closes the gate.
+    commit_gated(&f, "forbidden").await;
+    let four = run_id(&start(&f.shared, PROJECT, None, None).await.unwrap());
+    let g = waiting_gate(&f, four).await;
+    let e = gate::approve_requirement(&f.shared, PROJECT, &gate_input(four))
+        .await
+        .unwrap_err();
+    assert_eq!(e.data["code"], "PIPELINE_GATE_SELF_APPROVAL");
+    f.jobs.cancel(four, four).await.unwrap();
+    let job = finished(&f.jobs, four).await;
+    assert_eq!(job["state"], "cancelled", "{job:#}");
+    wait_run(&f.db, four, "cancelled").await;
+    assert_eq!(
+        approval_row(&f, g["approval_id"].as_str().unwrap()).await.0,
+        "invalidated"
+    );
+
+    for run in [one, two, three, four] {
+        let left = docker
+            .list_containers(Some(bollard::query_parameters::ListContainersOptions {
+                all: true,
+                filters: Some(std::collections::HashMap::from([(
+                    "label".to_owned(),
+                    vec![format!("dev.veltrix.run={}", uuid_string(&run))],
+                )])),
+                ..Default::default()
+            }))
+            .await
+            .unwrap();
+        assert!(left.is_empty(), "{left:?}");
+    }
 }

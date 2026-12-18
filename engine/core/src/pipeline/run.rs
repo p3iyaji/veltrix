@@ -9,7 +9,8 @@
 //!   1. `preparing`: the configuration at the commit is checked again and goes through the
 //!      sensitive-change gate (§6.5). When it's held, the run (and its job) wait in
 //!      `waiting_approval` (reason `config_review`) until that configuration hash is approved,
-//!      which releases every run held for it, or until cancelled.
+//!      which releases every run held for it, or until cancelled. Time spent waiting for
+//!      approval doesn't count against the run's 4 hours (owner decision, 2026-12-18).
 //!   2. The run's worktree at the commit, never used by a stage, the run's networks, a volume
 //!      for its named artefacts, and the helper image that copies them.
 //!   3. The DAG: a stage starts once its dependencies have finished and its conditions hold.
@@ -23,8 +24,10 @@
 //!      container-step slot, with the stage's timeout (else `defaults.timeout`, else 60 min) and
 //!      retries (`retry.max`; `on: infrastructure` retries only retryable errors, the default;
 //!      `on: failure` any failure). Stages of types not executable yet (`image_build`,
-//!      `deployment`, `manual_approval`) are *not run* (owner decision): the run result lists
-//!      them under `incomplete`, so it's never shown as fully passed.
+//!      `deployment`) are *not run* (owner decision): the run result lists them under
+//!      `incomplete`, so it's never shown as fully passed. A `manual_approval` stage is a
+//!      `pipeline.gate` job instead ([`gate`], E20-06): while any gate waits, the run waits in
+//!      `waiting_approval` (reason `pipeline_gate`).
 //!   5. **Workspaces** (E20-03, owner decisions 2026-12-18): every workspace is a copy of the
 //!      checkout (`<run>.ws-<n>` next to it, with its own dependency volumes). A stage that
 //!      consumes `workspace` takes the one its nearest producing ancestor left; with no
@@ -89,11 +92,7 @@ pub const STEP_TIME: Duration = Duration::from_secs(60 * 60);
 const POLL: Duration = Duration::from_millis(300);
 
 /// Stage types not executable yet, and the story that brings each.
-pub const NOT_YET: &[(&str, &str)] = &[
-    ("image_build", "E20-07"),
-    ("manual_approval", "E20-06"),
-    ("deployment", "E20-08"),
-];
+pub const NOT_YET: &[(&str, &str)] = &[("image_build", "E20-07"), ("deployment", "E20-08")];
 
 fn internal(e: impl std::fmt::Display) -> RpcError {
     RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({}))
@@ -856,15 +855,8 @@ async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
                 .run_state(id, "waiting_approval", Some("config_review"), corr)
                 .await?;
             let _ = shared
-                .machines
-                .transition(
-                    Entity::Job,
-                    id,
-                    "waiting_approval",
-                    Some("config_review".into()),
-                    corr,
-                    |_| Ok(()),
-                )
+                .scheduler()?
+                .wait_for_approval(id, "config_review", corr)
                 .await;
             let approved = loop {
                 if ctx.token.reason().is_some() {
@@ -878,12 +870,9 @@ async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
                 }
                 tokio::time::sleep(POLL * 4).await;
             };
-            // Back to running whatever ended the wait: a job can't leave waiting_approval for
-            // interrupted.
-            let _ = shared
-                .machines
-                .transition(Entity::Job, id, "running", None, corr, |_| Ok(()))
-                .await;
+            // Back to running whatever ended the wait (its clock continues): a job can't leave
+            // waiting_approval for interrupted.
+            let _ = shared.scheduler()?.end_wait(id, corr).await;
             if !approved {
                 return end_cancelled(shared, id, &ctx.token).await;
             }
@@ -1219,6 +1208,8 @@ async fn execute(
     let defaults_timeout = run.pipeline["defaults"]["timeout"]
         .as_str()
         .map(str::to_owned);
+    // Whether the run waits for a gate.
+    let mut held = false;
 
     loop {
         // Cancelled: cancel what runs, and wait for it.
@@ -1237,15 +1228,21 @@ async fn execute(
                 _ => None,
             })
             .collect();
+        let mut gates_waiting = 0;
         for (sid, job) in &running {
             let Some(j) = scheduler.get(*job).await? else {
                 continue;
             };
+            let state = j["state"].as_str().unwrap_or("failed").to_owned();
+            if state == "waiting_approval" {
+                gates_waiting += 1;
+            }
             if !j["finished_at"].is_string() {
                 continue;
             }
-            let state = j["state"].as_str().unwrap_or("failed").to_owned();
-            let allowed = stage_of(sid)["allow_failure"] == true;
+            // A gate's rejection always stops what follows it.
+            let allowed = stage_of(sid)["allow_failure"] == true
+                && stage_of(sid)["type"] != "manual_approval";
             let exit = j["error"]["data"]["details"]["exit_code"]
                 .as_i64()
                 .or_else(|| j["result"]["exit_code"].as_i64());
@@ -1271,6 +1268,24 @@ async fn execute(
                 .map_err(db_error)?;
             ctx.log(Stream::System, Some(sid), &format!("{sid}: {state}"));
             outcomes.insert(sid.clone(), outcome);
+        }
+        // While a gate waits, so does the run (its clock stopped); back to running after.
+        let hold = gates_waiting > 0 && ctx.token.reason().is_none();
+        if hold != held {
+            if hold {
+                shared
+                    .run_state(ctx.id, "waiting_approval", Some("pipeline_gate"), ctx.id)
+                    .await?;
+                scheduler
+                    .wait_for_approval(ctx.id, "pipeline_gate", ctx.id)
+                    .await?;
+            } else {
+                scheduler.end_wait(ctx.id, ctx.id).await?;
+                if ctx.token.reason().is_none() {
+                    shared.run_state(ctx.id, "running", None, ctx.id).await?;
+                }
+            }
+            held = hold;
         }
         if ctx.token.reason().is_some() {
             if outcomes.values().all(Outcome::finished) {
@@ -1344,6 +1359,34 @@ async fn execute(
                     outcomes.insert(sid.clone(), Outcome::Skipped(r));
                     continue;
                 }
+            }
+            // An approval gate: a job of its own, with no workspace or container.
+            if kind == "manual_approval" {
+                let job = crate::ipc::secret::uuid_v7_bytes().map_err(internal)?;
+                let mut input = Map::new();
+                input.insert("run_id".into(), json!(uuid_string(&ctx.id)));
+                input.insert("stage_id".into(), json!(sid));
+                let mut s = Submission::new(job, gate::GATE_KIND, input);
+                s.project_id = Some(run.project);
+                s.parent_id = Some(ctx.id);
+                s.correlation_id = ctx.id;
+                scheduler.submit(s).await?;
+                let (run_id, stage_id, at) = (ctx.id, sid.clone(), now());
+                shared
+                    .database
+                    .write(move |tx| {
+                        tx.execute(
+                            "INSERT INTO pipeline_jobs (id, run_id, stage_id, stage_type, state, started_at)
+                             VALUES (?1, ?2, ?3, 'manual_approval', 'queued', ?4)",
+                            rusqlite::params![job.as_slice(), run_id.as_slice(), stage_id, at],
+                        )
+                        .map(drop)
+                    })
+                    .await
+                    .map_err(db_error)?;
+                ctx.log(Stream::System, Some(sid), &format!("{sid}: started"));
+                outcomes.insert(sid.clone(), Outcome::Running(job));
+                continue;
             }
             // Its workspace: from the producer it consumes (or, with no `consumes`, its
             // nearest dependency's); its own copy when it produces a workspace too; a clean copy
@@ -2327,6 +2370,8 @@ async fn compatibility(
     }
     Ok(json!({ "stage": sid, "report": report }))
 }
+
+pub mod gate;
 
 #[cfg(test)]
 mod tests;

@@ -153,6 +153,10 @@ export type KnownErrorCode =
   | "LOCK_HELD"
   | "LOCK_LOST"
   | "LOCK_STALE"
+  | "PIPELINE_GATE_EXPIRED"
+  | "PIPELINE_GATE_NOT_WAITING"
+  | "PIPELINE_GATE_REJECTED"
+  | "PIPELINE_GATE_SELF_APPROVAL"
   | "PIPELINE_RUN_FAILED"
   | "PIPELINE_STEP_FAILED"
   | "PROJECT_ARCHIVED"
@@ -1563,6 +1567,92 @@ export interface LogsReadResult {
  */
 export interface LogTruncatedData {
   limit_bytes: number;
+}
+/**
+ * pipeline.gate.approve: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineGateApproveInput".
+ */
+export interface PipelineGateApproveInput {
+  /**
+   * The run, from pipeline.gate.list or pipeline.run.start.
+   */
+  run_id: string;
+  /**
+   * The manual_approval stage's id.
+   */
+  stage_id: string;
+}
+/**
+ * pipeline.gate.approve: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineGateApproveResult".
+ */
+export interface PipelineGateApproveResult {
+  approval_id: string;
+  decision: "approved" | "rejected";
+  decided_at: string;
+}
+/**
+ * pipeline.gate.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineGateListInput".
+ */
+export interface PipelineGateListInput {}
+/**
+ * pipeline.gate.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineGateListResult".
+ */
+export interface PipelineGateListResult {
+  gates: {
+    approval_id: string;
+    gate_job_id: string;
+    run_id: string;
+    run_number: number;
+    stage_id: string;
+    stage_name: string;
+    instructions: string | null;
+    self_approval: "allowed" | "allowed_when_solo" | "forbidden";
+    commit: string;
+    ref: string | null;
+    requested_at: string;
+    /**
+     * 24 hours after the request; undecided by then, the gate fails (PIPELINE_GATE_EXPIRED).
+     */
+    expires_at: string | null;
+  }[];
+}
+/**
+ * pipeline.gate.reject: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineGateRejectInput".
+ */
+export interface PipelineGateRejectInput {
+  /**
+   * The run, from pipeline.gate.list or pipeline.run.start.
+   */
+  run_id: string;
+  /**
+   * The manual_approval stage's id.
+   */
+  stage_id: string;
+}
+/**
+ * pipeline.gate.reject: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineGateRejectResult".
+ */
+export interface PipelineGateRejectResult {
+  approval_id: string;
+  decision: "approved" | "rejected";
+  decided_at: string;
 }
 /**
  * pipeline.plan: input.
