@@ -614,6 +614,7 @@ pub async fn preview(
     Ok(out)
 }
 
+pub mod reports;
 pub mod run;
 
 #[cfg(test)]

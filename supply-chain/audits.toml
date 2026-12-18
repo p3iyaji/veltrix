@@ -418,6 +418,13 @@ start = "2019-04-23"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
 
+[[trusted.quick-xml]]
+criteria = "safe-to-deploy"
+user-id = 129150 # Daniel Alley (dralley)
+start = "2020-01-01"
+end = "2027-11-30"
+notes = "quick-xml's maintainer; test report parsing in the engine (E20-05, owner decision 2026-12-18)."
+
 [[trusted.regex]]
 criteria = "safe-to-deploy"
 user-id = 189 # Andrew Gallant (BurntSushi)

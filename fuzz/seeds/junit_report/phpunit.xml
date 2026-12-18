@@ -1,0 +1,1 @@
+<testsuites><testsuite name="u" time="1.25"><testcase name="a" assertions="2" time="0.5"/><testcase name="b"><failure message="x&#10;y">t</failure></testcase><testcase name="c"><error><![CDATA[boom]]></error></testcase><testcase name="d"><skipped/></testcase></testsuite></testsuites>
