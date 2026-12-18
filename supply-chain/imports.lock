@@ -420,6 +420,13 @@ user-id = 3618
 user-login = "dtolnay"
 user-name = "David Tolnay"
 
+[[publisher.quick-xml]]
+version = "0.42.0"
+when = "2026-08-22"
+user-id = 129150
+user-login = "dralley"
+user-name = "Daniel Alley"
+
 [[publisher.regex]]
 version = "1.13.2"
 when = "2026-11-18"

@@ -1709,7 +1709,7 @@ async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
         }
         w
     };
-    let spec = p.spec(
+    let mut spec = p.spec(
         Job {
             image: resolved.clone(),
             cmd: vec![
@@ -1787,6 +1787,24 @@ async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
         uuid_string(&run_id),
         uuid_string(&ctx.id)
     );
+    // Every stage can write its reports, even over a read-only workspace (§11.2 note).
+    let app_dir = if run.root.is_empty() {
+        ws.dir.clone()
+    } else {
+        ws.dir.join(&run.root)
+    };
+    let reports_dir = app_dir.join("reports");
+    if !reports_dir.exists() {
+        let _ = std::fs::create_dir_all(&reports_dir);
+    }
+    if p.workspace == profile::Workspace::ReadOnly {
+        spec.mounts.push(container::Mount {
+            source: container::Source::Worktree(reports_dir.clone()),
+            target: run.in_workspace("reports"),
+            read_only: false,
+        });
+    }
+    let started_at = std::time::SystemTime::now();
     let result = container::run_with_secrets(
         &run.docker,
         &spec,
@@ -1818,9 +1836,12 @@ async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
             .map(drop)
         })
         .await;
-    match result? {
+    let result = result?;
+    // Its test reports, whether it passed or not (E20-05).
+    let reports = collect_reports(shared, ctx, &stage, &app_dir, started_at).await;
+    match result {
         Exit::Code(0) => {
-            let mut out = json!({ "stage": sid, "exit_code": 0 });
+            let mut out = json!({ "stage": sid, "exit_code": 0, "reports": reports });
             // The named artefacts it produces, into the run's artefacts volume.
             for (name, path) in produced_artefacts(&stage) {
                 let script = format!(
@@ -1865,8 +1886,11 @@ async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
         }
         Exit::Code(c) => Err(step_failed(
             &stage,
-            format!("{sid} exited with {c}."),
-            json!({ "stage": sid, "exit_code": c }),
+            match reports["summary"].as_str() {
+                Some(t) => format!("{sid} exited with {c}: {t}."),
+                None => format!("{sid} exited with {c}."),
+            },
+            json!({ "stage": sid, "exit_code": c, "reports": reports }),
         )),
         Exit::Cancelled(_) => Err(RpcError::veltrix(
             "JOB_CANCELLED",
@@ -1961,6 +1985,222 @@ async fn archive_output(
         "bytes": archive.bytes,
         "output": output,
     }))
+}
+
+/// Folders never searched for reports.
+const NOT_REPORTS: &[&str] = &[".git", "node_modules", "vendor"];
+/// Most files looked at when searching for reports.
+const REPORT_SCAN: usize = 50_000;
+
+/// The files under `app` (relative, `/` between names) written since `since`, matching any of
+/// `globs`, at most 20 per glob list.
+fn report_files(
+    app: &std::path::Path,
+    globs: &[String],
+    since: std::time::SystemTime,
+) -> Vec<(String, PathBuf)> {
+    let mut found = Vec::new();
+    let mut todo = vec![(app.to_path_buf(), String::new())];
+    let mut seen = 0usize;
+    // A minute's slack for file systems that round modification times.
+    let since = since.checked_sub(Duration::from_secs(60)).unwrap_or(since);
+    while let Some((dir, rel)) = todo.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            seen += 1;
+            if seen > REPORT_SCAN || found.len() >= 20 {
+                return found;
+            }
+            let name = e.file_name().to_string_lossy().into_owned();
+            let path = if rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{rel}/{name}")
+            };
+            let Ok(kind) = e.file_type() else { continue };
+            if kind.is_dir() {
+                if !NOT_REPORTS.contains(&name.as_str()) {
+                    todo.push((e.path(), path));
+                }
+                continue;
+            }
+            if !kind.is_file()
+                || !globs
+                    .iter()
+                    .any(|g| branch_matches(&super::clean(g), &path))
+            {
+                continue;
+            }
+            let fresh = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|m| m >= since);
+            if fresh {
+                found.push((path, e.path()));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Reads the stage's `reports.junit` and `reports.coverage` files written during the step,
+/// stores each in `test_reports`, logs its summary, and returns them all with one summary line.
+async fn collect_reports(
+    shared: &Shared,
+    ctx: &JobContext,
+    stage: &Value,
+    app: &std::path::Path,
+    since: std::time::SystemTime,
+) -> Value {
+    let sid = stage["id"].as_str().unwrap_or("stage").to_owned();
+    let mut junits = Vec::new();
+    let mut coverages = Vec::new();
+    let mut unreadable = Vec::new();
+    for (format, key) in [("junit", "junit"), ("coverage", "coverage")] {
+        let globs = level2::strings(&stage["reports"][key]);
+        if globs.is_empty() {
+            continue;
+        }
+        let (app, globs2) = (app.to_path_buf(), globs.clone());
+        let files = tokio::task::spawn_blocking(move || report_files(&app, &globs2, since))
+            .await
+            .unwrap_or_default();
+        if files.is_empty() {
+            unreadable.push(json!({ "format": format, "file": globs.join(", "), "reason": "no report was written" }));
+        }
+        for (rel, path) in files {
+            let read = std::fs::metadata(&path)
+                .ok()
+                .filter(|m| m.len() <= super::reports::MAX_REPORT)
+                .and_then(|_| std::fs::read(&path).ok());
+            let Some(bytes) = read else {
+                unreadable.push(
+                    json!({ "format": format, "file": rel, "reason": "too large or unreadable" }),
+                );
+                continue;
+            };
+            let (row, summary) = if format == "junit" {
+                match super::reports::junit(&bytes) {
+                    Ok(j) => {
+                        let text = j.text();
+                        let mut v = json!(j);
+                        v["file"] = json!(rel);
+                        v["text"] = json!(text);
+                        junits.push(v.clone());
+                        (
+                            (
+                                Some(j.tests),
+                                Some(j.failures),
+                                Some(j.errors),
+                                Some(j.skipped),
+                                j.duration_ms,
+                            ),
+                            v,
+                        )
+                    }
+                    Err(e) => {
+                        unreadable.push(json!({ "format": format, "file": rel, "reason": e }));
+                        continue;
+                    }
+                }
+            } else {
+                match super::reports::coverage(&bytes) {
+                    Ok(c) => {
+                        let mut v = json!(c);
+                        v["file"] = json!(rel);
+                        v["text"] = json!(c.text());
+                        v["lines_percent"] = json!(c.lines_percent());
+                        v["branches_percent"] = json!(c.branches_percent());
+                        coverages.push(v.clone());
+                        ((None, None, None, None, None), v)
+                    }
+                    Err(e) => {
+                        unreadable.push(json!({ "format": format, "file": rel, "reason": e }));
+                        continue;
+                    }
+                }
+            };
+            ctx.log(
+                Stream::System,
+                Some(&sid),
+                &format!("{rel}: {}", summary["text"].as_str().unwrap_or("")),
+            );
+            let Ok(id) = crate::ipc::secret::uuid_v7_bytes() else {
+                continue;
+            };
+            let (step, text, at) = (ctx.id, summary.to_string(), now());
+            let (tests, failures, errors, skipped, duration) = row;
+            let to_i = |v: Option<u64>| v.and_then(|n| i64::try_from(n).ok());
+            let (tests, failures, errors, skipped, duration) = (
+                to_i(tests),
+                to_i(failures),
+                to_i(errors),
+                to_i(skipped),
+                to_i(duration),
+            );
+            let _ = shared
+                .database
+                .write(move |tx| {
+                    tx.execute(
+                        "INSERT INTO test_reports (id, pipeline_job_id, format, tests, failures, errors, skipped, duration_ms, summary, created_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                        rusqlite::params![id.as_slice(), step.as_slice(), format, tests, failures, errors, skipped, duration, text, at],
+                    )
+                    .map(drop)
+                })
+                .await;
+        }
+    }
+    for u in &unreadable {
+        ctx.log(
+            Stream::System,
+            Some(&sid),
+            &format!(
+                "{} report {}: {}",
+                u["format"].as_str().unwrap_or(""),
+                u["file"].as_str().unwrap_or(""),
+                u["reason"].as_str().unwrap_or("")
+            ),
+        );
+    }
+    // One line for the run screen: the tests, then the coverage.
+    let mut parts: Vec<String> = Vec::new();
+    if !junits.is_empty() {
+        let sum = |k: &str| {
+            junits
+                .iter()
+                .map(|j| j[k].as_u64().unwrap_or(0))
+                .sum::<u64>()
+        };
+        let total = super::reports::Junit {
+            passed: sum("passed"),
+            failures: sum("failures"),
+            errors: sum("errors"),
+            skipped: sum("skipped"),
+            assertions: junits
+                .iter()
+                .any(|j| j["assertions"].is_u64())
+                .then(|| sum("assertions")),
+            duration_ms: junits
+                .iter()
+                .any(|j| j["duration_ms"].is_u64())
+                .then(|| sum("duration_ms")),
+            ..Default::default()
+        };
+        parts.push(total.text());
+    }
+    if let Some(c) = coverages.first() {
+        parts.push(c["text"].as_str().unwrap_or("").to_owned());
+    }
+    json!({
+        "junit": junits,
+        "coverage": coverages,
+        "unreadable": unreadable,
+        "summary": (!parts.is_empty()).then(|| parts.join(" · ")),
+    })
 }
 
 /// A `compatibility_check` stage: Level 1 on the run's worktree, or Level 2 on a worktree of

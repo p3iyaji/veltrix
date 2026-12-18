@@ -48,9 +48,15 @@ fn pipeline(tests_exit: u8) -> Value {
     json!({ "schema_version": 1, "name": "Tiny", "defaults": { "image": "catalogue:node-24" }, "stages": [
         { "id": "install", "type": "dependency_install", "cache": ["node_modules"], "commands": ["npm ci --no-audit --no-fund"] },
         { "id": "tests", "type": "test", "depends_on": ["install"], "commands": [
+            "mkdir -p reports",
+            "printf '<testsuite name=\"t\" time=\"9\"><testcase name=\"a\" time=\"0.5\"/><testcase name=\"b\" time=\"1\"><failure message=\"boom\"/></testcase></testsuite>' > reports/junit.xml",
+            "printf 'SF:a\\nLF:4\\nLH:3\\nend_of_record\\n' > reports/lcov.info",
             format!("node -e \"require('fs').writeFileSync('ran-tests', process.version); process.exit({tests_exit})\"")
-        ] },
-        { "id": "lint", "type": "static_analysis", "depends_on": ["install"], "allow_failure": true, "commands": ["exit 3"] },
+        ], "reports": { "junit": ["reports/junit.xml"], "coverage": ["reports/*.info"] } },
+        { "id": "lint", "type": "static_analysis", "depends_on": ["install"], "allow_failure": true, "commands": [
+            "echo '<testsuite name=\"lint\"><testcase name=\"style\"/></testsuite>' > reports/lint.xml",
+            "exit 3"
+        ], "reports": { "junit": ["reports/lint.xml"] } },
         { "id": "notify", "type": "custom", "depends_on": ["lint"], "when": { "status": "on_failure" }, "commands": ["echo never"] },
         { "id": "cleanup", "type": "custom", "depends_on": ["tests"], "when": { "status": "always" }, "commands": ["echo always"] },
         { "id": "nightly", "type": "custom", "depends_on": ["install"], "when": { "events": ["schedule"] }, "commands": ["echo nightly"] },
@@ -405,6 +411,51 @@ async fn a_real_run_executes_the_dag() {
             ("tests".into(), "succeeded".into(), Some(0)),
         ]
     );
+    // Test reports (E20-05): the tests' JUnit and lcov, and lint's JUnit written into the
+    // writable reports folder over its read-only workspace, though it failed.
+    type Row = (String, String, Option<i64>, Option<i64>, String);
+    let reports: Vec<Row> = f
+        .db
+        .read(move |c| {
+            let mut s = c.prepare(
+                "SELECT j.stage_id, t.format, t.tests, t.failures, t.summary FROM test_reports t
+                 JOIN pipeline_jobs j ON j.id = t.pipeline_job_id WHERE j.run_id = ?1 ORDER BY j.stage_id, t.format",
+            )?;
+            s.query_map([id.as_slice()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+                .collect()
+        })
+        .await
+        .unwrap();
+    let got: Vec<(&str, &str, Option<i64>, Option<i64>)> = reports
+        .iter()
+        .map(|r| (r.0.as_str(), r.1.as_str(), r.2, r.3))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("lint", "junit", Some(1), Some(0)),
+            ("tests", "coverage", None, None),
+            ("tests", "junit", Some(2), Some(1))
+        ]
+    );
+    let tests_job = rows_job(&f, id, "tests").await;
+    assert_eq!(
+        tests_job["result"]["reports"]["summary"],
+        "1 passed · 1 failed · 1s · Lines 75.0% (3 of 4)"
+    );
+    assert_eq!(
+        tests_job["result"]["reports"]["junit"][0]["failed"][0]["message"],
+        "boom"
+    );
+    let lint_job = rows_job(&f, id, "lint").await;
+    assert_eq!(
+        lint_job["error"]["data"]["details"]["reports"]["summary"],
+        "1 passed · 0 failed"
+    );
+    assert_eq!(
+        lint_job["error"]["data"]["message"],
+        "lint exited with 3: 1 passed · 0 failed."
+    );
     let worktree = f
         .shared
         .data
@@ -741,4 +792,23 @@ async fn concurrency_queues_skips_or_cancels() {
     wait_run(&f.db, three, "waiting_approval").await;
     f.jobs.cancel(three, three).await.unwrap();
     wait_run(&f.db, three, "cancelled").await;
+}
+
+/// The step job of `stage` in run `run`.
+async fn rows_job(f: &Fixture, run: [u8; 16], stage: &'static str) -> Value {
+    let step: Vec<u8> =
+        f.db.read(move |c| {
+            c.query_row(
+                "SELECT id FROM pipeline_jobs WHERE run_id = ?1 AND stage_id = ?2",
+                rusqlite::params![run.as_slice(), stage],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    f.jobs
+        .get(<[u8; 16]>::try_from(step).unwrap())
+        .await
+        .unwrap()
+        .unwrap()
 }

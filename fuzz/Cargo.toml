@@ -3,7 +3,8 @@
 #   cargo +nightly fuzz run ipc_frames corpus/ipc_frames seeds/ipc_frames
 #   cargo +nightly fuzz run strict_json corpus/strict_json seeds/strict_json
 # The discovery parsers (E14-03) the same way: composer_lock, npm_lock, pnpm_lock, yarn_lock,
-# env_file, compose_file, dockerfile, yaml.
+# env_file, compose_file, dockerfile, yaml. The test report parsers (E20-05): junit_report,
+# coverage_report.
 [package]
 name = "veltrix-fuzz"
 version = "0.0.0"
@@ -89,6 +90,20 @@ bench = false
 [[bin]]
 name = "yaml"
 path = "fuzz_targets/yaml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "junit_report"
+path = "fuzz_targets/junit_report.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "coverage_report"
+path = "fuzz_targets/coverage_report.rs"
 test = false
 doc = false
 bench = false

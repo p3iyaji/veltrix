@@ -309,7 +309,8 @@ jobs:
 
   fuzz-discovery:
     # Discovery's parsers read files from any repository (Discovery Spec §4, §19.2; E14-03,
-    # owner decision 2026-12-10): each target for 45 s, next to the IPC fuzz job.
+    # owner decision 2026-12-10), and the test report parsers read what stages write (E20-05):
+    # each target for 45 s, next to the IPC fuzz job.
     name: Fuzz discovery parsers
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -331,7 +332,7 @@ jobs:
       - name: Fuzz each parser for 45 seconds
         working-directory: fuzz
         run: |
-          for t in composer_lock npm_lock pnpm_lock yarn_lock env_file compose_file dockerfile yaml; do
+          for t in composer_lock npm_lock pnpm_lock yarn_lock env_file compose_file dockerfile yaml junit_report coverage_report; do
             echo "::group::$t"
             mkdir -p "corpus/$t"
             cargo "+$FUZZ_TOOLCHAIN" fuzz run "$t" "corpus/$t" "seeds/$t" -- \

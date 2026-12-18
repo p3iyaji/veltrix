@@ -5211,6 +5211,7 @@ dependencies = [
  "keyring-core",
  "libc",
  "md-5",
+ "quick-xml",
  "regex",
  "ring",
  "rusqlite",
