@@ -23,9 +23,9 @@
 //!   4. Each stage that runs is a `pipeline.step` job under the run (owner decision), holding a
 //!      container-step slot, with the stage's timeout (else `defaults.timeout`, else 60 min) and
 //!      retries (`retry.max`; `on: infrastructure` retries only retryable errors, the default;
-//!      `on: failure` any failure). Stages of types not executable yet (`image_build`,
-//!      `deployment`) are *not run* (owner decision): the run result lists them under
-//!      `incomplete`, so it's never shown as fully passed. A `manual_approval` stage is a
+//!      `on: failure` any failure). `deployment` stages aren't executable yet (E20-08): they
+//!      are *not run* (owner decision), and the run result lists them under `incomplete`, so
+//!      it's never shown as fully passed. A `manual_approval` stage is a
 //!      `pipeline.gate` job instead ([`gate`], E20-06): while any gate waits, the run waits in
 //!      `waiting_approval` (reason `pipeline_gate`).
 //!   5. **Workspaces** (E20-03, owner decisions 2026-12-18): every workspace is a copy of the
@@ -49,7 +49,9 @@
 //!   and the pipeline-scope secrets it declares (E18-04). A non-zero exit is
 //!   `PIPELINE_STEP_FAILED`. `static_build` runs its commands the same way, then archives its
 //!   `output` deterministically (E18-10) into the artefact store; the step's result has the
-//!   digest. `compatibility_check` runs Level 1 on the worktree, or Level 2
+//!   digest. `image_build` builds the release image. Either one creates the run's release
+//!   ([`release`], E20-07); a stage that succeeds with a warning (its image's smoke test
+//!   failed or couldn't run) is listed under the run's `warnings`. `compatibility_check` runs Level 1 on the worktree, or Level 2
 //!   (with the stage's `targets` and `commands`) on a worktree of its own, so its changes never
 //!   reach the run's workspace; a failed check fails the step.
 
@@ -92,7 +94,7 @@ pub const STEP_TIME: Duration = Duration::from_secs(60 * 60);
 const POLL: Duration = Duration::from_millis(300);
 
 /// Stage types not executable yet, and the story that brings each.
-pub const NOT_YET: &[(&str, &str)] = &[("image_build", "E20-07"), ("deployment", "E20-08")];
+pub const NOT_YET: &[(&str, &str)] = &[("deployment", "E20-08")];
 
 fn internal(e: impl std::fmt::Display) -> RpcError {
     RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({}))
@@ -109,7 +111,14 @@ fn now() -> String {
 /// What one run's steps share while it runs.
 struct RunContext {
     project: [u8; 16],
+    /// The project's slug (release image tags).
+    slug: String,
     commit: Oid,
+    /// The commit's author, `Name <email>` (a release's author; owner decision 2026-12-18).
+    author: String,
+    /// The configuration's hash, and its files as read at the commit (path → parsed value).
+    config_hash: String,
+    files: BTreeMap<String, Value>,
     /// The run's checkout of the commit, never used by a stage: every workspace is a copy.
     worktree: PathBuf,
     /// The app's root inside the worktree (`""` for the top).
@@ -678,7 +687,12 @@ async fn skipped(
 enum Outcome {
     Running([u8; 16]),
     Succeeded,
-    Failed { allowed: bool, state: String },
+    /// Succeeded, with a warning (a release whose smoke test failed or couldn't run).
+    Warned(String),
+    Failed {
+        allowed: bool,
+        state: String,
+    },
     Skipped(String),
     NotRun(String),
     Cancelled,
@@ -1010,9 +1024,33 @@ async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
             return fail(e).await;
         }
     };
+    let author = match cli
+        .log(
+            &repo,
+            &crate::git::cli::Rev::Commit(commit.clone()),
+            None,
+            1,
+            &ctx.token,
+        )
+        .await
+    {
+        Ok(c) => c
+            .first()
+            .map(|c| format!("{} <{}>", c.author_name, c.author_email))
+            .unwrap_or_else(|| "unknown".into()),
+        Err(_) => "unknown".into(),
+    };
     let context = Arc::new(RunContext {
         project,
+        slug: row["slug"].as_str().unwrap_or("app").to_owned(),
         commit: commit.clone(),
+        author,
+        config_hash: status.hash.clone(),
+        files: status
+            .snapshot
+            .as_ref()
+            .map(|(parsed, _)| parsed.clone())
+            .unwrap_or_default(),
         worktree: worktree.clone(),
         root: root.clone(),
         pipeline: pipeline.clone(),
@@ -1067,6 +1105,7 @@ async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
             let (state, reason, job) = match o {
                 Outcome::Running(j) => ("running", None, Some(uuid_string(j))),
                 Outcome::Succeeded => ("succeeded", None, None),
+                Outcome::Warned(w) => ("succeeded", Some(w.clone()), None),
                 Outcome::Failed { state, allowed } => (
                     state.as_str(),
                     allowed.then(|| "allowed to fail".to_owned()),
@@ -1086,7 +1125,12 @@ async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
         .collect();
     let warnings: Vec<&String> = outcomes
         .iter()
-        .filter(|(_, o)| matches!(o, Outcome::Failed { allowed: true, .. }))
+        .filter(|(_, o)| {
+            matches!(
+                o,
+                Outcome::Failed { allowed: true, .. } | Outcome::Warned(_)
+            )
+        })
         .map(|(s, _)| s)
         .collect();
     let failed: Vec<&String> = outcomes
@@ -1247,7 +1291,10 @@ async fn execute(
                 .as_i64()
                 .or_else(|| j["result"]["exit_code"].as_i64());
             let outcome = match state.as_str() {
-                "succeeded" => Outcome::Succeeded,
+                "succeeded" => match j["result"]["warning"].as_str() {
+                    Some(w) => Outcome::Warned(w.to_owned()),
+                    None => Outcome::Succeeded,
+                },
                 "cancelled" => Outcome::Cancelled,
                 other => Outcome::Failed {
                     allowed,
@@ -1481,6 +1528,61 @@ async fn execute(
         .collect())
 }
 
+/// The stage's workspace, with the named artefacts it consumes restored into it.
+async fn stage_workspace(
+    shared: &Shared,
+    ctx: &JobContext,
+    run: &RunContext,
+    stage: &Value,
+    sid: &str,
+) -> Result<Arc<Ws>, RpcError> {
+    let ws_index = ctx
+        .input
+        .get("workspace")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
+    let ws = run
+        .ws(ws_index)
+        .ok_or_else(|| internal("the step's workspace is gone"))?;
+    let worktrees_root = shared.data.join("worktrees");
+    for (name, path) in consumed_artefacts(&run.pipeline, stage) {
+        let script = format!(
+            "test -e /artefacts/{name}/content || exit 3\ndst={dst}\nrm -rf \"$dst\"\nmkdir -p \"$(dirname \"$dst\")\"\ncp -a /artefacts/{name}/content \"$dst\"",
+            dst = quoted(&run.in_workspace(&path)),
+        );
+        match run
+            .helper(
+                &worktrees_root,
+                run.artefact_mounts(&ws, false, true),
+                &script,
+                &ctx.token,
+            )
+            .await?
+        {
+            0 => ctx.log(
+                Stream::System,
+                Some(sid),
+                &format!("restored the artefact {name} at {path}"),
+            ),
+            3 => {
+                return Err(step_failed(
+                    stage,
+                    format!(
+                        "{sid} consumes the artefact {name}, which wasn't produced in this run."
+                    ),
+                    json!({ "stage": sid, "artefact": name }),
+                ));
+            }
+            c => {
+                return Err(internal(format!(
+                    "restoring the artefact {name} exited with {c}"
+                )));
+            }
+        }
+    }
+    Ok(ws)
+}
+
 /// The workspace a stage takes from its ancestors (breadth first from `deps`): the nearest
 /// that produced one (`producers_only`), or the nearest that ran in one.
 fn nearest(
@@ -1653,6 +1755,10 @@ async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
     if kind == "compatibility_check" {
         return compatibility(shared, ctx, &run, &stage, &env).await;
     }
+    // The release image (E20-07).
+    if kind == "image_build" {
+        return release::image_build(shared, ctx, &run, &stage, &sid).await;
+    }
     let Some(job) = JobType::of_stage(kind) else {
         return Err(internal(format!("{kind} stages don't run in a container")));
     };
@@ -1694,51 +1800,8 @@ async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
         caches = mounts;
         vars.extend(cache_env);
     }
-    // The stage's workspace, with the named artefacts it consumes restored into it.
-    let ws_index = ctx
-        .input
-        .get("workspace")
-        .and_then(Value::as_u64)
-        .unwrap_or(0) as usize;
-    let ws = run
-        .ws(ws_index)
-        .ok_or_else(|| internal("the step's workspace is gone"))?;
+    let ws = stage_workspace(shared, ctx, &run, &stage, &sid).await?;
     let worktrees_root = shared.data.join("worktrees");
-    for (name, path) in consumed_artefacts(&run.pipeline, &stage) {
-        let script = format!(
-            "test -e /artefacts/{name}/content || exit 3\ndst={dst}\nrm -rf \"$dst\"\nmkdir -p \"$(dirname \"$dst\")\"\ncp -a /artefacts/{name}/content \"$dst\"",
-            dst = quoted(&run.in_workspace(&path)),
-        );
-        match run
-            .helper(
-                &worktrees_root,
-                run.artefact_mounts(&ws, false, true),
-                &script,
-                &ctx.token,
-            )
-            .await?
-        {
-            0 => ctx.log(
-                Stream::System,
-                Some(&sid),
-                &format!("restored the artefact {name} at {path}"),
-            ),
-            3 => {
-                return Err(step_failed(
-                    &stage,
-                    format!(
-                        "{sid} consumes the artefact {name}, which wasn't produced in this run."
-                    ),
-                    json!({ "stage": sid, "artefact": name }),
-                ));
-            }
-            c => {
-                return Err(internal(format!(
-                    "restoring the artefact {name} exited with {c}"
-                )));
-            }
-        }
-    }
     let workdir = {
         let mut w = workspace::WORKSPACE.to_owned();
         if !run.root.is_empty() {
@@ -1923,7 +1986,17 @@ async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
             }
             // A static build: its output, archived into the artefact store with its digest.
             if kind == "static_build" {
-                out["archive"] = archive_output(shared, &run, &ws, &stage, &ctx.token).await?;
+                let archive = archive_output(shared, &run, &ws, &stage, &ctx.token).await?;
+                out["archive"] = json!({
+                    "digest": archive.digest,
+                    "size": archive.size,
+                    "files": archive.files,
+                    "bytes": archive.bytes,
+                    "output": super::clean(stage["output"].as_str().unwrap_or("")),
+                });
+                // The run's release (E20-07).
+                out["release"] =
+                    release::static_release(shared, ctx, &run, &ws, &sid, &archive).await?;
             }
             Ok(out)
         }
@@ -1995,7 +2068,7 @@ async fn archive_output(
     ws: &Ws,
     stage: &Value,
     token: &CancelToken,
-) -> Result<Value, RpcError> {
+) -> Result<crate::archive::Archive, RpcError> {
     let output = super::clean(stage["output"].as_str().unwrap_or(""));
     let mut dir = ws.dir.clone();
     if !run.root.is_empty() {
@@ -2017,17 +2090,9 @@ async fn archive_output(
         )
     })?;
     let token = token.clone();
-    let archive =
-        tokio::task::spawn_blocking(move || crate::archive::from_dir(&store, &dir, &token))
-            .await
-            .map_err(internal)??;
-    Ok(json!({
-        "digest": archive.digest,
-        "size": archive.size,
-        "files": archive.files,
-        "bytes": archive.bytes,
-        "output": output,
-    }))
+    tokio::task::spawn_blocking(move || crate::archive::from_dir(&store, &dir, &token))
+        .await
+        .map_err(internal)?
 }
 
 /// Folders never searched for reports.
@@ -2372,6 +2437,7 @@ async fn compatibility(
 }
 
 pub mod gate;
+mod release;
 
 #[cfg(test)]
 mod tests;
