@@ -577,6 +577,22 @@
       "why": "It hasn't been renewed for a long time.",
       "fix": "Check with whoever holds it, then take it over if it's safe."
     },
+    "PIPELINE_RUN_FAILED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "pipeline.run_failed",
+      "title": "The run failed",
+      "why": "At least one stage failed, and it wasn't allowed to fail. The details list each stage and how it ended.",
+      "fix": "Open the failed stage's log to see why, fix it, then run again."
+    },
+    "PIPELINE_STEP_FAILED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "pipeline.step_failed",
+      "title": "The stage failed",
+      "why": "Its commands ended with an error (a non-zero exit code), or its checks failed.",
+      "fix": "Read the stage's log from the end to see which command failed and why."
+    },
     "PROJECT_ARCHIVED": {
       "rpc_code": -32000,
       "retryable": false,

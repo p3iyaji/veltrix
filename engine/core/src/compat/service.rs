@@ -84,7 +84,10 @@ pub(crate) fn config(dir: &Path) -> Result<(Value, Value, Option<Value>), RpcErr
 
 /// The catalogue `dependencies` names when it's installed, else the newest; `COMPAT_NO_CATALOGUE`
 /// without one.
-async fn catalogue(db: &Database, dependencies: &Value) -> Result<Catalogue, RpcError> {
+pub(crate) async fn catalogue_for(
+    db: &Database,
+    dependencies: &Value,
+) -> Result<Catalogue, RpcError> {
     let head = crate::catalogue::head(db).await.map_err(db_error)?;
     let named = dependencies["catalogue_version"]
         .as_str()
@@ -173,7 +176,7 @@ pub async fn check(db: &Database, git: &GitState, project_id: [u8; 16]) -> Resul
     let dir = PathBuf::from(project_row["path"].as_str().unwrap_or_default());
     let root = project_row["root"].as_str().unwrap_or(".").to_owned();
     let (project, dependencies, pipeline) = config(&dir)?;
-    let catalogue = catalogue(db, &dependencies).await?;
+    let catalogue = catalogue_for(db, &dependencies).await?;
 
     // HEAD, uncommitted changes, and dependencies.json at HEAD.
     let token = CancelToken::new();
@@ -394,7 +397,7 @@ async fn level2_job(
             worktree.join(&root)
         };
         let (project, dependencies, pipeline) = config(&dir)?;
-        let catalogue = catalogue(db, &dependencies).await?;
+        let catalogue = catalogue_for(db, &dependencies).await?;
         let previous = previous_of(&dependencies, "the commit tested");
         let targets: BTreeMap<String, String> = ctx
             .input

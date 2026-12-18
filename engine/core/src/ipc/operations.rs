@@ -317,6 +317,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "PipelinePlanInput",
     },
     Operation {
+        method: "pipeline.run.start",
+        since: "1.0",
+        class: OperationClass::LocalExec,
+        job: true,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "PipelineRunStartInput",
+    },
+    Operation {
         method: "project.add",
         since: "1.0",
         class: OperationClass::RepoWrite,

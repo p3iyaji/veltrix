@@ -1,0 +1,1441 @@
+//! Pipeline runs: starting them and executing their DAG (Engine Spec §6.1–6.5, §7.1–7.2;
+//! Config Spec §5.4; E20-02, owner decisions 2026-12-18).
+//!
+//! - [`start`] (`pipeline.run.start {ref?}`) plans the run as `pipeline.plan` does, refuses an
+//!   invalid configuration, then submits the `pipeline.run` job and records its
+//!   `pipeline_runs` row (the next number, the commit, the configuration hash, the pipeline's
+//!   name) in state `queued`.
+//! - [`RunRunner`] (`pipeline.run`, one per project at a time, 4 h):
+//!   1. `preparing`: the configuration at the commit is checked again and goes through the
+//!      sensitive-change gate (§6.5). When it's held, the run (and its job) wait in
+//!      `waiting_approval` (reason `config_review`) until that configuration hash is approved,
+//!      which releases every run held for it, or until cancelled.
+//!   2. The run's worktree at the commit, one workspace for every stage (owner decision: the
+//!      worktree with the dependency volumes on VM runtimes; artefacts come with E20-03), and
+//!      the run's networks.
+//!   3. The DAG: a stage starts once its dependencies have finished and its conditions hold.
+//!      `when.branches` and `when.events` were decided by the plan; `when.status` (default
+//!      `on_success`) and `when.paths_changed` are decided now. `on_success` needs every
+//!      dependency to have succeeded (a failure with `allow_failure` counts); a dependency
+//!      skipped or not run skips it too. `on_failure` needs a dependency that failed without
+//!      `allow_failure`. `always` only waits. `paths_changed` compares the commit with the one
+//!      this stage last succeeded on in the project; with none, it runs.
+//!   4. Each stage that runs is a `pipeline.step` job under the run (owner decision), holding a
+//!      container-step slot, with the stage's timeout (else `defaults.timeout`, else 60 min) and
+//!      retries (`retry.max`; `on: infrastructure` retries only retryable errors, the default;
+//!      `on: failure` any failure). Stages of types not executable yet (`image_build`,
+//!      `static_build`, `deployment`, `manual_approval`) are *not run* (owner decision): the run
+//!      result lists them under `incomplete`, so it's never shown as fully passed.
+//!   5. The run succeeds when every stage succeeded, was skipped by a condition, or failed with
+//!      `allow_failure` (listed under `warnings`). A cancel cancels the running steps.
+//!      Everything the run made (containers, networks, volumes, the worktree) goes at the end.
+//! - [`StepRunner`] (`pipeline.step`): command stages (`dependency_install`,
+//!   `static_analysis`, `test`, `vulnerability_audit`, `custom`) run their commands with
+//!   `sh -c` and `set -e` in the stage's image (the derived job images for the catalogue's PHP
+//!   CLI and Node.js images), with the §11.2 profile, the package caches, the stage's services
+//!   and the pipeline-scope secrets it declares (E18-04). A non-zero exit is
+//!   `PIPELINE_STEP_FAILED`. `compatibility_check` runs Level 1 on the worktree, or Level 2
+//!   (with the stage's `targets` and `commands`) on a worktree of its own, so its changes never
+//!   reach the run's workspace; a failed check fails the step.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::time::Duration;
+
+use serde_json::{Map, Value, json};
+
+use super::{branch_matches, checked, plan};
+use crate::cancel::{CancelReason, CancelToken};
+use crate::compat::{self, level2};
+use crate::db::{Database, DbError};
+use crate::events::EventBus;
+use crate::git::GitState;
+use crate::git::cli::{Oid, Repo};
+use crate::git::worktree::Worktrees;
+use crate::ipc::jsonrpc::RpcError;
+use crate::ipc::secret::uuid_string;
+use crate::joblogs::Stream;
+use crate::jobs::{JobContext, JobFuture, JobRunner, Resource, Scheduler, Submission};
+use crate::runtime::RuntimeState;
+use crate::runtime::build::Tool;
+use crate::runtime::container::{
+    self, Exit, Host, Labels, RunNetworks, create_run_networks, remove_labelled,
+};
+use crate::runtime::profile::{self, Job, JobType, NetworkKind};
+use crate::runtime::{cache, services, workspace};
+use crate::state::{Entity, StateMachines};
+use crate::vault::VaultState;
+
+pub const RUN_KIND: &str = "pipeline.run";
+pub const STEP_KIND: &str = "pipeline.step";
+/// A run's time limit (§6.3).
+pub const RUN_TIME: Duration = Duration::from_secs(4 * 60 * 60);
+/// A step's default time limit (§6.3).
+pub const STEP_TIME: Duration = Duration::from_secs(60 * 60);
+/// How often the run looks at its steps and, when held, at approvals.
+const POLL: Duration = Duration::from_millis(300);
+
+/// Stage types not executable yet, and the story that brings each.
+pub const NOT_YET: &[(&str, &str)] = &[
+    ("image_build", "E20-07"),
+    ("static_build", "E20-03"),
+    ("manual_approval", "E20-06"),
+    ("deployment", "E20-08"),
+];
+
+fn internal(e: impl std::fmt::Display) -> RpcError {
+    RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({}))
+}
+
+fn db_error(e: DbError) -> RpcError {
+    RpcError::veltrix(e.code(), e.to_string(), json!({}))
+}
+
+fn now() -> String {
+    crate::instance::rfc3339_utc_millis(crate::idempotency::now_millis())
+}
+
+/// What one run's steps share while it runs.
+struct RunContext {
+    project: [u8; 16],
+    commit: Oid,
+    worktree: PathBuf,
+    /// The app's root inside the worktree (`""` for the top).
+    root: String,
+    pipeline: Value,
+    catalogue: compat::Catalogue,
+    extensions: Vec<String>,
+    prepared: workspace::Prepared,
+    networks: RunNetworks,
+    docker: bollard::Docker,
+    host: Host,
+    tool: Tool,
+    endpoint: String,
+    platform: String,
+}
+
+/// What the run and step runners share.
+pub struct Shared {
+    pub database: Arc<Database>,
+    pub git: Arc<GitState>,
+    pub runtime: Arc<RuntimeState>,
+    pub vault: Arc<VaultState>,
+    /// `<data>`: worktrees and derived images' build contexts.
+    pub data: PathBuf,
+    pub install: String,
+    machines: StateMachines,
+    scheduler: OnceLock<Weak<Scheduler>>,
+    runs: Mutex<HashMap<[u8; 16], Arc<RunContext>>>,
+}
+
+impl std::fmt::Debug for Shared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("pipeline::run::Shared")
+    }
+}
+
+impl Shared {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        database: Arc<Database>,
+        git: Arc<GitState>,
+        runtime: Arc<RuntimeState>,
+        vault: Arc<VaultState>,
+        data: PathBuf,
+        install: String,
+        bus: Option<Arc<EventBus>>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            machines: StateMachines::new(Arc::clone(&database), bus),
+            database,
+            git,
+            runtime,
+            vault,
+            data,
+            install,
+            scheduler: OnceLock::new(),
+            runs: Mutex::new(HashMap::new()),
+        })
+    }
+
+    /// The scheduler the runners submit steps to, once it exists.
+    pub fn attach(&self, scheduler: &Arc<Scheduler>) {
+        let _ = self.scheduler.set(Arc::downgrade(scheduler));
+    }
+
+    fn scheduler(&self) -> Result<Arc<Scheduler>, RpcError> {
+        self.scheduler
+            .get()
+            .and_then(Weak::upgrade)
+            .ok_or_else(|| internal("the job scheduler isn't running"))
+    }
+
+    fn context(&self, run: &[u8; 16]) -> Option<Arc<RunContext>> {
+        self.runs.lock().ok()?.get(run).cloned()
+    }
+
+    async fn run_state(
+        &self,
+        run: [u8; 16],
+        to: &str,
+        reason: Option<&str>,
+        corr: [u8; 16],
+    ) -> Result<(), RpcError> {
+        let finished = matches!(to, "succeeded" | "failed" | "cancelled");
+        let at = now();
+        self.machines
+            .transition(
+                Entity::PipelineRun,
+                run,
+                to,
+                reason.map(str::to_owned),
+                corr,
+                move |tx| {
+                    if finished {
+                        tx.execute(
+                            "UPDATE pipeline_runs SET finished_at = ?1 WHERE id = ?2",
+                            rusqlite::params![at, run.as_slice()],
+                        )?;
+                    }
+                    Ok(())
+                },
+            )
+            .await
+            .map(drop)
+            .map_err(RpcError::from)
+    }
+}
+
+/// `pipeline.run.start {ref?}` for `project`: the run's ID, number and state.
+pub async fn start(
+    shared: &Shared,
+    project: [u8; 16],
+    reference: Option<&str>,
+    operation_id: Option<[u8; 16]>,
+) -> Result<Value, RpcError> {
+    let db = &shared.database;
+    let preview = super::preview(db, &shared.git, project, reference, "manual").await?;
+    if preview["valid"] != true {
+        let errors = preview["findings"]
+            .as_array()
+            .map_or(0, |f| f.iter().filter(|x| x["severity"] == "error").count());
+        return Err(RpcError::veltrix(
+            "VALIDATION_CONFIG_INVALID",
+            format!(
+                "The configuration at this commit has {errors} error(s); fix them, then run again."
+            ),
+            json!({ "findings": preview["findings"] }),
+        ));
+    }
+    let id = match operation_id {
+        Some(i) => i,
+        None => crate::ipc::secret::uuid_v7_bytes().map_err(internal)?,
+    };
+    let commit = preview["commit"].as_str().unwrap_or_default().to_owned();
+    let hash = preview["config_hash"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let name = preview["pipeline_name"]
+        .as_str()
+        .unwrap_or("Pipeline")
+        .to_owned();
+    let branch = preview["branch"].as_str().map(str::to_owned);
+    let mut input = Map::new();
+    input.insert("commit".into(), json!(commit));
+    input.insert("branch".into(), json!(branch));
+    input.insert("ref".into(), json!(reference));
+    input.insert("trigger".into(), json!("manual"));
+    input.insert("config_hash".into(), json!(hash));
+    let mut s = Submission::new(id, RUN_KIND, input);
+    s.project_id = Some(project);
+    let scheduler = shared.scheduler()?;
+    let (job_id, _) = scheduler.submit(s).await?;
+    // The run's row, in the same state as its job; the runner waits for it.
+    let reference = reference.map(str::to_owned);
+    shared
+        .machines
+        .create(Entity::PipelineRun, id, "queued", id, move |tx| {
+            let number: i64 = tx.query_row(
+                "SELECT COALESCE(MAX(number), 0) + 1 FROM pipeline_runs WHERE project_id = ?1",
+                [project.as_slice()],
+                |r| r.get(0),
+            )?;
+            tx.execute(
+                "INSERT INTO pipeline_runs (id, project_id, number, trigger_type, ref_name, commit_sha,
+                   config_hash, pipeline_name, state, created_at)
+                 VALUES (?1, ?2, ?3, 'manual', ?4, ?5, ?6, ?7, 'queued', ?8)",
+                rusqlite::params![id.as_slice(), project.as_slice(), number, reference, commit, hash, name, now()],
+            )?;
+            Ok(())
+        })
+        .await
+        .map_err(RpcError::from)?;
+    let number: i64 = db
+        .read(move |c| {
+            c.query_row(
+                "SELECT number FROM pipeline_runs WHERE id = ?1",
+                [id.as_slice()],
+                |r| r.get::<_, i64>(0),
+            )
+        })
+        .await
+        .map_err(db_error)?;
+    Ok(json!({
+        "job_id": job_id,
+        "run_id": job_id,
+        "number": number,
+        "state": "queued",
+        "stream": format!("run/{job_id}"),
+    }))
+}
+
+/// A stage's outcome in the run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Outcome {
+    Running([u8; 16]),
+    Succeeded,
+    Failed { allowed: bool, state: String },
+    Skipped(String),
+    NotRun(String),
+    Cancelled,
+}
+
+impl Outcome {
+    fn finished(&self) -> bool {
+        !matches!(self, Self::Running(_))
+    }
+}
+
+/// Runs `pipeline.run` jobs.
+pub struct RunRunner(pub Arc<Shared>);
+
+impl std::fmt::Debug for RunRunner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RunRunner")
+    }
+}
+
+impl JobRunner for RunRunner {
+    fn kind(&self) -> &'static str {
+        RUN_KIND
+    }
+
+    fn resources(&self, job: &Submission) -> Vec<Resource> {
+        vec![Resource::PipelineRuns(job.project_id.unwrap_or([0; 16]))]
+    }
+
+    fn timeout(&self) -> Duration {
+        RUN_TIME
+    }
+
+    fn retriable(&self, _job: &Submission) -> bool {
+        false
+    }
+
+    fn run(&self, ctx: JobContext) -> JobFuture {
+        let shared = Arc::clone(&self.0);
+        Box::pin(async move { run(&shared, &ctx).await })
+    }
+}
+
+/// The run's row's state, waiting briefly for `start` to have written it.
+async fn run_row_state(db: &Database, id: [u8; 16]) -> Result<String, RpcError> {
+    for _ in 0..100 {
+        let state = db
+            .read(move |c| {
+                use rusqlite::OptionalExtension;
+                c.query_row(
+                    "SELECT state FROM pipeline_runs WHERE id = ?1",
+                    [id.as_slice()],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()
+            })
+            .await
+            .map_err(db_error)?;
+        if let Some(s) = state {
+            return Ok(s);
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    Err(internal("the run's record wasn't written"))
+}
+
+#[allow(clippy::too_many_lines)]
+async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
+    let id = ctx.id;
+    let corr = id;
+    let db = &shared.database;
+    let project = ctx
+        .project_id
+        .ok_or_else(|| internal("a run needs a project"))?;
+    let commit = Oid::new(
+        ctx.input
+            .get("commit")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    )
+    .map_err(|e| internal(e.to_string()))?;
+    let branch = ctx
+        .input
+        .get("branch")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let trigger = ctx
+        .input
+        .get("trigger")
+        .and_then(Value::as_str)
+        .unwrap_or("manual")
+        .to_owned();
+    let hash = ctx
+        .input
+        .get("config_hash")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+
+    let state = run_row_state(db, id).await?;
+    if state == "queued" {
+        shared.run_state(id, "preparing", None, corr).await?;
+    }
+    let fail = |e: RpcError| async move {
+        let _ = shared
+            .run_state(
+                id,
+                "failed",
+                Some(e.data["code"].as_str().unwrap_or("error")),
+                corr,
+            )
+            .await;
+        Err::<Value, RpcError>(e)
+    };
+
+    // 1. The configuration at the commit, checked again, and the gate.
+    let row = crate::projects::get_one(db, project)
+        .await
+        .map_err(db_error)?
+        .ok_or_else(|| {
+            RpcError::veltrix("PROJECT_NOT_FOUND", "that project doesn't exist", json!({}))
+        })?;
+    let top = PathBuf::from(row["repository"].as_str().unwrap_or_default());
+    let root = super::clean(row["root"].as_str().unwrap_or("."));
+    let cli = shared.git.cli()?;
+    let (repo, _) = crate::git::trust::open(&cli, db, &top).await?;
+    let (local, _) = super::local_branches(&cli, &repo, &ctx.token).await?;
+    ctx.log(
+        Stream::System,
+        Some("prepare"),
+        &format!("checking the configuration at {}", &commit.as_str()[..12]),
+    );
+    let (_, status) = match checked(db, &cli, &repo, &commit, &root, &local, &ctx.token).await {
+        Ok(s) => s,
+        Err(e) => return fail(e).await,
+    };
+    if let Err(e) = crate::config::drift::require_valid(&status) {
+        return fail(e).await;
+    }
+    // The configuration's parsed form, for comparing later ones with it once approved (§6.5).
+    crate::config::drift::keep_snapshot(db, &status, now())
+        .await
+        .map_err(db_error)?;
+    if !hash.is_empty() && status.hash != hash {
+        return fail(internal(
+            "the configuration's hash changed for the same commit",
+        ))
+        .await;
+    }
+    shared.run_state(id, "running", None, corr).await?;
+    match crate::config::sensitive::gate(db, project, &status, now())
+        .await
+        .map_err(db_error)?
+    {
+        crate::config::sensitive::Gate::Proceed => {}
+        crate::config::sensitive::Gate::Held(review) => {
+            ctx.log(
+                Stream::System,
+                Some("prepare"),
+                &format!(
+                    "held: the configuration has {} sensitive change(s) to approve (Configuration review)",
+                    review.changes.len()
+                ),
+            );
+            shared
+                .run_state(id, "waiting_approval", Some("config_review"), corr)
+                .await?;
+            let _ = shared
+                .machines
+                .transition(
+                    Entity::Job,
+                    id,
+                    "waiting_approval",
+                    Some("config_review".into()),
+                    corr,
+                    |_| Ok(()),
+                )
+                .await;
+            let approved = loop {
+                if ctx.token.reason().is_some() {
+                    break false;
+                }
+                let now_approved = crate::config::sensitive::approved_hash(db, project)
+                    .await
+                    .map_err(db_error)?;
+                if now_approved.as_deref() == Some(status.hash.as_str()) {
+                    break true;
+                }
+                tokio::time::sleep(POLL * 4).await;
+            };
+            // Back to running whatever ended the wait: a job can't leave waiting_approval for
+            // interrupted.
+            let _ = shared
+                .machines
+                .transition(Entity::Job, id, "running", None, corr, |_| Ok(()))
+                .await;
+            if !approved {
+                return end_cancelled(shared, id, &ctx.token).await;
+            }
+            shared.run_state(id, "running", None, corr).await?;
+            ctx.log(
+                Stream::System,
+                Some("prepare"),
+                "the configuration was approved",
+            );
+        }
+    }
+    let pipeline = status
+        .snapshot
+        .as_ref()
+        .and_then(|(parsed, _)| parsed.get(".veltrix/pipeline.json"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let dependencies = status
+        .snapshot
+        .as_ref()
+        .and_then(|(parsed, _)| parsed.get(".veltrix/dependencies.json"))
+        .cloned()
+        .unwrap_or(Value::Null);
+
+    // 2. The runtime, the worktree, the shared workspace and the networks.
+    let Some((docker, info, endpoint)) = shared.runtime.selected() else {
+        return fail(RpcError::veltrix(
+            "RUNTIME_NOT_FOUND",
+            "no container runtime is in use",
+            json!({}),
+        ))
+        .await;
+    };
+    let report = crate::runtime::check::cached(db, &crate::runtime::check::identity(&info))
+        .await
+        .map_err(db_error)?;
+    if report.as_ref().map(crate::runtime::dns::verdict)
+        != Some(crate::runtime::dns::Verdict::Isolated)
+    {
+        return fail(crate::runtime::dns::leak(
+            "its internal networks may let containers look up outside names, and runs can't contain that yet",
+        ))
+        .await;
+    }
+    let host = match Host::of(&docker, &info.product).await {
+        Ok(h) => h,
+        Err(e) => return fail(e).await,
+    };
+    let Some(tool) = Tool::find(&info.product, &endpoint).await else {
+        return fail(RpcError::veltrix(
+            "RUNTIME_CAPABILITY_MISSING",
+            "the container runtime's command-line tool, which builds images, isn't installed",
+            json!({ "capability": "build" }),
+        ))
+        .await;
+    };
+    let platform = crate::runtime::image::platform(&info.os, &info.arch);
+    let catalogue = match crate::compat::service::catalogue_for(db, &dependencies).await {
+        Ok(c) => c,
+        Err(e) => return fail(e).await,
+    };
+    let worktrees = Worktrees::new(&shared.data);
+    let worktree = match worktrees
+        .create(&cli, &repo, &project, &id, &commit, &ctx.token)
+        .await
+    {
+        Ok(w) => w,
+        Err(e) => return fail(RpcError::veltrix(e.code(), e.to_string(), json!({}))).await,
+    };
+    let labels = Labels {
+        install: shared.install.clone(),
+        job: id,
+        run: Some(id),
+        project: Some(project),
+    };
+    let dirs: BTreeSet<String> = pipeline["stages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|s| level2::strings(&s["cache"]))
+        .map(|d| {
+            if root.is_empty() {
+                d
+            } else {
+                format!("{root}/{d}")
+            }
+        })
+        .collect();
+    let dir_refs: Vec<&str> = dirs.iter().map(String::as_str).collect();
+    let log = |l: &str| ctx.log(Stream::System, Some("prepare"), l);
+    let prepared = match workspace::prepare(
+        &docker,
+        &host,
+        &workspace::Request {
+            run: id,
+            worktree: &worktree,
+            dependency_dirs: &dir_refs,
+            layout: workspace::Layout::Bind,
+            image: "",
+            owner: None,
+            labels: &labels,
+        },
+        &ctx.token,
+        &log,
+    )
+    .await
+    {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = worktrees.finish(db, &cli, &repo, &project, &id).await;
+            return fail(e).await;
+        }
+    };
+    let networks = match create_run_networks(&docker, &labels).await {
+        Ok(n) => n,
+        Err(e) => {
+            workspace::release(&docker, &prepared).await;
+            let _ = worktrees.finish(db, &cli, &repo, &project, &id).await;
+            return fail(e).await;
+        }
+    };
+    let context = Arc::new(RunContext {
+        project,
+        commit: commit.clone(),
+        worktree: worktree.clone(),
+        root: root.clone(),
+        pipeline: pipeline.clone(),
+        catalogue,
+        extensions: level2::strings(&dependencies["php_extensions"]),
+        prepared: prepared.clone(),
+        networks,
+        docker: docker.clone(),
+        host,
+        tool,
+        endpoint,
+        platform,
+    });
+    if let Ok(mut runs) = shared.runs.lock() {
+        runs.insert(id, Arc::clone(&context));
+    }
+
+    // 3–4. The DAG.
+    let result = execute(
+        shared,
+        ctx,
+        &context,
+        &cli,
+        &repo,
+        branch.as_deref(),
+        &trigger,
+    )
+    .await;
+
+    // 5. Nothing of the run stays.
+    if let Ok(mut runs) = shared.runs.lock() {
+        runs.remove(&id);
+    }
+    workspace::release(&docker, &prepared).await;
+    remove_labelled(&docker, &shared.install, id).await;
+    let _ = worktrees.finish(db, &cli, &repo, &project, &id).await;
+
+    let outcomes = match result {
+        Ok(o) => o,
+        Err(e) => return fail(e).await,
+    };
+    let stages: Vec<Value> = outcomes
+        .iter()
+        .map(|(sid, o)| {
+            let (state, reason, job) = match o {
+                Outcome::Running(j) => ("running", None, Some(uuid_string(j))),
+                Outcome::Succeeded => ("succeeded", None, None),
+                Outcome::Failed { state, allowed } => (
+                    state.as_str(),
+                    allowed.then(|| "allowed to fail".to_owned()),
+                    None,
+                ),
+                Outcome::Skipped(r) => ("skipped", Some(r.clone()), None),
+                Outcome::NotRun(r) => ("not_run", Some(r.clone()), None),
+                Outcome::Cancelled => ("cancelled", None, None),
+            };
+            json!({ "id": sid, "state": state, "reason": reason, "job_id": job })
+        })
+        .collect();
+    let incomplete: Vec<&String> = outcomes
+        .iter()
+        .filter(|(_, o)| matches!(o, Outcome::NotRun(_)))
+        .map(|(s, _)| s)
+        .collect();
+    let warnings: Vec<&String> = outcomes
+        .iter()
+        .filter(|(_, o)| matches!(o, Outcome::Failed { allowed: true, .. }))
+        .map(|(s, _)| s)
+        .collect();
+    let failed: Vec<&String> = outcomes
+        .iter()
+        .filter(|(_, o)| matches!(o, Outcome::Failed { allowed: false, .. }))
+        .map(|(s, _)| s)
+        .collect();
+    if ctx.token.reason().is_some() {
+        return end_cancelled(shared, id, &ctx.token).await;
+    }
+    let result = json!({
+        "run_id": uuid_string(&id),
+        "commit": commit.as_str(),
+        "config_hash": status.hash,
+        "stages": stages,
+        "incomplete": incomplete,
+        "warnings": warnings,
+        "failed": failed,
+    });
+    if failed.is_empty() {
+        shared.run_state(id, "succeeded", None, corr).await?;
+        Ok(result)
+    } else {
+        shared
+            .run_state(id, "failed", Some("stage_failed"), corr)
+            .await?;
+        Err(RpcError::veltrix(
+            "PIPELINE_RUN_FAILED",
+            format!(
+                "The run failed: {} didn't pass.",
+                failed
+                    .iter()
+                    .map(|s| s.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            result,
+        ))
+    }
+}
+
+/// Ends the run cancelled (or interrupted at shutdown); the scheduler ends its job.
+async fn end_cancelled(
+    shared: &Shared,
+    id: [u8; 16],
+    token: &CancelToken,
+) -> Result<Value, RpcError> {
+    let current = run_row_state(&shared.database, id)
+        .await
+        .unwrap_or_default();
+    if token.reason() == Some(CancelReason::Shutdown) {
+        let _ = shared
+            .run_state(id, "interrupted", Some("shutdown"), id)
+            .await;
+    } else {
+        if current != "cancelling" {
+            let _ = shared.run_state(id, "cancelling", None, id).await;
+        }
+        let _ = shared.run_state(id, "cancelled", None, id).await;
+    }
+    Err(RpcError::veltrix(
+        "JOB_CANCELLED",
+        "the run was cancelled",
+        json!({}),
+    ))
+}
+
+fn deps_of(stage: &Value) -> Vec<String> {
+    level2::strings(&stage["depends_on"])
+}
+
+/// Executes the DAG; each stage's outcome, in file order.
+#[allow(clippy::too_many_lines)]
+async fn execute(
+    shared: &Shared,
+    ctx: &JobContext,
+    run: &RunContext,
+    cli: &crate::git::cli::GitCli,
+    repo: &Repo,
+    branch: Option<&str>,
+    trigger: &str,
+) -> Result<Vec<(String, Outcome)>, RpcError> {
+    let scheduler = shared.scheduler()?;
+    let planned = plan(&run.pipeline, branch, trigger);
+    let stages: Vec<Value> = run.pipeline["stages"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let order: Vec<String> = planned["stages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s["id"].as_str().map(str::to_owned))
+        .collect();
+    let stage_of = |id: &str| {
+        stages
+            .iter()
+            .find(|s| s["id"] == id)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let plan_of = |id: &str| {
+        planned["stages"]
+            .as_array()
+            .and_then(|a| a.iter().find(|s| s["id"] == id))
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let mut outcomes: BTreeMap<String, Outcome> = BTreeMap::new();
+    let defaults_timeout = run.pipeline["defaults"]["timeout"]
+        .as_str()
+        .map(str::to_owned);
+
+    loop {
+        // Cancelled: cancel what runs, and wait for it.
+        if ctx.token.reason().is_some() {
+            for o in outcomes.values() {
+                if let Outcome::Running(j) = o {
+                    let _ = scheduler.cancel(*j, ctx.id).await;
+                }
+            }
+        }
+        // Finished steps.
+        let running: Vec<(String, [u8; 16])> = outcomes
+            .iter()
+            .filter_map(|(s, o)| match o {
+                Outcome::Running(j) => Some((s.clone(), *j)),
+                _ => None,
+            })
+            .collect();
+        for (sid, job) in &running {
+            let Some(j) = scheduler.get(*job).await? else {
+                continue;
+            };
+            if !j["finished_at"].is_string() {
+                continue;
+            }
+            let state = j["state"].as_str().unwrap_or("failed").to_owned();
+            let allowed = stage_of(sid)["allow_failure"] == true;
+            let exit = j["error"]["data"]["details"]["exit_code"]
+                .as_i64()
+                .or_else(|| j["result"]["exit_code"].as_i64());
+            let outcome = match state.as_str() {
+                "succeeded" => Outcome::Succeeded,
+                "cancelled" => Outcome::Cancelled,
+                other => Outcome::Failed {
+                    allowed,
+                    state: other.to_owned(),
+                },
+            };
+            let (jid, st, at) = (*job, state.clone(), now());
+            shared
+                .database
+                .write(move |tx| {
+                    tx.execute(
+                        "UPDATE pipeline_jobs SET state = ?1, finished_at = ?2, exit_code = ?3 WHERE id = ?4",
+                        rusqlite::params![st, at, exit, jid.as_slice()],
+                    )
+                    .map(drop)
+                })
+                .await
+                .map_err(db_error)?;
+            ctx.log(Stream::System, Some(sid), &format!("{sid}: {state}"));
+            outcomes.insert(sid.clone(), outcome);
+        }
+        if ctx.token.reason().is_some() {
+            if outcomes.values().all(Outcome::finished) {
+                for sid in &order {
+                    outcomes.entry(sid.clone()).or_insert(Outcome::Cancelled);
+                }
+                break;
+            }
+            tokio::time::sleep(POLL).await;
+            continue;
+        }
+
+        // Stages whose dependencies have all finished.
+        let mut started = false;
+        for sid in &order {
+            if outcomes.contains_key(sid) {
+                continue;
+            }
+            let stage = stage_of(sid);
+            let deps = deps_of(&stage);
+            if !deps
+                .iter()
+                .all(|d| outcomes.get(d).is_some_and(Outcome::finished))
+            {
+                continue;
+            }
+            started = true;
+            let p = plan_of(sid);
+            if p["decision"] == "skipped" {
+                let r = p["reason"].as_str().unwrap_or("skipped").to_owned();
+                outcomes.insert(sid.clone(), Outcome::Skipped(r));
+                continue;
+            }
+            // when.status.
+            let status = stage["when"]["status"].as_str().unwrap_or("on_success");
+            let dep = |d: &String| outcomes.get(d).cloned();
+            let hard_failed = deps.iter().any(|d| {
+                matches!(
+                    dep(d),
+                    Some(Outcome::Failed { allowed: false, .. }) | Some(Outcome::Cancelled)
+                )
+            });
+            let blocked = deps.iter().find_map(|d| match dep(d) {
+                Some(Outcome::Skipped(_)) => Some(format!("{d} was skipped")),
+                Some(Outcome::NotRun(_)) => Some(format!("{d} wasn't run")),
+                _ => None,
+            });
+            let skip = match status {
+                "always" => None,
+                "on_failure" if hard_failed => None,
+                "on_failure" => Some("runs only when an earlier stage fails".to_owned()),
+                _ if hard_failed => Some("an earlier stage failed".to_owned()),
+                _ => blocked.map(|b| format!("{b}, so this stage isn't run")),
+            };
+            if let Some(r) = skip {
+                outcomes.insert(sid.clone(), Outcome::Skipped(r));
+                continue;
+            }
+            let kind = stage["type"].as_str().unwrap_or("");
+            if let Some((_, story)) = NOT_YET.iter().find(|(t, _)| *t == kind) {
+                outcomes.insert(
+                    sid.clone(),
+                    Outcome::NotRun(format!("{kind} stages run with {story}")),
+                );
+                continue;
+            }
+            // when.paths_changed.
+            if let Some(globs) = stage["when"]["paths_changed"].as_array() {
+                let globs: Vec<&str> = globs.iter().filter_map(Value::as_str).collect();
+                if let Some(r) = unchanged(shared, run, cli, repo, sid, &globs, &ctx.token).await? {
+                    outcomes.insert(sid.clone(), Outcome::Skipped(r));
+                    continue;
+                }
+            }
+            // A step job.
+            let step = crate::ipc::secret::uuid_v7_bytes().map_err(internal)?;
+            let mut input = Map::new();
+            input.insert("run_id".into(), json!(uuid_string(&ctx.id)));
+            input.insert("stage_id".into(), json!(sid));
+            let mut s = Submission::new(step, STEP_KIND, input);
+            s.project_id = Some(run.project);
+            s.parent_id = Some(ctx.id);
+            s.correlation_id = ctx.id;
+            s.retries =
+                u8::try_from(stage["retry"]["max"].as_u64().unwrap_or(0).min(3)).unwrap_or(0);
+            s.timeout = stage["timeout"]
+                .as_str()
+                .map(str::to_owned)
+                .or_else(|| defaults_timeout.clone())
+                .and_then(|t| super::parse_duration(&t))
+                .or(Some(STEP_TIME));
+            scheduler.submit(s).await?;
+            let (run_id, stage_id, stage_type, image, network, at) = (
+                ctx.id,
+                sid.clone(),
+                kind.to_owned(),
+                stage["image"]
+                    .as_str()
+                    .or(run.pipeline["defaults"]["image"].as_str())
+                    .map(str::to_owned),
+                stage["network"].as_str().map(str::to_owned),
+                now(),
+            );
+            shared
+                .database
+                .write(move |tx| {
+                    tx.execute(
+                        "INSERT INTO pipeline_jobs (id, run_id, stage_id, stage_type, image_ref, network, state, started_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'queued', ?7)",
+                        rusqlite::params![step.as_slice(), run_id.as_slice(), stage_id, stage_type, image, network, at],
+                    )
+                    .map(drop)
+                })
+                .await
+                .map_err(db_error)?;
+            ctx.log(Stream::System, Some(sid), &format!("{sid}: started"));
+            outcomes.insert(sid.clone(), Outcome::Running(step));
+        }
+        if !started && outcomes.values().all(Outcome::finished) {
+            // Anything left can't start (a dependency cycle the rules refuse).
+            for sid in &order {
+                outcomes
+                    .entry(sid.clone())
+                    .or_insert_with(|| Outcome::Skipped("its dependencies never finished".into()));
+            }
+            break;
+        }
+        if !started {
+            tokio::time::sleep(POLL).await;
+        }
+    }
+    Ok(order
+        .iter()
+        .map(|s| {
+            (
+                s.clone(),
+                outcomes.get(s).cloned().unwrap_or(Outcome::Cancelled),
+            )
+        })
+        .collect())
+}
+
+/// `when.paths_changed`: why the stage is skipped, when no file matching `globs` changed since
+/// the commit it last succeeded on in this project; `None` to run it.
+async fn unchanged(
+    shared: &Shared,
+    run: &RunContext,
+    cli: &crate::git::cli::GitCli,
+    repo: &Repo,
+    stage: &str,
+    globs: &[&str],
+    token: &CancelToken,
+) -> Result<Option<String>, RpcError> {
+    let (project, stage_id) = (run.project, stage.to_owned());
+    let last: Option<String> = shared
+        .database
+        .read(move |c| {
+            use rusqlite::OptionalExtension;
+            c.query_row(
+                "SELECT r.commit_sha FROM pipeline_jobs j JOIN pipeline_runs r ON r.id = j.run_id
+                 WHERE r.project_id = ?1 AND j.stage_id = ?2 AND j.state = 'succeeded'
+                 ORDER BY j.finished_at DESC LIMIT 1",
+                rusqlite::params![project.as_slice(), stage_id],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+        .await
+        .map_err(db_error)?;
+    let Some(last) = last.and_then(|l| Oid::new(&l).ok()) else {
+        return Ok(None);
+    };
+    let Ok(changed) = cli.changed_paths(repo, &last, &run.commit, token).await else {
+        // The old commit is gone (history rewritten): run it.
+        return Ok(None);
+    };
+    let prefix = if run.root.is_empty() {
+        String::new()
+    } else {
+        format!("{}/", run.root)
+    };
+    let hit = changed.iter().any(|p| {
+        let rel = p.strip_prefix(&prefix).unwrap_or(p);
+        globs.iter().any(|g| branch_matches(g, rel))
+    });
+    Ok((!hit).then(|| {
+        format!(
+            "no file matching {} changed since {}",
+            globs.join(", "),
+            &last.as_str()[..12]
+        )
+    }))
+}
+
+/// Runs `pipeline.step` jobs.
+pub struct StepRunner(pub Arc<Shared>);
+
+impl std::fmt::Debug for StepRunner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("StepRunner")
+    }
+}
+
+impl JobRunner for StepRunner {
+    fn kind(&self) -> &'static str {
+        STEP_KIND
+    }
+
+    fn resources(&self, _job: &Submission) -> Vec<Resource> {
+        vec![Resource::ContainerSteps]
+    }
+
+    fn timeout(&self) -> Duration {
+        STEP_TIME
+    }
+
+    fn run(&self, ctx: JobContext) -> JobFuture {
+        let shared = Arc::clone(&self.0);
+        Box::pin(async move { step(&shared, &ctx).await })
+    }
+}
+
+fn step_failed(stage: &Value, message: String, details: Value) -> RpcError {
+    let mut e = RpcError::veltrix("PIPELINE_STEP_FAILED", message, details);
+    if stage["retry"]["on"] == "failure" {
+        e.data["retryable"] = json!(true);
+    }
+    e
+}
+
+#[allow(clippy::too_many_lines)]
+async fn step(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
+    let run_id = ctx
+        .input
+        .get("run_id")
+        .and_then(Value::as_str)
+        .and_then(crate::ipc::secret::parse_uuid)
+        .ok_or_else(|| internal("a step needs its run"))?;
+    let stage_id = ctx
+        .input
+        .get("stage_id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let run = shared
+        .context(&run_id)
+        .ok_or_else(|| internal("the step's run isn't running"))?;
+    let stage = run.pipeline["stages"]
+        .as_array()
+        .and_then(|a| a.iter().find(|s| s["id"] == stage_id.as_str()))
+        .cloned()
+        .ok_or_else(|| internal(format!("the run has no stage {stage_id}")))?;
+    let (sid, step_id) = (stage_id.clone(), ctx.id);
+    let _ = shared
+        .database
+        .write(move |tx| {
+            tx.execute(
+                "UPDATE pipeline_jobs SET state = 'running' WHERE id = ?1",
+                [step_id.as_slice()],
+            )
+            .map(drop)
+        })
+        .await;
+    let kind = stage["type"].as_str().unwrap_or("");
+    let labels = Labels {
+        install: shared.install.clone(),
+        job: ctx.id,
+        run: Some(run_id),
+        project: Some(run.project),
+    };
+    let env = level2::Env {
+        docker: &run.docker,
+        host: &run.host,
+        tool: &run.tool,
+        endpoint: &run.endpoint,
+        worktrees: &shared.data.join("worktrees"),
+        derived: &shared.data.join("derived"),
+        platform: &run.platform,
+        dns: None,
+        labels: &labels,
+        token: &ctx.token,
+        out: ctx,
+    };
+    if kind == "compatibility_check" {
+        return compatibility(shared, ctx, &run, &stage, &env).await;
+    }
+    let Some(job) = JobType::of_stage(kind) else {
+        return Err(internal(format!("{kind} stages don't run in a container")));
+    };
+    let Some(image) = stage["image"]
+        .as_str()
+        .or(run.pipeline["defaults"]["image"].as_str())
+    else {
+        return Err(step_failed(
+            &stage,
+            format!("{sid} names no image, and the pipeline has no default image."),
+            json!({}),
+        ));
+    };
+    let _ = std::fs::create_dir_all(shared.data.join("derived"));
+    let resolved = level2::job_image(&env, &run.catalogue.images, &run.extensions, image).await?;
+    let user = profile::image_user(&run.docker, &resolved).await?;
+    let requested = stage["network"].as_str().and_then(NetworkKind::parse);
+    let p = profile::profile(job, requested, user.as_deref(), &run.host);
+    if let Some(n) = p.notice() {
+        ctx.log(Stream::System, Some(&sid), &n);
+    }
+    let commands = level2::strings(&stage["commands"]);
+    let stage_env = level2::env_map(&stage["env"]);
+    let mut vars: Vec<String> = stage_env.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    let managers = level2::managers(&commands);
+    let mut caches = Vec::new();
+    if !managers.is_empty() {
+        cache::ensure(
+            &run.docker,
+            &run.host,
+            &shared.install,
+            &run.project,
+            &managers,
+            &run.platform,
+            &ctx.token,
+        )
+        .await?;
+        let (mounts, cache_env) = cache::mounts(&run.project, &managers);
+        caches = mounts;
+        vars.extend(cache_env);
+    }
+    let workdir = {
+        let mut w = workspace::WORKSPACE.to_owned();
+        if !run.root.is_empty() {
+            w = format!("{w}/{}", run.root);
+        }
+        if let Some(d) = stage["workdir"].as_str() {
+            let d = super::clean(d);
+            if !d.is_empty() {
+                w = format!("{w}/{d}");
+            }
+        }
+        w
+    };
+    let spec = p.spec(
+        Job {
+            image: resolved.clone(),
+            cmd: vec![
+                "sh".into(),
+                "-c".into(),
+                format!("set -e\n{}", commands.join("\n")),
+            ],
+            env: vars,
+            workdir: Some(workdir),
+            workspace: run.prepared.mounts.clone(),
+            caches,
+            memory: None,
+            nano_cpus: None,
+            labels: labels.clone(),
+        },
+        &run.networks,
+        None,
+    );
+    // Pipeline-scope secrets the stage declares, then its services' throw-away credentials.
+    let declared = crate::secrets::declared(&stage["secrets"]);
+    let mut released = Vec::new();
+    if !declared.is_empty() {
+        let crate::vault::VaultState::Ready(vault) = &*shared.vault else {
+            return Err(RpcError::veltrix(
+                "VAULT_LOCKED",
+                "the stage needs secrets, and the vault can't be used",
+                json!({}),
+            ));
+        };
+        released = crate::secrets::release(
+            &shared.database,
+            vault,
+            &run.project,
+            &crate::secrets::Scope::Pipeline,
+            &declared,
+            &|n, v| ctx.protect(n, v),
+        )
+        .await?;
+    }
+    let requested_services = services::requested(&stage["services"]);
+    let plan = services::plan(
+        &requested_services,
+        Some(&run.catalogue.images),
+        &stage_env,
+        &|n, v| ctx.protect(n, v),
+    )?;
+    released.extend(plan.stage.iter().cloned());
+    let log = |l: &str| ctx.log(Stream::System, Some(&sid), l);
+    let started = if plan.services.is_empty() {
+        None
+    } else {
+        match services::start(
+            &run.docker,
+            &run.host,
+            &shared.data.join("worktrees"),
+            &plan,
+            &run.networks,
+            None,
+            &labels,
+            &run.platform,
+            &ctx.token,
+            &log,
+        )
+        .await
+        {
+            Ok(s) => Some(s),
+            Err(e) if e.data["code"] == "RUNTIME_SERVICE_UNHEALTHY" => {
+                return Err(step_failed(&stage, e.message, e.data["details"].clone()));
+            }
+            Err(e) => return Err(e),
+        }
+    };
+    let name = format!(
+        "veltrix-{}-step-{}",
+        uuid_string(&run_id),
+        uuid_string(&ctx.id)
+    );
+    let result = container::run_with_secrets(
+        &run.docker,
+        &spec,
+        &run.host,
+        &shared.data.join("worktrees"),
+        &name,
+        &released,
+        &ctx.token,
+        &|err, line| {
+            ctx.log(
+                if err { Stream::Stderr } else { Stream::Stdout },
+                Some(&sid),
+                line,
+            )
+        },
+    )
+    .await;
+    if let Some(s) = &started {
+        services::stop(&run.docker, s).await;
+    }
+    let (jid, digest) = (ctx.id, resolved);
+    let _ = shared
+        .database
+        .write(move |tx| {
+            tx.execute(
+                "UPDATE pipeline_jobs SET image_digest = ?1 WHERE id = ?2",
+                rusqlite::params![digest, jid.as_slice()],
+            )
+            .map(drop)
+        })
+        .await;
+    match result? {
+        Exit::Code(0) => Ok(json!({ "stage": sid, "exit_code": 0 })),
+        Exit::Code(c) => Err(step_failed(
+            &stage,
+            format!("{sid} exited with {c}."),
+            json!({ "stage": sid, "exit_code": c }),
+        )),
+        Exit::Cancelled(_) => Err(RpcError::veltrix(
+            "JOB_CANCELLED",
+            "the step was cancelled",
+            json!({}),
+        )),
+    }
+}
+
+/// A `compatibility_check` stage: Level 1 on the run's worktree, or Level 2 on a worktree of
+/// its own.
+async fn compatibility(
+    shared: &Shared,
+    ctx: &JobContext,
+    run: &RunContext,
+    stage: &Value,
+    env: &level2::Env<'_>,
+) -> Result<Value, RpcError> {
+    let sid = stage["id"].as_str().unwrap_or("compatibility");
+    let dir = if run.root.is_empty() {
+        run.worktree.clone()
+    } else {
+        run.worktree.join(&run.root)
+    };
+    let (project_json, dependencies, pipeline) = crate::compat::service::config(&dir)?;
+    let targets: BTreeMap<String, String> = stage["targets"]
+        .as_object()
+        .map(|o| {
+            o.iter()
+                .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                .collect()
+        })
+        .unwrap_or_default();
+    let today: String = crate::catalogue::now().chars().take(10).collect();
+    let previous = Vec::new();
+    let report = if stage["level"] == 2 {
+        let db = &shared.database;
+        let cli = shared.git.cli()?;
+        let row = crate::projects::get_one(db, run.project)
+            .await
+            .map_err(db_error)?
+            .unwrap_or(Value::Null);
+        let top = PathBuf::from(row["repository"].as_str().unwrap_or_default());
+        let (repo, _) = crate::git::trust::open(&cli, db, &top).await?;
+        let worktrees = Worktrees::new(&shared.data);
+        let own = worktrees
+            .create(&cli, &repo, &run.project, &ctx.id, &run.commit, &ctx.token)
+            .await
+            .map_err(|e| RpcError::veltrix(e.code(), e.to_string(), json!({})))?;
+        let commands = level2::strings(&stage["commands"]);
+        let labels = Labels {
+            install: shared.install.clone(),
+            job: ctx.id,
+            run: Some(ctx.id),
+            project: Some(run.project),
+        };
+        let own_env = level2::Env {
+            labels: &labels,
+            ..*env
+        };
+        let variables = BTreeMap::new();
+        let r = level2::Request {
+            worktree: &own,
+            commit: run.commit.as_str(),
+            project: &project_json,
+            dependencies: &dependencies,
+            pipeline: pipeline.as_ref(),
+            catalogue: &run.catalogue,
+            targets: &targets,
+            test_commands: (!commands.is_empty()).then_some(commands.as_slice()),
+            variables: &variables,
+            force: false,
+            previous: &previous,
+            production: false,
+            today: &today,
+            project_id: Some(run.project),
+        };
+        let out = level2::run_cached(
+            db,
+            run.project,
+            Some(ctx.id),
+            &own_env,
+            &r,
+            crate::catalogue::now,
+        )
+        .await;
+        let _ = worktrees
+            .finish(db, &cli, &repo, &run.project, &ctx.id)
+            .await;
+        out?.0
+    } else {
+        let (deps, _) = level2::retarget(&dependencies, &targets, &run.catalogue)?;
+        compat::level1(&compat::Inputs {
+            top: &run.worktree,
+            root: &dir,
+            dependencies: &deps,
+            catalogue: &run.catalogue,
+            targets: &compat::Targets::from_server_arches(&[]),
+            previous: &previous,
+            production: false,
+            today: &today,
+            framework: project_json["app"]["framework"].as_str(),
+            app_type: project_json["app"]["type"].as_str(),
+        })
+        .json()
+    };
+    let failed = report["summary"]["failed"].as_u64().unwrap_or(0);
+    for c in report["checks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["status"] != "passed")
+    {
+        ctx.log(
+            Stream::System,
+            Some(sid),
+            &format!(
+                "{} {}: {}",
+                c["id"].as_str().unwrap_or(""),
+                c["status"].as_str().unwrap_or(""),
+                c["message"].as_str().unwrap_or("")
+            ),
+        );
+    }
+    if failed > 0 {
+        return Err(step_failed(
+            stage,
+            format!("{sid}: {failed} compatibility check(s) failed."),
+            json!({ "stage": sid, "report": report }),
+        ));
+    }
+    Ok(json!({ "stage": sid, "report": report }))
+}
+
+#[cfg(test)]
+mod tests;

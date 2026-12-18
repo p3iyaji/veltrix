@@ -133,7 +133,7 @@ fn invalid(message: String) -> RpcError {
 
 /// A version change a target asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Change {
+pub(crate) struct Change {
     /// `php`, `node`, or a service engine.
     what: String,
     from: String,
@@ -141,7 +141,7 @@ struct Change {
 }
 
 /// `dependencies` with `targets` applied, and the changes made.
-fn retarget(
+pub(crate) fn retarget(
     dependencies: &Value,
     targets: &BTreeMap<String, String>,
     catalogue: &Catalogue,
@@ -271,7 +271,7 @@ struct Stage {
     dependency_dirs: Vec<String>,
 }
 
-fn strings(v: &Value) -> Vec<String> {
+pub(crate) fn strings(v: &Value) -> Vec<String> {
     v.as_array()
         .into_iter()
         .flatten()
@@ -279,7 +279,7 @@ fn strings(v: &Value) -> Vec<String> {
         .collect()
 }
 
-fn env_map(v: &Value) -> BTreeMap<String, String> {
+pub(crate) fn env_map(v: &Value) -> BTreeMap<String, String> {
     v.as_object()
         .into_iter()
         .flatten()
@@ -474,7 +474,7 @@ fn fallback_static(installs: &[&Stage], root: &Path) -> Option<(Stage, &'static 
 const TSC: &str = "test -x node_modules/.bin/tsc || { echo 'TypeScript is not installed'; exit 3; }\nnode_modules/.bin/tsc --noEmit";
 
 /// Package managers a stage's commands use, for the caches.
-fn managers(commands: &[String]) -> Vec<cache::Manager> {
+pub(crate) fn managers(commands: &[String]) -> Vec<cache::Manager> {
     let text = commands.join("\n");
     cache::Manager::ALL
         .into_iter()
@@ -490,13 +490,13 @@ struct Ran {
 }
 
 /// A bounded tail of output lines, shared with the output callback.
-struct Lines(Mutex<Vec<String>>);
+pub(crate) struct Lines(Mutex<Vec<String>>);
 
 impl Lines {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self(Mutex::new(Vec::new()))
     }
-    fn push(&self, line: &str) {
+    pub(crate) fn push(&self, line: &str) {
         if let Ok(mut v) = self.0.lock() {
             v.push(line.to_owned());
             if v.len() > TAIL {
@@ -504,7 +504,7 @@ impl Lines {
             }
         }
     }
-    fn take(&self) -> Vec<String> {
+    pub(crate) fn take(&self) -> Vec<String> {
         self.0
             .lock()
             .map(|mut v| std::mem::take(&mut *v))
@@ -520,7 +520,24 @@ async fn stage_image(
     deps: &Value,
     image: &str,
 ) -> Result<String, RpcError> {
-    let images = &r.catalogue.images;
+    job_image(
+        env,
+        &r.catalogue.images,
+        &strings(&deps["php_extensions"]),
+        image,
+    )
+    .await
+}
+
+/// The image a job runs in: the derived job image for the catalogue's PHP CLI images (with
+/// `extensions`) and Node.js images, else the catalogue image (pulled and verified) or a pinned
+/// reference. Shared with the pipeline's steps (E20-02).
+pub(crate) async fn job_image(
+    env: &Env<'_>,
+    images: &Value,
+    extensions: &[String],
+    image: &str,
+) -> Result<String, RpcError> {
     if let Some(rest) = image.strip_prefix("catalogue:php-")
         && let Some(version) = rest.strip_suffix("-cli")
     {
@@ -533,7 +550,7 @@ async fn stage_image(
             base: need(image)?,
             installer: need("catalogue:php-extension-installer-2")?,
             composer: need("catalogue:composer-2")?,
-            extensions: strings(&deps["php_extensions"]),
+            extensions: extensions.to_vec(),
         };
         let ensured = derived::ensure(
             env.docker,

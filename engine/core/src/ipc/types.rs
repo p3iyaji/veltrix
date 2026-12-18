@@ -3959,6 +3959,10 @@ pub enum KnownErrorCode {
     LockLost,
     #[serde(rename = "LOCK_STALE")]
     LockStale,
+    #[serde(rename = "PIPELINE_RUN_FAILED")]
+    PipelineRunFailed,
+    #[serde(rename = "PIPELINE_STEP_FAILED")]
+    PipelineStepFailed,
     #[serde(rename = "PROJECT_ARCHIVED")]
     ProjectArchived,
     #[serde(rename = "PROJECT_EXISTS")]
@@ -4133,6 +4137,8 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::LockHeld => f.write_str("LOCK_HELD"),
             Self::LockLost => f.write_str("LOCK_LOST"),
             Self::LockStale => f.write_str("LOCK_STALE"),
+            Self::PipelineRunFailed => f.write_str("PIPELINE_RUN_FAILED"),
+            Self::PipelineStepFailed => f.write_str("PIPELINE_STEP_FAILED"),
             Self::ProjectArchived => f.write_str("PROJECT_ARCHIVED"),
             Self::ProjectExists => f.write_str("PROJECT_EXISTS"),
             Self::ProjectFolderNotFound => f.write_str("PROJECT_FOLDER_NOT_FOUND"),
@@ -4260,6 +4266,8 @@ impl ::std::str::FromStr for KnownErrorCode {
             "LOCK_HELD" => Ok(Self::LockHeld),
             "LOCK_LOST" => Ok(Self::LockLost),
             "LOCK_STALE" => Ok(Self::LockStale),
+            "PIPELINE_RUN_FAILED" => Ok(Self::PipelineRunFailed),
+            "PIPELINE_STEP_FAILED" => Ok(Self::PipelineStepFailed),
             "PROJECT_ARCHIVED" => Ok(Self::ProjectArchived),
             "PROJECT_EXISTS" => Ok(Self::ProjectExists),
             "PROJECT_FOLDER_NOT_FOUND" => Ok(Self::ProjectFolderNotFound),
@@ -4997,6 +5005,75 @@ impl ::std::convert::TryFrom<::std::string::String> for PipelinePlanResultStages
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[doc = "pipeline.run.start: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunStartInput {
+    #[serde(rename = "ref", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ref_: ::std::option::Option<PipelineRunStartInputRef>,
+}
+#[doc = "`PipelineRunStartInputRef`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineRunStartInputRef(::std::string::String);
+impl ::std::ops::Deref for PipelineRunStartInputRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineRunStartInputRef> for ::std::string::String {
+    fn from(value: PipelineRunStartInputRef) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineRunStartInputRef {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineRunStartInputRef {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 255usize {
+            return Err("longer than 255 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineRunStartInputRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineRunStartInputRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "pipeline.run.start: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunStartResult {
+    pub job_id: Uuid,
+    pub number: ::std::num::NonZeroU64,
+    pub run_id: Uuid,
+    pub state: JobState,
+    pub stream: ::std::string::String,
 }
 #[doc = "A project (FR-01; E11-02): a folder in a Git repository, in a workspace."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

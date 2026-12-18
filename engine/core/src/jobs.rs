@@ -1214,7 +1214,7 @@ impl Scheduler {
         let to = |s: &str| Some(s.to_owned());
 
         for id in self
-            .ids("SELECT id FROM jobs WHERE state IN ('preparing', 'running', 'cancelling') ORDER BY id")
+            .ids("SELECT id FROM jobs WHERE state IN ('preparing', 'running', 'waiting_approval', 'cancelling') ORDER BY id")
             .await?
         {
             self.machines
@@ -1226,7 +1226,7 @@ impl Scheduler {
             }
         }
         for id in self
-            .ids("SELECT id FROM pipeline_runs WHERE state IN ('preparing', 'running', 'cancelling') ORDER BY id")
+            .ids("SELECT id FROM pipeline_runs WHERE state IN ('preparing', 'running', 'waiting_approval', 'cancelling') ORDER BY id")
             .await?
         {
             self.machines
