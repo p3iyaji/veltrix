@@ -842,6 +842,18 @@ async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
             })
             .await
             .map_err(container::runtime_error)?;
+        // On native Linux the helper runs as the user: the new volume must be theirs.
+        if let (true, Some(owner)) = (host.native_linux, host.uid_gid) {
+            cache::chown(
+                &docker,
+                &shared.install,
+                &artefacts,
+                owner,
+                &platform,
+                &ctx.token,
+            )
+            .await?;
+        }
         let log = |l: &str| ctx.log(Stream::System, Some("prepare"), l);
         crate::runtime::image::ensure(
             &docker,
