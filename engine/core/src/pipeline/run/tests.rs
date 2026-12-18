@@ -265,7 +265,10 @@ async fn runs_are_held_for_review_and_released_by_approval() {
     let id = crate::ipc::secret::parse_uuid(r["run_id"].as_str().unwrap()).unwrap();
     let mut held = false;
     for _ in 0..100 {
-        if run_state(&f.db, id).await == "waiting_approval" {
+        // The run's row moves first, then its job.
+        if run_state(&f.db, id).await == "waiting_approval"
+            && f.jobs.get(id).await.unwrap().unwrap()["state"] == "waiting_approval"
+        {
             held = true;
             break;
         }
