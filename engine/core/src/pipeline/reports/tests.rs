@@ -142,3 +142,17 @@ fn durations_and_numbers() {
     assert_eq!(duration_text(3_720_000), "1h02m");
     assert_eq!(thousands(1_234_567), "1,234,567");
 }
+
+/// Found by the junit_report fuzz target: huge totals saturate instead of overflowing.
+#[test]
+fn huge_totals_saturate() {
+    let x = r#"<testsuite><testcase name="a" time="1e300" assertions="18446744073709551615"/><testcase name="b" time="1e300" assertions="5"/></testsuite>"#;
+    let j = junit(x.as_bytes()).unwrap();
+    assert_eq!(j.tests, 2);
+    let _ = j.text();
+
+    let lcov = "SF:a\nLF:18446744073709551615\nLH:18446744073709551615\nBRF:18446744073709551615\nBRH:1\nend_of_record\nSF:b\nLF:5\nLH:5\nBRF:5\nBRH:5\nend_of_record\n";
+    let c = coverage(lcov.as_bytes()).unwrap();
+    assert_eq!(c.lines_total, u64::MAX);
+    let _ = c.text();
+}

@@ -79,7 +79,10 @@ impl Junit {
     pub fn text(&self) -> String {
         let mut parts = vec![
             format!("{} passed", thousands(self.passed)),
-            format!("{} failed", thousands(self.failures + self.errors)),
+            format!(
+                "{} failed",
+                thousands(self.failures.saturating_add(self.errors))
+            ),
         ];
         if self.skipped > 0 {
             parts.push(format!("{} skipped", thousands(self.skipped)));
@@ -273,10 +276,10 @@ pub fn junit(bytes: &[u8]) -> Result<Junit, String> {
                 }
                 "testcase" => {
                     if let Some(t) = seconds(&e, "time") {
-                        case_time = Some(case_time.unwrap_or(0) + t);
+                        case_time = Some(case_time.unwrap_or(0).saturating_add(t));
                     }
                     if let Some(a) = number(&e, "assertions") {
-                        assertions = Some(assertions.unwrap_or(0) + a);
+                        assertions = Some(assertions.unwrap_or(0).saturating_add(a));
                     }
                     let c = Case {
                         name: attr(&e, "name").unwrap_or_default(),
@@ -461,15 +464,15 @@ fn lcov(bytes: &[u8]) -> Result<Coverage, String> {
                 .and_then(|v| v.trim().parse::<u64>().ok())
         };
         if let Some(n) = num("LF:") {
-            c.lines_total += n;
+            c.lines_total = c.lines_total.saturating_add(n);
             any = true;
         } else if let Some(n) = num("LH:") {
-            c.lines_covered += n;
+            c.lines_covered = c.lines_covered.saturating_add(n);
         } else if let Some(n) = num("BRF:") {
-            bf += n;
+            bf = bf.saturating_add(n);
             branches = true;
         } else if let Some(n) = num("BRH:") {
-            bh += n;
+            bh = bh.saturating_add(n);
         }
     }
     if !any {
