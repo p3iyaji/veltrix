@@ -337,6 +337,17 @@ async fn the_sweep_keeps_only_what_runs_need() {
     ] {
         s.create(r, &one).await.unwrap();
     }
+    // A run's workspace copies live with it (E20-03).
+    let copy_kept = s
+        .worktrees
+        .path(&PROJECT, &running)
+        .with_file_name(format!("{}.ws-0", uuid_string(&running)));
+    let copy_gone = s
+        .worktrees
+        .path(&PROJECT, &done)
+        .with_file_name(format!("{}.ws-1", uuid_string(&done)));
+    std::fs::create_dir_all(copy_kept.join("src")).unwrap();
+    std::fs::create_dir_all(copy_gone.join("src")).unwrap();
     // Stray entries: a non-UUID folder in the project, a folder for an unknown project.
     let project_dir = s.worktrees.path(&PROJECT, &running);
     let project_dir = project_dir.parent().unwrap();
@@ -348,8 +359,8 @@ async fn the_sweep_keeps_only_what_runs_need() {
     assert_eq!(
         swept,
         Swept {
-            removed: 6,
-            kept: 4
+            removed: 7,
+            kept: 5
         }
     );
     for (r, kept) in [
@@ -371,6 +382,10 @@ async fn the_sweep_keeps_only_what_runs_need() {
     }
     assert!(!project_dir.join("junk").exists());
     assert!(
+        copy_kept.exists() && !copy_gone.exists(),
+        "workspace copies follow their run"
+    );
+    assert!(
         !unknown.parent().unwrap().exists(),
         "empty project folders go"
     );
@@ -391,7 +406,7 @@ async fn the_sweep_keeps_only_what_runs_need() {
     assert_eq!(
         swept,
         Swept {
-            removed: 4,
+            removed: 5,
             kept: 0
         }
     );

@@ -236,7 +236,7 @@ async fn approve_current(f: &Fixture) {
     let review = crate::config::sensitive::review(&f.db, PROJECT, &status)
         .await
         .unwrap()
-        .unwrap();
+        .unwrap_or_else(|| panic!("not valid: {:#?}", status.findings));
     crate::config::sensitive::approve(&f.db, PROJECT, &review, None, now())
         .await
         .unwrap();
@@ -462,4 +462,145 @@ async fn a_real_run_executes_the_dag() {
             None::<bollard::query_parameters::RemoveVolumeOptions>,
         )
         .await;
+}
+
+/// Artefacts on a real runtime (E20-03): per-producer workspaces, inherited ones without
+/// `consumes`, a clean checkout with only a named artefact restored, and a static build
+/// archived with its digest.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_real_run_passes_artefacts() {
+    let detected = crate::test_support::test_runtime().await;
+    let Some((i, docker)) = detected.selected.clone() else {
+        eprintln!("no container runtime: skipped");
+        return;
+    };
+    let Some(info) = detected.reports[i].info.clone() else {
+        return;
+    };
+    if info.os != "linux"
+        || Tool::find(&info.product, &detected.reports[i].candidate.url)
+            .await
+            .is_none()
+    {
+        eprintln!("no Linux runtime with a build CLI: skipped");
+        return;
+    }
+    let tmp = TempDir::new("run-artefacts-catalogue");
+    let cat_dir = tmp.path().join("catalogue");
+    copy(&bundle(), &cat_dir);
+    let real = crate::compat::level2::tests::real_bundle();
+    std::fs::write(cat_dir.join("images.json"), real.images.to_string()).unwrap();
+    let runtime = Arc::new(RuntimeState::new());
+    runtime.set(detected.clone());
+    let f = fixture("run-artefacts", &cat_dir, runtime, |r| {
+        crate::compat::level2::tests::node_app(r, &real, 0)
+    })
+    .await;
+    let p = json!({ "schema_version": 1, "name": "Artefacts", "defaults": { "image": "catalogue:node-24" }, "stages": [
+        { "id": "install", "type": "dependency_install", "commands": ["echo yes > installed"],
+          "artifacts": { "produces": ["workspace"] } },
+        { "id": "assets", "type": "custom", "depends_on": ["install"], "commands": [
+            "test -f installed", "mkdir -p dist", "echo hello > dist/index.html", "echo yes > assets-marker"
+          ], "artifacts": { "consumes": ["workspace"], "produces": ["workspace", { "name": "site", "path": "dist" }] } },
+        { "id": "tests", "type": "test", "depends_on": ["assets"], "commands": [
+            "test -f installed", "test -f assets-marker", "echo yes > tests-wrote"
+          ], "artifacts": { "consumes": ["workspace"] } },
+        { "id": "lint", "type": "custom", "depends_on": ["install"], "commands": [
+            "test -f installed", "test ! -e assets-marker", "test ! -e tests-wrote"
+          ] },
+        { "id": "fresh", "type": "custom", "depends_on": ["assets"], "commands": [
+            "test -f dist/index.html", "test ! -e installed", "test ! -e assets-marker"
+          ], "artifacts": { "consumes": ["site"] } },
+        { "id": "site", "type": "static_build", "depends_on": ["assets"], "output": "dist",
+          "commands": ["test -f dist/index.html"], "artifacts": { "consumes": ["workspace"] } }
+    ] });
+    std::fs::write(
+        f.repo.join(".veltrix/pipeline.json"),
+        serde_json::to_string_pretty(&p).unwrap(),
+    )
+    .unwrap();
+    // A static build needs a static app (P016).
+    let pj = f.repo.join(".veltrix/project.json");
+    let mut project: Value = serde_json::from_slice(&std::fs::read(&pj).unwrap()).unwrap();
+    project["app"] = json!({ "language": "node", "framework": "vite-static", "type": "static" });
+    project["build"] = json!({ "script": "build", "static_output": "dist" });
+    project["processes"] = json!({});
+    if let Some(o) = project.as_object_mut() {
+        o.remove("migrations");
+    }
+    std::fs::write(&pj, serde_json::to_string_pretty(&project).unwrap()).unwrap();
+    // …and static environments.
+    std::fs::remove_dir_all(f.repo.join(".veltrix/environments")).unwrap();
+    copy(
+        &examples().with_file_name("vite-spa").join("environments"),
+        &f.repo.join(".veltrix/environments"),
+    );
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(&f.cli, &f.repo, &["commit", "-q", "-m", "artefacts"]).await;
+    crate::runtime::check::store(
+        &f.db,
+        json!({
+            "runtime": { "product": info.product, "version": info.version, "api_version": info.api_version },
+            "capabilities": [{ "id": "dns_isolation", "status": "passed" }],
+        }),
+    )
+    .await
+    .unwrap();
+    approve_current(&f).await;
+
+    let r = start(&f.shared, PROJECT, None, None).await.unwrap();
+    let id = crate::ipc::secret::parse_uuid(r["run_id"].as_str().unwrap()).unwrap();
+    let job = finished(&f.jobs, id).await;
+    assert_eq!(job["state"], "succeeded", "{job:#}");
+    let states: Vec<(String, String)> = job["result"]["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["id"].as_str().unwrap().to_owned(),
+                s["state"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert!(states.iter().all(|(_, st)| st == "succeeded"), "{states:?}");
+    assert_eq!(job["result"]["incomplete"], json!([]));
+    // The static build's archive is in the artefact store.
+    let site: Value =
+        f.db.read(move |c| {
+            c.query_row(
+                "SELECT j.id FROM pipeline_jobs j WHERE j.run_id = ?1 AND j.stage_id = 'site'",
+                [id.as_slice()],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+        })
+        .await
+        .map(|v| json!(v))
+        .unwrap();
+    let step = <[u8; 16]>::try_from(serde_json::from_value::<Vec<u8>>(site).unwrap()).unwrap();
+    let step_job = f.jobs.get(step).await.unwrap().unwrap();
+    let digest = step_job["result"]["archive"]["digest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(digest.starts_with("sha256:"), "{step_job:#}");
+    assert_eq!(step_job["result"]["archive"]["files"], 1);
+    let hex = digest.trim_start_matches("sha256:");
+    assert!(f.shared.data.join("artefacts/sha256").join(hex).exists());
+    // The workspace copies are gone, and so is everything on the runtime.
+    let project_dir = f.shared.data.join("worktrees").join(uuid_string(&PROJECT));
+    let left: Vec<_> = std::fs::read_dir(&project_dir)
+        .map(|d| d.flatten().map(|e| e.file_name()).collect())
+        .unwrap_or_default();
+    assert!(left.is_empty(), "{left:?}");
+    let vols = docker
+        .list_volumes(Some(bollard::query_parameters::ListVolumesOptions {
+            filters: Some(std::collections::HashMap::from([(
+                "label".to_owned(),
+                vec![format!("dev.veltrix.run={}", uuid_string(&id))],
+            )])),
+        }))
+        .await
+        .unwrap();
+    assert!(vols.volumes.unwrap_or_default().is_empty());
 }
