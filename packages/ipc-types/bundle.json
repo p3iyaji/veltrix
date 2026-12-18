@@ -3402,6 +3402,14 @@
               "type": "string"
             }
           }
+        },
+        "concurrency": {
+          "enum": [
+            "queue",
+            "cancel_previous",
+            "skip"
+          ],
+          "description": "What a run started while another is active does (Config Spec §5.4)."
         }
       },
       "required": [
@@ -3414,7 +3422,8 @@
         "gate",
         "pipeline_name",
         "stages",
-        "layers"
+        "layers",
+        "concurrency"
       ],
       "description": "pipeline.plan: result."
     },
@@ -3439,17 +3448,66 @@
           "$ref": "#/$defs/Uuid"
         },
         "run_id": {
-          "$ref": "#/$defs/Uuid"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null when skipped."
         },
         "number": {
-          "type": "integer",
-          "minimum": 1
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "state": {
           "$ref": "#/$defs/JobState"
         },
         "stream": {
           "type": "string"
+        },
+        "skipped": {
+          "type": "boolean"
+        },
+        "active_run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The run that made this one skip."
+        },
+        "cancelled": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "run_id": {
+                "$ref": "#/$defs/Uuid"
+              },
+              "number": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "run_id",
+              "number"
+            ]
+          },
+          "description": "Runs cancelled by cancel_previous."
         }
       },
       "required": [
@@ -3457,7 +3515,10 @@
         "run_id",
         "number",
         "state",
-        "stream"
+        "stream",
+        "skipped",
+        "active_run",
+        "cancelled"
       ]
     },
     "Project": {

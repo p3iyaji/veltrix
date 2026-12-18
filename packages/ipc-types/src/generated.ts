@@ -1620,6 +1620,10 @@ export interface PipelinePlanResult {
     allow_failure: boolean;
   }[];
   layers: string[][];
+  /**
+   * What a run started while another is active does (Config Spec §5.4).
+   */
+  concurrency: "queue" | "cancel_previous" | "skip";
 }
 /**
  * A security-sensitive configuration change (Engine Spec §6.5).
@@ -1664,10 +1668,25 @@ export interface PipelineRunStartInput {
  */
 export interface PipelineRunStartResult {
   job_id: Uuid;
-  run_id: Uuid;
-  number: number;
+  /**
+   * null when skipped.
+   */
+  run_id: Uuid | null;
+  number: number | null;
   state: JobState;
   stream: string;
+  skipped: boolean;
+  /**
+   * The run that made this one skip.
+   */
+  active_run: Uuid | null;
+  /**
+   * Runs cancelled by cancel_previous.
+   */
+  cancelled: {
+    run_id: Uuid;
+    number: number;
+  }[];
 }
 /**
  * A project (FR-01; E11-02): a folder in a Git repository, in a workspace.

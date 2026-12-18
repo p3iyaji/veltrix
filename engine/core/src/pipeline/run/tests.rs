@@ -604,3 +604,141 @@ async fn a_real_run_passes_artefacts() {
         .unwrap();
     assert!(vols.volumes.unwrap_or_default().is_empty());
 }
+
+async fn commit_pipeline(f: &Fixture, concurrency: Option<&str>) {
+    let mut p = pipeline(0);
+    if let Some(c) = concurrency {
+        p["concurrency"] = json!(c);
+    }
+    std::fs::write(
+        f.repo.join(".veltrix/pipeline.json"),
+        serde_json::to_string_pretty(&p).unwrap(),
+    )
+    .unwrap();
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(
+        &f.cli,
+        &f.repo,
+        &[
+            "commit",
+            "-q",
+            "-m",
+            leak(&format!("concurrency {concurrency:?}")),
+        ],
+    )
+    .await;
+}
+
+async fn wait_run(db: &Database, id: [u8; 16], state: &str) {
+    for _ in 0..200 {
+        if run_state(db, id).await == state {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("run never reached {state}: {}", run_state(db, id).await);
+}
+
+fn run_id(r: &Value) -> [u8; 16] {
+    crate::ipc::secret::parse_uuid(r["run_id"].as_str().unwrap()).unwrap()
+}
+
+/// Concurrency (E20-04), with a run held for approval as the active one: `queue` waits,
+/// `skip` records a skipped job, `cancel_previous` cancels every active run.
+#[tokio::test(flavor = "multi_thread")]
+async fn concurrency_queues_skips_or_cancels() {
+    let f = fixture(
+        "run-concurrency",
+        &bundle(),
+        Arc::new(RuntimeState::new()),
+        |r| {
+            std::fs::create_dir_all(r).unwrap();
+            std::fs::write(
+                r.join("package.json"),
+                r#"{ "engines": { "node": ">=20 <25" } }"#,
+            )
+            .unwrap();
+        },
+    )
+    .await;
+    // Run 1: held for the first review.
+    let first = start(&f.shared, PROJECT, None, None).await.unwrap();
+    assert_eq!(
+        (first["skipped"].as_bool(), first["cancelled"].clone()),
+        (Some(false), json!([]))
+    );
+    let one = run_id(&first);
+    wait_run(&f.db, one, "waiting_approval").await;
+
+    // queue (the default): run 2 waits its turn.
+    let second = start(&f.shared, PROJECT, None, None).await.unwrap();
+    let two = run_id(&second);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(run_state(&f.db, two).await, "queued");
+
+    // skip: a skipped job, no run.
+    commit_pipeline(&f, Some("skip")).await;
+    let skipped = start(&f.shared, PROJECT, None, None).await.unwrap();
+    assert!(
+        crate::validate::validate_ipc("PipelineRunStartResult", &skipped).is_empty(),
+        "{:?}",
+        crate::validate::validate_ipc("PipelineRunStartResult", &skipped)
+    );
+    assert_eq!(
+        (skipped["state"].as_str(), skipped["skipped"].as_bool()),
+        (Some("skipped"), Some(true))
+    );
+    assert_eq!(skipped["run_id"], Value::Null);
+    assert_eq!(skipped["active_run"], first["run_id"]);
+    let job_id = crate::ipc::secret::parse_uuid(skipped["job_id"].as_str().unwrap()).unwrap();
+    let job = f.jobs.get(job_id).await.unwrap().unwrap();
+    assert_eq!(job["state"], "skipped");
+    assert_eq!(job["result"]["active_run"], first["run_id"]);
+    let rows: i64 =
+        f.db.read(move |c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM pipeline_runs WHERE id = ?1",
+                [job_id.as_slice()],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(rows, 0);
+
+    // cancel_previous: runs 1 (held) and 2 (queued) go, with the reason recorded.
+    commit_pipeline(&f, Some("cancel_previous")).await;
+    let third = start(&f.shared, PROJECT, None, None).await.unwrap();
+    let cancelled: Vec<i64> = third["cancelled"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["number"].as_i64().unwrap())
+        .collect();
+    assert_eq!(cancelled, [1, 2]);
+    assert_eq!(third["number"], 3);
+    for id in [one, two] {
+        wait_run(&f.db, id, "cancelled").await;
+        let reason: Option<String> = f
+            .db
+            .read(move |c| {
+                c.query_row(
+                    "SELECT reason FROM state_transitions WHERE entity_type = 'pipeline_run' AND entity_id = ?1 AND to_state = 'cancelled'",
+                    [id.as_slice()],
+                    |r| r.get(0),
+                )
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            reason.as_deref(),
+            Some("replaced by a newer run (concurrency: cancel_previous)")
+        );
+        assert_eq!(finished(&f.jobs, id).await["state"], "cancelled");
+    }
+    // Run 3 goes on (held for its own review).
+    let three = run_id(&third);
+    wait_run(&f.db, three, "waiting_approval").await;
+    f.jobs.cancel(three, three).await.unwrap();
+    wait_run(&f.db, three, "cancelled").await;
+}

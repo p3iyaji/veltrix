@@ -4865,6 +4865,8 @@ pub struct PipelinePlanResult {
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub branch: ::std::option::Option<::std::string::String>,
     pub commit: ::std::string::String,
+    #[doc = "What a run started while another is active does (Config Spec §5.4)."]
+    pub concurrency: PipelinePlanResultConcurrency,
     pub config_hash: ::std::string::String,
     pub findings: ::std::vec::Vec<ConfigFinding>,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -4875,6 +4877,61 @@ pub struct PipelinePlanResult {
     pub stages: ::std::vec::Vec<PipelinePlanResultStagesItem>,
     pub trigger: ::std::string::String,
     pub valid: bool,
+}
+#[doc = "What a run started while another is active does (Config Spec §5.4)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PipelinePlanResultConcurrency {
+    #[serde(rename = "queue")]
+    Queue,
+    #[serde(rename = "cancel_previous")]
+    CancelPrevious,
+    #[serde(rename = "skip")]
+    Skip,
+}
+impl ::std::fmt::Display for PipelinePlanResultConcurrency {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Queue => f.write_str("queue"),
+            Self::CancelPrevious => f.write_str("cancel_previous"),
+            Self::Skip => f.write_str("skip"),
+        }
+    }
+}
+impl ::std::str::FromStr for PipelinePlanResultConcurrency {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "queue" => Ok(Self::Queue),
+            "cancel_previous" => Ok(Self::CancelPrevious),
+            "skip" => Ok(Self::Skip),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelinePlanResultConcurrency {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelinePlanResultConcurrency {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "`PipelinePlanResultGate`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -5069,11 +5126,27 @@ impl<'de> ::serde::Deserialize<'de> for PipelineRunStartInputRef {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct PipelineRunStartResult {
+    #[doc = "The run that made this one skip."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub active_run: ::std::option::Option<Uuid>,
+    #[doc = "Runs cancelled by cancel_previous."]
+    pub cancelled: ::std::vec::Vec<PipelineRunStartResultCancelledItem>,
     pub job_id: Uuid,
-    pub number: ::std::num::NonZeroU64,
-    pub run_id: Uuid,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub number: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "null when skipped."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub run_id: ::std::option::Option<Uuid>,
+    pub skipped: bool,
     pub state: JobState,
     pub stream: ::std::string::String,
+}
+#[doc = "`PipelineRunStartResultCancelledItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunStartResultCancelledItem {
+    pub number: i64,
+    pub run_id: Uuid,
 }
 #[doc = "A project (FR-01; E11-02): a folder in a Git repository, in a workspace."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

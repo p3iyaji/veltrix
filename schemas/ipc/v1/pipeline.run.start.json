@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.run.start.json",
   "title": "pipeline.run.start",
-  "description": "Starts a manual run of the pipeline of the project in meta.project_id (required) at a ref (a branch, tag, commit ID, or HEAD by default): the pipeline.run job and its pipeline_runs row, numbered per project (Engine Spec §6.4, §7.1; E20-02, owner decisions 2026-12-18). The configuration at the commit must be valid (VALIDATION_CONFIG_INVALID, with the findings); sensitive changes hold the run in waiting_approval until project.config.approve approves that hash. Stages run as pipeline.step jobs under it; follow run/<id> and job/<id>.",
+  "description": "Starts a manual run of the pipeline of the project in meta.project_id (required) at a ref (a branch, tag, commit ID, or HEAD by default): the pipeline.run job and its pipeline_runs row, numbered per project (Engine Spec §6.4, §7.1; E20-02, owner decisions 2026-12-18). The configuration at the commit must be valid (VALIDATION_CONFIG_INVALID, with the findings); sensitive changes hold the run in waiting_approval until project.config.approve approves that hash. Stages run as pipeline.step jobs under it; follow run/<id> and job/<id>. Concurrency (E20-04): with `skip` and an active run, the run's job is recorded as skipped (no run, no number) and named active_run; with `cancel_previous`, every active run (queued, running or waiting for approval) is cancelled first and listed in cancelled; `queue` (the default) waits its turn.",
   "since": "1.0",
   "class": "local-exec",
   "job": true,
@@ -32,17 +32,66 @@
           "$ref": "common.json#/$defs/Uuid"
         },
         "run_id": {
-          "$ref": "common.json#/$defs/Uuid"
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null when skipped."
         },
         "number": {
-          "type": "integer",
-          "minimum": 1
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "state": {
           "$ref": "common.json#/$defs/JobState"
         },
         "stream": {
           "type": "string"
+        },
+        "skipped": {
+          "type": "boolean"
+        },
+        "active_run": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The run that made this one skip."
+        },
+        "cancelled": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "run_id": {
+                "$ref": "common.json#/$defs/Uuid"
+              },
+              "number": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "run_id",
+              "number"
+            ]
+          },
+          "description": "Runs cancelled by cancel_previous."
         }
       },
       "required": [
@@ -50,7 +99,10 @@
         "run_id",
         "number",
         "state",
-        "stream"
+        "stream",
+        "skipped",
+        "active_run",
+        "cancelled"
       ]
     }
   }
