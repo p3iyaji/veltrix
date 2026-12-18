@@ -287,6 +287,10 @@ async fn serve(
         // Pipeline runs and their steps (E20-02).
         Arc::new(crate::pipeline::run::RunRunner(Arc::clone(&pipelines))),
         Arc::new(crate::pipeline::run::StepRunner(Arc::clone(&pipelines))),
+        // Approval gates (E20-06).
+        Arc::new(crate::pipeline::run::gate::GateRunner(Arc::clone(
+            &pipelines,
+        ))),
         // Compatibility Level 2 (E19-04).
         Arc::new(crate::compat::service::Level2Runner {
             database: Arc::clone(&database),

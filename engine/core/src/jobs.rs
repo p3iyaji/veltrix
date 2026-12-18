@@ -346,6 +346,78 @@ struct Stored {
 
 struct Running {
     token: CancelToken,
+    /// Its time limit, once it has started.
+    clock: Option<Arc<Clock>>,
+}
+
+/// A running job's time limit (§6.3), which stops while the job waits for approval
+/// ([`Scheduler::wait_for_approval`]): waiting for a person never uses up a job's time.
+#[derive(Debug)]
+struct Clock {
+    state: Mutex<ClockState>,
+    changed: tokio::sync::Notify,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ClockState {
+    deadline: Instant,
+    /// The deadline as wall-clock milliseconds, for `jobs.timeout_at`.
+    deadline_ms: u64,
+    paused_at: Option<Instant>,
+}
+
+impl Clock {
+    fn state(&self) -> std::sync::MutexGuard<'_, ClockState> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Cancels `token` with reason `timeout` once the deadline passes while not paused.
+    async fn run(self: Arc<Self>, token: CancelToken) {
+        loop {
+            let s = *self.state();
+            if s.paused_at.is_some() {
+                self.changed.notified().await;
+                continue;
+            }
+            tokio::select! {
+                () = tokio::time::sleep_until(s.deadline) => {
+                    let s = *self.state();
+                    if s.paused_at.is_none() && Instant::now() >= s.deadline {
+                        token.cancel(CancelReason::Timeout);
+                        return;
+                    }
+                }
+                () = self.changed.notified() => {}
+            }
+        }
+    }
+
+    fn pause(&self) {
+        let mut s = self.state();
+        if s.paused_at.is_none() {
+            s.paused_at = Some(Instant::now());
+        }
+        drop(s);
+        self.changed.notify_one();
+    }
+
+    /// Continues, with the deadline moved on by the pause; answers the new wall-clock deadline.
+    fn resume(&self) -> u64 {
+        let mut s = self.state();
+        if let Some(at) = s.paused_at.take() {
+            let waited = at.elapsed();
+            s.deadline += waited;
+            s.deadline_ms = s
+                .deadline_ms
+                .saturating_add(u64::try_from(waited.as_millis()).unwrap_or(u64::MAX));
+        }
+        let ms = s.deadline_ms;
+        drop(s);
+        self.changed.notify_one();
+        ms
+    }
 }
 
 #[derive(Default)]
@@ -658,6 +730,7 @@ impl Scheduler {
                         q.submission.id,
                         Running {
                             token: token.clone(),
+                            clock: None,
                         },
                     );
                     starts.push((q, token));
@@ -680,12 +753,24 @@ impl Scheduler {
         let corr = q.submission.correlation_id;
         let attempt = q.attempt;
         let runner = self.runners.get(q.submission.kind.as_str()).cloned();
+        let limit = u64::try_from(q.timeout.as_millis()).unwrap_or(u64::MAX);
+        let deadline_ms = now_millis().saturating_add(limit);
+        let clock = Arc::new(Clock {
+            state: Mutex::new(ClockState {
+                deadline: Instant::now() + q.timeout,
+                deadline_ms,
+                paused_at: None,
+            }),
+            changed: tokio::sync::Notify::new(),
+        });
+        if let Some(r) = self.board().running.get_mut(&id) {
+            r.clock = Some(Arc::clone(&clock));
+        }
         let started = if token.is_cancelled() {
             Err(())
         } else {
             let now = now_utc_millis();
-            let limit = u64::try_from(q.timeout.as_millis()).unwrap_or(u64::MAX);
-            let timeout_at = rfc3339_utc_millis(now_millis().saturating_add(limit));
+            let timeout_at = rfc3339_utc_millis(deadline_ms);
             self.machines
                 .transition(Entity::Job, id, "running", None, corr, move |tx| {
                     tx.execute(
@@ -707,14 +792,9 @@ impl Scheduler {
                         tracing::error!(job = %uuid_string(&id), "can't open the job log: {e}");
                     }
                 }
-                // Out of time: the runner is cancelled like any other cancel (§6.3).
-                let clock = {
-                    let (token, limit) = (token.clone(), q.timeout);
-                    tokio::spawn(async move {
-                        tokio::time::sleep(limit).await;
-                        token.cancel(CancelReason::Timeout);
-                    })
-                };
+                // Out of time: the runner is cancelled like any other cancel (§6.3). The clock
+                // stops while the job waits for approval.
+                let clock = tokio::spawn(Arc::clone(&clock).run(token.clone()));
                 let outcome = runner
                     .run(JobContext {
                         id,
@@ -1038,6 +1118,54 @@ impl Scheduler {
             },
             _ => Ok(state),
         }
+    }
+
+    /// Moves a running job to `waiting_approval` (with `reason`) and stops its clock: time spent
+    /// waiting for a person doesn't count against its limit (owner decision, 2026-12-18).
+    pub async fn wait_for_approval(
+        &self,
+        id: [u8; 16],
+        reason: &str,
+        corr: [u8; 16],
+    ) -> Result<(), RpcError> {
+        if let Some(c) = self.clock_of(id) {
+            c.pause();
+        }
+        self.machines
+            .transition(
+                Entity::Job,
+                id,
+                "waiting_approval",
+                Some(reason.to_owned()),
+                corr,
+                |_| Ok(()),
+            )
+            .await
+            .map(drop)
+            .map_err(RpcError::from)
+    }
+
+    /// Back to `running` after [`Self::wait_for_approval`]: the clock continues, its deadline
+    /// (and `jobs.timeout_at`) moved on by the time waited.
+    pub async fn end_wait(&self, id: [u8; 16], corr: [u8; 16]) -> Result<(), RpcError> {
+        let deadline = self.clock_of(id).map(|c| c.resume());
+        self.machines
+            .transition(Entity::Job, id, "running", None, corr, move |tx| {
+                if let Some(ms) = deadline {
+                    tx.execute(
+                        "UPDATE jobs SET timeout_at = ?1 WHERE id = ?2",
+                        rusqlite::params![rfc3339_utc_millis(ms), id.as_slice()],
+                    )?;
+                }
+                Ok(())
+            })
+            .await
+            .map(drop)
+            .map_err(RpcError::from)
+    }
+
+    fn clock_of(&self, id: [u8; 16]) -> Option<Arc<Clock>> {
+        self.board().running.get(&id).and_then(|r| r.clock.clone())
     }
 
     async fn end_cancelled(
@@ -2080,6 +2208,59 @@ mod tests {
         f.s.scheduler.submit(slow).await.unwrap();
         wait_for(&f.s, 1, "timed_out").await;
         wait_idle(&f.s.lifecycle).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn waiting_for_approval_stops_the_clock() {
+        let s = setup(
+            "jobs-clock",
+            &[("w", vec![], false, false)],
+            Limits::default(),
+        );
+        let limit = Duration::from_millis(300);
+        let at = |job: &Value| job["timeout_at"].as_str().unwrap().to_owned();
+
+        // Waits 700 ms for approval, more than its 300 ms limit, and still finishes.
+        s.scheduler
+            .submit(Submission {
+                timeout: Some(limit),
+                ..sub(1, "w", 1)
+            })
+            .await
+            .unwrap();
+        wait_for(&s, 1, "running").await;
+        let before = at(&s.scheduler.get([1; 16]).await.unwrap().unwrap());
+        s.scheduler
+            .wait_for_approval([1; 16], "pipeline_gate", CORR)
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        assert_eq!(state(&s, 1).await, "waiting_approval");
+        s.scheduler.end_wait([1; 16], CORR).await.unwrap();
+        let after = at(&s.scheduler.get([1; 16]).await.unwrap().unwrap());
+        assert!(after > before, "timeout_at moves on: {before} → {after}");
+        s.release["w"].notify_one();
+        wait_for(&s, 1, "succeeded").await;
+
+        // The time left still runs out after the wait.
+        s.scheduler
+            .submit(Submission {
+                timeout: Some(limit),
+                ..sub(2, "w", 2)
+            })
+            .await
+            .unwrap();
+        wait_for(&s, 2, "running").await;
+        let started = std::time::Instant::now();
+        s.scheduler
+            .wait_for_approval([2; 16], "pipeline_gate", CORR)
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        s.scheduler.end_wait([2; 16], CORR).await.unwrap();
+        wait_for(&s, 2, "timed_out").await;
+        assert!(started.elapsed() >= Duration::from_millis(600));
+        wait_idle(&s.lifecycle).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]

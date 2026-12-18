@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.gate.approve.json",
+  "title": "pipeline.gate.approve",
+  "description": "Approves a manual_approval stage waiting in a run of the project in meta.project_id (required) (E20-06; Config Spec §5.4, owner decisions 2026-12-18). The core confirms it in a native dialog the engine writes (the run, commit, stage and its instructions), bound to the gate's approval and its bindings. The gate then succeeds and the stages after it run. A gate that isn't waiting, was decided or has expired gives PIPELINE_GATE_NOT_WAITING; self_approval: forbidden gives PIPELINE_GATE_SELF_APPROVAL. Audited (pipeline.gate.approve).",
+  "since": "1.0",
+  "class": "high-risk",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "description": "The run, from pipeline.gate.list or pipeline.run.start."
+        },
+        "stage_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The manual_approval stage's id."
+        }
+      },
+      "required": [
+        "run_id",
+        "stage_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "decision": {
+          "enum": [
+            "approved",
+            "rejected"
+          ]
+        },
+        "decided_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "decision",
+        "decided_at"
+      ]
+    }
+  }
+}

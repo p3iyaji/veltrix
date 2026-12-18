@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.gate.list.json",
+  "title": "pipeline.gate.list",
+  "description": "The manual_approval stages waiting for a decision in runs of the project in meta.project_id (required), oldest first (E20-06, owner decisions 2026-12-18). While a gate waits, its run waits in waiting_approval (reason pipeline_gate), and time spent waiting doesn't count against the run's limit.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "approval_id": {
+                "type": "string",
+                "minLength": 36,
+                "maxLength": 36
+              },
+              "gate_job_id": {
+                "type": "string",
+                "minLength": 36,
+                "maxLength": 36
+              },
+              "run_id": {
+                "type": "string",
+                "minLength": 36,
+                "maxLength": 36
+              },
+              "run_number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "stage_id": {
+                "type": "string"
+              },
+              "stage_name": {
+                "type": "string"
+              },
+              "instructions": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "self_approval": {
+                "enum": [
+                  "allowed",
+                  "allowed_when_solo",
+                  "forbidden"
+                ]
+              },
+              "commit": {
+                "type": "string"
+              },
+              "ref": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "requested_at": {
+                "type": "string"
+              },
+              "expires_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "24 hours after the request; undecided by then, the gate fails (PIPELINE_GATE_EXPIRED)."
+              }
+            },
+            "required": [
+              "approval_id",
+              "gate_job_id",
+              "run_id",
+              "run_number",
+              "stage_id",
+              "stage_name",
+              "instructions",
+              "self_approval",
+              "commit",
+              "ref",
+              "requested_at",
+              "expires_at"
+            ]
+          }
+        }
+      },
+      "required": [
+        "gates"
+      ]
+    }
+  }
+}

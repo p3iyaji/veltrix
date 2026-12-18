@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.gate.reject.json",
+  "title": "pipeline.gate.reject",
+  "description": "Rejects a manual_approval stage waiting in a run of the project in meta.project_id (required), with no dialog (E20-06, owner decisions 2026-12-18). The gate fails (PIPELINE_GATE_REJECTED): stages after it are skipped and the run fails, while on_failure and always stages still run. A gate that isn't waiting gives PIPELINE_GATE_NOT_WAITING. Audited (pipeline.gate.reject).",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "description": "The run, from pipeline.gate.list or pipeline.run.start."
+        },
+        "stage_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The manual_approval stage's id."
+        }
+      },
+      "required": [
+        "run_id",
+        "stage_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "decision": {
+          "enum": [
+            "approved",
+            "rejected"
+          ]
+        },
+        "decided_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "decision",
+        "decided_at"
+      ]
+    }
+  }
+}

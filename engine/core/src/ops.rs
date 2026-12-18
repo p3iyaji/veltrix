@@ -1746,6 +1746,7 @@ impl EngineOps {
         let req = match call.method() {
             "repository.trust" => self.repository_trust_requirement(call).await?,
             "project.config.approve" => self.config_approve_requirement(call).await?,
+            "pipeline.gate.approve" => Some(self.gate_approve_requirement(call).await?),
             "settings.security.set" => Some(Self::security_requirement(call)),
             m => match call.operation.class {
                 OperationClass::HighRisk if !m.starts_with("approval.") => {
@@ -1785,6 +1786,56 @@ impl EngineOps {
     }
 
     /// `pipeline.run.start {ref?}` (Engine Spec §6.4; E20-02): a manual run.
+    fn pipelines(&self) -> Result<&Arc<crate::pipeline::run::Shared>, RpcError> {
+        self.pipelines.as_ref().ok_or_else(|| {
+            RpcError::veltrix(
+                "ENGINE_INTERNAL",
+                "pipeline runs aren't available",
+                json!({}),
+            )
+        })
+    }
+
+    /// `pipeline.gate.list` (E20-06): the project's gates waiting for a decision.
+    async fn pipeline_gate_list(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        project_row(self.database()?, project).await?;
+        crate::pipeline::run::gate::list(self.pipelines()?, project).await
+    }
+
+    /// What approving a gate asks the user to confirm in the native dialog.
+    async fn gate_approve_requirement(&self, call: &Call) -> Result<Requirement, RpcError> {
+        let project = required_project(call)?;
+        crate::pipeline::run::gate::approve_requirement(self.pipelines()?, project, &call.input)
+            .await
+    }
+
+    /// `pipeline.gate.approve {run_id, stage_id}` (E20-06; high-risk, confirmed natively).
+    async fn pipeline_gate_approve(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let device_auth = crate::settings::device_auth(self.database()?).await.ok();
+        crate::pipeline::run::gate::approve(
+            self.pipelines()?,
+            project,
+            &call.input,
+            device_auth,
+            crate::ipc::secret::parse_uuid(&call.correlation_id),
+        )
+        .await
+    }
+
+    /// `pipeline.gate.reject {run_id, stage_id}` (E20-06).
+    async fn pipeline_gate_reject(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        crate::pipeline::run::gate::reject(
+            self.pipelines()?,
+            project,
+            &call.input,
+            crate::ipc::secret::parse_uuid(&call.correlation_id),
+        )
+        .await
+    }
+
     async fn pipeline_run_start(&self, call: &Call) -> Result<Value, RpcError> {
         let project = required_project(call)?;
         project_row(self.database()?, project).await?;
@@ -2047,6 +2098,9 @@ impl EngineOps {
             "dependencies.get" => self.dependencies_get(call).await,
             "pipeline.plan" => self.pipeline_plan(call).await,
             "pipeline.run.start" => self.pipeline_run_start(call).await,
+            "pipeline.gate.list" => self.pipeline_gate_list(call).await,
+            "pipeline.gate.approve" => self.pipeline_gate_approve(call).await,
+            "pipeline.gate.reject" => self.pipeline_gate_reject(call).await,
             "dependencies.set" => self.dependencies_set(call).await,
             "project.root.set" => self.project_root_set(call).await,
             "discovery.profile.get" => self.discovery_profile_get(call).await,
