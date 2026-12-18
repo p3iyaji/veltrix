@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.plan.json",
+  "title": "pipeline.plan",
+  "description": "What a run of the project in meta.project_id (required) would do, without starting one (Engine Spec §6.4–6.5; E20-01, owner decisions 2026-12-18): the ref (a branch, tag, commit ID, or HEAD by default) resolved to a commit, its .veltrix/ read from Git and checked as for a run, its configuration hash, the sensitive-change review (nothing is approved), and the stages in DAG order with the when.branches and when.events conditions decided. An invalid configuration gives valid: false with its findings and no stages.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "trigger": {
+          "enum": [
+            "manual",
+            "git_poll",
+            "git_hook",
+            "schedule"
+          ],
+          "description": "How the run would start (default manual)."
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "type": "string"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The branch the commit was named by, or HEAD's; null otherwise."
+        },
+        "trigger": {
+          "type": "string"
+        },
+        "config_hash": {
+          "type": "string"
+        },
+        "valid": {
+          "type": "boolean"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/ConfigFinding"
+          }
+        },
+        "gate": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "needed": {
+                  "type": "boolean"
+                },
+                "first": {
+                  "type": "boolean"
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "common.json#/$defs/SensitiveChange"
+                  }
+                }
+              },
+              "required": [
+                "needed",
+                "first",
+                "changes"
+              ]
+            }
+          ]
+        },
+        "pipeline_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "type": "string"
+              },
+              "depends_on": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "layer": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "0 for stages with no dependencies; one more than the deepest dependency otherwise."
+              },
+              "decision": {
+                "enum": [
+                  "planned",
+                  "skipped"
+                ]
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why a stage is skipped: the when.branches or when.events it didn't meet."
+              },
+              "deferred": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "status",
+                    "paths_changed"
+                  ]
+                },
+                "description": "Conditions decided when the run gets there (E20-02)."
+              },
+              "allow_failure": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "depends_on",
+              "layer",
+              "decision",
+              "reason",
+              "deferred",
+              "allow_failure"
+            ]
+          }
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "required": [
+        "commit",
+        "branch",
+        "trigger",
+        "config_hash",
+        "valid",
+        "findings",
+        "gate",
+        "pipeline_name",
+        "stages",
+        "layers"
+      ]
+    }
+  }
+}

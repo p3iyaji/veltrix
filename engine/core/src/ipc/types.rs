@@ -4728,6 +4728,276 @@ impl ::std::convert::TryFrom<::std::string::String> for OperationClass {
         value.parse()
     }
 }
+#[doc = "pipeline.plan: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PipelinePlanInput {
+    #[serde(rename = "ref", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ref_: ::std::option::Option<PipelinePlanInputRef>,
+    #[doc = "How the run would start (default manual)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub trigger: ::std::option::Option<PipelinePlanInputTrigger>,
+}
+#[doc = "`PipelinePlanInputRef`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelinePlanInputRef(::std::string::String);
+impl ::std::ops::Deref for PipelinePlanInputRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelinePlanInputRef> for ::std::string::String {
+    fn from(value: PipelinePlanInputRef) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelinePlanInputRef {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelinePlanInputRef {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 255usize {
+            return Err("longer than 255 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelinePlanInputRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelinePlanInputRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "How the run would start (default manual)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PipelinePlanInputTrigger {
+    #[serde(rename = "manual")]
+    Manual,
+    #[serde(rename = "git_poll")]
+    GitPoll,
+    #[serde(rename = "git_hook")]
+    GitHook,
+    #[serde(rename = "schedule")]
+    Schedule,
+}
+impl ::std::fmt::Display for PipelinePlanInputTrigger {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Manual => f.write_str("manual"),
+            Self::GitPoll => f.write_str("git_poll"),
+            Self::GitHook => f.write_str("git_hook"),
+            Self::Schedule => f.write_str("schedule"),
+        }
+    }
+}
+impl ::std::str::FromStr for PipelinePlanInputTrigger {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "manual" => Ok(Self::Manual),
+            "git_poll" => Ok(Self::GitPoll),
+            "git_hook" => Ok(Self::GitHook),
+            "schedule" => Ok(Self::Schedule),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelinePlanInputTrigger {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelinePlanInputTrigger {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "pipeline.plan: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelinePlanResult {
+    #[doc = "The branch the commit was named by, or HEAD's; null otherwise."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub branch: ::std::option::Option<::std::string::String>,
+    pub commit: ::std::string::String,
+    pub config_hash: ::std::string::String,
+    pub findings: ::std::vec::Vec<ConfigFinding>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub gate: ::std::option::Option<PipelinePlanResultGate>,
+    pub layers: ::std::vec::Vec<::std::vec::Vec<::std::string::String>>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pipeline_name: ::std::option::Option<::std::string::String>,
+    pub stages: ::std::vec::Vec<PipelinePlanResultStagesItem>,
+    pub trigger: ::std::string::String,
+    pub valid: bool,
+}
+#[doc = "`PipelinePlanResultGate`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelinePlanResultGate {
+    pub changes: ::std::vec::Vec<SensitiveChange>,
+    pub first: bool,
+    pub needed: bool,
+}
+#[doc = "`PipelinePlanResultStagesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelinePlanResultStagesItem {
+    pub allow_failure: bool,
+    pub decision: PipelinePlanResultStagesItemDecision,
+    #[doc = "Conditions decided when the run gets there (E20-02)."]
+    pub deferred: ::std::vec::Vec<PipelinePlanResultStagesItemDeferredItem>,
+    pub depends_on: ::std::vec::Vec<::std::string::String>,
+    pub id: ::std::string::String,
+    #[doc = "0 for stages with no dependencies; one more than the deepest dependency otherwise."]
+    pub layer: u64,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[doc = "Why a stage is skipped: the when.branches or when.events it didn't meet."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "type")]
+    pub type_: ::std::string::String,
+}
+#[doc = "`PipelinePlanResultStagesItemDecision`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PipelinePlanResultStagesItemDecision {
+    #[serde(rename = "planned")]
+    Planned,
+    #[serde(rename = "skipped")]
+    Skipped,
+}
+impl ::std::fmt::Display for PipelinePlanResultStagesItemDecision {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Planned => f.write_str("planned"),
+            Self::Skipped => f.write_str("skipped"),
+        }
+    }
+}
+impl ::std::str::FromStr for PipelinePlanResultStagesItemDecision {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "planned" => Ok(Self::Planned),
+            "skipped" => Ok(Self::Skipped),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelinePlanResultStagesItemDecision {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelinePlanResultStagesItemDecision {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`PipelinePlanResultStagesItemDeferredItem`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PipelinePlanResultStagesItemDeferredItem {
+    #[serde(rename = "status")]
+    Status,
+    #[serde(rename = "paths_changed")]
+    PathsChanged,
+}
+impl ::std::fmt::Display for PipelinePlanResultStagesItemDeferredItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Status => f.write_str("status"),
+            Self::PathsChanged => f.write_str("paths_changed"),
+        }
+    }
+}
+impl ::std::str::FromStr for PipelinePlanResultStagesItemDeferredItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "status" => Ok(Self::Status),
+            "paths_changed" => Ok(Self::PathsChanged),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelinePlanResultStagesItemDeferredItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelinePlanResultStagesItemDeferredItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "A project (FR-01; E11-02): a folder in a Git repository, in a workspace."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]

@@ -1776,6 +1776,24 @@ impl EngineOps {
         self.dispatch(session, call).await
     }
 
+    /// `pipeline.plan {ref?, trigger?}` (Engine Spec §6.4–6.5; E20-01): what a run would do.
+    async fn pipeline_plan(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let db = self.database()?;
+        project_row(db, project).await?;
+        let git = self
+            .git
+            .clone()
+            .unwrap_or_else(|| Arc::new(GitState::new()));
+        let reference = call.input.get("ref").and_then(Value::as_str);
+        let trigger = call
+            .input
+            .get("trigger")
+            .and_then(Value::as_str)
+            .unwrap_or("manual");
+        crate::pipeline::preview(db, &git, project, reference, trigger).await
+    }
+
     /// `dependencies.get {check?}` (UX S-16; E19-05): the project's versions, choices and
     /// update proposals.
     async fn dependencies_get(&self, call: &Call) -> Result<Value, RpcError> {
@@ -1994,6 +2012,7 @@ impl EngineOps {
             "compat.report.get" => self.compat_report_get(call).await,
             "compat.report.list" => self.compat_report_list(call).await,
             "dependencies.get" => self.dependencies_get(call).await,
+            "pipeline.plan" => self.pipeline_plan(call).await,
             "dependencies.set" => self.dependencies_set(call).await,
             "project.root.set" => self.project_root_set(call).await,
             "discovery.profile.get" => self.discovery_profile_get(call).await,

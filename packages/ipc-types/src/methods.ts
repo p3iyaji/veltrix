@@ -60,6 +60,8 @@ import type {
   JobResumeResult,
   LogsReadInput,
   LogsReadResult,
+  PipelinePlanInput,
+  PipelinePlanResult,
   ProjectAddInput,
   ProjectAddResult,
   ProjectArchiveInput,
@@ -150,6 +152,7 @@ export const METHODS = {
   "job.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.resume": {"since":"1.0","class":"local-exec","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
   "logs.read": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "pipeline.plan": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.add": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.archive": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.caches.clear": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -212,6 +215,7 @@ export interface MethodTypes {
   "job.list": { input: JobListInput; result: JobListResult };
   "job.resume": { input: JobResumeInput; result: JobResumeResult };
   "logs.read": { input: LogsReadInput; result: LogsReadResult };
+  "pipeline.plan": { input: PipelinePlanInput; result: PipelinePlanResult };
   "project.add": { input: ProjectAddInput; result: ProjectAddResult };
   "project.archive": { input: ProjectArchiveInput; result: ProjectArchiveResult };
   "project.caches.clear": { input: ProjectCachesClearInput; result: ProjectCachesClearResult };

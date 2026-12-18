@@ -219,6 +219,17 @@ impl Rev {
     }
 }
 
+/// A file in a commit's tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeEntry {
+    /// From the repository root, `/` between names.
+    pub path: String,
+    /// A symbolic link (mode 120000): its content is the target.
+    pub symlink: bool,
+    /// The blob's object ID.
+    pub oid: String,
+}
+
 /// A path relative to the repository root, never leaving it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoPath(String);
@@ -390,6 +401,53 @@ impl GitCli {
     }
 
     /// The commit `rev` names.
+    /// Every file of `commit`'s tree (`git ls-tree -r -z --full-tree <commit>`), at most
+    /// `limit` of them; `Ok(None)` when there are more.
+    pub async fn tree(
+        &self,
+        repo: &Repo,
+        commit: &Oid,
+        limit: usize,
+        token: &CancelToken,
+    ) -> Result<Option<Vec<TreeEntry>>, GitError> {
+        let mut cmd = self
+            .command(repo, "ls-tree")
+            .flag("-r")
+            .flag("-z")
+            .flag("--full-tree");
+        cmd.mark_end_of_options();
+        cmd.args.push(commit.as_str().into());
+        let out = cmd.run(token).await?;
+        let mut entries = Vec::new();
+        for record in out.split(|b| *b == 0).filter(|r| !r.is_empty()) {
+            if entries.len() >= limit {
+                return Ok(None);
+            }
+            let Some(tab) = record.iter().position(|b| *b == b'\t') else {
+                return Err(GitError::Failed(
+                    "ls-tree printed an unexpected line".into(),
+                ));
+            };
+            let meta = String::from_utf8_lossy(&record[..tab]);
+            let mut parts = meta.split(' ');
+            let (Some(mode), Some(kind), Some(oid)) = (parts.next(), parts.next(), parts.next())
+            else {
+                return Err(GitError::Failed(
+                    "ls-tree printed an unexpected line".into(),
+                ));
+            };
+            if kind != "blob" {
+                continue;
+            }
+            entries.push(TreeEntry {
+                path: String::from_utf8_lossy(&record[tab + 1..]).into_owned(),
+                symlink: mode == "120000",
+                oid: oid.to_owned(),
+            });
+        }
+        Ok(Some(entries))
+    }
+
     /// The file at `path` in `commit` (`git cat-file blob <commit>:<path>`); `None` when the
     /// commit has no such file (or it can't be read).
     pub async fn file_at(
