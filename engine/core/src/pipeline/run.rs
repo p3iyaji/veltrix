@@ -25,18 +25,18 @@
 //!      `on: failure` any failure). Stages of types not executable yet (`image_build`,
 //!      `deployment`, `manual_approval`) are *not run* (owner decision): the run result lists
 //!      them under `incomplete`, so it's never shown as fully passed.
-//!   4a. **Workspaces** (E20-03, owner decisions 2026-12-18): every workspace is a copy of the
+//!   5. **Workspaces** (E20-03, owner decisions 2026-12-18): every workspace is a copy of the
 //!      checkout (`<run>.ws-<n>` next to it, with its own dependency volumes). A stage that
 //!      consumes `workspace` takes the one its nearest producing ancestor left; with no
 //!      `consumes` at all, its nearest dependency's (so pipelines that don't declare artefacts
 //!      keep working); with `consumes` but not `workspace`, a clean copy. A stage that produces
 //!      a workspace works on its own copy of what it takes, so the producer's stays as it was;
 //!      one that doesn't uses it directly.
-//!   4b. **Named artefacts** (`{name, path}`): after the producing stage succeeds its path is
+//!   6. **Named artefacts** (`{name, path}`): after the producing stage succeeds its path is
 //!      copied into the run's artefacts volume (nothing there fails the stage); a stage that
 //!      consumes it gets it restored at the same path before it starts (not produced in this
 //!      run fails it). They go with the run.
-//!   5. The run succeeds when every stage succeeded, was skipped by a condition, or failed with
+//!   7. The run succeeds when every stage succeeded, was skipped by a condition, or failed with
 //!      `allow_failure` (listed under `warnings`). A cancel cancels the running steps.
 //!      Everything the run made (containers, networks, volumes, the worktree) goes at the end.
 //! - [`StepRunner`] (`pipeline.step`): command stages (`dependency_install`,
