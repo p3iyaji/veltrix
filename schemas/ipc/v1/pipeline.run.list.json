@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.run.list.json",
+  "title": "pipeline.run.list",
+  "description": "The runs of the project in meta.project_id (required), newest first (UX S-09; E22-01, owner decisions 2026-12-19): each run's number, trigger, branch, commit, state, times and release. Filters by states, branch and trigger; limit runs at a time (default 50, at most 100) before run number before, with next_before for the next page. Run state changes are also published on the project's topic (project/<id>, kind run), so a list can follow them.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "states": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "enum": [
+              "queued",
+              "preparing",
+              "running",
+              "waiting_approval",
+              "cancelling",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "interrupted"
+            ]
+          }
+        },
+        "branch": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "trigger": {
+          "enum": [
+            "manual",
+            "git_poll",
+            "git_hook",
+            "schedule",
+            "rerun"
+          ]
+        },
+        "before": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "run_id": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "trigger": {
+                "type": "string"
+              },
+              "branch": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "commit": {
+                "type": "string"
+              },
+              "pipeline_name": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "started_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "finished_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "release": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The release ID (rid) the run produced, if any."
+              }
+            },
+            "required": [
+              "run_id",
+              "number",
+              "trigger",
+              "branch",
+              "commit",
+              "pipeline_name",
+              "state",
+              "created_at",
+              "started_at",
+              "finished_at",
+              "release"
+            ]
+          }
+        },
+        "next_before": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "runs",
+        "next_before"
+      ]
+    }
+  }
+}

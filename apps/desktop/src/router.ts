@@ -90,6 +90,12 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       meta: { get title() { return t("nav.projectPipeline"); } },
     },
     {
+      path: "/projects/:projectId/runs",
+      name: "project-runs",
+      component: () => import("./views/ProjectView.vue"),
+      meta: { get title() { return t("nav.projectRuns"); } },
+    },
+    {
       path: "/projects/:projectId/dependencies",
       name: "project-dependencies",
       component: () => import("./views/ProjectView.vue"),

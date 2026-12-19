@@ -5,7 +5,9 @@
 import { useEventListener } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import { useI18n } from "vue-i18n";
-import { useRouter } from "vue-router";
+import { computed } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useRunPipeline } from "@/composables/useRunPipeline";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DESTINATIONS } from "@/router";
 import { useEngineStore } from "@/stores/engine";
@@ -16,6 +18,14 @@ const { paletteOpen: open } = storeToRefs(shell);
 const engineStore = useEngineStore();
 const { level } = storeToRefs(engineStore);
 const router = useRouter();
+const route = useRoute();
+// On a project's pages: run its pipeline (E23-01).
+const projectId = computed(() => (typeof route.params.projectId === "string" ? route.params.projectId : undefined));
+const { startRun } = useRunPipeline();
+async function runPipeline(id: string) {
+  const n = await startRun(id);
+  if (n !== undefined) await router.push({ name: "project-runs", params: { projectId: id } });
+}
 const { t } = useI18n();
 
 useEventListener(window, "keydown", (e: KeyboardEvent) => {
@@ -51,6 +61,13 @@ function run(action: () => void) {
         </CommandItem>
       </CommandGroup>
       <CommandGroup :heading="t('shell.palette.actions')">
+        <CommandItem
+          v-if="projectId"
+          value="run the pipeline"
+          @select="run(() => void runPipeline(projectId!))"
+        >
+          {{ t("shell.palette.runPipeline") }}
+        </CommandItem>
         <CommandItem
           value="show running jobs"
           @select="run(() => (shell.jobsOpen = true))"
