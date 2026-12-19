@@ -2,6 +2,7 @@
 // pipeline.json as a graph or a list of one model, its findings, keyboard navigation in both
 // views, the stage details, Tidy up, the list by default above 100 stages, and the states with
 // no pipeline or an unreadable one.
+import { EngineError } from "@veltrix/ipc-client";
 import { flushPromises, mount } from "@vue/test-utils";
 import axe from "axe-core";
 import { createPinia } from "pinia";
@@ -42,6 +43,14 @@ beforeEach(() => {
   fake = createFakeEngine();
   fake.answers["pipeline.get"] = () => present();
   fake.answers["pipeline.validate"] = () => ({ valid: true, findings: [] });
+  // The folder on disk: what pipeline.save writes, pipeline.get reads.
+  let disk: Record<string, unknown> = PIPELINE;
+  fake.answers["pipeline.get"] = () => present({ pipeline: disk });
+  fake.answers["pipeline.save"] = (input: { pipeline: Record<string, unknown>; layout: unknown }) => {
+    disk = input.pipeline;
+    return { written: [".veltrix/pipeline.json", ...(input.layout ? [".veltrix/ui/pipeline.layout.json"] : [])], config_hash: "h", approved_changes: 0 };
+  };
+  fake.answers["git.commit"] = () => ({ sha: "abcdef1234567890" });
   fake.answers["secret.list"] = () => ({
     secrets: [{ name: "API_TOKEN", description: null, version: 3, created_at: "t", updated_at: "t" }],
   });
@@ -444,6 +453,97 @@ describe("the Pipeline tab", () => {
     await open(`/projects/${id}/pipeline`);
     await click("[data-action=open-settings]");
     expect(text("[data-secret=API_TOKEN] [data-secret-value]")).toBe("Couldn't check the vault");
+  });
+
+  it("saves the draft, then offers a commit without the generated trailer", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    expect($<HTMLButtonElement>("[data-action=save]")!.disabled).toBe(true);
+    await press("ArrowRight");
+    await press("a");
+    await click("[data-section=type-picker] [data-type=custom]");
+    await checked();
+    await click("[data-action=save]");
+    const call = fake.calls.filter((c) => c.method === "pipeline.save").at(-1)!;
+    expect(call.input).toMatchObject({ base: PIPELINE, overwrite: false });
+    // The new stage has a place, so the layout is saved with it.
+    expect(Object.keys((call.input as { layout: { nodes: object } }).layout.nodes)).toContain("custom");
+    expect((call.input as { pipeline: { stages: { id: string }[] } }).pipeline.stages.map((st) => st.id)).toContain("custom");
+    // Saved: no draft any more, the file reloaded, and the commit offer.
+    expect($("[data-section=draft]")).toBeNull();
+    expect($("[data-node=custom]")).not.toBeNull();
+    expect($<HTMLInputElement>("#pipeline-commit-message")!.value).toBe("Update the pipeline");
+    const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
+    expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+    await click("[data-action=commit]");
+    expect(fake.calls.filter((c) => c.method === "git.commit").at(-1)!.input).toEqual({
+      message: "Update the pipeline",
+      paths: [".veltrix/pipeline.json", ".veltrix/ui/pipeline.layout.json"],
+      generated: false,
+    });
+    expect($("[data-section=commit]")).toBeNull();
+  });
+
+  it("saves the layout once stages moved", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    const { draftFor } = await import("@/components/pipeline/model");
+    draftFor(id).move("build", { x: 999, y: 5 });
+    await settled();
+    expect($<HTMLButtonElement>("[data-action=save]")!.disabled).toBe(false);
+    await click("[data-action=save]");
+    const call = fake.calls.filter((c) => c.method === "pipeline.save").at(-1)!;
+    expect((call.input as { layout: { nodes: Record<string, unknown> } }).layout.nodes.build).toEqual({ x: 999, y: 5 });
+    expect(text("[data-section=commit]")).toContain("Commit the saved files?");
+  });
+
+  it("refuses when the file changed on disk, offering to save over it or discard", async () => {
+    let drift = true;
+    fake.answers["pipeline.save"] = (input: { overwrite?: boolean }) => {
+      if (drift && !input.overwrite) {
+        throw new EngineError({ code: -32000, message: "changed", data: { code: "VALIDATION_CONFIG_DRIFT", message: "changed", retryable: false, explanation_id: "validation.config_drift", details: { reason: "changed_on_disk" } } } as never);
+      }
+      return { written: [".veltrix/pipeline.json"], config_hash: "h", approved_changes: 0 };
+    };
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await press("ArrowRight");
+    await press("Delete");
+    await checked();
+    await click("[data-action=save]");
+    expect(text("[data-section=conflict]")).toContain("changed on disk since you started editing");
+    expect($("[data-section=draft]")).not.toBeNull();
+    await click("[data-action=overwrite]");
+    expect(fake.calls.filter((c) => c.method === "pipeline.save").at(-1)!.input).toMatchObject({ overwrite: true });
+    expect($("[data-section=conflict]")).toBeNull();
+    drift = false;
+  });
+
+  it("never saves an invalid draft, and keeps it when the confirmation is declined", async () => {
+    fake.answers["pipeline.validate"] = () => ({
+      valid: false,
+      findings: [{ file: ".veltrix/pipeline.json", pointer: "/stages/0/timeout", rule: "S:pattern", severity: "error", message: "Bad.", explanation_id: "config.schema" }],
+    });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await press("ArrowRight");
+    await press("Delete");
+    await checked();
+    await click("[data-action=save]");
+    expect(text("[data-section=refusal]")).toContain("an invalid pipeline is never saved");
+    expect(fake.calls.filter((c) => c.method === "pipeline.save")).toHaveLength(0);
+
+    fake.answers["pipeline.validate"] = () => ({ valid: true, findings: [] });
+    fake.answers["pipeline.save"] = () => {
+      throw new EngineError({ code: -32000, message: "declined", data: { code: "CONFIRM_DECLINED", message: "declined", retryable: false, explanation_id: "confirm.declined", details: { reason: "dialog" } } } as never);
+    };
+    await click("[data-action=undo]");
+    await press("ArrowRight");
+    await press("Delete");
+    await checked();
+    await click("[data-action=save]");
+    expect($("[data-section=draft]")).not.toBeNull();
+    expect($("[data-section=commit]")).toBeNull();
   });
 
   it("has no accessibility violations", async () => {

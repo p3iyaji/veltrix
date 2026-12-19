@@ -266,8 +266,10 @@ function depsOf(s: RawStage): string[] {
 /** The editor's state for one pipeline. */
 export function usePipelineModel() {
   const pipeline = shallowRef<Pipeline | null>(null);
-  /** The file as last loaded (canonical JSON), to tell a draft and a change on disk. */
+  /** The file as last loaded or saved (canonical JSON), to tell a draft and a change on disk. */
   const base = ref("");
+  /** The positions as last loaded or saved, to tell whether the layout needs saving. */
+  const positionsBase = ref("");
   const positions = ref<Positions>({});
   const selected = ref<string | null>(null);
   /** The last thing to announce (a live region reads it). */
@@ -286,6 +288,8 @@ export function usePipelineModel() {
   const loaded = computed(() => pipeline.value !== null);
   /** The pipeline differs from the file it was loaded from. */
   const dirty = computed(() => loaded.value && JSON.stringify(pipeline.value) !== base.value);
+  /** Stages were moved or tidied since the layout was loaded or saved. */
+  const layoutDirty = computed(() => loaded.value && JSON.stringify(positions.value) !== positionsBase.value);
   const canUndo = computed(() => past.value.length > 0);
   const canRedo = computed(() => future.value.length > 0);
 
@@ -301,7 +305,19 @@ export function usePipelineModel() {
     const known = layout && stages.value.every((s) => layout[s.id]) ? layout : null;
     // Layout once: the file's positions, else an automatic layout (Config Spec §8.3).
     positions.value = known ? { ...known } : autoLayout(stages.value);
+    positionsBase.value = JSON.stringify(positions.value);
     if (selected.value && !byId.value.has(selected.value)) selected.value = null;
+  }
+
+  /** The draft as it was just saved: it becomes the base, and undo stays available. */
+  function markSaved() {
+    base.value = JSON.stringify(pipeline.value);
+    positionsBase.value = JSON.stringify(positions.value);
+  }
+
+  /** The pipeline the draft started from (for Save's check against the file on disk). */
+  function baseValue(): unknown {
+    return base.value ? JSON.parse(base.value) : null;
   }
 
   /** Whether `file` (from disk) is still what the draft started from. */
@@ -570,7 +586,7 @@ export function usePipelineModel() {
 
   return {
     pipeline, stages, positions, selected, announcement, layers, edges, ordered, byId,
-    loaded, dirty, canUndo, canRedo,
+    loaded, dirty, layoutDirty, canUndo, canRedo, markSaved, baseValue,
     load, sameBase, tidy, move, select, navigate,
     addStage, removeStage, cannotConnect, connect, disconnect, setField, setPipelineField, renameStage, changeType, applyFix, undo, redo,
   };

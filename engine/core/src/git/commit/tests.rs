@@ -109,6 +109,7 @@ async fn commits_only_the_paths_asked_for_with_the_trailer() {
         &full(&repo),
         &paths(&[".veltrix/project.json", "Dockerfile", "not-there.txt"]),
         "Add VELTRIX configuration",
+        true,
         &t,
     )
     .await
@@ -144,11 +145,36 @@ async fn commits_only_the_paths_asked_for_with_the_trailer() {
 }
 
 #[tokio::test]
+async fn an_editor_save_is_committed_without_the_trailer() {
+    let (_dir, repo, cli) = repo("plain", true).await;
+    let t = CancelToken::new();
+    std::fs::write(repo.join("a.txt"), "edited\n").unwrap();
+    commit(
+        &cli,
+        &full(&repo),
+        &paths(&["a.txt"]),
+        "Edit the pipeline",
+        false,
+        &t,
+    )
+    .await
+    .unwrap()
+    .expect("a commit");
+    let message = git(&cli, &repo, &["log", "-1", "--format=%B"]).await;
+    assert_eq!(message.trim(), "Edit the pipeline");
+    assert_eq!(message_text("x", false).unwrap(), "x\n");
+    assert_eq!(
+        message_text("x", true).unwrap(),
+        format!("x\n\n{TRAILER}\n")
+    );
+}
+
+#[tokio::test]
 async fn nothing_changed_means_no_commit() {
     let (_dir, repo, cli) = repo("nothing", true).await;
     let t = CancelToken::new();
     let before = git(&cli, &repo, &["rev-parse", "HEAD"]).await;
-    let r = commit(&cli, &full(&repo), &paths(&["a.txt"]), "Again", &t)
+    let r = commit(&cli, &full(&repo), &paths(&["a.txt"]), "Again", true, &t)
         .await
         .unwrap();
     assert!(r.is_none());
@@ -166,6 +192,7 @@ async fn the_first_commit_of_a_new_repository_works() {
         &full(&repo),
         &paths(&[".veltrix/project.json"]),
         "Add",
+        true,
         &t,
     )
     .await
@@ -189,7 +216,7 @@ async fn an_untrusted_repository_is_refused_before_anything_runs() {
             ssh_command: false,
         },
     );
-    let e = commit(&cli, &reduced, &paths(&["b.txt"]), "Add", &t)
+    let e = commit(&cli, &reduced, &paths(&["b.txt"]), "Add", true, &t)
         .await
         .unwrap_err();
     assert!(
@@ -208,7 +235,7 @@ async fn a_missing_identity_is_reported_not_filled_in() {
     // An empty name is refused by Git whatever the global configuration says.
     git(&cli, &repo, &["config", "user.name", ""]).await;
     std::fs::write(repo.join("b.txt"), "b\n").unwrap();
-    let e = commit(&cli, &full(&repo), &paths(&["b.txt"]), "Add", &t)
+    let e = commit(&cli, &full(&repo), &paths(&["b.txt"]), "Add", true, &t)
         .await
         .unwrap_err();
     assert!(matches!(e, CommitError::Identity(_)), "{e:?}");
@@ -228,7 +255,7 @@ async fn the_repository_hooks_run_and_a_failing_hook_stops_the_commit() {
     std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::write(repo.join("b.txt"), "b\n").unwrap();
     let before = git(&cli, &repo, &["rev-parse", "HEAD"]).await;
-    let e = commit(&cli, &full(&repo), &paths(&["b.txt"]), "Add", &t)
+    let e = commit(&cli, &full(&repo), &paths(&["b.txt"]), "Add", true, &t)
         .await
         .unwrap_err();
     match e {
@@ -243,7 +270,7 @@ async fn a_message_that_looks_like_an_option_is_only_a_message() {
     let (_dir, repo, cli) = repo("option", true).await;
     let t = CancelToken::new();
     std::fs::write(repo.join("b.txt"), "b\n").unwrap();
-    commit(&cli, &full(&repo), &paths(&["b.txt"]), "--amend", &t)
+    commit(&cli, &full(&repo), &paths(&["b.txt"]), "--amend", true, &t)
         .await
         .unwrap()
         .expect("a commit");

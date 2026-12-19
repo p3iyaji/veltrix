@@ -367,6 +367,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "PipelineRunStartInput",
     },
     Operation {
+        method: "pipeline.save",
+        since: "1.0",
+        class: OperationClass::HighRisk,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "PipelineSaveInput",
+    },
+    Operation {
         method: "pipeline.validate",
         since: "1.0",
         class: OperationClass::Read,

@@ -9,8 +9,13 @@
 // saved file's. The validation panel (E21-04) lists them; choosing one goes to its stage and
 // field, and fixes apply one at a time; stages show badges. Pipeline settings (E21-05) edit the
 // name, concurrency, defaults, triggers and secret declarations, showing which secrets have a
-// value in the vault. Save comes with E21-06.
+// value in the vault. Save (E21-06) writes the draft and the layout through the engine, which
+// never writes an invalid one, confirms sensitive changes natively and refuses when the file
+// changed on disk (then: save mine over it, or discard); after a save it offers a commit,
+// without the Veltrix-Generated trailer since the content is the user's.
 import type { PipelineGetResult, PipelineValidateResult, SecretListResult } from "@veltrix/ipc-types";
+import { EngineError } from "@veltrix/ipc-client";
+import { toast } from "vue-sonner";
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -18,6 +23,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import { engine } from "@/ipc";
 import { useAnnouncer } from "@/lib/announcer";
+import { toastError } from "@/lib/errors";
 import { handleKey } from "@/components/pipeline/keyboard";
 import { autoLayout } from "@/components/pipeline/layout";
 import { draftFor, LIST_FIRST, segments, STAGE_TYPES, type Fix, type Message, type Positions } from "@/components/pipeline/model";
@@ -79,6 +85,7 @@ void load();
 
 function discard() {
   inspecting.value = null;
+  conflict.value = false;
   refusal.value = "";
   void load(true);
   announce(t("pipeline.draft.discarded"));
@@ -350,6 +357,77 @@ watch(
   },
 );
 
+// ---- Save and commit (E21-06) ----
+
+const saving = ref(false);
+/** Save was refused: pipeline.json changed on disk since the draft started. */
+const conflict = ref(false);
+/** What the last save wrote, for the commit offer. */
+const commitPaths = ref<string[]>([]);
+const commitMessage = ref("");
+const committing = ref(false);
+const canSave = computed(() => model.loaded.value && (model.dirty.value || model.layoutDirty.value) && !saving.value);
+
+async function save(overwrite = false) {
+  if (draftChecked.value && errors.value > 0) {
+    // Never written invalid (Config Spec §8.4): the draft stays.
+    refusal.value = t("pipeline.save.invalid");
+    alert(refusal.value);
+    return;
+  }
+  saving.value = true;
+  const meta = { project_id: props.projectId };
+  // The layout goes with the pipeline when stages moved, or when there's a layout file already.
+  const layout = model.layoutDirty.value || result.value?.layout ? { nodes: model.positions.value } : null;
+  try {
+    const r = await engine.call(
+      "pipeline.save",
+      { pipeline: model.pipeline.value ?? {}, base: model.baseValue() as Record<string, unknown> | null, layout, overwrite },
+      meta,
+    );
+    model.markSaved();
+    conflict.value = false;
+    refusal.value = "";
+    await load(true);
+    if (r.written.length) {
+      commitPaths.value = r.written;
+      commitMessage.value = t("pipeline.save.commitMessage");
+      announce(r.approved_changes ? t("pipeline.save.savedApproved", { count: r.approved_changes }) : t("pipeline.save.saved"));
+    } else {
+      announce(t("pipeline.save.nothing"));
+    }
+  } catch (e) {
+    if (e instanceof EngineError && e.code === "VALIDATION_CONFIG_DRIFT") {
+      conflict.value = true;
+      alert(t("pipeline.save.conflict"));
+    } else if (e instanceof EngineError && e.code === "CONFIRM_DECLINED") {
+      announce(t("pipeline.save.declined"));
+    } else {
+      toastError(e, t("pipeline.save.failed"));
+    }
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function commit() {
+  if (!commitPaths.value.length) return;
+  committing.value = true;
+  try {
+    const r = await engine.call(
+      "git.commit",
+      { message: commitMessage.value, paths: commitPaths.value as [string, ...string[]], generated: false },
+      { project_id: props.projectId },
+    );
+    toast.success(r.sha ? t("pipeline.save.committed", { sha: r.sha.slice(0, 7) }) : t("pipeline.save.nothingToCommit"));
+    commitPaths.value = [];
+  } catch (e) {
+    toastError(e, t("pipeline.save.commitFailed"));
+  } finally {
+    committing.value = false;
+  }
+}
+
 function tidy() {
   model.tidy(autoLayout);
   graph.value?.fit();
@@ -439,6 +517,13 @@ function tidy() {
         data-section="toolbar"
       >
         <Button
+          :disabled="!canSave"
+          data-action="save"
+          @click="save()"
+        >
+          {{ saving ? t("pipeline.save.saving") : t("pipeline.save.action") }}
+        </Button>
+        <Button
           variant="outline"
           data-action="add-stage"
           @click="startAdd"
@@ -478,7 +563,7 @@ function tidy() {
           {{ t("pipeline.edit.redo") }}
         </Button>
         <span
-          v-if="model.dirty.value"
+          v-if="model.dirty.value || model.layoutDirty.value"
           class="ml-auto flex items-center gap-2 text-sm"
           data-section="draft"
         >
@@ -493,6 +578,69 @@ function tidy() {
           </Button>
         </span>
       </div>
+      <div
+        v-if="conflict"
+        class="flex flex-wrap items-center gap-2 text-sm"
+        role="alert"
+        data-section="conflict"
+      >
+        <span class="text-danger">{{ t("pipeline.save.conflict") }}</span>
+        <Button
+          size="sm"
+          variant="outline"
+          data-action="overwrite"
+          @click="save(true)"
+        >
+          {{ t("pipeline.save.overwrite") }}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          data-action="conflict-discard"
+          @click="discard"
+        >
+          {{ t("pipeline.save.discardMine") }}
+        </Button>
+      </div>
+      <section
+        v-if="commitPaths.length"
+        class="flex flex-col gap-2 rounded-lg border border-border p-4"
+        aria-labelledby="pipeline-commit"
+        data-section="commit"
+      >
+        <h2
+          id="pipeline-commit"
+          class="text-md font-medium"
+        >
+          {{ t("pipeline.save.commitTitle") }}
+        </h2>
+        <label
+          for="pipeline-commit-message"
+          class="text-sm"
+        >{{ t("pipeline.save.commitLabel") }}</label>
+        <input
+          id="pipeline-commit-message"
+          v-model="commitMessage"
+          class="rounded-md border border-border bg-surface px-3 py-1.5 text-sm"
+          data-user-text
+        >
+        <div class="flex gap-2">
+          <Button
+            :disabled="committing || !commitMessage.trim()"
+            data-action="commit"
+            @click="commit"
+          >
+            {{ t("pipeline.save.commit") }}
+          </Button>
+          <Button
+            variant="ghost"
+            data-action="not-now"
+            @click="commitPaths = []"
+          >
+            {{ t("pipeline.save.notNow") }}
+          </Button>
+        </div>
+      </section>
       <p
         v-if="changedOnDisk"
         class="text-sm text-danger"
