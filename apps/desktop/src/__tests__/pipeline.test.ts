@@ -15,6 +15,7 @@ vi.mock("../ipc", () => ({ get engine() { return fake.engine; } }));
 vi.mock("../engine", () => ({ watchEngine: (cb: never) => fake.watchEngine(cb) }));
 
 const { default: App } = await import("../App.vue");
+const { forgetDrafts } = await import("@/components/pipeline/model");
 const { createAppRouter } = await import("../router");
 
 const mounted: { unmount(): void }[] = [];
@@ -37,6 +38,7 @@ function present(extra: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  forgetDrafts();
   fake = createFakeEngine();
   fake.answers["pipeline.get"] = () => present();
 });
@@ -107,7 +109,8 @@ describe("the Pipeline tab", () => {
     expect($("[data-node=tests]")!.dataset.selected).toBe("true");
     await press("Enter");
     expect(text("[data-section=inspector] h2")).toBe("Unit tests");
-    expect($$("[data-section=inspector] dd").map((d) => d.textContent?.trim())).toEqual(["tests", "Tests", "install"]);
+    expect($$("[data-section=inspector] dd").slice(0, 2).map((d) => d.textContent?.trim())).toEqual(["tests", "Tests"]);
+    expect($$("[data-inspector-dependency]").map((d) => d.dataset.inspectorDependency)).toEqual(["install"]);
     await press("Escape");
     expect($("[data-section=inspector]")).toBeNull();
 
@@ -118,7 +121,7 @@ describe("the Pipeline tab", () => {
     expect($("[data-row=tests]")!.getAttribute("aria-current")).toBe("true");
     await press("ArrowRight");
     expect($("[data-row=build]")!.getAttribute("aria-current")).toBe("true");
-    expect(text("[data-row=build]")).toContain("after lint, Unit tests");
+    expect($$("[data-row=build] [data-dependency]").map((d) => d.dataset.dependency)).toEqual(["lint", "tests"]);
     expect($("[data-action=tidy]")).toBeNull();
   });
 
@@ -162,6 +165,83 @@ describe("the Pipeline tab", () => {
     await open(`/projects/${id}/pipeline`);
     expect(text("[data-section=findings]")).toBe("pipeline.json isn't valid JSON.");
     expect($("[data-section=editor]")).toBeNull();
+  });
+
+  it("adds a stage after the selected one, choosing its type, with undo and redo", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    expect($("[data-section=draft]")).toBeNull();
+    await press("ArrowRight");
+    await press("a");
+    expect(text("[data-section=type-picker]")).toContain("It runs after install.");
+    await click("[data-section=type-picker] [data-type=test]");
+    expect($("[data-section=type-picker]")).toBeNull();
+    expect($("[data-node=tests-2]")!.dataset.selected).toBe("true");
+    expect(text("[data-section=draft]")).toContain("Unsaved changes");
+    expect(text("[data-section=findings]")).toContain("for the saved file");
+    await click("[data-action=undo]");
+    expect($("[data-node=tests-2]")).toBeNull();
+    expect($("[data-section=draft]")).toBeNull();
+    await click("[data-action=redo]");
+    expect($("[data-node=tests-2]")).not.toBeNull();
+    // Delete removes the selected stage; the toolbar does too.
+    await press("Delete");
+    expect($("[data-node=tests-2]")).toBeNull();
+    await click("[data-action=undo]");
+    await click("[data-action=delete-stage]");
+    expect($("[data-node=tests-2]")).toBeNull();
+  });
+
+  it("edits dependencies in the list, with a picker only when opened", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await click("[data-action=view-list]");
+    expect($$("[data-picker]")).toHaveLength(0);
+    await click("[data-row=tests] [data-action=add-dependency]");
+    const picker = $<HTMLSelectElement>("[data-row=tests] [data-picker]")!;
+    expect(document.activeElement).toBe(picker);
+    // Only stages that wouldn't loop or repeat: not tests itself, install, or build after it.
+    expect([...picker.options].slice(1).map((o) => o.value)).toEqual(["lint"]);
+    // Keys in the picker are the picker's.
+    picker.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await settled();
+    expect($("[data-row][aria-current=true]")).toBeNull();
+    picker.value = "lint";
+    picker.dispatchEvent(new Event("change"));
+    await settled();
+    await click("[data-row=tests] [data-action=confirm-dependency]");
+    expect($$("[data-row=tests] [data-dependency]").map((d) => d.dataset.dependency)).toEqual(["install", "lint"]);
+    await click("[data-row=tests] [data-dependency=install] [data-action=remove-dependency]");
+    expect($$("[data-row=tests] [data-dependency]").map((d) => d.dataset.dependency)).toEqual(["lint"]);
+    await click("[data-row=lint] [data-action=delete]");
+    expect($("[data-row=lint]")).toBeNull();
+    expect($$("[data-row=tests] [data-dependency]")).toHaveLength(0);
+  });
+
+  it("keeps the draft when leaving the tab, and says when the file changed on disk", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await click("[data-action=add-stage]");
+    await click("[data-section=type-picker] [data-type=custom]");
+    expect($("[data-node=custom]")).not.toBeNull();
+    $<HTMLAnchorElement>("[data-tab=project]")!.click();
+    await settled();
+    $<HTMLAnchorElement>("[data-tab=project-pipeline]")!.click();
+    await settled();
+    expect($("[data-node=custom]")).not.toBeNull();
+    expect($("[data-section=changed-on-disk]")).toBeNull();
+
+    // Changed on disk under the draft.
+    fake.answers["pipeline.get"] = () => present({ pipeline: { ...PIPELINE, name: "Changed" } });
+    $<HTMLAnchorElement>("[data-tab=project]")!.click();
+    await settled();
+    $<HTMLAnchorElement>("[data-tab=project-pipeline]")!.click();
+    await settled();
+    expect(text("[data-section=changed-on-disk]")).toContain("changed on disk");
+    await click("[data-action=discard]");
+    expect($("[data-node=custom]")).toBeNull();
+    expect($("[data-section=changed-on-disk]")).toBeNull();
+    expect($("[data-section=draft]")).toBeNull();
   });
 
   it("has no accessibility violations", async () => {

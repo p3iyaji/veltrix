@@ -483,6 +483,7 @@ function trustDone() {
       </template>
       <ProjectPipeline
         v-else-if="route.name === 'project-pipeline'"
+        :key="id"
         :project-id="id"
       />
       <ProjectDependencies

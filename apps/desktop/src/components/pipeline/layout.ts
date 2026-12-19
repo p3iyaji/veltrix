@@ -2,10 +2,9 @@
 // that imports dagre. It runs only without a layout file, or on Tidy up: edits never lay out
 // existing nodes again.
 import dagre from "@dagrejs/dagre";
-import type { Positions, Stage } from "./model";
+import { NODE_HEIGHT, NODE_WIDTH, type Positions, type Stage } from "./model";
 
-export const NODE_WIDTH = 200;
-export const NODE_HEIGHT = 56;
+export { NODE_HEIGHT, NODE_WIDTH };
 
 export function autoLayout(stages: Stage[]): Positions {
   const g = new dagre.graphlib.Graph();
