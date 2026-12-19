@@ -414,6 +414,11 @@
         "why": "At least one stage failed, and it wasn't allowed to fail. The details list each stage and how it ended.",
         "fix": "Open the failed stage's log to see why, fix it, then run again."
       },
+      "run_not_found": {
+        "title": "That run doesn't exist",
+        "why": "This project has no run with that number or ID.",
+        "fix": "Open the project's Runs tab to see its runs."
+      },
       "step_failed": {
         "title": "The stage failed",
         "why": "Its commands ended with an error (a non-zero exit code), or its checks failed.",

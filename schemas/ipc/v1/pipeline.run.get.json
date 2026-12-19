@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.run.get.json",
+  "title": "pipeline.run.get",
+  "description": "One run of the project in meta.project_id (required), by run_id or number (UX S-10; E22-02, owner decisions 2026-12-19): the run (state and why, trigger, branch, commit, times, the release it produced), the pipeline as it was (the stored snapshot for its configuration hash, else pipeline.json at its commit; null when neither can be read) and every stage with its state, from the run's verdict once finished, else from its steps so far (pending for those not started). An unknown run gives PIPELINE_RUN_NOT_FOUND.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "run_id": {
+              "type": "string"
+            },
+            "number": {
+              "type": "integer"
+            },
+            "state": {
+              "type": "string"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why it's in its state: config_review or pipeline_gate while held, the error code when failed."
+            },
+            "trigger": {
+              "type": "string"
+            },
+            "branch": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "commit": {
+              "type": "string"
+            },
+            "config_hash": {
+              "type": "string"
+            },
+            "pipeline_name": {
+              "type": "string"
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "started_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "finished_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "release": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "release_id": {
+                      "type": "string"
+                    },
+                    "rid": {
+                      "type": "string"
+                    },
+                    "digest": {
+                      "type": "string"
+                    },
+                    "smoke_test": {
+                      "type": "string"
+                    },
+                    "platform": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "release_id",
+                    "rid",
+                    "digest",
+                    "smoke_test",
+                    "platform"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "message": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why it failed, in words."
+            }
+          },
+          "required": [
+            "run_id",
+            "number",
+            "state",
+            "reason",
+            "trigger",
+            "branch",
+            "commit",
+            "config_hash",
+            "pipeline_name",
+            "created_at",
+            "started_at",
+            "finished_at",
+            "release",
+            "message"
+          ]
+        },
+        "pipeline": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {},
+              "depends_on": {
+                "type": "array",
+                "items": {}
+              },
+              "state": {
+                "type": "string",
+                "description": "The step's state (job states), skipped, not_run, or pending for one not started yet."
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "job_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "started_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "finished_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "exit_code": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "summary": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The test reports' one-line summary, when there were reports (E20-05)."
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "type",
+              "depends_on",
+              "state",
+              "reason",
+              "job_id",
+              "started_at",
+              "finished_at",
+              "exit_code",
+              "summary"
+            ]
+          }
+        }
+      },
+      "required": [
+        "run",
+        "pipeline",
+        "stages"
+      ]
+    }
+  }
+}

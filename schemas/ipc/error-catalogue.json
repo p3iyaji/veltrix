@@ -609,6 +609,14 @@
       "why": "The stage says the person who started the run may not approve it (self_approval: forbidden), and nobody else can approve in this version.",
       "fix": "Change self_approval to allowed_when_solo or allowed in pipeline.json, or reject the stage."
     },
+    "PIPELINE_RUN_NOT_FOUND": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "pipeline.run_not_found",
+      "title": "That run doesn't exist",
+      "why": "This project has no run with that number or ID.",
+      "fix": "Open the project's Runs tab to see its runs."
+    },
     "PIPELINE_RUN_FAILED": {
       "rpc_code": -32000,
       "retryable": false,

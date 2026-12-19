@@ -3,7 +3,7 @@
 // their number, trigger, commit, branch, status, duration and when they started; filtered by
 // status, trigger and branch, 50 at a time. It follows the project's topic, so new runs and
 // state changes show up live. Run pipeline (E23-01) starts a run of the last commit and says
-// when uncommitted changes won't be in it. A run opens its job until the run screen (E22-02).
+// when uncommitted changes won't be in it. A run's number opens its page (E22-02).
 import type { PipelineRunListInput, PipelineRunListResult } from "@veltrix/ipc-types";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -237,7 +237,7 @@ async function run() {
         >
           <TableCell>
             <RouterLink
-              :to="{ name: 'job', params: { id: r.run_id } }"
+              :to="{ name: 'project-run', params: { projectId, number: r.number } }"
               class="font-medium underline-offset-2 hover:underline"
               :aria-label="t('runs.open', { number: r.number })"
             >

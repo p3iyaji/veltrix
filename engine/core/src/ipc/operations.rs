@@ -357,6 +357,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "PipelinePlanInput",
     },
     Operation {
+        method: "pipeline.run.get",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "PipelineRunGetInput",
+    },
+    Operation {
         method: "pipeline.run.list",
         since: "1.0",
         class: OperationClass::Read,

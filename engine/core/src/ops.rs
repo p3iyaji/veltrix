@@ -2225,6 +2225,88 @@ impl EngineOps {
         .await
     }
 
+    /// `pipeline.run.get {run_id | number}` (E22-02): one run of the project in detail, with
+    /// the pipeline as it was and every stage's state.
+    async fn pipeline_run_get(&self, call: &Call) -> Result<Value, RpcError> {
+        use crate::pipeline::run::detail;
+        let project = required_project(call)?;
+        let db = self.database()?;
+        let row = project_row(db, project).await?;
+        let run = match (
+            call.input
+                .get("run_id")
+                .and_then(Value::as_str)
+                .and_then(crate::ipc::secret::parse_uuid),
+            call.input.get("number").and_then(Value::as_i64),
+        ) {
+            (Some(id), _) => Some(id),
+            (None, Some(n)) => db
+                .read(move |c| {
+                    use rusqlite::OptionalExtension;
+                    c.query_row(
+                        "SELECT id FROM pipeline_runs WHERE project_id = ?1 AND number = ?2",
+                        rusqlite::params![project.as_slice(), n],
+                        |r| r.get::<_, Vec<u8>>(0),
+                    )
+                    .optional()
+                })
+                .await
+                .map_err(db_error)?
+                .and_then(|v| <[u8; 16]>::try_from(v).ok()),
+            _ => return Err(invalid_params("give run_id or number")),
+        };
+        let not_found = || {
+            RpcError::veltrix(
+                "PIPELINE_RUN_NOT_FOUND",
+                "that run doesn't exist in this project",
+                json!({}),
+            )
+        };
+        let run = run.ok_or_else(not_found)?;
+        let mut run_row = detail::run_row(db, project, run)
+            .await?
+            .ok_or_else(not_found)?;
+        // The pipeline as it was: the stored snapshot, else pipeline.json at the commit.
+        let hash = run_row["config_hash"].as_str().unwrap_or("").to_owned();
+        let mut pipeline = crate::config::drift::snapshot(db, &hash)
+            .await
+            .map_err(db_error)?
+            .and_then(|files| files.get(crate::config::rules::PIPELINE).cloned());
+        if pipeline.is_none()
+            && let Ok(cli) = self.git_cli()
+        {
+            let repository =
+                std::path::PathBuf::from(row["repository"].as_str().unwrap_or_default());
+            if let Ok((repo, _)) = trust::open(&cli, db, &repository).await
+                && let Ok(commit) =
+                    crate::git::cli::Oid::new(run_row["commit"].as_str().unwrap_or(""))
+            {
+                let root = row["root"].as_str().unwrap_or(".");
+                let rel = if root == "." {
+                    crate::config::rules::PIPELINE.to_owned()
+                } else {
+                    format!("{root}/{}", crate::config::rules::PIPELINE)
+                };
+                if let Ok(path) = crate::git::cli::RepoPath::new(&rel) {
+                    pipeline = cli
+                        .file_at(&repo, &commit, &path, &crate::cancel::CancelToken::new())
+                        .await
+                        .and_then(|b| serde_json::from_slice(&b).ok());
+                }
+            }
+        }
+        let pipeline = pipeline.unwrap_or(Value::Null);
+        let stages = detail::stages(db, &run_row, &pipeline).await?;
+        // The run's own outcome, without the stage list repeated.
+        let message = run_row["error"]["message"].clone();
+        if let Some(o) = run_row.as_object_mut() {
+            o.remove("result");
+            o.remove("error");
+            o.insert("message".into(), message);
+        }
+        Ok(json!({ "run": run_row, "pipeline": pipeline, "stages": stages }))
+    }
+
     /// `pipeline.run.list {states?, branch?, trigger?, before?, limit?}` (E22-01): the
     /// project's runs, newest first.
     async fn pipeline_run_list(&self, call: &Call) -> Result<Value, RpcError> {
@@ -2526,6 +2608,7 @@ impl EngineOps {
             "pipeline.plan" => self.pipeline_plan(call).await,
             "pipeline.run.start" => self.pipeline_run_start(call).await,
             "pipeline.run.list" => self.pipeline_run_list(call).await,
+            "pipeline.run.get" => self.pipeline_run_get(call).await,
             "pipeline.gate.list" => self.pipeline_gate_list(call).await,
             "pipeline.get" => self.pipeline_get(call).await,
             "secret.list" => self.secret_list(call).await,

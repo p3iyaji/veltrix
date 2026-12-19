@@ -360,6 +360,33 @@ async fn runs_are_held_for_review_and_released_by_approval() {
             .unwrap();
         assert_eq!(r["runs"].as_array().unwrap().len(), n);
     }
+    // pipeline.run.get (E22-02): the run, the pipeline from its stored snapshot, its stages.
+    let row = detail::run_row(&f.db, PROJECT, id2).await.unwrap().unwrap();
+    assert_eq!(row["number"], 2);
+    assert_eq!(row["state"], "failed");
+    assert_eq!(row["reason"], "RUNTIME_NOT_FOUND");
+    assert!(row["error"]["message"].is_string());
+    assert!(
+        detail::run_row(&f.db, [9; 16], id2)
+            .await
+            .unwrap()
+            .is_none(),
+        "another project's"
+    );
+    let snapshot = crate::config::drift::snapshot(&f.db, row["config_hash"].as_str().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let pipeline = snapshot[crate::config::rules::PIPELINE].clone();
+    let stages = detail::stages(&f.db, &row, &pipeline).await.unwrap();
+    assert_eq!(stages.len(), pipeline["stages"].as_array().unwrap().len());
+    // It failed before any stage started.
+    assert!(
+        stages.iter().all(|st| st["state"] == "not_run"),
+        "{stages:#?}"
+    );
+    assert_eq!(stages[1]["depends_on"], json!(["install"]));
+
     let mut seen = Vec::new();
     while let Some(e) = events.try_next() {
         seen.push((
@@ -1073,6 +1100,32 @@ async fn a_real_run_waits_at_gates() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(job_waits, "the run's job waits for the gate too");
+    // The run's detail while it waits (E22-02): why it's held, and each stage's state so far.
+    let row = detail::run_row(&f.db, PROJECT, one).await.unwrap().unwrap();
+    assert_eq!(row["reason"], "pipeline_gate");
+    let states = |stages: &[Value]| -> Vec<(String, String)> {
+        stages
+            .iter()
+            .map(|st| {
+                (
+                    st["id"].as_str().unwrap().to_owned(),
+                    st["state"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    };
+    let pipeline = gated("allowed_when_solo");
+    let waiting = detail::stages(&f.db, &row, &pipeline).await.unwrap();
+    assert_eq!(
+        states(&waiting),
+        [
+            ("hello".to_owned(), "succeeded".to_owned()),
+            ("approve".into(), "waiting_approval".into()),
+            ("after".into(), "pending".into()),
+            ("rescue".into(), "pending".into())
+        ]
+    );
+    assert!(waiting[0]["job_id"].is_string() && waiting[0]["exit_code"] == 0);
     let req = gate::approve_requirement(&f.shared, PROJECT, &gate_input(one))
         .await
         .unwrap();
@@ -1093,6 +1146,19 @@ async fn a_real_run_waits_at_gates() {
     assert_eq!(stage_of(&job, "approve")["state"], "succeeded");
     assert_eq!(stage_of(&job, "after")["state"], "succeeded");
     assert_eq!(stage_of(&job, "rescue")["state"], "skipped");
+    // Once finished, from the run's verdict, with the reason for what didn't run.
+    let row = detail::run_row(&f.db, PROJECT, one).await.unwrap().unwrap();
+    let done = detail::stages(&f.db, &row, &pipeline).await.unwrap();
+    assert_eq!(
+        states(&done),
+        [
+            ("hello".to_owned(), "succeeded".to_owned()),
+            ("approve".into(), "succeeded".into()),
+            ("after".into(), "succeeded".into()),
+            ("rescue".into(), "skipped".into())
+        ]
+    );
+    assert_eq!(done[3]["reason"], "runs only when an earlier stage fails");
     assert_eq!(
         approval_row(&f, g["approval_id"].as_str().unwrap()).await,
         ("consumed".to_owned(), Some(1))

@@ -2551,6 +2551,7 @@ async fn compatibility(
     Ok(json!({ "stage": sid, "report": report }))
 }
 
+pub mod detail;
 pub mod gate;
 mod release;
 

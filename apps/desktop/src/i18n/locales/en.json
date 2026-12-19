@@ -37,7 +37,8 @@
     "filesReview": "Review the files",
     "projectDependencies": "Dependencies",
     "projectPipeline": "Pipeline",
-    "projectRuns": "Runs"
+    "projectRuns": "Runs",
+    "projectRun": "Run"
   },
   "shell": {
     "skip": "Skip to content",
@@ -1578,5 +1579,34 @@
     "none": "No runs yet. Run pipeline starts one.",
     "noneMatching": "No runs match these filters.",
     "more": "Show older runs"
+  },
+  "run": {
+    "back": "All runs",
+    "loading": "Reading the run…",
+    "title": "Run #{number}: {name}",
+    "now": "The run is now {state}.",
+    "release": "Release",
+    "releaseDetail": "for {platform}, smoke test {smoke}",
+    "held": "This run is waiting: its configuration has security-sensitive changes to review.",
+    "reviewConfig": "Review the configuration",
+    "stages": "Stages",
+    "noPipeline": "The pipeline this run used can't be read any more.",
+    "stage": {
+      "pending": "Waiting to start",
+      "notRun": "Not run",
+      "exit": "exit {code}",
+      "log": "Log",
+      "openLog": "Open the log of {stage}"
+    },
+    "gate": {
+      "title": "{stage} is waiting for approval",
+      "expires": "Undecided by {when}, it fails.",
+      "approve": "Approve",
+      "reject": "Reject",
+      "approved": "Approved {stage}.",
+      "rejected": "Rejected {stage}.",
+      "declined": "Not approved: the confirmation was declined.",
+      "failed": "The decision couldn't be recorded"
+    }
   }
 }
