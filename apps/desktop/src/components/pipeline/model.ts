@@ -1,7 +1,9 @@
-// The pipeline editor's model (UX §12.3; spike S7; E21-01, owner decisions 2026-12-18): the
-// only owner of the pipeline being shown, its stages' DAG layers, the selection and keyboard
-// navigation, and node positions. It knows nothing of Vue Flow, so the graph library can be
-// replaced (ADR-003). Editing (add, connect, delete, undo) comes with E21-02.
+// The pipeline editor's model (UX §12.3; spike S7; E21-01, E21-02, owner decisions
+// 2026-12-18): the only owner of the pipeline being edited (a draft of pipeline.json), its
+// stages' DAG layers, the selection and keyboard navigation, node positions, and the edits
+// (add, delete, connect, disconnect) with a 200-step undo history. It knows nothing of Vue
+// Flow, so the graph library can be replaced (ADR-003). Drafts live per project for the
+// app's session (draftFor); Save comes with E21-06.
 import { computed, ref, shallowRef } from "vue";
 
 export interface Stage {
@@ -23,6 +25,40 @@ export type Positions = Record<string, Point>;
 export const LIST_FIRST = 100;
 /** From this many stages, the graph gets a minimap (UX §12.3). */
 export const MINIMAP_FROM = 12;
+/** A stage's box in the graph. */
+export const NODE_WIDTH = 200;
+export const NODE_HEIGHT = 56;
+/** Undo keeps this many steps (spike S7). */
+export const HISTORY = 200;
+
+/** The stage types, in the order the Add stage picker lists them. */
+export const STAGE_TYPES = [
+  "dependency_install",
+  "static_analysis",
+  "test",
+  "vulnerability_audit",
+  "custom",
+  "compatibility_check",
+  "static_build",
+  "image_build",
+  "manual_approval",
+  "deployment",
+] as const;
+
+/** A new stage's ID before it's made unique (`^[a-z][a-z0-9-]{0,62}$`). */
+const BASE_ID: Record<string, string> = {
+  dependency_install: "install",
+  static_analysis: "lint",
+  test: "tests",
+  vulnerability_audit: "audit",
+  custom: "custom",
+  compatibility_check: "compatibility",
+  static_build: "build",
+  image_build: "build",
+  manual_approval: "approval",
+  deployment: "deploy",
+};
+
 
 /** Stages as the editor knows them, from a parsed pipeline.json (which may not be valid). */
 export function stagesOf(pipeline: unknown): Stage[] {
@@ -87,16 +123,57 @@ export function layersOf(stages: Stage[]): string[][] {
   return compact;
 }
 
+
 export type Direction = "left" | "right" | "up" | "down";
+
+/** What the editor says (announced, or shown as a refusal): a message code and its values,
+ * translated by the screen, so the model needs no strings of its own. */
+export type Message =
+  | { code: "selected"; name: string }
+  | { code: "added"; id: string }
+  | { code: "deleted"; name: string }
+  | { code: "connected"; from: string; to: string }
+  | { code: "disconnected"; from: string; to: string }
+  | { code: "undone"; what: Message }
+  | { code: "redone"; what: Message }
+  | { code: "no_stage" }
+  | { code: "self" }
+  | { code: "duplicate"; from: string; to: string }
+  | { code: "loop"; from: string; to: string };
+
+type Pipeline = Record<string, unknown>;
+type RawStage = Record<string, unknown>;
+
+interface Snapshot {
+  pipeline: Pipeline | null;
+  positions: Positions;
+  selected: string | null;
+  /** What the edit that followed did, for "Undone: …". */
+  label: Message;
+}
+
+function rawStages(p: Pipeline | null): RawStage[] {
+  const list = p?.stages;
+  return Array.isArray(list) ? (list.filter((s) => s && typeof s === "object") as RawStage[]) : [];
+}
+
+function depsOf(s: RawStage): string[] {
+  return Array.isArray(s.depends_on) ? s.depends_on.filter((d): d is string => typeof d === "string") : [];
+}
 
 /** The editor's state for one pipeline. */
 export function usePipelineModel() {
-  const stages = shallowRef<Stage[]>([]);
+  const pipeline = shallowRef<Pipeline | null>(null);
+  /** The file as last loaded (canonical JSON), to tell a draft and a change on disk. */
+  const base = ref("");
   const positions = ref<Positions>({});
   const selected = ref<string | null>(null);
   /** The last thing to announce (a live region reads it). */
-  const announcement = ref("");
+  const announcement = shallowRef<Message | null>(null);
+  const past = shallowRef<Snapshot[]>([]);
+  const future = shallowRef<Snapshot[]>([]);
 
+  const stages = computed(() => stagesOf(pipeline.value));
   const layers = computed(() => layersOf(stages.value));
   const byId = computed(() => new Map(stages.value.map((s) => [s.id, s])));
   const edges = computed(() =>
@@ -104,13 +181,30 @@ export function usePipelineModel() {
   );
   /** Stages in run order: layer by layer. */
   const ordered = computed(() => layers.value.flat().map((id) => byId.value.get(id)!).filter(Boolean));
+  const loaded = computed(() => pipeline.value !== null);
+  /** The pipeline differs from the file it was loaded from. */
+  const dirty = computed(() => loaded.value && JSON.stringify(pipeline.value) !== base.value);
+  const canUndo = computed(() => past.value.length > 0);
+  const canRedo = computed(() => future.value.length > 0);
 
-  function load(pipeline: unknown, layout: Positions | null, autoLayout: (s: Stage[]) => Positions) {
-    stages.value = stagesOf(pipeline);
+  function say(m: Message) {
+    announcement.value = m;
+  }
+
+  function load(file: unknown, layout: Positions | null, autoLayout: (s: Stage[]) => Positions) {
+    pipeline.value = file && typeof file === "object" ? structuredClone(file as Pipeline) : { stages: [] };
+    base.value = JSON.stringify(pipeline.value);
+    past.value = [];
+    future.value = [];
     const known = layout && stages.value.every((s) => layout[s.id]) ? layout : null;
     // Layout once: the file's positions, else an automatic layout (Config Spec §8.3).
     positions.value = known ? { ...known } : autoLayout(stages.value);
     if (selected.value && !byId.value.has(selected.value)) selected.value = null;
+  }
+
+  /** Whether `file` (from disk) is still what the draft started from. */
+  function sameBase(file: unknown): boolean {
+    return JSON.stringify(file) === base.value;
   }
 
   /** Tidy up: lay out again from scratch, on request only. */
@@ -125,8 +219,141 @@ export function usePipelineModel() {
   function select(id: string | null) {
     selected.value = id && byId.value.has(id) ? id : null;
     const s = selected.value ? byId.value.get(selected.value) : undefined;
-    if (s) announcement.value = s.name;
+    if (s) say({ code: "selected", name: s.name });
   }
+
+  // ---- Edits ----
+
+  function snapshot(label: Message): Snapshot {
+    return { pipeline: pipeline.value, positions: positions.value, selected: selected.value, label };
+  }
+
+  /** Makes `next` the pipeline, keeping the step before it for undo. */
+  function commit(label: Message, next: Pipeline, nextPositions = positions.value, nextSelected = selected.value) {
+    past.value = [...past.value, snapshot(label)].slice(-HISTORY);
+    future.value = [];
+    pipeline.value = next;
+    positions.value = nextPositions;
+    selected.value = nextSelected && byId.value.has(nextSelected) ? nextSelected : null;
+    say(label);
+  }
+
+  function withStages(next: RawStage[]): Pipeline {
+    return { ...(pipeline.value ?? {}), stages: next };
+  }
+
+  /** A unique ID for a new stage of `type`. */
+  function freshId(type: string): string {
+    const base = BASE_ID[type] ?? "stage";
+    const taken = new Set(rawStages(pipeline.value).map((s) => s.id));
+    if (!taken.has(base)) return base;
+    let n = 2;
+    while (taken.has(`${base}-${n}`)) n++;
+    return `${base}-${n}`;
+  }
+
+  /** Adds a stage of `type` after `after` (or first), beside it in the graph; its ID. */
+  function addStage(type: string, after: string | null): string {
+    const id = freshId(type);
+    const list = rawStages(pipeline.value);
+    const stage: RawStage = { id, type };
+    if (after && byId.value.has(after)) stage.depends_on = [after];
+    const at = after ? list.findIndex((s) => s.id === after) : -1;
+    const next = [...list];
+    next.splice(at >= 0 ? at + 1 : next.length, 0, stage);
+    // Beside the stage it follows, below its other dependents; else below everything.
+    const from = after ? positions.value[after] : undefined;
+    let place: Point;
+    if (from) {
+      const siblings = stages.value.filter((s) => s.dependsOn.includes(after!)).length;
+      place = { x: from.x + NODE_WIDTH + 72, y: from.y + siblings * (NODE_HEIGHT + 32) };
+    } else {
+      const bottom = Math.max(0, ...Object.values(positions.value).map((p) => p.y + NODE_HEIGHT + 32));
+      place = { x: 0, y: Object.keys(positions.value).length ? bottom : 0 };
+    }
+    commit({ code: "added", id }, withStages(next), { ...positions.value, [id]: place }, id);
+    return id;
+  }
+
+  /** Removes `id`, and it from every stage that depended on it. */
+  function removeStage(id: string) {
+    if (!byId.value.has(id)) return;
+    const order = ordered.value.map((s) => s.id);
+    const i = order.indexOf(id);
+    const nextSelected = order[i + 1] ?? order[i - 1] ?? null;
+    const next = rawStages(pipeline.value)
+      .filter((s) => s.id !== id)
+      .map((s) => (depsOf(s).includes(id) ? { ...s, depends_on: depsOf(s).filter((d) => d !== id) } : s));
+    const { [id]: _gone, ...rest } = positions.value;
+    void _gone;
+    commit({ code: "deleted", name: byId.value.get(id)!.name }, withStages(next), rest, nextSelected);
+  }
+
+  /** Why `to` can't depend on `from`, or null when it can. */
+  function cannotConnect(from: string, to: string): Message | null {
+    if (!byId.value.has(from) || !byId.value.has(to)) return { code: "no_stage" };
+    if (from === to) return { code: "self" };
+    if (byId.value.get(to)!.dependsOn.includes(from)) return { code: "duplicate", from, to };
+    // A cycle: `from` already runs after `to`, directly or not.
+    const seen = new Set<string>();
+    const stack = [from];
+    while (stack.length) {
+      const s = stack.pop()!;
+      if (s === to) return { code: "loop", from, to };
+      if (seen.has(s)) continue;
+      seen.add(s);
+      stack.push(...(byId.value.get(s)?.dependsOn ?? []));
+    }
+    return null;
+  }
+
+  /** Makes `to` run after `from`; why not, when it can't. */
+  function connect(from: string, to: string): Message | null {
+    const why = cannotConnect(from, to);
+    if (why) {
+      say(why);
+      return why;
+    }
+    const next = rawStages(pipeline.value).map((s) => (s.id === to ? { ...s, depends_on: [...depsOf(s), from] } : s));
+    commit({ code: "connected", from, to }, withStages(next));
+    return null;
+  }
+
+  function disconnect(from: string, to: string) {
+    if (!byId.value.get(to)?.dependsOn.includes(from)) return;
+    const next = rawStages(pipeline.value).map((s) => {
+      if (s.id !== to) return s;
+      const deps = depsOf(s).filter((d) => d !== from);
+      const { depends_on: _old, ...rest } = s;
+      void _old;
+      return deps.length ? { ...rest, depends_on: deps } : rest;
+    });
+    commit({ code: "disconnected", from, to }, withStages(next));
+  }
+
+  function undo() {
+    const last = past.value.at(-1);
+    if (!last) return;
+    past.value = past.value.slice(0, -1);
+    future.value = [...future.value, snapshot(last.label)];
+    pipeline.value = last.pipeline;
+    positions.value = last.positions;
+    selected.value = last.selected;
+    say({ code: "undone", what: last.label });
+  }
+
+  function redo() {
+    const next = future.value.at(-1);
+    if (!next) return;
+    future.value = future.value.slice(0, -1);
+    past.value = [...past.value, snapshot(next.label)];
+    pipeline.value = next.pipeline;
+    positions.value = next.positions;
+    selected.value = next.selected;
+    say({ code: "redone", what: next.label });
+  }
+
+  // ---- Navigation ----
 
   /** Where `id` is: its layer and its place in it. */
   function place(id: string): [number, number] {
@@ -166,7 +393,29 @@ export function usePipelineModel() {
     select(related ?? target[Math.min(i, target.length - 1)]!);
   }
 
-  return { stages, positions, selected, announcement, layers, edges, ordered, byId, load, tidy, move, select, navigate };
+  return {
+    pipeline, stages, positions, selected, announcement, layers, edges, ordered, byId,
+    loaded, dirty, canUndo, canRedo,
+    load, sameBase, tidy, move, select, navigate,
+    addStage, removeStage, cannotConnect, connect, disconnect, undo, redo,
+  };
 }
 
 export type PipelineModel = ReturnType<typeof usePipelineModel>;
+
+/** Each project's draft, kept while the app runs (owner decision 2026-12-18). */
+const drafts = new Map<string, PipelineModel>();
+
+export function draftFor(projectId: string): PipelineModel {
+  let m = drafts.get(projectId);
+  if (!m) {
+    m = usePipelineModel();
+    drafts.set(projectId, m);
+  }
+  return m;
+}
+
+/** Forgets every draft (tests). */
+export function forgetDrafts() {
+  drafts.clear();
+}

@@ -1,20 +1,27 @@
 <script setup lang="ts">
-// The pipeline's graph (UX §12.3; spike S7; E21-01). The only file that imports Vue Flow
-// (`@xyflow/vue`), so it can be replaced (ADR-003): it renders the model and sends it intents
-// (select, move). Vue Flow's own keyboard handling, deletion and connecting are off; the
-// editor's one key handler drives both views. Edges join the right side of a stage to the
-// left side of the next, the view pans to a stage selected off screen, fit-to-view never
-// zooms below a readable minimum, and larger pipelines get a minimap. The small attribution
-// link stays, as the library asks (owner decision 2026-12-18).
+// The pipeline's graph (UX §12.3; spike S7; E21-01, E21-02). The only file that imports Vue
+// Flow (`@xyflow/vue`), so it can be replaced (ADR-003): it renders the model and sends it
+// intents (select, move, connect). Vue Flow's own keyboard handling and deletion are off; the
+// editor's one key handler drives both views. Dragging from a stage's right handle to another's
+// left makes it run after the first; the model refuses self-links, duplicates and loops (the
+// list and the details panel do the same by keyboard). The view pans to a stage selected off
+// screen, fit-to-view never zooms below a readable minimum, and larger pipelines get a minimap.
+// The small attribution link stays, as the library asks (owner decision 2026-12-18).
 import "@xyflow/vue/dist/style.css";
-import { Handle, MiniMap, Position, VueFlow, type Node, type VueFlowInstance } from "@xyflow/vue";
+import { Handle, MiniMap, Position, VueFlow, type Connection, type Node, type VueFlowInstance } from "@xyflow/vue";
 import { computed, ref, shallowRef, unref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { NODE_HEIGHT, NODE_WIDTH } from "./layout";
-import { MINIMAP_FROM, type PipelineModel } from "./model";
+import { MINIMAP_FROM, type Message, type PipelineModel } from "./model";
 
 const props = defineProps<{ model: PipelineModel; typeLabel: (type: string) => string }>();
-const emit = defineEmits<{ inspect: [id: string] }>();
+const emit = defineEmits<{ inspect: [id: string]; refused: [why: Message] }>();
+
+const canConnect = (c: { source: string; target: string }) => !props.model.cannotConnect(c.source, c.target);
+function connect(c: Connection) {
+  const why = props.model.connect(c.source, c.target);
+  if (why) emit("refused", why);
+}
 const { t } = useI18n();
 
 /** Below this zoom, stage names stop being readable. */
@@ -86,7 +93,8 @@ defineExpose({ fit });
       :edges="edges"
       :min-zoom="MIN_ZOOM"
       :max-zoom="1.5"
-      :nodes-connectable="false"
+      :nodes-connectable="true"
+      :is-valid-connection="canConnect"
       :nodes-focusable="false"
       :edges-focusable="false"
       :elements-selectable="false"
@@ -97,6 +105,7 @@ defineExpose({ fit });
       @node-click="({ node }) => model.select(node.id)"
       @node-double-click="({ node }) => emit('inspect', node.id)"
       @node-drag-stop="({ node }) => model.move(node.id, node.position)"
+      @connect="connect"
     >
       <template #node-stage="{ id, data }">
         <div
@@ -109,7 +118,7 @@ defineExpose({ fit });
             aria-hidden="true"
             type="target"
             :position="Position.Left"
-            :connectable="false"
+            :connectable="true"
           />
           <span class="truncate text-sm font-medium">{{ data.name }}</span>
           <span class="truncate text-xs text-fg-secondary">{{ typeLabel(String(data.type)) }}</span>
@@ -117,7 +126,7 @@ defineExpose({ fit });
             aria-hidden="true"
             type="source"
             :position="Position.Right"
-            :connectable="false"
+            :connectable="true"
           />
         </div>
       </template>

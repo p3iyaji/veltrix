@@ -54,7 +54,7 @@ describe("the pipeline model", () => {
     expect(m.selected.value).toBe("lint");
     m.navigate("down");
     expect(m.selected.value).toBe("tests");
-    expect(m.announcement.value).toBe("Unit tests");
+    expect(m.announcement.value).toEqual({ code: "selected", name: "Unit tests" });
     m.navigate("down");
     expect(m.selected.value).toBe("tests");
     m.navigate("right");
@@ -93,7 +93,8 @@ describe("the editor's keys", () => {
     const m = model();
     const inspect = vi.fn();
     let open = false;
-    const actions = { inspect: (id: string) => { open = true; inspect(id); }, close: () => { const was = open; open = false; return was; } };
+    const add = vi.fn();
+    const actions = { inspect: (id: string) => { open = true; inspect(id); }, close: () => { const was = open; open = false; return was; }, add };
     expect(handleKey(key("Enter"), m, actions)).toBe(false);
     expect(handleKey(key("ArrowDown"), m, actions)).toBe(true);
     expect(m.selected.value).toBe("install");
@@ -104,6 +105,103 @@ describe("the editor's keys", () => {
     expect(handleKey(key("Escape"), m, actions)).toBe(true);
     expect(m.selected.value).toBeNull();
     expect(handleKey(key("ArrowDown", { metaKey: true }), m, actions)).toBe(false);
-    expect(handleKey(key("a"), m, actions)).toBe(false);
+
+    // Editing keys: A asks for a type; Delete removes; Ctrl/Cmd+Z undoes; Shift or Ctrl+Y redoes.
+    expect(handleKey(key("a"), m, actions)).toBe(true);
+    expect(add).toHaveBeenCalledOnce();
+    m.select("staging");
+    expect(handleKey(key("Delete"), m, actions)).toBe(true);
+    expect(m.byId.value.has("staging")).toBe(false);
+    expect(handleKey(key("z", { metaKey: true }), m, actions)).toBe(true);
+    expect(m.byId.value.has("staging")).toBe(true);
+    expect(handleKey(key("Z", { ctrlKey: true, shiftKey: true }), m, actions)).toBe(true);
+    expect(m.byId.value.has("staging")).toBe(false);
+    expect(handleKey(key("z", { ctrlKey: true }), m, actions)).toBe(true);
+    expect(handleKey(key("y", { ctrlKey: true }), m, actions)).toBe(true);
+    expect(m.byId.value.has("staging")).toBe(false);
+    expect(handleKey(key("s", { ctrlKey: true }), m, actions)).toBe(false);
+  });
+});
+
+describe("editing", () => {
+  it("adds a stage of a type after the selected one, with a unique ID, beside it", () => {
+    const m = model();
+    const id = m.addStage("test", "install");
+    expect(id).toBe("tests-2");
+    expect(m.selected.value).toBe("tests-2");
+    expect(m.byId.value.get("tests-2")).toMatchObject({ type: "test", dependsOn: ["install"] });
+    // In the file, right after the stage it follows.
+    const ids = (m.pipeline.value!.stages as { id: string }[]).map((s) => s.id);
+    expect(ids.slice(0, 2)).toEqual(["install", "tests-2"]);
+    const p = m.positions.value;
+    expect(p["tests-2"]!.x).toBe(p.install!.x + 272);
+    expect(m.addStage("deployment", null)).toBe("deploy");
+    expect(m.byId.value.get("deploy")!.dependsOn).toEqual([]);
+    expect(m.dirty.value).toBe(true);
+    expect(m.announcement.value).toEqual({ code: "added", id: "deploy" });
+  });
+
+  it("deletes a stage and every dependency on it, selecting a neighbour", () => {
+    const m = model();
+    m.select("build");
+    m.removeStage("build");
+    expect(m.byId.value.has("build")).toBe(false);
+    expect(m.byId.value.get("staging")!.dependsOn).toEqual([]);
+    expect((m.pipeline.value!.stages as Record<string, unknown>[]).find((s) => s.id === "staging")).not.toHaveProperty("depends_on", ["build"]);
+    expect(m.selected.value).toBe("staging");
+    expect(m.positions.value.build).toBeUndefined();
+  });
+
+  it("connects and disconnects, refusing self-links, duplicates and loops", () => {
+    const m = model();
+    expect(m.connect("build", "build")).toEqual({ code: "self" });
+    expect(m.connect("install", "lint")).toEqual({ code: "duplicate", from: "install", to: "lint" });
+    expect(m.connect("staging", "install")).toEqual({ code: "loop", from: "staging", to: "install" });
+    expect(m.connect("ghost", "install")).toEqual({ code: "no_stage" });
+    expect(m.canUndo.value).toBe(false);
+    expect(m.connect("tests", "staging")).toBeNull();
+    expect(m.byId.value.get("staging")!.dependsOn).toEqual(["build", "tests"]);
+    m.disconnect("build", "staging");
+    m.disconnect("tests", "staging");
+    const staging = (m.pipeline.value!.stages as Record<string, unknown>[]).find((s) => s.id === "staging")!;
+    expect(staging).not.toHaveProperty("depends_on");
+    expect(m.announcement.value).toEqual({ code: "disconnected", from: "tests", to: "staging" });
+  });
+
+  it("undoes and redoes, back to the loaded file, keeping 200 steps", () => {
+    const m = model();
+    const before = JSON.stringify(m.pipeline.value);
+    m.addStage("custom", "staging");
+    m.removeStage("lint");
+    m.undo();
+    expect(m.byId.value.has("lint")).toBe(true);
+    expect(m.announcement.value).toEqual({ code: "undone", what: { code: "deleted", name: "lint" } });
+    m.undo();
+    expect(JSON.stringify(m.pipeline.value)).toBe(before);
+    expect(m.dirty.value).toBe(false);
+    m.redo();
+    expect(m.byId.value.has("custom")).toBe(true);
+    // A new edit drops what could be redone.
+    m.connect("tests", "staging");
+    expect(m.canRedo.value).toBe(false);
+    for (let i = 0; i < 250; i++) m.addStage("custom", null);
+    let steps = 0;
+    while (m.canUndo.value) {
+      m.undo();
+      steps++;
+    }
+    expect(steps).toBe(200);
+  });
+
+  it("keeps each project's draft for the session", async () => {
+    const { draftFor, forgetDrafts } = await import("@/components/pipeline/model");
+    forgetDrafts();
+    const a = draftFor("p1");
+    expect(draftFor("p1")).toBe(a);
+    expect(draftFor("p2")).not.toBe(a);
+    a.load(PIPELINE, null, autoLayout);
+    expect(a.sameBase(structuredClone(PIPELINE))).toBe(true);
+    expect(a.sameBase({ ...PIPELINE, name: "x" })).toBe(false);
+    forgetDrafts();
   });
 });

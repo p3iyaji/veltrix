@@ -1094,7 +1094,7 @@
     "findings": "{errors, plural, =0 {No errors} one {# error} other {# errors}}, {warnings, plural, =0 {no warnings} one {# warning} other {# warnings}} in pipeline.json.",
     "layoutIgnored": "The saved layout couldn't be used, so the stages are laid out automatically.",
     "editor": "Pipeline, {count, plural, one {# stage} other {# stages}}",
-    "keys": "Arrow keys move between stages, Enter shows a stage's details, Escape closes them.",
+    "keys": "Arrow keys move between stages, Enter shows a stage's details, A adds a stage after the selected one, Delete removes it, Ctrl or Command+Z undoes and Shift+Ctrl or Command+Z redoes.",
     "minimap": "Overview of the pipeline",
     "tidy": "Tidy up",
     "tidied": "Stages laid out again.",
@@ -1105,7 +1105,16 @@
     },
     "list": {
       "step": "Step {n}",
-      "after": "after {stages}"
+      "afterLabel": "Runs after",
+      "delete": "Delete {name}",
+      "deleteShort": "Delete",
+      "removeDependency": "{stage} no longer runs after {dependency}",
+      "addDependency": "Add dependency",
+      "addDependencyTo": "Add a stage for {stage} to run after",
+      "pickLabel": "A stage for {stage} to run after",
+      "pickPlaceholder": "Choose a stage",
+      "add": "Add",
+      "cancel": "Cancel"
     },
     "inspector": {
       "id": "ID",
@@ -1113,7 +1122,8 @@
       "after": "Runs after",
       "first": "Nothing: it runs first",
       "later": "Editing a stage's settings comes in a later version.",
-      "close": "Close"
+      "close": "Close",
+      "remove": "Remove"
     },
     "types": {
       "dependency_install": "Install dependencies",
@@ -1126,6 +1136,39 @@
       "image_build": "Image build",
       "deployment": "Deployment",
       "manual_approval": "Approval"
+    },
+    "edit": {
+      "label": "Edit the pipeline",
+      "add": "Add stage",
+      "delete": "Delete stage",
+      "undo": "Undo",
+      "redo": "Redo"
+    },
+    "add": {
+      "title": "Add a stage",
+      "after": "Choose its type. It runs after {name}.",
+      "first": "Choose its type. It runs first."
+    },
+    "draft": {
+      "unsaved": "Unsaved changes, kept until VELTRIX closes (saving comes in a later version).",
+      "discard": "Discard",
+      "discarded": "Changes discarded.",
+      "changedOnDisk": "pipeline.json changed on disk since you started editing. Discard your changes to see it.",
+      "findingsOfFile": "(These are for the saved file, not your changes.)"
+    },
+    "say": {
+      "added": "Added {id}.",
+      "deleted": "Deleted {name}.",
+      "connected": "{to} now runs after {from}.",
+      "disconnected": "{to} no longer runs after {from}.",
+      "undone": "Undone: {what}",
+      "redone": "Redone: {what}"
+    },
+    "refused": {
+      "noStage": "That stage doesn't exist.",
+      "self": "A stage can't run after itself.",
+      "duplicate": "{to} already runs after {from}.",
+      "loop": "That would make a loop: {from} already runs after {to}."
     }
   }
 }
