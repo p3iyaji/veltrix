@@ -2189,7 +2189,7 @@
         },
         "type": {
           "type": "string",
-          "description": "state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus)."
+          "description": "state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01)."
         },
         "data": {
           "type": "object"
@@ -3736,6 +3736,158 @@
         "concurrency"
       ],
       "description": "pipeline.plan: result."
+    },
+    "PipelineRunListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "states": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "enum": [
+              "queued",
+              "preparing",
+              "running",
+              "waiting_approval",
+              "cancelling",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "interrupted"
+            ]
+          }
+        },
+        "branch": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "trigger": {
+          "enum": [
+            "manual",
+            "git_poll",
+            "git_hook",
+            "schedule",
+            "rerun"
+          ]
+        },
+        "before": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "description": "pipeline.run.list: input."
+    },
+    "PipelineRunListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "run_id": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "trigger": {
+                "type": "string"
+              },
+              "branch": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "commit": {
+                "type": "string"
+              },
+              "pipeline_name": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "started_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "finished_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "release": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The release ID (rid) the run produced, if any."
+              }
+            },
+            "required": [
+              "run_id",
+              "number",
+              "trigger",
+              "branch",
+              "commit",
+              "pipeline_name",
+              "state",
+              "created_at",
+              "started_at",
+              "finished_at",
+              "release"
+            ]
+          }
+        },
+        "next_before": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "runs",
+        "next_before"
+      ],
+      "description": "pipeline.run.list: result."
     },
     "PipelineRunStartInput": {
       "type": "object",

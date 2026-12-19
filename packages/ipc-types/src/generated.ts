@@ -1163,7 +1163,7 @@ export interface Event {
    */
   epoch: string;
   /**
-   * state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus).
+   * state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01).
    */
   type: string;
   data: {};
@@ -1776,6 +1776,671 @@ export interface SensitiveChange {
    */
   pointer: string;
   message: string;
+}
+/**
+ * pipeline.run.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineRunListInput".
+ */
+export interface PipelineRunListInput {
+  /**
+   * @maxItems 10
+   */
+  states?:
+    | []
+    | [
+        | "queued"
+        | "preparing"
+        | "running"
+        | "waiting_approval"
+        | "cancelling"
+        | "succeeded"
+        | "failed"
+        | "cancelled"
+        | "interrupted"
+      ]
+    | [
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        )
+      ]
+    | [
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        )
+      ]
+    | [
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        )
+      ]
+    | [
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        )
+      ]
+    | [
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        )
+      ]
+    | [
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        )
+      ]
+    | [
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        )
+      ]
+    | [
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        )
+      ]
+    | [
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        ),
+        (
+          | "queued"
+          | "preparing"
+          | "running"
+          | "waiting_approval"
+          | "cancelling"
+          | "succeeded"
+          | "failed"
+          | "cancelled"
+          | "interrupted"
+        )
+      ];
+  branch?: string;
+  trigger?: "manual" | "git_poll" | "git_hook" | "schedule" | "rerun";
+  before?: number;
+  limit?: number;
+}
+/**
+ * pipeline.run.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineRunListResult".
+ */
+export interface PipelineRunListResult {
+  runs: {
+    run_id: string;
+    number: number;
+    trigger: string;
+    branch: string | null;
+    commit: string;
+    pipeline_name: string;
+    state: string;
+    created_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+    /**
+     * The release ID (rid) the run produced, if any.
+     */
+    release: string | null;
+  }[];
+  next_before: number | null;
 }
 /**
  * pipeline.run.start: input.

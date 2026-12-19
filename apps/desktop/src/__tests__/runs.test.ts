@@ -1,0 +1,186 @@
+// The Runs tab (UX S-09; E22-01) and Run pipeline (E23-01; owner decisions 2026-12-19): the
+// project's runs newest first with their status, trigger, commit, branch and duration;
+// filters; older pages; live updates from the project's topic; starting a run from the tab,
+// the Pipeline tab and the command palette.
+import { flushPromises, mount } from "@vue/test-utils";
+import axe from "axe-core";
+import { createPinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, type Router } from "vue-router";
+import { createFakeEngine, settle, type FakeEngine } from "./fakeEngine";
+
+let fake: FakeEngine;
+vi.mock("@/ipc", () => ({ get engine() { return fake.engine; } }));
+vi.mock("../ipc", () => ({ get engine() { return fake.engine; } }));
+vi.mock("../engine", () => ({ watchEngine: (cb: never) => fake.watchEngine(cb) }));
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("vue-sonner", async (real) => ({ ...(await real<object>()), toast: Object.assign(vi.fn(), toasts) }));
+
+const { default: App } = await import("../App.vue");
+const { createAppRouter } = await import("../router");
+const { forgetDrafts } = await import("@/components/pipeline/model");
+
+const mounted: { unmount(): void }[] = [];
+const MINE = "0190f6a0-0000-7000-8000-00000000ws01";
+let router: Router;
+
+type Run = { run_id: string; number: number; trigger: string; branch: string | null; commit: string; pipeline_name: string; state: string; created_at: string; started_at: string | null; finished_at: string | null; release: string | null };
+let runs: Run[];
+function run(number: number, state: string, extra: Partial<Run> = {}): Run {
+  return {
+    run_id: `0190f6a0-0000-7000-8000-0000000run${String(number).padStart(2, "0")}`,
+    number, trigger: "manual", branch: "main", commit: `${number}`.repeat(40).slice(0, 40), pipeline_name: "Laravel", state,
+    created_at: "2026-12-19T10:00:00.000Z", started_at: "2026-12-19T10:00:00.000Z", finished_at: state === "running" ? null : "2026-12-19T10:01:05.000Z",
+    release: null, ...extra,
+  };
+}
+
+beforeEach(() => {
+  forgetDrafts();
+  fake = createFakeEngine();
+  toasts.success.mockReset();
+  runs = [run(3, "running"), run(2, "failed", { branch: "feature/x", trigger: "schedule" }), run(1, "succeeded")];
+  fake.answers["pipeline.run.list"] = (input: { states?: string[]; branch?: string; trigger?: string; before?: number; limit?: number }) => {
+    const all = runs.filter(
+      (r) =>
+        (!input.states || input.states.includes(r.state)) &&
+        (!input.branch || r.branch === input.branch) &&
+        (!input.trigger || r.trigger === input.trigger) &&
+        (!input.before || r.number < input.before),
+    );
+    const limit = input.limit ?? 2;
+    return { runs: all.slice(0, limit), next_before: all.length > limit ? all[limit - 1]!.number : null };
+  };
+  fake.answers["pipeline.run.start"] = () => {
+    const r = run(4, "queued", { started_at: null, finished_at: null });
+    runs.unshift(r);
+    return { job_id: r.run_id, run_id: r.run_id, number: 4, state: "queued", stream: `run/${r.run_id}`, skipped: false, active_run: null, cancelled: [] };
+  };
+  fake.answers["pipeline.get"] = () => ({ state: "present", pipeline: { schema_version: 1, name: "x", stages: [] }, layout: null, layout_note: null, findings: [] });
+  fake.answers["secret.list"] = () => ({ secrets: [] });
+});
+
+afterEach(() => {
+  for (const w of mounted.splice(0)) w.unmount();
+  document.body.innerHTML = "";
+});
+
+function project(path: string): string {
+  const r = fake.answers["project.add"]!({ path, workspace_id: MINE } as never) as { project: { project_id: string } };
+  return r.project.project_id;
+}
+
+async function settled() {
+  await flushPromises();
+  await vi.dynamicImportSettled();
+  await flushPromises();
+}
+
+async function open(path: string) {
+  router = createAppRouter(createMemoryHistory());
+  await router.push(path);
+  await router.isReady();
+  const w = mount(App, { global: { plugins: [createPinia(), router] }, attachTo: document.body });
+  mounted.push(w);
+  await flushPromises();
+  fake.connect();
+  await settle();
+  await settled();
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel);
+const $$ = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)];
+const text = (sel: string) => $(sel)?.textContent?.replace(/\s+/g, " ").trim();
+const click = async (sel: string) => {
+  $<HTMLButtonElement>(sel)!.click();
+  await settled();
+};
+const numbers = () => $$("[data-run]").map((r) => Number(r.dataset.run));
+
+describe("the Runs tab", () => {
+  it("lists the project's runs, newest first, with status, trigger, commit, branch and duration", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}`);
+    $<HTMLAnchorElement>("[data-tab=project-runs]")!.click();
+    await settled();
+    expect(router.currentRoute.value.name).toBe("project-runs");
+    expect(numbers()).toEqual([3, 2]);
+    const row = text("[data-run='2']")!;
+    expect(row).toContain("Failed");
+    expect(row).toContain("Schedule");
+    expect(row).toContain("feature/x");
+    expect(row).toContain("1m05");
+    expect($<HTMLAnchorElement>("[data-run='3'] a")!.getAttribute("href")).toBe(`/activity/jobs/${runs[0]!.run_id}`);
+    // Older pages.
+    await click("[data-action=more-runs]");
+    expect(numbers()).toEqual([3, 2, 1]);
+    expect($("[data-action=more-runs]")).toBeNull();
+    // The project has uncommitted changes: the run won't include them.
+    expect(text("[data-section=uncommitted]")).toBe("The run uses the last commit, without your 2 uncommitted changes.");
+    const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
+    expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+  });
+
+  it("filters by status, trigger and branch", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs`);
+    const choose = async (sel: string, value: string) => {
+      const el = $<HTMLSelectElement | HTMLInputElement>(sel)!;
+      el.value = value;
+      el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input"));
+      el.dispatchEvent(new Event("change"));
+      await settled();
+    };
+    await choose("[data-filter=status]", "failed");
+    expect(numbers()).toEqual([2]);
+    expect(fake.calls.filter((c) => c.method === "pipeline.run.list").at(-1)!.input).toEqual({ states: ["failed", "interrupted"] });
+    await choose("[data-filter=status]", "");
+    await choose("[data-filter=trigger]", "schedule");
+    expect(numbers()).toEqual([2]);
+    await choose("[data-filter=trigger]", "");
+    await choose("[data-filter=branch]", "main");
+    expect(numbers()).toEqual([3, 1]);
+    await choose("[data-filter=branch]", "nope");
+    expect(text("[data-section=empty]")).toBe("No runs match these filters.");
+  });
+
+  it("starts a run and follows the project's runs live", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs`);
+    await click("[data-action=run-pipeline]");
+    expect(fake.calls.filter((c) => c.method === "pipeline.run.start").at(-1)).toMatchObject({ input: {}, meta: { project_id: id } });
+    expect(toasts.success).toHaveBeenCalledWith("Run #4 started.");
+    expect(numbers()[0]).toBe(4);
+    // A state change elsewhere shows up without a refresh.
+    runs[0] = { ...runs[0]!, state: "succeeded", finished_at: "2026-12-19T10:02:00.000Z" };
+    fake.emit(`project/${id}`, "run", { run_id: runs[0]!.run_id, number: 4, state: "succeeded" });
+    await new Promise((r) => setTimeout(r, 600));
+    await settled();
+    expect(text("[data-run='4']")).toContain("Succeeded");
+  });
+
+  it("says when there are no runs yet, and when a run was skipped", async () => {
+    runs = [];
+    fake.answers["pipeline.run.start"] = () => ({ job_id: "j", run_id: null, number: null, state: "skipped", stream: "job/j", skipped: true, active_run: null, cancelled: [] });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs`);
+    expect(text("[data-section=empty]")).toBe("No runs yet. Run pipeline starts one.");
+    await click("[data-action=run-pipeline]");
+    expect(toasts.success).not.toHaveBeenCalled();
+  });
+
+  it("starts a run from the Pipeline tab and from the command palette", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await click("[data-section=toolbar] [data-action=run-pipeline]");
+    expect(router.currentRoute.value.name).toBe("project-runs");
+    expect(fake.calls.filter((c) => c.method === "pipeline.run.start")).toHaveLength(1);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
+    await settled();
+    const item = [...document.querySelectorAll<HTMLElement>("[role=option]")].find((o) => o.textContent?.includes("Run the pipeline"));
+    expect(item).toBeDefined();
+    item!.click();
+    await settled();
+    expect(fake.calls.filter((c) => c.method === "pipeline.run.start")).toHaveLength(2);
+  });
+});

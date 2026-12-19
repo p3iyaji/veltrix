@@ -380,6 +380,8 @@ pub struct Shared {
     runs: Mutex<HashMap<[u8; 16], Arc<RunContext>>>,
     /// Runs being cancelled by a newer one (`cancel_previous`): why, for their record.
     replaced: Mutex<HashMap<[u8; 16], String>>,
+    /// Run state changes also go to the project's topic, for the runs list (E22-01).
+    bus: Option<Arc<EventBus>>,
 }
 
 impl std::fmt::Debug for Shared {
@@ -400,7 +402,8 @@ impl Shared {
         bus: Option<Arc<EventBus>>,
     ) -> Arc<Self> {
         Arc::new(Self {
-            machines: StateMachines::new(Arc::clone(&database), bus),
+            machines: StateMachines::new(Arc::clone(&database), bus.clone()),
+            bus,
             database,
             git,
             runtime,
@@ -457,8 +460,118 @@ impl Shared {
             )
             .await
             .map(drop)
-            .map_err(RpcError::from)
+            .map_err(RpcError::from)?;
+        self.announce(run, to).await;
+        Ok(())
     }
+
+    /// Tells the run's project topic (`project/<id>`, kind `run`) that it is now `state`.
+    async fn announce(&self, run: [u8; 16], state: &str) {
+        let Some(bus) = &self.bus else {
+            return;
+        };
+        let row: Option<(Vec<u8>, i64)> = self
+            .database
+            .read(move |c| {
+                use rusqlite::OptionalExtension;
+                c.query_row(
+                    "SELECT project_id, number FROM pipeline_runs WHERE id = ?1",
+                    [run.as_slice()],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+            })
+            .await
+            .ok()
+            .flatten();
+        if let Some((project, number)) = row
+            && let Ok(project) = <[u8; 16]>::try_from(project)
+        {
+            bus.publish(
+                &format!("project/{}", uuid_string(&project)),
+                "run",
+                json!({ "run_id": uuid_string(&run), "number": number, "state": state }),
+            );
+        }
+    }
+}
+
+/// `pipeline.run.list` (E22-01): `project`'s runs, newest first, filtered by state, branch and
+/// trigger, `limit` at a time (at most 100) before run number `before`.
+pub async fn list(
+    db: &Database,
+    project: [u8; 16],
+    states: Vec<String>,
+    branch: Option<String>,
+    trigger: Option<String>,
+    before: Option<i64>,
+    limit: i64,
+) -> Result<Value, RpcError> {
+    let limit = limit.clamp(1, 100);
+    let rows: Vec<Value> = db
+        .read(move |c| {
+            let mut sql = String::from(
+                "SELECT r.id, r.number, r.trigger_type, r.ref_name, r.commit_sha, r.pipeline_name,
+                        r.state, r.created_at, j.started_at, r.finished_at, rel.rid
+                   FROM pipeline_runs r
+                   JOIN jobs j ON j.id = r.id
+                   LEFT JOIN releases rel ON rel.id = r.release_id
+                  WHERE r.project_id = ?1",
+            );
+            let mut params: Vec<Box<dyn rusqlite::ToSql>> = vec![Box::new(project.to_vec())];
+            if !states.is_empty() {
+                let marks: Vec<String> = states
+                    .iter()
+                    .map(|st| {
+                        params.push(Box::new(st.clone()));
+                        format!("?{}", params.len())
+                    })
+                    .collect();
+                sql.push_str(&format!(" AND r.state IN ({})", marks.join(", ")));
+            }
+            if let Some(b) = branch {
+                params.push(Box::new(b));
+                sql.push_str(&format!(" AND r.ref_name = ?{}", params.len()));
+            }
+            if let Some(t) = trigger {
+                params.push(Box::new(t));
+                sql.push_str(&format!(" AND r.trigger_type = ?{}", params.len()));
+            }
+            if let Some(n) = before {
+                params.push(Box::new(n));
+                sql.push_str(&format!(" AND r.number < ?{}", params.len()));
+            }
+            params.push(Box::new(limit + 1));
+            sql.push_str(&format!(" ORDER BY r.number DESC LIMIT ?{}", params.len()));
+            let mut stmt = c.prepare(&sql)?;
+            stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| {
+                let id: Vec<u8> = r.get(0)?;
+                Ok(json!({
+                    "run_id": uuid_string(&<[u8; 16]>::try_from(id).unwrap_or([0; 16])),
+                    "number": r.get::<_, i64>(1)?,
+                    "trigger": r.get::<_, String>(2)?,
+                    "branch": r.get::<_, Option<String>>(3)?,
+                    "commit": r.get::<_, String>(4)?,
+                    "pipeline_name": r.get::<_, String>(5)?,
+                    "state": r.get::<_, String>(6)?,
+                    "created_at": r.get::<_, String>(7)?,
+                    "started_at": r.get::<_, Option<String>>(8)?,
+                    "finished_at": r.get::<_, Option<String>>(9)?,
+                    "release": r.get::<_, Option<String>>(10)?,
+                }))
+            })?
+            .collect()
+        })
+        .await
+        .map_err(db_error)?;
+    let more = rows.len() as i64 > limit;
+    let runs: Vec<Value> = rows.into_iter().take(limit as usize).collect();
+    let next = if more {
+        runs.last().and_then(|r| r["number"].as_i64())
+    } else {
+        None
+    };
+    Ok(json!({ "runs": runs, "next_before": next }))
 }
 
 /// `pipeline.run.start {ref?}` for `project`: the run's ID, number and state.
@@ -536,8 +649,9 @@ pub async fn start(
     s.project_id = Some(project);
     let scheduler = shared.scheduler()?;
     let (job_id, _) = scheduler.submit(s).await?;
-    // The run's row, in the same state as its job; the runner waits for it.
-    let reference = reference.map(str::to_owned);
+    // The run's row, in the same state as its job; the runner waits for it. Its ref is the one
+    // asked for, else the branch the commit was taken from (the runs list shows it).
+    let reference = reference.map(str::to_owned).or(branch.clone());
     shared
         .machines
         .create(Entity::PipelineRun, id, "queued", id, move |tx| {
@@ -566,6 +680,7 @@ pub async fn start(
         })
         .await
         .map_err(db_error)?;
+    shared.announce(id, "queued").await;
     Ok(json!({
         "job_id": job_id,
         "run_id": job_id,

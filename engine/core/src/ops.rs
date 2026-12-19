@@ -2225,6 +2225,44 @@ impl EngineOps {
         .await
     }
 
+    /// `pipeline.run.list {states?, branch?, trigger?, before?, limit?}` (E22-01): the
+    /// project's runs, newest first.
+    async fn pipeline_run_list(&self, call: &Call) -> Result<Value, RpcError> {
+        let project = required_project(call)?;
+        let db = self.database()?;
+        project_row(db, project).await?;
+        let text = |k: &str| {
+            call.input
+                .get(k)
+                .and_then(Value::as_str)
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned)
+        };
+        let states = call
+            .input
+            .get("states")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        crate::pipeline::run::list(
+            db,
+            project,
+            states,
+            text("branch"),
+            text("trigger"),
+            call.input.get("before").and_then(Value::as_i64),
+            call.input
+                .get("limit")
+                .and_then(Value::as_i64)
+                .unwrap_or(50),
+        )
+        .await
+    }
+
     async fn pipeline_run_start(&self, call: &Call) -> Result<Value, RpcError> {
         let project = required_project(call)?;
         project_row(self.database()?, project).await?;
@@ -2487,6 +2525,7 @@ impl EngineOps {
             "dependencies.get" => self.dependencies_get(call).await,
             "pipeline.plan" => self.pipeline_plan(call).await,
             "pipeline.run.start" => self.pipeline_run_start(call).await,
+            "pipeline.run.list" => self.pipeline_run_list(call).await,
             "pipeline.gate.list" => self.pipeline_gate_list(call).await,
             "pipeline.get" => self.pipeline_get(call).await,
             "secret.list" => self.secret_list(call).await,

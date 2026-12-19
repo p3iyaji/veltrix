@@ -12,6 +12,7 @@ import { useI18n } from "vue-i18n";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import ProjectDependencies from "@/components/projects/ProjectDependencies.vue";
 import ProjectPipeline from "@/components/projects/ProjectPipeline.vue";
+import ProjectRuns from "@/components/projects/ProjectRuns.vue";
 import ProjectSettings from "@/components/projects/ProjectSettings.vue";
 import TrustPrompt from "@/components/projects/TrustPrompt.vue";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -78,6 +79,7 @@ const modeChoice = computed({
 const TABS = [
   { name: "project", get label() { return t("project.tabs.overview"); } },
   { name: "project-pipeline", get label() { return t("project.tabs.pipeline"); } },
+  { name: "project-runs", get label() { return t("project.tabs.runs"); } },
   { name: "project-dependencies", get label() { return t("project.tabs.dependencies"); } },
   { name: "project-settings", get label() { return t("project.tabs.settings"); } },
 ] as const;
@@ -485,6 +487,12 @@ function trustDone() {
         v-else-if="route.name === 'project-pipeline'"
         :key="id"
         :project-id="id"
+      />
+      <ProjectRuns
+        v-else-if="route.name === 'project-runs'"
+        :key="id"
+        :project-id="id"
+        :uncommitted="git?.changes"
       />
       <ProjectDependencies
         v-else-if="route.name === 'project-dependencies'"

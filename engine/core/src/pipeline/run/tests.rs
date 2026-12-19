@@ -72,6 +72,7 @@ struct Fixture {
     db: Arc<Database>,
     shared: Arc<Shared>,
     jobs: Arc<Scheduler>,
+    bus: Arc<crate::events::EventBus>,
 }
 
 const PROJECT: [u8; 16] = [3; 16];
@@ -150,6 +151,7 @@ async fn fixture(
     })
     .await
     .unwrap();
+    let bus = crate::events::EventBus::new("test-epoch".into());
     let shared = Shared::new(
         Arc::clone(&db),
         state,
@@ -159,7 +161,7 @@ async fn fixture(
         )),
         data,
         "test-install-runs".into(),
-        None,
+        Some(Arc::clone(&bus)),
     );
     let lifecycle = crate::lifecycle::Lifecycle::new();
     lifecycle.mark_ready();
@@ -182,6 +184,7 @@ async fn fixture(
         db,
         shared,
         jobs,
+        bus,
     }
 }
 
@@ -262,6 +265,14 @@ async fn runs_are_held_for_review_and_released_by_approval() {
         .unwrap();
     })
     .await;
+    // The project's topic follows its runs' states (E22-01).
+    let mut events = f.bus.connect("runs-list");
+    f.bus
+        .subscribe(
+            "runs-list",
+            &[(format!("project/{}", uuid_string(&PROJECT)), None)],
+        )
+        .unwrap();
     let r = start(&f.shared, PROJECT, None, None).await.unwrap();
     assert!(
         crate::validate::validate_ipc("PipelineRunStartResult", &r).is_empty(),
@@ -307,6 +318,69 @@ async fn runs_are_held_for_review_and_released_by_approval() {
     assert_eq!(again["number"], 2);
     let id2 = crate::ipc::secret::parse_uuid(again["run_id"].as_str().unwrap()).unwrap();
     finished(&f.jobs, id2).await;
+
+    // pipeline.run.list (E22-01): newest first, with the branch, filters and pages.
+    let all = list(&f.db, PROJECT, vec![], None, None, None, 50)
+        .await
+        .unwrap();
+    assert!(
+        crate::validate::validate_ipc("PipelineRunListResult", &all).is_empty(),
+        "{all:#}"
+    );
+    let runs = all["runs"].as_array().unwrap();
+    assert_eq!(
+        runs.iter()
+            .map(|r| r["number"].as_i64().unwrap())
+            .collect::<Vec<_>>(),
+        [2, 1]
+    );
+    assert_eq!(runs[0]["branch"], "main");
+    assert_eq!(runs[0]["trigger"], "manual");
+    assert_eq!(runs[0]["state"], "failed");
+    assert!(runs[0]["started_at"].is_string() && runs[0]["finished_at"].is_string());
+    assert_eq!(all["next_before"], Value::Null);
+    let page = list(&f.db, PROJECT, vec![], None, None, None, 1)
+        .await
+        .unwrap();
+    assert_eq!(page["runs"][0]["number"], 2);
+    assert_eq!(page["next_before"], 2);
+    let older = list(&f.db, PROJECT, vec![], None, None, Some(2), 1)
+        .await
+        .unwrap();
+    assert_eq!(older["runs"][0]["number"], 1);
+    for (states, branch, trigger, n) in [
+        (vec!["failed".to_owned()], None, None, 2),
+        (vec!["succeeded".to_owned()], None, None, 0),
+        (vec![], Some("main".to_owned()), None, 2),
+        (vec![], Some("other".to_owned()), None, 0),
+        (vec![], None, Some("schedule".to_owned()), 0),
+    ] {
+        let r = list(&f.db, PROJECT, states, branch, trigger, None, 50)
+            .await
+            .unwrap();
+        assert_eq!(r["runs"].as_array().unwrap().len(), n);
+    }
+    let mut seen = Vec::new();
+    while let Some(e) = events.try_next() {
+        seen.push((
+            e.kind.clone(),
+            e.data["number"].as_i64().unwrap_or(0),
+            e.data["state"].as_str().unwrap_or("").to_owned(),
+        ));
+    }
+    for want in [
+        (1, "queued"),
+        (1, "waiting_approval"),
+        (1, "failed"),
+        (2, "queued"),
+        (2, "failed"),
+    ] {
+        assert!(
+            seen.iter()
+                .any(|(k, n, st)| k == "run" && *n == want.0 && st == want.1),
+            "{want:?} not in {seen:?}"
+        );
+    }
     drop(f.t);
 }
 
@@ -989,10 +1063,16 @@ async fn a_real_run_waits_at_gates() {
     assert_eq!(g["instructions"], "Check staging first.");
     assert_eq!(g["run_number"], 1);
     wait_run(&f.db, one, "waiting_approval").await;
-    assert_eq!(
-        f.jobs.get(one).await.unwrap().unwrap()["state"],
-        "waiting_approval"
-    );
+    // The run's row moves first, then its job.
+    let mut job_waits = false;
+    for _ in 0..100 {
+        if f.jobs.get(one).await.unwrap().unwrap()["state"] == "waiting_approval" {
+            job_waits = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(job_waits, "the run's job waits for the gate too");
     let req = gate::approve_requirement(&f.shared, PROJECT, &gate_input(one))
         .await
         .unwrap();

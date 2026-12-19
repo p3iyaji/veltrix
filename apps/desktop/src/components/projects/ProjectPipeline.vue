@@ -24,6 +24,8 @@ import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import { engine } from "@/ipc";
 import { useAnnouncer } from "@/lib/announcer";
 import { toastError } from "@/lib/errors";
+import { useRunPipeline } from "@/composables/useRunPipeline";
+import { useRouter } from "vue-router";
 import { handleKey } from "@/components/pipeline/keyboard";
 import { autoLayout } from "@/components/pipeline/layout";
 import { draftFor, LIST_FIRST, segments, STAGE_TYPES, type Fix, type Message, type Positions } from "@/components/pipeline/model";
@@ -357,6 +359,15 @@ watch(
   },
 );
 
+// ---- Run (E23-01) ----
+
+const { starting, startRun } = useRunPipeline();
+const router = useRouter();
+async function run() {
+  const n = await startRun(props.projectId);
+  if (n !== undefined) await router.push({ name: "project-runs", params: { projectId: props.projectId } });
+}
+
 // ---- Save and commit (E21-06) ----
 
 const saving = ref(false);
@@ -522,6 +533,15 @@ function tidy() {
           @click="save()"
         >
           {{ saving ? t("pipeline.save.saving") : t("pipeline.save.action") }}
+        </Button>
+        <Button
+          variant="outline"
+          :disabled="starting"
+          :title="model.dirty.value || model.layoutDirty.value ? t('runs.start.unsavedPipeline') : undefined"
+          data-action="run-pipeline"
+          @click="run"
+        >
+          {{ t("runs.start.action") }}
         </Button>
         <Button
           variant="outline"

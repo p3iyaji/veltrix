@@ -36,7 +36,8 @@
     "discoveryReview": "Review what we found",
     "filesReview": "Review the files",
     "projectDependencies": "Dependencies",
-    "projectPipeline": "Pipeline"
+    "projectPipeline": "Pipeline",
+    "projectRuns": "Runs"
   },
   "shell": {
     "skip": "Skip to content",
@@ -58,7 +59,8 @@
       "actions": "Actions",
       "showJobs": "Show running jobs",
       "showNotifications": "Show notifications",
-      "restartEngine": "Restart the engine"
+      "restartEngine": "Restart the engine",
+      "runPipeline": "Run the pipeline"
     },
     "jobs": {
       "buttonLabel": "{count, plural, =0 {Jobs: none running} other {Jobs: # running}}",
@@ -739,6 +741,7 @@
       "label": "Project",
       "overview": "Overview",
       "pipeline": "Pipeline",
+      "runs": "Runs",
       "settings": "Settings",
       "dependencies": "Dependencies"
     },
@@ -1527,5 +1530,53 @@
       "nothingToCommit": "Nothing to commit: the files match the last commit.",
       "commitFailed": "The files couldn't be committed"
     }
+  },
+  "runs": {
+    "start": {
+      "action": "Run pipeline",
+      "started": "Run #{number} started.",
+      "skipped": "Not started: another run is going and the pipeline says to skip.",
+      "failed": "The run couldn't be started",
+      "uncommitted": "{count, plural, one {The run uses the last commit, without your # uncommitted change.} other {The run uses the last commit, without your # uncommitted changes.}}",
+      "unsavedPipeline": "Runs use the last commit: your unsaved pipeline changes aren't in it."
+    },
+    "filter": {
+      "label": "Filter runs",
+      "status": "Status",
+      "trigger": "Started by",
+      "branch": "Branch",
+      "all": "All",
+      "active": "In progress",
+      "waiting": "Waiting for approval",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "trigger": {
+      "manual": "By hand",
+      "git_poll": "New commits",
+      "git_hook": "Git hook",
+      "schedule": "Schedule",
+      "rerun": "Re-run"
+    },
+    "column": {
+      "number": "Run",
+      "status": "Status",
+      "trigger": "Started by",
+      "commit": "Commit",
+      "branch": "Branch",
+      "duration": "Duration",
+      "started": "Started"
+    },
+    "duration": {
+      "seconds": "{s}s",
+      "minutes": "{m}m{s}",
+      "hours": "{h}h{m}"
+    },
+    "caption": "The project's runs, newest first",
+    "open": "Open run {number}",
+    "none": "No runs yet. Run pipeline starts one.",
+    "noneMatching": "No runs match these filters.",
+    "more": "Show older runs"
   }
 }
