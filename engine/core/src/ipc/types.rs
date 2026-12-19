@@ -6006,6 +6006,21 @@ pub struct PipelineRunStartResultCancelledItem {
     pub number: i64,
     pub run_id: Uuid,
 }
+#[doc = "pipeline.validate: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineValidateInput {
+    #[doc = "The draft pipeline.json, parsed."]
+    pub pipeline: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+}
+#[doc = "pipeline.validate: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineValidateResult {
+    pub findings: ::std::vec::Vec<ConfigFinding>,
+    #[doc = "No errors (warnings may remain)."]
+    pub valid: bool,
+}
 #[doc = "A project (FR-01; E11-02): a folder in a Git repository, in a workspace."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]

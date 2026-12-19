@@ -4,9 +4,11 @@
 // Add stage (A; its type chosen first), Delete, connecting stages (dragging in the graph, the
 // Add dependency picker in the list and the details panel), Undo and Redo, with the same keys
 // in both views. The draft is kept for the app's session per project; if pipeline.json changes
-// on disk under it, the tab says so. Save comes with E21-06, the inspector's forms with E21-03.
-import type { PipelineGetResult } from "@veltrix/ipc-types";
-import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
+// on disk under it, the tab says so. The stage inspector (E21-03) edits every field; the draft
+// is checked by the engine (pipeline.validate) after each edit, and its findings replace the
+// saved file's. Save comes with E21-06.
+import type { PipelineGetResult, PipelineValidateResult } from "@veltrix/ipc-types";
+import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,6 +19,7 @@ import { handleKey } from "@/components/pipeline/keyboard";
 import { autoLayout } from "@/components/pipeline/layout";
 import { draftFor, LIST_FIRST, STAGE_TYPES, type Message, type Positions } from "@/components/pipeline/model";
 import ListView from "@/components/pipeline/ListView.vue";
+import StageInspector from "@/components/pipeline/StageInspector.vue";
 
 // The graph library loads only when the graph is shown.
 const GraphView = defineAsyncComponent(() => import("@/components/pipeline/GraphView.vue"));
@@ -73,6 +76,14 @@ function words(m: Message): string {
     case "deleted": return t("pipeline.say.deleted", { name: m.name });
     case "connected": return t("pipeline.say.connected", { from: m.from, to: m.to });
     case "disconnected": return t("pipeline.say.disconnected", { from: m.from, to: m.to });
+    case "changed": return t("pipeline.say.changed", { id: m.id, field: m.field });
+    case "renamed": return t("pipeline.say.renamed", { from: m.from, to: m.to });
+    case "retyped":
+      return m.dropped.length
+        ? t("pipeline.say.retypedDropping", { id: m.id, type: typeLabel(m.type), fields: m.dropped.join(", ") })
+        : t("pipeline.say.retyped", { id: m.id, type: typeLabel(m.type) });
+    case "bad_id": return t("pipeline.refused.badId", { id: m.id });
+    case "id_taken": return t("pipeline.refused.idTaken", { id: m.id });
     case "undone": return t("pipeline.say.undone", { what: words(m.what) });
     case "redone": return t("pipeline.say.redone", { what: words(m.what) });
     case "no_stage": return t("pipeline.refused.noStage");
@@ -84,7 +95,7 @@ function words(m: Message): string {
 
 watch(model.announcement, (a) => {
   if (!a) return;
-  if (["no_stage", "self", "duplicate", "loop"].includes(a.code)) return;
+  if (["no_stage", "self", "duplicate", "loop", "bad_id", "id_taken"].includes(a.code)) return;
   refusal.value = "";
   announce(words(a));
 });
@@ -94,8 +105,36 @@ function refused(why: Message) {
   alert(refusal.value);
 }
 
-const errors = computed(() => (result.value?.findings ?? []).filter((f) => f.severity === "error").length);
-const warnings = computed(() => (result.value?.findings ?? []).filter((f) => f.severity === "warning").length);
+// ---- Checking the draft (E21-03) ----
+
+/** The engine's findings for the draft, and the draft they're for. */
+// Shallow: the draft must stay the same object to be compared with the model's.
+const checked = shallowRef<{ for: unknown; result: PipelineValidateResult } | null>(null);
+let timer: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () => model.pipeline.value,
+  (draft) => {
+    clearTimeout(timer);
+    if (!draft || !model.dirty.value) return;
+    timer = setTimeout(async () => {
+      try {
+        const r = await engine.call("pipeline.validate", { pipeline: draft }, { project_id: props.projectId });
+        if (model.pipeline.value === draft) checked.value = { for: draft, result: r };
+      } catch {
+        // The saved file's findings stay; the next edit tries again.
+      }
+    }, 300);
+  },
+  { immediate: true },
+);
+/** The draft's findings when it's been checked, else the saved file's. */
+const draftChecked = computed(() => model.dirty.value && checked.value?.for === model.pipeline.value);
+const shownFindings = computed(() =>
+  draftChecked.value ? checked.value!.result.findings : model.dirty.value ? [] : (result.value?.findings ?? []),
+);
+
+const errors = computed(() => shownFindings.value.filter((f) => f.severity === "error").length);
+const warnings = computed(() => shownFindings.value.filter((f) => f.severity === "warning").length);
 
 /** Each stage type's name; an unknown type shows as written. */
 const TYPES: Record<string, string> = {
@@ -135,19 +174,6 @@ async function add(type: string) {
   model.addStage(type, model.selected.value);
   await nextTick();
   editor.value?.focus();
-}
-
-// ---- Details panel: dependencies by keyboard ----
-
-const detailPick = ref("");
-const detailCandidates = computed(() =>
-  inspecting.value ? model.ordered.value.filter((s) => !model.cannotConnect(s.id, inspecting.value!)) : [],
-);
-function detailAdd() {
-  if (!inspecting.value || !detailPick.value) return;
-  const why = model.connect(detailPick.value, inspecting.value);
-  if (why) refused(why);
-  detailPick.value = "";
 }
 
 function onKey(e: KeyboardEvent) {
@@ -209,14 +235,14 @@ function tidy() {
           <template v-if="result.state === 'unreadable'">
             {{ result.findings[0]?.message }}
           </template>
+          <template v-else-if="model.dirty.value && !draftChecked">
+            {{ t("pipeline.draft.checking") }}
+          </template>
           <template v-else-if="errors || warnings">
             {{ t("pipeline.findings", { errors, warnings }) }}
           </template>
           <template v-else>
             {{ t("pipeline.valid") }}
-          </template>
-          <template v-if="model.dirty.value">
-            {{ t("pipeline.draft.findingsOfFile") }}
           </template>
         </p>
         <div
@@ -333,12 +359,12 @@ function tidy() {
       </p>
 
       <ul
-        v-if="result.findings.length && result.state === 'present'"
+        v-if="shownFindings.length && result.state === 'present'"
         class="flex flex-col gap-1 text-sm"
         data-section="finding-list"
       >
         <li
-          v-for="(f, i) in result.findings"
+          v-for="(f, i) in shownFindings"
           :key="i"
           :data-finding="f.rule"
         >
@@ -387,108 +413,16 @@ function tidy() {
             @refused="refused"
           />
         </section>
-        <aside
+        <StageInspector
           v-if="inspected"
-          class="flex w-72 flex-col gap-2 rounded-lg border border-border p-4"
-          aria-labelledby="pipeline-inspector"
-          data-section="inspector"
-        >
-          <h2
-            id="pipeline-inspector"
-            class="text-md font-medium"
-          >
-            {{ inspected.name }}
-          </h2>
-          <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt class="text-fg-secondary">
-              {{ t("pipeline.inspector.id") }}
-            </dt>
-            <dd><code>{{ inspected.id }}</code></dd>
-            <dt class="text-fg-secondary">
-              {{ t("pipeline.inspector.type") }}
-            </dt>
-            <dd>{{ typeLabel(inspected.type) }}</dd>
-            <dt class="text-fg-secondary">
-              {{ t("pipeline.inspector.after") }}
-            </dt>
-            <dd>
-              <span v-if="!inspected.dependsOn.length">{{ t("pipeline.inspector.first") }}</span>
-              <ul
-                v-else
-                class="flex flex-col gap-1"
-              >
-                <li
-                  v-for="d in inspected.dependsOn"
-                  :key="d"
-                  class="flex items-center justify-between gap-2"
-                  :data-inspector-dependency="d"
-                >
-                  {{ model.byId.value.get(d)?.name ?? d }}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    :aria-label="t('pipeline.list.removeDependency', { stage: inspected.name, dependency: model.byId.value.get(d)?.name ?? d })"
-                    data-action="inspector-remove-dependency"
-                    @click="model.disconnect(d, inspected.id)"
-                  >
-                    {{ t("pipeline.inspector.remove") }}
-                  </Button>
-                </li>
-              </ul>
-            </dd>
-          </dl>
-          <div class="flex items-center gap-2">
-            <label
-              for="pipeline-inspector-pick"
-              class="sr-only"
-            >{{ t("pipeline.list.pickLabel", { stage: inspected.name }) }}</label>
-            <select
-              id="pipeline-inspector-pick"
-              v-model="detailPick"
-              class="min-w-0 flex-1 rounded border border-border bg-surface px-1 py-0.5 text-sm"
-              data-inspector-picker
-            >
-              <option
-                value=""
-                disabled
-              >
-                {{ t("pipeline.list.pickPlaceholder") }}
-              </option>
-              <option
-                v-for="c in detailCandidates"
-                :key="c.id"
-                :value="c.id"
-              >
-                {{ c.name }}
-              </option>
-            </select>
-            <Button
-              size="sm"
-              :disabled="!detailPick"
-              data-action="inspector-add-dependency"
-              @click="detailAdd"
-            >
-              {{ t("pipeline.list.add") }}
-            </Button>
-          </div>
-          <Button
-            variant="outline"
-            data-action="inspector-delete"
-            @click="model.removeStage(inspected.id)"
-          >
-            {{ t("pipeline.edit.delete") }}
-          </Button>
-          <p class="text-xs text-fg-secondary">
-            {{ t("pipeline.inspector.later") }}
-          </p>
-          <Button
-            variant="outline"
-            data-action="close-inspector"
-            @click="inspecting = null"
-          >
-            {{ t("pipeline.inspector.close") }}
-          </Button>
-        </aside>
+          :model="model"
+          :stage-id="inspected.id"
+          :findings="shownFindings"
+          :type-label="typeLabel"
+          @refused="refused"
+          @renamed="(to) => (inspecting = to)"
+          @close="inspecting = null"
+        />
       </div>
     </template>
 

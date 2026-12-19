@@ -1084,8 +1084,6 @@ impl EngineOps {
         branches: Option<&[String]>,
     ) -> Result<Result<crate::config::drift::Status, Value>, RpcError> {
         use crate::config::drift;
-        use crate::config::rules::{Bundle, Catalogue, Context, DirRepo};
-        let db = self.database()?;
         let folder = match drift::read_folder(path) {
             Ok(Some(folder)) => folder,
             Ok(None) => return Ok(Err(json!({ "state": "missing" }))),
@@ -1107,6 +1105,24 @@ impl EngineOps {
                 })));
             }
         };
+        let status = self.check_folder(project, &folder, branches).await?;
+        drift::record(self.database()?, id, &status, crate::catalogue::now())
+            .await
+            .map_err(db_error)?;
+        Ok(Ok(status))
+    }
+
+    /// Checks `folder` (the project's `.veltrix/` files, perhaps with a draft in place of one)
+    /// against the catalogues and the repository, without recording anything.
+    async fn check_folder(
+        &self,
+        project: &Value,
+        folder: &crate::config::drift::Folder,
+        branches: Option<&[String]>,
+    ) -> Result<crate::config::drift::Status, RpcError> {
+        use crate::config::drift;
+        use crate::config::rules::{Bundle, Catalogue, Context, DirRepo};
+        let db = self.database()?;
         // The catalogue: the newest this engine has, and the one dependencies.json names.
         let named_version = folder
             .files
@@ -1150,12 +1166,9 @@ impl EngineOps {
                 today: crate::catalogue::now().chars().take(10).collect(),
                 for_run: false,
             };
-            drift::check(&folder, &ctx)
+            drift::check(folder, &ctx)
         };
-        drift::record(db, id, &status, crate::catalogue::now())
-            .await
-            .map_err(db_error)?;
-        Ok(Ok(status))
+        Ok(status)
     }
 
     /// The project in `meta.project_id`, its configuration checked and valid, and its review
@@ -1865,6 +1878,60 @@ impl EngineOps {
         }))
     }
 
+    /// `pipeline.validate {pipeline}` (E21-03): the findings `pipeline` would have as the
+    /// project's `pipeline.json`, checked with the folder's other files exactly as Save will
+    /// check it (Config Spec §7, §8.4). Nothing is written or recorded.
+    async fn pipeline_validate(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let project = crate::projects::get_one(db, id)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
+        let path = std::path::PathBuf::from(project["path"].as_str().unwrap_or_default());
+        let draft = call.input.get("pipeline").cloned().unwrap_or(Value::Null);
+        let mut folder = match crate::config::drift::read_folder(&path) {
+            Ok(Some(f)) => f,
+            Ok(None) => crate::config::drift::Folder {
+                files: Default::default(),
+                more: false,
+            },
+            Err(e) => {
+                return Err(RpcError::veltrix(
+                    "VALIDATION_CONFIG_INVALID",
+                    format!("`.veltrix/` couldn't be read: {e}."),
+                    json!({}),
+                ));
+            }
+        };
+        let bytes = serde_json::to_vec_pretty(&draft).map_err(|e| {
+            RpcError::invalid_params(
+                "pipeline must be JSON",
+                &[("/input/pipeline".into(), e.to_string())],
+            )
+        })?;
+        folder
+            .files
+            .insert(crate::config::rules::PIPELINE.to_owned(), bytes);
+        let branches = self.git_summary(&project).await.ok().map(|(_, _, b)| b);
+        let status = self
+            .check_folder(&project, &folder, branches.as_deref())
+            .await?;
+        let findings: Vec<Value> = status.json()["findings"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|f| {
+                f["file"]
+                    .as_str()
+                    .is_some_and(|p| p.trim_start_matches(".veltrix/") == "pipeline.json")
+            })
+            .cloned()
+            .collect();
+        let errors = findings.iter().filter(|f| f["severity"] == "error").count();
+        Ok(json!({ "valid": errors == 0, "findings": findings }))
+    }
+
     /// `pipeline.gate.list` (E20-06): the project's gates waiting for a decision.
     async fn pipeline_gate_list(&self, call: &Call) -> Result<Value, RpcError> {
         let project = required_project(call)?;
@@ -2169,6 +2236,7 @@ impl EngineOps {
             "pipeline.run.start" => self.pipeline_run_start(call).await,
             "pipeline.gate.list" => self.pipeline_gate_list(call).await,
             "pipeline.get" => self.pipeline_get(call).await,
+            "pipeline.validate" => self.pipeline_validate(call).await,
             "pipeline.gate.approve" => self.pipeline_gate_approve(call).await,
             "pipeline.gate.reject" => self.pipeline_gate_reject(call).await,
             "dependencies.set" => self.dependencies_set(call).await,
@@ -3286,6 +3354,57 @@ mod tests {
             findings
                 .iter()
                 .all(|f| f["file"].as_str().unwrap().ends_with("pipeline.json"))
+        );
+
+        // pipeline.validate (E21-03) checks a draft the same way, writing nothing.
+        let validate = |pipeline: Value| {
+            let id = id.clone();
+            let ops = &ops;
+            let s = &s;
+            async move {
+                let r = ops
+                    .dispatch(
+                        s,
+                        &Call {
+                            meta: crate::registry::Meta {
+                                project_id: Some(id),
+                                ..Default::default()
+                            },
+                            ..req("pipeline.validate", json!({ "pipeline": pipeline }))
+                        },
+                    )
+                    .await
+                    .unwrap();
+                assert!(
+                    crate::validate::validate_ipc("PipelineValidateResult", &r).is_empty(),
+                    "{r:#}"
+                );
+                r
+            }
+        };
+        let good = validate(ok["pipeline"].clone()).await;
+        assert_eq!(good["valid"], true, "{good:#}");
+        let draft = validate(p.clone()).await;
+        assert_eq!(draft["valid"], false);
+        assert_eq!(draft["findings"], bad["findings"]);
+        let mut typo = ok["pipeline"].clone();
+        typo["stages"][0]["timeout"] = json!("soon");
+        let t = validate(typo).await;
+        assert!(
+            t["findings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|f| f["pointer"] == "/stages/0/timeout"),
+            "{t:#}"
+        );
+        // The file on disk is untouched.
+        assert_eq!(
+            serde_json::from_slice::<Value>(
+                &std::fs::read(repo.join(".veltrix/pipeline.json")).unwrap()
+            )
+            .unwrap(),
+            p
         );
 
         std::fs::write(repo.join(".veltrix/pipeline.json"), "{").unwrap();

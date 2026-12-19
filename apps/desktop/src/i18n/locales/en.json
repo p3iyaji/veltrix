@@ -1117,11 +1117,8 @@
       "cancel": "Cancel"
     },
     "inspector": {
-      "id": "ID",
-      "type": "Type",
       "after": "Runs after",
       "first": "Nothing: it runs first",
-      "later": "Editing a stage's settings comes in a later version.",
       "close": "Close",
       "remove": "Remove"
     },
@@ -1154,7 +1151,7 @@
       "discard": "Discard",
       "discarded": "Changes discarded.",
       "changedOnDisk": "pipeline.json changed on disk since you started editing. Discard your changes to see it.",
-      "findingsOfFile": "(These are for the saved file, not your changes.)"
+      "checking": "Checking your changes…"
     },
     "say": {
       "added": "Added {id}.",
@@ -1162,13 +1159,264 @@
       "connected": "{to} now runs after {from}.",
       "disconnected": "{to} no longer runs after {from}.",
       "undone": "Undone: {what}",
-      "redone": "Redone: {what}"
+      "redone": "Redone: {what}",
+      "changed": "Changed {field} of {id}.",
+      "renamed": "Renamed {from} to {to}.",
+      "retyped": "{id} is now a {type} stage.",
+      "retypedDropping": "{id} is now a {type} stage. Removed what that type doesn't have: {fields}."
     },
     "refused": {
       "noStage": "That stage doesn't exist.",
       "self": "A stage can't run after itself.",
       "duplicate": "{to} already runs after {from}.",
-      "loop": "That would make a loop: {from} already runs after {to}."
+      "loop": "That would make a loop: {from} already runs after {to}.",
+      "badId": "{id} can't be a stage ID: use lower-case letters, digits and hyphens, starting with a letter.",
+      "idTaken": "Another stage is already called {id}."
+    },
+    "groups": {
+      "basics": "Basics",
+      "runs": "What it runs",
+      "conditions": "When it runs",
+      "retry": "Retries and resources",
+      "artefacts": "Artefacts and reports",
+      "services": "Services"
+    },
+    "fields": {
+      "row": "{label}, row {n}",
+      "removeRow": "Remove row {n} of {label}",
+      "addRow": "Add to {label}",
+      "add": "Add",
+      "name": {
+        "label": "Name",
+        "help": "What the run screens call it. Without one, the ID is shown."
+      },
+      "value": "{label}: value of {name}",
+      "id": {
+        "label": "ID",
+        "help": "Lower-case letters, digits and hyphens. Renaming updates every stage that refers to it."
+      },
+      "type": {
+        "label": "Type",
+        "help": "Changing it keeps the settings the new type has and removes the others."
+      },
+      "description": {
+        "label": "Description"
+      },
+      "timeout": {
+        "label": "Time limit",
+        "help": "Such as 10m or 1h30m. Without one, the pipeline's default or 60 minutes."
+      },
+      "allowFailure": {
+        "label": "Allow failure",
+        "help": "The run goes on if this stage fails; readiness records it as a warning."
+      },
+      "image": {
+        "label": "Image",
+        "help": "A catalogue image (catalogue:node-24) or an image reference. Without one, the pipeline's default image."
+      },
+      "commands": {
+        "label": "Commands",
+        "help": "Shell commands, run in order; the stage stops at the first that fails.",
+        "helpLevel2": "Level 2 only: the test commands. Without any, the framework's own test command."
+      },
+      "workdir": {
+        "label": "Working folder",
+        "help": "Relative to the app's folder."
+      },
+      "network": {
+        "label": "Network",
+        "help": "What the stage can reach."
+      },
+      "env": {
+        "label": "Environment variables",
+        "help": "Values in plain text: put secrets under Secrets instead."
+      },
+      "secrets": {
+        "label": "Secrets",
+        "help": "Pipeline secrets passed as environment variables, by name."
+      },
+      "secretFiles": {
+        "label": "Secrets as files",
+        "help": "Pipeline secrets mounted as files, by name."
+      },
+      "cache": {
+        "label": "Cached folders",
+        "help": "Folders kept between runs, such as vendor or node_modules."
+      },
+      "output": {
+        "label": "Output folder",
+        "help": "The built site, archived as the release."
+      },
+      "level": {
+        "label": "Level",
+        "help": "Level 1 checks files; Level 2 runs the app in containers."
+      },
+      "targetPhp": {
+        "label": "Test with PHP",
+        "help": "Versions to test instead of the selected ones."
+      },
+      "targetNode": {
+        "label": "Test with Node.js"
+      },
+      "dockerfile": {
+        "label": "Dockerfile",
+        "help": "Without one, the project's own setting."
+      },
+      "context": {
+        "label": "Build context",
+        "help": "The folder sent to the build."
+      },
+      "target": {
+        "label": "Build target",
+        "help": "A stage in a multi-stage Dockerfile."
+      },
+      "buildSecrets": {
+        "label": "Build secrets",
+        "help": "Pipeline secrets passed to the build as BuildKit secrets, never as build arguments."
+      },
+      "sbom": {
+        "label": "Record an SBOM",
+        "help": "The list of packages in the release."
+      },
+      "environment": {
+        "label": "Environment",
+        "help": "The name of a file in .veltrix/environments."
+      },
+      "releaseFrom": {
+        "label": "Release from",
+        "help": "The build whose release this deploys. Needed when more than one earlier stage builds."
+      },
+      "instructions": {
+        "label": "Instructions",
+        "help": "Shown to whoever approves, in the confirmation dialog too."
+      },
+      "selfApproval": {
+        "label": "Who may approve",
+        "help": "Whether the person who started the run may approve it."
+      },
+      "status": {
+        "label": "Runs when"
+      },
+      "branches": {
+        "label": "Only on branches",
+        "help": "Names or patterns such as release/*. Without any, every branch."
+      },
+      "events": {
+        "label": "Only when started by",
+        "help": "Without any, however the run was started."
+      },
+      "pathsChanged": {
+        "label": "Only when these files changed",
+        "help": "Patterns such as src/**, compared with the last successful run of this stage."
+      },
+      "retryMax": {
+        "label": "Retries",
+        "help": "How many times to try again."
+      },
+      "retryOn": {
+        "label": "Retry on"
+      },
+      "memory": {
+        "label": "Memory (MB)",
+        "help": "At least 256."
+      },
+      "cpus": {
+        "label": "CPUs"
+      },
+      "producesWorkspace": {
+        "label": "Hands on its workspace",
+        "help": "Later stages can start from the files as this stage left them."
+      },
+      "produces": {
+        "label": "Named artefacts",
+        "help": "A name and the path it's kept from."
+      },
+      "consumes": {
+        "label": "Uses artefacts",
+        "help": "Names of artefacts from earlier stages, or workspace."
+      },
+      "junit": {
+        "label": "JUnit reports",
+        "help": "Patterns for the test result files."
+      },
+      "coverage": {
+        "label": "Coverage reports",
+        "help": "Clover, Cobertura or lcov files."
+      },
+      "audit": {
+        "label": "Audit reports",
+        "help": "JSON output of composer, npm, pnpm or Yarn audit."
+      },
+      "services": {
+        "help": "Containers the stage can reach by name while it runs, such as a database for tests.",
+        "unnamed": "New service",
+        "add": "Add service",
+        "remove": "Remove {name}"
+      },
+      "serviceName": {
+        "label": "Name",
+        "help": "Also the host name the stage reaches it by."
+      },
+      "serviceImage": {
+        "label": "Image"
+      }
+    },
+    "options": {
+      "network": {
+        "default": "The default for this type",
+        "none": "None",
+        "internal": "Its services only",
+        "egress": "The internet"
+      },
+      "status": {
+        "on_success": "Every earlier stage succeeded",
+        "on_failure": "An earlier stage failed",
+        "always": "Always"
+      },
+      "events": {
+        "manual": "Started by hand",
+        "git_poll": "A new commit on a watched branch",
+        "git_hook": "A Git hook",
+        "schedule": "A schedule"
+      },
+      "retryOn": {
+        "default": "Infrastructure errors only",
+        "failure": "Any failure",
+        "infrastructure": "Infrastructure errors only"
+      },
+      "retryMax": {
+        "none": "None"
+      },
+      "level": {
+        "one": "Level 1: checks",
+        "two": "Level 2: containers"
+      },
+      "selfApproval": {
+        "solo": "Allowed when they're the only member",
+        "allowed": "Allowed",
+        "forbidden": "Never"
+      },
+      "releaseFrom": {
+        "only": "The only earlier build"
+      }
+    },
+    "examples": {
+      "timeout": "10m",
+      "cpus": "2",
+      "memory": "2048",
+      "node": "24",
+      "php": "8.4",
+      "dockerfile": "Dockerfile",
+      "serviceImage": "catalogue:mysql-8.4",
+      "image": "catalogue:node-24",
+      "output": "dist",
+      "branch": "main",
+      "coverage": "reports/clover.xml",
+      "junit": "reports/junit.xml",
+      "paths": "src/**",
+      "environment": "staging",
+      "consumes": "workspace",
+      "context": "."
     }
   }
 }

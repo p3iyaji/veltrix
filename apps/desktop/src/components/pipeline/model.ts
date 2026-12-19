@@ -134,12 +134,60 @@ export type Message =
   | { code: "deleted"; name: string }
   | { code: "connected"; from: string; to: string }
   | { code: "disconnected"; from: string; to: string }
+  | { code: "changed"; id: string; field: string }
+  | { code: "renamed"; from: string; to: string }
+  | { code: "retyped"; id: string; type: string; dropped: string[] }
+  | { code: "bad_id"; id: string }
+  | { code: "id_taken"; id: string }
   | { code: "undone"; what: Message }
   | { code: "redone"; what: Message }
   | { code: "no_stage" }
   | { code: "self" }
   | { code: "duplicate"; from: string; to: string }
   | { code: "loop"; from: string; to: string };
+
+const BASE_FIELDS = ["id", "type", "name", "description", "depends_on", "timeout", "when", "allow_failure"];
+const CONTAINER_FIELDS = [
+  "image", "commands", "workdir", "env", "secrets", "services", "cache", "artifacts", "reports",
+  "network", "resources", "retry", "runner",
+];
+/** The fields each stage type may have (pipeline.schema.json). */
+export const FIELDS: Record<string, readonly string[]> = {
+  dependency_install: [...BASE_FIELDS, ...CONTAINER_FIELDS],
+  static_analysis: [...BASE_FIELDS, ...CONTAINER_FIELDS],
+  test: [...BASE_FIELDS, ...CONTAINER_FIELDS],
+  vulnerability_audit: [...BASE_FIELDS, ...CONTAINER_FIELDS],
+  custom: [...BASE_FIELDS, ...CONTAINER_FIELDS],
+  static_build: [...BASE_FIELDS, ...CONTAINER_FIELDS, "output"],
+  compatibility_check: [...BASE_FIELDS, "level", "targets", "commands", "retry", "resources"],
+  image_build: [...BASE_FIELDS, "dockerfile", "context", "target", "build_secrets", "sbom", "retry", "resources"],
+  deployment: [...BASE_FIELDS, "environment", "release_from"],
+  manual_approval: [...BASE_FIELDS, "approval"],
+};
+
+/** A stage ID's rule (common.schema.json `identifier`). */
+export const ID_PATTERN = /^[a-z][a-z0-9-]{0,62}$/;
+
+/** Whether a field value is empty, and so left out of the file. */
+function empty(v: unknown): boolean {
+  if (v === undefined || v === null || v === "") return true;
+  if (Array.isArray(v)) return v.length === 0;
+  if (typeof v === "object") return Object.keys(v as object).length === 0;
+  return false;
+}
+
+/** `obj` with `value` at `path` (left out when empty, with any parent left empty). */
+function setIn(obj: Record<string, unknown>, path: string[], value: unknown): Record<string, unknown> {
+  const [head, ...rest] = path;
+  const out = { ...obj };
+  if (!head) return out;
+  const next = rest.length
+    ? setIn((obj[head] && typeof obj[head] === "object" && !Array.isArray(obj[head]) ? obj[head] : {}) as Record<string, unknown>, rest, value)
+    : value;
+  if (empty(next)) delete out[head];
+  else out[head] = next;
+  return out;
+}
 
 type Pipeline = Record<string, unknown>;
 type RawStage = Record<string, unknown>;
@@ -331,6 +379,61 @@ export function usePipelineModel() {
     commit({ code: "disconnected", from, to }, withStages(next));
   }
 
+  /** Sets (or, when empty, removes) the field at `path` of stage `id`: one undo step. */
+  function setField(id: string, path: string[], value: unknown) {
+    const list = rawStages(pipeline.value);
+    const i = list.findIndex((s) => s.id === id);
+    if (i < 0 || !path.length || path[0] === "id" || path[0] === "type") return;
+    const updated = setIn(list[i]!, path, value);
+    if (JSON.stringify(updated) === JSON.stringify(list[i])) return;
+    const next = [...list];
+    next[i] = updated;
+    commit({ code: "changed", id, field: path.join(".") }, withStages(next));
+  }
+
+  /** Renames `from` to `to`, and every reference to it (depends_on, release_from). */
+  function renameStage(from: string, to: string): Message | null {
+    if (from === to) return null;
+    if (!ID_PATTERN.test(to)) {
+      say({ code: "bad_id", id: to });
+      return { code: "bad_id", id: to };
+    }
+    const list = rawStages(pipeline.value);
+    if (list.some((s) => s.id === to)) {
+      say({ code: "id_taken", id: to });
+      return { code: "id_taken", id: to };
+    }
+    const next = list.map((s) => {
+      let out: RawStage = s.id === from ? { ...s, id: to } : s;
+      if (depsOf(out).includes(from)) out = { ...out, depends_on: depsOf(out).map((d) => (d === from ? to : d)) };
+      if (out.release_from === from) out = { ...out, release_from: to };
+      return out;
+    });
+    const { [from]: at, ...rest } = positions.value;
+    const nextPositions = at ? { ...rest, [to]: at } : rest;
+    commit({ code: "renamed", from, to }, withStages(next), nextPositions, selected.value === from ? to : selected.value);
+    return null;
+  }
+
+  /** Changes stage `id` to `type`, keeping the fields that type has; the dropped ones. */
+  function changeType(id: string, type: string): string[] {
+    const list = rawStages(pipeline.value);
+    const i = list.findIndex((s) => s.id === id);
+    const allowed = FIELDS[type];
+    if (i < 0 || !allowed || list[i]!.type === type) return [];
+    const kept: RawStage = { id, type };
+    const dropped: string[] = [];
+    for (const [k, v] of Object.entries(list[i]!)) {
+      if (k === "id" || k === "type") continue;
+      if (allowed.includes(k)) kept[k] = v;
+      else dropped.push(k);
+    }
+    const next = [...list];
+    next[i] = kept;
+    commit({ code: "retyped", id, type, dropped }, withStages(next));
+    return dropped;
+  }
+
   function undo() {
     const last = past.value.at(-1);
     if (!last) return;
@@ -397,7 +500,7 @@ export function usePipelineModel() {
     pipeline, stages, positions, selected, announcement, layers, edges, ordered, byId,
     loaded, dirty, canUndo, canRedo,
     load, sameBase, tidy, move, select, navigate,
-    addStage, removeStage, cannotConnect, connect, disconnect, undo, redo,
+    addStage, removeStage, cannotConnect, connect, disconnect, setField, renameStage, changeType, undo, redo,
   };
 }
 

@@ -72,6 +72,8 @@ import type {
   PipelinePlanResult,
   PipelineRunStartInput,
   PipelineRunStartResult,
+  PipelineValidateInput,
+  PipelineValidateResult,
   ProjectAddInput,
   ProjectAddResult,
   ProjectArchiveInput,
@@ -168,6 +170,7 @@ export const METHODS = {
   "pipeline.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "pipeline.plan": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "pipeline.run.start": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "pipeline.validate": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.add": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.archive": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.caches.clear": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -236,6 +239,7 @@ export interface MethodTypes {
   "pipeline.get": { input: PipelineGetInput; result: PipelineGetResult };
   "pipeline.plan": { input: PipelinePlanInput; result: PipelinePlanResult };
   "pipeline.run.start": { input: PipelineRunStartInput; result: PipelineRunStartResult };
+  "pipeline.validate": { input: PipelineValidateInput; result: PipelineValidateResult };
   "project.add": { input: ProjectAddInput; result: ProjectAddResult };
   "project.archive": { input: ProjectArchiveInput; result: ProjectArchiveResult };
   "project.caches.clear": { input: ProjectCachesClearInput; result: ProjectCachesClearResult };
