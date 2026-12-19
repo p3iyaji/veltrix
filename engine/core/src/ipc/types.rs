@@ -3972,6 +3972,8 @@ pub enum KnownErrorCode {
     PipelineGateSelfApproval,
     #[serde(rename = "PIPELINE_RUN_FAILED")]
     PipelineRunFailed,
+    #[serde(rename = "PIPELINE_RUN_NOT_FOUND")]
+    PipelineRunNotFound,
     #[serde(rename = "PIPELINE_STEP_FAILED")]
     PipelineStepFailed,
     #[serde(rename = "PROJECT_ARCHIVED")]
@@ -4153,6 +4155,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::PipelineGateRejected => f.write_str("PIPELINE_GATE_REJECTED"),
             Self::PipelineGateSelfApproval => f.write_str("PIPELINE_GATE_SELF_APPROVAL"),
             Self::PipelineRunFailed => f.write_str("PIPELINE_RUN_FAILED"),
+            Self::PipelineRunNotFound => f.write_str("PIPELINE_RUN_NOT_FOUND"),
             Self::PipelineStepFailed => f.write_str("PIPELINE_STEP_FAILED"),
             Self::ProjectArchived => f.write_str("PROJECT_ARCHIVED"),
             Self::ProjectExists => f.write_str("PROJECT_EXISTS"),
@@ -4286,6 +4289,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "PIPELINE_GATE_REJECTED" => Ok(Self::PipelineGateRejected),
             "PIPELINE_GATE_SELF_APPROVAL" => Ok(Self::PipelineGateSelfApproval),
             "PIPELINE_RUN_FAILED" => Ok(Self::PipelineRunFailed),
+            "PIPELINE_RUN_NOT_FOUND" => Ok(Self::PipelineRunNotFound),
             "PIPELINE_STEP_FAILED" => Ok(Self::PipelineStepFailed),
             "PROJECT_ARCHIVED" => Ok(Self::ProjectArchived),
             "PROJECT_EXISTS" => Ok(Self::ProjectExists),
@@ -5923,6 +5927,139 @@ impl ::std::convert::TryFrom<::std::string::String> for PipelinePlanResultStages
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[doc = "pipeline.run.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunGetInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub number: ::std::option::Option<::std::num::NonZeroU64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub run_id: ::std::option::Option<PipelineRunGetInputRunId>,
+}
+#[doc = "`PipelineRunGetInputRunId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineRunGetInputRunId(::std::string::String);
+impl ::std::ops::Deref for PipelineRunGetInputRunId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineRunGetInputRunId> for ::std::string::String {
+    fn from(value: PipelineRunGetInputRunId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineRunGetInputRunId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineRunGetInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineRunGetInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineRunGetInputRunId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "pipeline.run.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunGetResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pipeline:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub run: PipelineRunGetResultRun,
+    pub stages: ::std::vec::Vec<PipelineRunGetResultStagesItem>,
+}
+#[doc = "`PipelineRunGetResultRun`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunGetResultRun {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub branch: ::std::option::Option<::std::string::String>,
+    pub commit: ::std::string::String,
+    pub config_hash: ::std::string::String,
+    pub created_at: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[doc = "Why it failed, in words."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub message: ::std::option::Option<::std::string::String>,
+    pub number: i64,
+    pub pipeline_name: ::std::string::String,
+    #[doc = "Why it's in its state: config_review or pipeline_gate while held, the error code when failed."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub release: ::std::option::Option<PipelineRunGetResultRunRelease>,
+    pub run_id: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub started_at: ::std::option::Option<::std::string::String>,
+    pub state: ::std::string::String,
+    pub trigger: ::std::string::String,
+}
+#[doc = "`PipelineRunGetResultRunRelease`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunGetResultRunRelease {
+    pub digest: ::std::string::String,
+    pub platform: ::std::string::String,
+    pub release_id: ::std::string::String,
+    pub rid: ::std::string::String,
+    pub smoke_test: ::std::string::String,
+}
+#[doc = "`PipelineRunGetResultStagesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunGetResultStagesItem {
+    pub depends_on: ::std::vec::Vec<::serde_json::Value>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub exit_code: ::std::option::Option<i64>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    pub id: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub job_id: ::std::option::Option<::std::string::String>,
+    pub name: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub started_at: ::std::option::Option<::std::string::String>,
+    #[doc = "The step's state (job states), skipped, not_run, or pending for one not started yet."]
+    pub state: ::std::string::String,
+    #[doc = "The test reports' one-line summary, when there were reports (E20-05)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub summary: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "type")]
+    pub type_: ::serde_json::Value,
 }
 #[doc = "pipeline.run.list: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]

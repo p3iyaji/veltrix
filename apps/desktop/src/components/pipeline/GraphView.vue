@@ -14,11 +14,18 @@ import { useI18n } from "vue-i18n";
 import { NODE_HEIGHT, NODE_WIDTH } from "./layout";
 import { MINIMAP_FROM, type Message, type PipelineModel } from "./model";
 
+/** A stage's state in a run, as the node shows it. */
+type RunState = { label: string; status: string };
+
 const props = defineProps<{
   model: PipelineModel;
   typeLabel: (type: string) => string;
   /** Findings per stage, for its badge. */
   issues?: Record<string, { errors: number; warnings: number }>;
+  /** View only (a run's stages, E22-02): no dragging or connecting. */
+  readonly?: boolean;
+  /** Each stage's state in a run, in words and as a status, shown on the node. */
+  states?: Record<string, { label: string; status: string }>;
 }>();
 const emit = defineEmits<{ inspect: [id: string]; refused: [why: Message] }>();
 
@@ -36,13 +43,14 @@ const MIN_ZOOM = 0.6;
 // model's stages or positions change, never as a computed it would keep invalidating.
 const nodes = shallowRef<Node[]>([]);
 watch(
-  [() => props.model.stages.value, () => props.model.positions.value],
-  ([stages, positions]) => {
+  [() => props.model.stages.value, () => props.model.positions.value, () => props.states],
+  ([stages, positions, states]) => {
     nodes.value = stages.map((s) => ({
       id: s.id,
       type: "stage",
       position: { ...(positions[s.id] ?? { x: 0, y: 0 }) },
-      data: { name: s.name, type: s.type },
+      // A run's state goes in the node's data: Vue Flow re-renders a node when its data changes.
+      data: { name: s.name, type: s.type, state: states?.[s.id] },
       width: NODE_WIDTH,
       height: NODE_HEIGHT,
     }));
@@ -98,7 +106,8 @@ defineExpose({ fit });
       :edges="edges"
       :min-zoom="MIN_ZOOM"
       :max-zoom="1.5"
-      :nodes-connectable="true"
+      :nodes-connectable="!readonly"
+      :nodes-draggable="!readonly"
       :is-valid-connection="canConnect"
       :nodes-focusable="false"
       :edges-focusable="false"
@@ -123,7 +132,7 @@ defineExpose({ fit });
             aria-hidden="true"
             type="target"
             :position="Position.Left"
-            :connectable="true"
+            :connectable="!readonly"
           />
           <span class="flex items-center gap-1">
             <span class="truncate text-sm font-medium">{{ data.name }}</span>
@@ -134,12 +143,20 @@ defineExpose({ fit });
               :data-badge="id"
             >{{ issues![id]!.errors ? t("pipeline.badge.errors", { count: issues![id]!.errors }) : t("pipeline.badge.warnings", { count: issues![id]!.warnings }) }}</span>
           </span>
-          <span class="truncate text-xs text-fg-secondary">{{ typeLabel(String(data.type)) }}</span>
+          <span
+            v-if="data.state"
+            class="truncate text-xs font-medium"
+            :data-node-state="(data.state as RunState).status"
+          >{{ (data.state as RunState).label }}</span>
+          <span
+            v-else
+            class="truncate text-xs text-fg-secondary"
+          >{{ typeLabel(String(data.type)) }}</span>
           <Handle
             aria-hidden="true"
             type="source"
             :position="Position.Right"
-            :connectable="true"
+            :connectable="!readonly"
           />
         </div>
       </template>

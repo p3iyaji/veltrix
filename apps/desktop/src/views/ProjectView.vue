@@ -12,6 +12,7 @@ import { useI18n } from "vue-i18n";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import ProjectDependencies from "@/components/projects/ProjectDependencies.vue";
 import ProjectPipeline from "@/components/projects/ProjectPipeline.vue";
+import ProjectRun from "@/components/projects/ProjectRun.vue";
 import ProjectRuns from "@/components/projects/ProjectRuns.vue";
 import ProjectSettings from "@/components/projects/ProjectSettings.vue";
 import TrustPrompt from "@/components/projects/TrustPrompt.vue";
@@ -487,6 +488,12 @@ function trustDone() {
         v-else-if="route.name === 'project-pipeline'"
         :key="id"
         :project-id="id"
+      />
+      <ProjectRun
+        v-else-if="route.name === 'project-run'"
+        :key="`${id}-${route.params.number}`"
+        :project-id="id"
+        :number="Number(route.params.number)"
       />
       <ProjectRuns
         v-else-if="route.name === 'project-runs'"

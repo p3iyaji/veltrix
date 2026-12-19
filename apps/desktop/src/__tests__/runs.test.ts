@@ -110,7 +110,7 @@ describe("the Runs tab", () => {
     expect(row).toContain("Schedule");
     expect(row).toContain("feature/x");
     expect(row).toContain("1m05");
-    expect($<HTMLAnchorElement>("[data-run='3'] a")!.getAttribute("href")).toBe(`/activity/jobs/${runs[0]!.run_id}`);
+    expect($<HTMLAnchorElement>("[data-run='3'] a")!.getAttribute("href")).toBe(`/projects/${id}/runs/3`);
     // Older pages.
     await click("[data-action=more-runs]");
     expect(numbers()).toEqual([3, 2, 1]);
@@ -182,5 +182,134 @@ describe("the Runs tab", () => {
     item!.click();
     await settled();
     expect(fake.calls.filter((c) => c.method === "pipeline.run.start")).toHaveLength(2);
+  });
+});
+
+describe("a run's page", () => {
+  const PIPE = {
+    schema_version: 1,
+    name: "Laravel",
+    stages: [
+      { id: "install", type: "dependency_install" },
+      { id: "tests", name: "Unit tests", type: "test", depends_on: ["install"] },
+      { id: "approve", name: "Ship it", type: "manual_approval", depends_on: ["tests"] },
+      { id: "deploy", type: "deployment", depends_on: ["approve"] },
+    ],
+  };
+  type Detail = { run: Record<string, unknown>; pipeline: unknown; stages: Record<string, unknown>[] };
+  let detail: Detail;
+  const stage = (id: string, name: string, type: string, state: string, extra: Record<string, unknown> = {}) => ({
+    id, name, type, depends_on: [], state, reason: null, job_id: null, started_at: null, finished_at: null, exit_code: null, summary: null, ...extra,
+  });
+  beforeEach(() => {
+    detail = {
+      run: {
+        run_id: run(7, "x").run_id, number: 7, state: "failed", reason: "PIPELINE_RUN_FAILED", trigger: "manual", branch: "main",
+        commit: "a".repeat(40), config_hash: "h1", pipeline_name: "Laravel", created_at: "2026-12-19T10:00:00.000Z",
+        started_at: "2026-12-19T10:00:00.000Z", finished_at: "2026-12-19T10:01:05.000Z",
+        release: { release_id: "r", rid: "20261219-100105-3f2a91bc", digest: "sha256:3f2a91bc", smoke_test: "passed", platform: "linux/amd64" },
+        message: "The run failed: tests didn't pass.",
+      },
+      pipeline: PIPE,
+      stages: [
+        stage("install", "install", "dependency_install", "succeeded", { job_id: "j1", started_at: "2026-12-19T10:00:00.000Z", finished_at: "2026-12-19T10:00:20.000Z", exit_code: 0 }),
+        stage("tests", "Unit tests", "test", "failed", { job_id: "j2", started_at: "2026-12-19T10:00:20.000Z", finished_at: "2026-12-19T10:01:00.000Z", exit_code: 1, summary: "1 passed · 1 failed · 1s", reason: "tests exited with 1: 1 passed · 1 failed · 1s." }),
+        stage("approve", "Ship it", "manual_approval", "skipped", { reason: "an earlier stage failed" }),
+        stage("deploy", "deploy", "deployment", "skipped", { reason: "an earlier stage failed" }),
+      ],
+    };
+    fake.answers["pipeline.run.get"] = (input: { number?: number }) => {
+      if (input.number !== 7) {
+        throw new (class extends Error {})("nope");
+      }
+      // A fresh copy each time, as the engine's answers are.
+      return structuredClone(detail);
+    };
+    fake.answers["pipeline.gate.list"] = () => ({ gates: [] });
+    fake.answers["pipeline.gate.approve"] = () => ({ approval_id: "a", decision: "approved", decided_at: "t" });
+    fake.answers["pipeline.gate.reject"] = () => ({ approval_id: "a", decision: "rejected", decided_at: "t" });
+  });
+
+  it("shows the run, its release and its stages, from the Runs tab", async () => {
+    runs = [run(7, "failed")];
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs`);
+    $<HTMLAnchorElement>("[data-run='7'] a")!.click();
+    await settled();
+    expect(router.currentRoute.value.name).toBe("project-run");
+    expect(text("#run-title")).toBe("Run #7: Laravel");
+    expect(text("[data-run-state]")).toBe("Failed");
+    expect(text("[data-run-duration]")).toBe("1m05");
+    expect(text("[data-run-release]")).toContain("20261219-100105-3f2a91bc");
+    expect(text("[data-run-message]")).toBe("The run failed: tests didn't pass.");
+    // The graph, view only, with each stage's state.
+    expect($$("[data-node]").map((n) => n.dataset.node)).toEqual(["install", "tests", "approve", "deploy"]);
+    expect(text("[data-node=tests] [data-node-state]")).toBe("Failed");
+    // The list, with durations, exit codes, summaries, reasons and logs.
+    await click("[data-action=view-list]");
+    const tests = text("[data-stage=tests]")!;
+    expect(tests).toContain("40s");
+    expect(tests).toContain("exit 1");
+    expect(text("[data-stage=tests] [data-stage-summary]")).toBe("1 passed · 1 failed · 1s");
+    expect(text("[data-stage=deploy] [data-stage-reason]")).toBe("an earlier stage failed");
+    expect($<HTMLAnchorElement>("[data-stage=tests] [data-action=open-log]")!.getAttribute("href")).toBe("/activity/jobs/j2");
+    expect($("[data-stage=deploy] [data-action=open-log]")).toBeNull();
+    const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
+    expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+    await click("[data-action=back-to-runs]");
+    expect(router.currentRoute.value.name).toBe("project-runs");
+  });
+
+  it("shows the banner when the run is held for a configuration review", async () => {
+    detail.run = { ...detail.run, state: "waiting_approval", reason: "config_review", finished_at: null, release: null, message: null };
+    detail.stages = detail.stages.map((s) => ({ ...s, state: "pending", reason: null, job_id: null, started_at: null, finished_at: null, exit_code: null, summary: null }));
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs/7`);
+    expect(text("[data-section=held]")).toContain("security-sensitive changes to review");
+    expect($<HTMLAnchorElement>("[data-action=review-config]")!.getAttribute("href")).toBe(`/projects/${id}/config-review`);
+    expect(text("[data-node=deploy] [data-node-state]")).toBe("Waiting to start");
+  });
+
+  it("approves or rejects a gate waiting in the run, and follows the run live", async () => {
+    detail.run = { ...detail.run, state: "waiting_approval", reason: "pipeline_gate", finished_at: null, release: null, message: null };
+    detail.stages = [
+      stage("install", "install", "dependency_install", "succeeded", { job_id: "j1", exit_code: 0 }),
+      stage("tests", "Unit tests", "test", "succeeded", { job_id: "j2", exit_code: 0 }),
+      stage("approve", "Ship it", "manual_approval", "waiting_approval", { job_id: "j3" }),
+      stage("deploy", "deploy", "deployment", "pending"),
+    ];
+    fake.answers["pipeline.gate.list"] = () => ({
+      gates: [
+        { approval_id: "a", gate_job_id: "j3", run_id: detail.run.run_id, run_number: 7, stage_id: "approve", stage_name: "Ship it",
+          instructions: "Check staging first.", self_approval: "allowed_when_solo", commit: "a".repeat(40), ref: "main",
+          requested_at: "2026-12-19T10:01:00.000Z", expires_at: "2026-12-20T10:01:00.000Z" },
+        { approval_id: "b", gate_job_id: "x", run_id: "another-run", run_number: 6, stage_id: "approve", stage_name: "Other",
+          instructions: null, self_approval: "allowed_when_solo", commit: "b".repeat(40), ref: "main",
+          requested_at: "t", expires_at: null },
+      ],
+    });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs/7`);
+    expect($$("[data-gate]")).toHaveLength(1);
+    expect(text("[data-gate=approve]")).toContain("Ship it is waiting for approval");
+    expect(text("[data-gate=approve]")).toContain("Check staging first.");
+    detail.run = { ...detail.run, state: "running", reason: null };
+    detail.stages = detail.stages.map((s) => (s.id === "approve" ? { ...s, state: "succeeded" } : s.id === "deploy" ? { ...s, state: "running" } : s));
+    await click("[data-gate=approve] [data-action=approve-gate]");
+    expect(fake.calls.filter((c) => c.method === "pipeline.gate.approve").at(-1)).toMatchObject({ input: { run_id: detail.run.run_id, stage_id: "approve" }, meta: { project_id: id } });
+    expect($$("[data-gate]")).toHaveLength(0);
+    expect(text("[data-node=approve] [data-node-state]")).toBe("Succeeded");
+
+    // Live: the run's topic says it changed.
+    detail.run = { ...detail.run, state: "succeeded", finished_at: "2026-12-19T10:05:00.000Z" };
+    fake.emit(`run/${detail.run.run_id}`, "state", { state: "succeeded" });
+    await settled();
+    expect(text("[data-run-state]")).toBe("Succeeded");
+  });
+
+  it("says when the run doesn't exist", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs/99`);
+    expect($("[data-section=run-header]")).toBeNull();
   });
 });

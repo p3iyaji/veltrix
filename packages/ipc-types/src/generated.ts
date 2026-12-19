@@ -158,6 +158,7 @@ export type KnownErrorCode =
   | "PIPELINE_GATE_REJECTED"
   | "PIPELINE_GATE_SELF_APPROVAL"
   | "PIPELINE_RUN_FAILED"
+  | "PIPELINE_RUN_NOT_FOUND"
   | "PIPELINE_STEP_FAILED"
   | "PROJECT_ARCHIVED"
   | "PROJECT_EXISTS"
@@ -1776,6 +1777,72 @@ export interface SensitiveChange {
    */
   pointer: string;
   message: string;
+}
+/**
+ * pipeline.run.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineRunGetInput".
+ */
+export interface PipelineRunGetInput {
+  run_id?: string;
+  number?: number;
+}
+/**
+ * pipeline.run.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineRunGetResult".
+ */
+export interface PipelineRunGetResult {
+  run: {
+    run_id: string;
+    number: number;
+    state: string;
+    /**
+     * Why it's in its state: config_review or pipeline_gate while held, the error code when failed.
+     */
+    reason: string | null;
+    trigger: string;
+    branch: string | null;
+    commit: string;
+    config_hash: string;
+    pipeline_name: string;
+    created_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+    release: {
+      release_id: string;
+      rid: string;
+      digest: string;
+      smoke_test: string;
+      platform: string;
+    } | null;
+    /**
+     * Why it failed, in words.
+     */
+    message: string | null;
+  };
+  pipeline: {} | null;
+  stages: {
+    id: string;
+    name: string;
+    type: unknown;
+    depends_on: unknown[];
+    /**
+     * The step's state (job states), skipped, not_run, or pending for one not started yet.
+     */
+    state: string;
+    reason: string | null;
+    job_id: string | null;
+    started_at: string | null;
+    finished_at: string | null;
+    exit_code: number | null;
+    /**
+     * The test reports' one-line summary, when there were reports (E20-05).
+     */
+    summary: string | null;
+  }[];
 }
 /**
  * pipeline.run.list: input.
