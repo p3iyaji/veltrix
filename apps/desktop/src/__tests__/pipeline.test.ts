@@ -99,7 +99,7 @@ describe("the Pipeline tab", () => {
     expect(text("[data-section=findings]")).toBe("The pipeline is valid.");
     expect($("[data-view=graph]")).not.toBeNull();
     expect($$("[data-node]").map((n) => n.dataset.node)).toEqual(["install", "lint", "tests", "build"]);
-    expect($$("[data-node=tests] span").map((s) => s.textContent)).toEqual(["Unit tests", "Tests"]);
+    expect($$("[data-node=tests] span.truncate").map((s) => s.textContent)).toEqual(["Unit tests", "Tests"]);
     expect($("[data-action=tidy]")).not.toBeNull();
     await click("[data-action=tidy]");
     expect($$("[data-node]")).toHaveLength(4);
@@ -144,7 +144,9 @@ describe("the Pipeline tab", () => {
     const id = project("/work/shop");
     await open(`/projects/${id}/pipeline`);
     expect(text("[data-section=findings]")).toBe("1 error, 1 warning in pipeline.json.");
-    expect(text("[data-finding=P001]")).toContain("lint depends on a stage that doesn't exist. /stages/1/depends_on/0");
+    expect($("[data-finding=P001] [data-action=choose-finding]")!.getAttribute("aria-label")).toBe(
+      "Error P001: lint depends on a stage that doesn't exist. In lint › depends_on.",
+    );
     expect(text("[data-section=layout-note]")).toContain("laid out automatically");
   });
 
@@ -277,7 +279,7 @@ describe("the Pipeline tab", () => {
     };
     // A text field: the graph follows; an invalid value shows its finding under the field.
     await change("#stage-field-name", "Feature tests");
-    expect($$("[data-node=tests] span")[0]!.textContent).toBe("Feature tests");
+    expect($$("[data-node=tests] span.truncate")[0]!.textContent).toBe("Feature tests");
     await change("#stage-field-timeout", "soon");
     await checked();
     expect(text("[data-field=stage-field-timeout] [data-problems]")).toBe("Use a duration such as 10m.");
@@ -309,6 +311,59 @@ describe("the Pipeline tab", () => {
     expect($("[data-group=runs]")).toBeNull();
     expect($("#stage-field-instructions")).not.toBeNull();
     expect(text("[data-node=feature]")).toContain("Approval");
+  });
+
+  it("lists problems in a panel: choosing one goes to its field, fixes apply one at a time, stages get badges", async () => {
+    const finding = (pointer: string, rule: string, severity: string, message: string, fix?: unknown) =>
+      ({ file: ".veltrix/pipeline.json", pointer, rule, severity, message, explanation_id: "config.x", ...(fix ? { fix } : {}) });
+    fake.answers["pipeline.get"] = () =>
+      present({
+        pipeline: { ...PIPELINE, stages: PIPELINE.stages.map((st) => (st.id === "tests" ? { ...st, timout: "5m" } : st)) },
+        findings: [
+          finding("/triggers/0", "P021", "warning", "The branch filter matches no branch."),
+          finding("/stages/2/timout", "S:additionalProperties", "error", "Unknown field timout. Did you mean timeout?", { kind: "rename", pointer: "/stages/2/timout", to: "timeout" }),
+          finding("/stages/2/when/branches/0", "P030", "warning", "No such branch."),
+        ],
+      });
+    fake.answers["pipeline.validate"] = (input: { pipeline: { stages: Record<string, unknown>[] } }) => ({
+      valid: true,
+      findings: input.pipeline.stages.some((st) => "timout" in st)
+        ? [finding("/stages/2/timout", "S:additionalProperties", "error", "Unknown field timout. Did you mean timeout?", { kind: "rename", pointer: "/stages/2/timout", to: "timeout" })]
+        : [],
+    });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    // Errors first; each says where it is.
+    expect($$("[data-section=panel] [data-finding]").map((f) => f.dataset.finding)).toEqual(["S:additionalProperties", "P021", "P030"]);
+    expect($("[data-finding=P021] [data-action=choose-finding]")!.getAttribute("aria-label")).toContain("In the triggers.");
+    expect(text("[data-badge=tests]")).toBe("1 error");
+    expect($("[data-badge=lint]")).toBeNull();
+
+    // Choosing goes to the stage and the field.
+    await click("[data-finding=P030] [data-action=choose-finding]");
+    expect($("[data-node=tests]")!.dataset.selected).toBe("true");
+    expect(text("[data-section=inspector] h2")).toBe("Unit tests");
+    expect(document.activeElement?.closest("[data-field]")?.getAttribute("data-field")).toBe("stage-field-branches");
+    // Outside stages: said so.
+    await click("[data-finding=P021] [data-action=choose-finding]");
+
+    // A fix, applied once, undone.
+    expect(text("[data-finding='S:additionalProperties'] [data-action=apply-fix]")).toBe("Rename timout to timeout");
+    expect($("[data-finding=P021] [data-action=apply-fix]")).toBeNull();
+    await click("[data-finding='S:additionalProperties'] [data-action=apply-fix]");
+    expect($<HTMLInputElement>("#stage-field-timeout")!.value).toBe("5m");
+    await checked();
+    expect($("[data-section=panel]")).toBeNull();
+    expect($("[data-badge=tests]")).toBeNull();
+    await click("[data-action=undo]");
+    await checked();
+    expect(text("[data-badge=tests]")).toBe("1 error");
+    // The panel and the badges pass the accessibility check, in both views.
+    for (const v of ["graph", "list"]) {
+      await click(`[data-action=view-${v}]`);
+      const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
+      expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+    }
   });
 
   it("has no accessibility violations", async () => {

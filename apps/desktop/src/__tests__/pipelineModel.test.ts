@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleKey } from "@/components/pipeline/keyboard";
 import { autoLayout, NODE_WIDTH } from "@/components/pipeline/layout";
-import { layersOf, stagesOf, usePipelineModel } from "@/components/pipeline/model";
+import { applyTo, layersOf, segments, stagesOf, usePipelineModel } from "@/components/pipeline/model";
 
 const PIPELINE = {
   stages: [
@@ -235,6 +235,30 @@ describe("editing", () => {
     m.undo();
     expect(m.byId.value.get("tests")!.raw.commands).toEqual(["pest"]);
     expect(m.changeType("tests", "test")).toEqual([]);
+  });
+
+  it("applies the engine's fixes as one undo step each, refusing ones that no longer fit", () => {
+    expect(segments("/stages/0/a~1b/c~0d")).toEqual(["stages", "0", "a/b", "c~d"]);
+    const doc = { secrets: [{ name: "A" }], stages: [{ id: "x", timout: "5m", type: "test" }] };
+    expect(applyTo(doc, { kind: "add", pointer: "/secrets/-", value: { name: "B" } })).toMatchObject({ secrets: [{ name: "A" }, { name: "B" }] });
+    expect(applyTo({ stages: [] }, { kind: "add", pointer: "/secrets", value: [{ name: "B" }] })).toEqual({ stages: [], secrets: [{ name: "B" }] });
+    // A rename keeps the field's place.
+    expect(Object.keys((applyTo(doc, { kind: "rename", pointer: "/stages/0/timout", to: "timeout" }) as typeof doc).stages[0]!)).toEqual(["id", "timeout", "type"]);
+    expect(applyTo(doc, { kind: "replace", pointer: "/stages/0/type", value: "custom" })).toMatchObject({ stages: [{ type: "custom" }] });
+    expect(applyTo(doc, { kind: "replace", pointer: "/stages/0/nope", value: 1 })).toBeNull();
+    expect(applyTo(doc, { kind: "rename", pointer: "/stages/0/gone", to: "x" })).toBeNull();
+    expect(applyTo(doc, { kind: "move_to_secrets", pointer: "/stages/0", value: 1 })).toBeNull();
+    expect(applyTo(doc, { kind: "add", pointer: "/stages/9/x", value: 1 })).toBeNull();
+    expect(doc.stages[0]).toHaveProperty("timout");
+
+    const m = model();
+    m.setField("tests", ["timeout"], "5m");
+    expect(m.applyFix({ kind: "rename", pointer: "/stages/2/timeout", to: "time" }, "S:additionalProperties")).toBe(true);
+    expect(m.byId.value.get("tests")!.raw).toHaveProperty("time", "5m");
+    expect(m.announcement.value).toEqual({ code: "fixed", rule: "S:additionalProperties" });
+    m.undo();
+    expect(m.byId.value.get("tests")!.raw).toHaveProperty("timeout", "5m");
+    expect(m.applyFix({ kind: "rename", pointer: "/stages/2/gone", to: "x" }, "S")).toBe(false);
   });
 
   it("keeps each project's draft for the session", async () => {

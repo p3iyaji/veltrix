@@ -6,7 +6,8 @@
 // in both views. The draft is kept for the app's session per project; if pipeline.json changes
 // on disk under it, the tab says so. The stage inspector (E21-03) edits every field; the draft
 // is checked by the engine (pipeline.validate) after each edit, and its findings replace the
-// saved file's. Save comes with E21-06.
+// saved file's. The validation panel (E21-04) lists them; choosing one goes to its stage and
+// field, and fixes apply one at a time; stages show badges. Save comes with E21-06.
 import type { PipelineGetResult, PipelineValidateResult } from "@veltrix/ipc-types";
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -17,9 +18,10 @@ import { engine } from "@/ipc";
 import { useAnnouncer } from "@/lib/announcer";
 import { handleKey } from "@/components/pipeline/keyboard";
 import { autoLayout } from "@/components/pipeline/layout";
-import { draftFor, LIST_FIRST, STAGE_TYPES, type Message, type Positions } from "@/components/pipeline/model";
+import { draftFor, LIST_FIRST, segments, STAGE_TYPES, type Fix, type Message, type Positions } from "@/components/pipeline/model";
 import ListView from "@/components/pipeline/ListView.vue";
 import StageInspector from "@/components/pipeline/StageInspector.vue";
+import ValidationPanel from "@/components/pipeline/ValidationPanel.vue";
 
 // The graph library loads only when the graph is shown.
 const GraphView = defineAsyncComponent(() => import("@/components/pipeline/GraphView.vue"));
@@ -71,7 +73,17 @@ function discard() {
 /** What the editor says, in words. */
 function words(m: Message): string {
   switch (m.code) {
-    case "selected": return m.name;
+    case "selected": {
+      // Its findings too: the badge's text isn't read with the name.
+      const id = model.selected.value;
+      const c = id ? issues.value[id] : undefined;
+      if (!c) return m.name;
+      const counts = [
+        c.errors ? t("pipeline.badge.errors", { count: c.errors }) : "",
+        c.warnings ? t("pipeline.badge.warnings", { count: c.warnings }) : "",
+      ].filter(Boolean).join(", ");
+      return t("pipeline.say.selectedWithIssues", { name: m.name, issues: counts });
+    }
     case "added": return t("pipeline.say.added", { id: m.id });
     case "deleted": return t("pipeline.say.deleted", { name: m.name });
     case "connected": return t("pipeline.say.connected", { from: m.from, to: m.to });
@@ -84,6 +96,7 @@ function words(m: Message): string {
         : t("pipeline.say.retyped", { id: m.id, type: typeLabel(m.type) });
     case "bad_id": return t("pipeline.refused.badId", { id: m.id });
     case "id_taken": return t("pipeline.refused.idTaken", { id: m.id });
+    case "fixed": return t("pipeline.say.fixed", { rule: m.rule });
     case "undone": return t("pipeline.say.undone", { what: words(m.what) });
     case "redone": return t("pipeline.say.redone", { what: words(m.what) });
     case "no_stage": return t("pipeline.refused.noStage");
@@ -132,6 +145,96 @@ const draftChecked = computed(() => model.dirty.value && checked.value?.for === 
 const shownFindings = computed(() =>
   draftChecked.value ? checked.value!.result.findings : model.dirty.value ? [] : (result.value?.findings ?? []),
 );
+
+// ---- The validation panel (E21-04) ----
+
+type Finding = PipelineValidateResult["findings"][number];
+
+/** The stage at `index` in the draft's pipeline.json. */
+function stageAt(index: number) {
+  const list = model.pipeline.value?.stages;
+  const id = Array.isArray(list) ? (list[index] as { id?: unknown } | undefined)?.id : undefined;
+  const s = typeof id === "string" ? model.byId.value.get(id) : undefined;
+  return s ? { id: s.id, name: s.name } : undefined;
+}
+
+/** Errors and warnings per stage, for the badges. */
+const issues = computed(() => {
+  const out: Record<string, { errors: number; warnings: number }> = {};
+  for (const f of shownFindings.value) {
+    const [top, index] = segments(f.pointer);
+    const s = top === "stages" && index !== undefined ? stageAt(Number(index)) : undefined;
+    if (!s) continue;
+    const c = (out[s.id] ??= { errors: 0, warnings: 0 });
+    if (f.severity === "error") c.errors++;
+    else c.warnings++;
+  }
+  return out;
+});
+
+/** The inspector field a stage pointer's path names (its `stage-field-…` id). */
+const NESTED: Record<string, string> = {
+  "targets/php": "target-php",
+  "targets/node": "target-node",
+  "approval/instructions": "instructions",
+  "approval/self_approval": "self-approval",
+  "when/status": "status",
+  "when/branches": "branches",
+  "when/events": "events",
+  "when/paths_changed": "paths-changed",
+  "retry/max": "retry-max",
+  "retry/on": "retry-on",
+  "resources/memory_mb": "memory",
+  "resources/cpus": "cpus",
+  "artifacts/produces": "produces",
+  "artifacts/consumes": "consumes",
+  "reports/junit": "junit",
+  "reports/coverage": "coverage",
+  "reports/audit": "audit",
+};
+/** For a whole group (`when`, `retry`…), its first field. */
+const GROUP_FIRST: Record<string, string> = {
+  when: "status",
+  retry: "retry-max",
+  resources: "memory",
+  artifacts: "produces",
+  reports: "junit",
+  approval: "instructions",
+  targets: "target-php",
+};
+function fieldFor(path: string[]): string | undefined {
+  const [first, second, third] = path;
+  if (!first) return undefined;
+  if (first === "services" && second !== undefined) return `service-${second}-${third ?? "name"}`;
+  const nested = second !== undefined ? NESTED[`${first}/${second}`] : undefined;
+  if (nested) return nested;
+  if (GROUP_FIRST[first]) return GROUP_FIRST[first];
+  return first === "allow_failure" ? first : first.replace(/_/g, "-");
+}
+
+async function choose(f: Finding) {
+  const [top, index, ...rest] = segments(f.pointer);
+  const s = top === "stages" && index !== undefined ? stageAt(Number(index)) : undefined;
+  if (!s) {
+    announce(t("pipeline.panel.noEditor"));
+    return;
+  }
+  inspect(s.id);
+  await nextTick();
+  const field = fieldFor(rest);
+  const el =
+    (field && document.getElementById(`stage-field-${field}`)) ||
+    (field && document.querySelector<HTMLElement>(`[data-field="stage-field-${field}"] :is(input, select, textarea, button)`)) ||
+    document.getElementById("stage-field-id");
+  el?.focus();
+}
+
+function applyFix(f: Finding) {
+  if (model.applyFix(f.fix as Fix, f.rule)) return;
+  // The draft changed under the finding; the next check offers what fits now.
+  refusal.value = t("pipeline.panel.fixStale");
+  alert(refusal.value);
+}
 
 const errors = computed(() => shownFindings.value.filter((f) => f.severity === "error").length);
 const warnings = computed(() => shownFindings.value.filter((f) => f.severity === "warning").length);
@@ -358,24 +461,13 @@ function tidy() {
         {{ t("pipeline.layoutIgnored") }}
       </p>
 
-      <ul
-        v-if="shownFindings.length && result.state === 'present'"
-        class="flex flex-col gap-1 text-sm"
-        data-section="finding-list"
-      >
-        <li
-          v-for="(f, i) in shownFindings"
-          :key="i"
-          :data-finding="f.rule"
-        >
-          <span :class="f.severity === 'error' ? 'text-danger' : 'text-fg-secondary'">{{ f.rule }}</span>
-          {{ f.message }}
-          <code
-            v-if="f.pointer"
-            class="text-xs"
-          >{{ f.pointer }}</code>
-        </li>
-      </ul>
+      <ValidationPanel
+        v-if="result.state === 'present'"
+        :findings="shownFindings"
+        :stage-at="stageAt"
+        @choose="choose"
+        @apply="applyFix"
+      />
 
       <div
         v-if="result.state === 'present'"
@@ -402,6 +494,7 @@ function tidy() {
             ref="graph"
             :model="model"
             :type-label="typeLabel"
+            :issues="issues"
             @inspect="inspect"
             @refused="refused"
           />
@@ -409,6 +502,7 @@ function tidy() {
             v-else
             :model="model"
             :type-label="typeLabel"
+            :issues="issues"
             @inspect="inspect"
             @refused="refused"
           />

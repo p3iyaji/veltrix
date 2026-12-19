@@ -139,6 +139,7 @@ export type Message =
   | { code: "retyped"; id: string; type: string; dropped: string[] }
   | { code: "bad_id"; id: string }
   | { code: "id_taken"; id: string }
+  | { code: "fixed"; rule: string }
   | { code: "undone"; what: Message }
   | { code: "redone"; what: Message }
   | { code: "no_stage" }
@@ -187,6 +188,58 @@ function setIn(obj: Record<string, unknown>, path: string[], value: unknown): Re
   if (empty(next)) delete out[head];
   else out[head] = next;
   return out;
+}
+
+/** An engine fix (Config Spec §7) the editor can apply to pipeline.json. */
+export interface Fix {
+  kind: string;
+  pointer: string;
+  value?: unknown;
+  to?: string;
+}
+
+/** The kinds of fix that apply to pipeline.json; others (environment files) aren't offered. */
+export const FIX_KINDS = ["add", "replace", "rename"] as const;
+
+/** An RFC 6901 pointer's segments. */
+export function segments(pointer: string): string[] {
+  if (!pointer.startsWith("/")) return [];
+  return pointer.slice(1).split("/").map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"));
+}
+
+/** `doc` with `fix` applied, or null when it doesn't fit (the draft changed under it). */
+export function applyTo(doc: unknown, fix: Fix): unknown | null {
+  if (!(FIX_KINDS as readonly string[]).includes(fix.kind)) return null;
+  const path = segments(fix.pointer);
+  if (!path.length) return null;
+  const root = structuredClone(doc) as Record<string, unknown>;
+  let parent: unknown = root;
+  for (const k of path.slice(0, -1)) {
+    parent = Array.isArray(parent) ? parent[Number(k)] : (parent as Record<string, unknown> | undefined)?.[k];
+    if (!parent || typeof parent !== "object") return null;
+  }
+  const last = path.at(-1)!;
+  if (Array.isArray(parent)) {
+    const i = last === "-" ? parent.length : Number(last);
+    if (!Number.isInteger(i) || i < 0 || i > parent.length) return null;
+    if (fix.kind === "add") parent.splice(i, 0, structuredClone(fix.value));
+    else if (fix.kind === "replace" && i < parent.length) parent[i] = structuredClone(fix.value);
+    else return null;
+    return root;
+  }
+  const obj = parent as Record<string, unknown>;
+  if (fix.kind === "add" || fix.kind === "replace") {
+    if (fix.kind === "replace" && !(last in obj)) return null;
+    obj[last] = structuredClone(fix.value);
+    return root;
+  }
+  // rename: the field at the pointer moves to `to`.
+  if (!fix.to || !(last in obj) || fix.to in obj) return null;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) out[k === last ? fix.to : k] = v;
+  for (const k of Object.keys(obj)) delete obj[k];
+  Object.assign(obj, out);
+  return root;
 }
 
 type Pipeline = Record<string, unknown>;
@@ -434,6 +487,14 @@ export function usePipelineModel() {
     return dropped;
   }
 
+  /** Applies an engine fix for finding `rule`: one undo step; false when it no longer fits. */
+  function applyFix(fix: Fix, rule: string): boolean {
+    const next = applyTo(pipeline.value, fix);
+    if (!next || typeof next !== "object") return false;
+    commit({ code: "fixed", rule }, next as Pipeline);
+    return true;
+  }
+
   function undo() {
     const last = past.value.at(-1);
     if (!last) return;
@@ -500,7 +561,7 @@ export function usePipelineModel() {
     pipeline, stages, positions, selected, announcement, layers, edges, ordered, byId,
     loaded, dirty, canUndo, canRedo,
     load, sameBase, tidy, move, select, navigate,
-    addStage, removeStage, cannotConnect, connect, disconnect, setField, renameStage, changeType, undo, redo,
+    addStage, removeStage, cannotConnect, connect, disconnect, setField, renameStage, changeType, applyFix, undo, redo,
   };
 }
 
