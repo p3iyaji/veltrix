@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.validate.json",
+  "title": "pipeline.validate",
+  "description": "The findings a draft would have as pipeline.json of the project in meta.project_id (required), checked with the folder's other .veltrix/ files by the same schema and rules as saving (E21-03; Config Spec §7, §8.4; owner decisions 2026-12-18). The pipeline editor calls it after edits and shows each finding by its JSON pointer. Nothing is written or recorded.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pipeline": {
+          "type": "object",
+          "description": "The draft pipeline.json, parsed."
+        }
+      },
+      "required": [
+        "pipeline"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "valid": {
+          "type": "boolean",
+          "description": "No errors (warnings may remain)."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/ConfigFinding"
+          }
+        }
+      },
+      "required": [
+        "valid",
+        "findings"
+      ]
+    }
+  }
+}

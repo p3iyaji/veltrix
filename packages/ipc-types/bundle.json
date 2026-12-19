@@ -3826,6 +3826,41 @@
         "cancelled"
       ]
     },
+    "PipelineValidateInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pipeline": {
+          "type": "object",
+          "description": "The draft pipeline.json, parsed."
+        }
+      },
+      "required": [
+        "pipeline"
+      ],
+      "description": "pipeline.validate: input."
+    },
+    "PipelineValidateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "valid": {
+          "type": "boolean",
+          "description": "No errors (warnings may remain)."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfigFinding"
+          }
+        }
+      },
+      "required": [
+        "valid",
+        "findings"
+      ],
+      "description": "pipeline.validate: result."
+    },
     "Project": {
       "type": "object",
       "additionalProperties": false,

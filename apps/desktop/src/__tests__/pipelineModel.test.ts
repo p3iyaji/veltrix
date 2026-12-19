@@ -193,6 +193,50 @@ describe("editing", () => {
     expect(steps).toBe(200);
   });
 
+  it("sets and clears fields, one undo step each, leaving empty ones out", () => {
+    const m = model();
+    m.setField("tests", ["timeout"], "10m");
+    m.setField("tests", ["when", "branches"], ["main"]);
+    expect(m.byId.value.get("tests")!.raw).toMatchObject({ timeout: "10m", when: { branches: ["main"] } });
+    m.setField("tests", ["when", "branches"], []);
+    expect(m.byId.value.get("tests")!.raw).not.toHaveProperty("when");
+    m.setField("tests", ["timeout"], "10m");
+    expect(m.announcement.value).toEqual({ code: "changed", id: "tests", field: "when.branches" });
+    m.setField("tests", ["id"], "nope");
+    expect(m.byId.value.has("tests")).toBe(true);
+    m.undo();
+    m.undo();
+    m.undo();
+    expect(m.dirty.value).toBe(false);
+  });
+
+  it("renames a stage and every reference to it", () => {
+    const m = model();
+    m.setField("staging", ["release_from"], "build");
+    m.select("build");
+    expect(m.renameStage("build", "Bad Id")).toEqual({ code: "bad_id", id: "Bad Id" });
+    expect(m.renameStage("build", "lint")).toEqual({ code: "id_taken", id: "lint" });
+    expect(m.renameStage("build", "image")).toBeNull();
+    expect(m.byId.value.get("staging")!.raw).toMatchObject({ depends_on: ["image"], release_from: "image" });
+    expect(m.selected.value).toBe("image");
+    expect(m.positions.value.image).toBeDefined();
+    expect(m.positions.value.build).toBeUndefined();
+    m.undo();
+    expect(m.byId.value.has("build")).toBe(true);
+  });
+
+  it("changes a stage's type, keeping the fields it has and listing the rest", () => {
+    const m = model();
+    m.setField("tests", ["commands"], ["pest"]);
+    m.setField("tests", ["timeout"], "5m");
+    expect(m.changeType("tests", "manual_approval")).toEqual(["commands"]);
+    expect(m.byId.value.get("tests")!.raw).toEqual({ id: "tests", type: "manual_approval", name: "Unit tests", depends_on: ["install"], timeout: "5m" });
+    expect(m.announcement.value).toEqual({ code: "retyped", id: "tests", type: "manual_approval", dropped: ["commands"] });
+    m.undo();
+    expect(m.byId.value.get("tests")!.raw.commands).toEqual(["pest"]);
+    expect(m.changeType("tests", "test")).toEqual([]);
+  });
+
   it("keeps each project's draft for the session", async () => {
     const { draftFor, forgetDrafts } = await import("@/components/pipeline/model");
     forgetDrafts();

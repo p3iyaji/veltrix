@@ -1811,6 +1811,31 @@ export interface PipelineRunStartResult {
   }[];
 }
 /**
+ * pipeline.validate: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineValidateInput".
+ */
+export interface PipelineValidateInput {
+  /**
+   * The draft pipeline.json, parsed.
+   */
+  pipeline: {};
+}
+/**
+ * pipeline.validate: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineValidateResult".
+ */
+export interface PipelineValidateResult {
+  /**
+   * No errors (warnings may remain).
+   */
+  valid: boolean;
+  findings: ConfigFinding[];
+}
+/**
  * A project (FR-01; E11-02): a folder in a Git repository, in a workspace.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema

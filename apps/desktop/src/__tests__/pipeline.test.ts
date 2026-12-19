@@ -41,6 +41,7 @@ beforeEach(() => {
   forgetDrafts();
   fake = createFakeEngine();
   fake.answers["pipeline.get"] = () => present();
+  fake.answers["pipeline.validate"] = () => ({ valid: true, findings: [] });
 });
 
 afterEach(() => {
@@ -78,6 +79,11 @@ const click = async (sel: string) => {
   $<HTMLButtonElement>(sel)!.click();
   await settled();
 };
+/** Waits out the draft check's pause after an edit. */
+const checked = async () => {
+  await new Promise((r) => setTimeout(r, 350));
+  await settled();
+};
 const press = async (key: string) => {
   $("[data-section=editor]")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
   await settled();
@@ -109,7 +115,8 @@ describe("the Pipeline tab", () => {
     expect($("[data-node=tests]")!.dataset.selected).toBe("true");
     await press("Enter");
     expect(text("[data-section=inspector] h2")).toBe("Unit tests");
-    expect($$("[data-section=inspector] dd").slice(0, 2).map((d) => d.textContent?.trim())).toEqual(["tests", "Tests"]);
+    expect($<HTMLInputElement>("#stage-field-id")!.value).toBe("tests");
+    expect($<HTMLSelectElement>("#stage-field-type")!.value).toBe("test");
     expect($$("[data-inspector-dependency]").map((d) => d.dataset.inspectorDependency)).toEqual(["install"]);
     await press("Escape");
     expect($("[data-section=inspector]")).toBeNull();
@@ -178,7 +185,12 @@ describe("the Pipeline tab", () => {
     expect($("[data-section=type-picker]")).toBeNull();
     expect($("[data-node=tests-2]")!.dataset.selected).toBe("true");
     expect(text("[data-section=draft]")).toContain("Unsaved changes");
-    expect(text("[data-section=findings]")).toContain("for the saved file");
+    expect(text("[data-section=findings]")).toBe("Checking your changes…");
+    await checked();
+    expect(text("[data-section=findings]")).toBe("The pipeline is valid.");
+    expect(fake.calls.filter((c) => c.method === "pipeline.validate").at(-1)!.input).toMatchObject({
+      pipeline: { stages: expect.arrayContaining([expect.objectContaining({ id: "tests-2", type: "test", depends_on: ["install"] })]) },
+    });
     await click("[data-action=undo]");
     expect($("[data-node=tests-2]")).toBeNull();
     expect($("[data-section=draft]")).toBeNull();
@@ -242,6 +254,61 @@ describe("the Pipeline tab", () => {
     expect($("[data-node=custom]")).toBeNull();
     expect($("[data-section=changed-on-disk]")).toBeNull();
     expect($("[data-section=draft]")).toBeNull();
+  });
+
+  it("edits a stage's fields in the inspector, showing the draft's findings by field", async () => {
+    fake.answers["pipeline.validate"] = (input: { pipeline: { stages: { id: string; timeout?: string }[] } }) => {
+      const i = input.pipeline.stages.findIndex((st) => st.timeout === "soon");
+      return i < 0
+        ? { valid: true, findings: [] }
+        : { valid: false, findings: [{ file: ".veltrix/pipeline.json", pointer: `/stages/${i}/timeout`, rule: "S:pattern", severity: "error", message: "Use a duration such as 10m.", explanation_id: "config.schema" }] };
+    };
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await press("ArrowRight");
+    await press("ArrowRight");
+    await press("ArrowDown");
+    await press("Enter");
+    const change = async (sel: string, value: string) => {
+      const el = $<HTMLInputElement>(sel)!;
+      el.value = value;
+      el.dispatchEvent(new Event("change"));
+      await settled();
+    };
+    // A text field: the graph follows; an invalid value shows its finding under the field.
+    await change("#stage-field-name", "Feature tests");
+    expect($$("[data-node=tests] span")[0]!.textContent).toBe("Feature tests");
+    await change("#stage-field-timeout", "soon");
+    await checked();
+    expect(text("[data-field=stage-field-timeout] [data-problems]")).toBe("Use a duration such as 10m.");
+    expect($("#stage-field-timeout")!.getAttribute("aria-invalid")).toBe("true");
+    expect(text("[data-section=findings]")).toBe("1 error, no warnings in pipeline.json.");
+    await click("[data-action=undo]");
+    await checked();
+    expect($("[data-field=stage-field-timeout] [data-problems]")).toBeNull();
+
+    // A list: commands as rows.
+    expect($$("[data-field=stage-field-commands] input").map((i) => (i as HTMLInputElement).value)).toEqual(["pest"]);
+    await click("[data-field=stage-field-commands] [data-action=add-row]");
+    await change("[data-field=stage-field-commands] [data-new-row]", "pest --parallel");
+    expect($$("[data-field=stage-field-commands] input").map((i) => (i as HTMLInputElement).value)).toEqual(["pest", "pest --parallel"]);
+
+    // Renaming follows into the graph and every reference.
+    await change("#stage-field-id", "feature");
+    expect($("[data-node=feature]")).not.toBeNull();
+    expect($<HTMLInputElement>("#stage-field-id")!.value).toBe("feature");
+    expect($$("[data-section=inspector] [data-inspector-dependency]").map((d) => d.dataset.inspectorDependency)).toEqual(["install"]);
+    await change("#stage-field-id", "lint");
+    expect(text("[data-section=refusal]")).toBe("Another stage is already called lint.");
+
+    // Changing the type keeps what the new type has.
+    const type = $<HTMLSelectElement>("#stage-field-type")!;
+    type.value = "manual_approval";
+    type.dispatchEvent(new Event("change"));
+    await settled();
+    expect($("[data-group=runs]")).toBeNull();
+    expect($("#stage-field-instructions")).not.toBeNull();
+    expect(text("[data-node=feature]")).toContain("Approval");
   });
 
   it("has no accessibility violations", async () => {
