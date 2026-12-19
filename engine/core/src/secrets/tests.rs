@@ -211,6 +211,36 @@ async fn only_declared_secrets_are_released_after_masking() {
     );
     assert_eq!(r[0].version, 2);
     assert_eq!(*protected.lock().unwrap(), ["TEST_API_KEY", "CERT"]);
+
+    // secret.list (E21-05): names, versions and times, never a value; none in other scopes.
+    let listed = list(&db, PROJECT, &Scope::Pipeline).await.unwrap();
+    let summary: Vec<(String, i64)> = listed
+        .iter()
+        .map(|s| {
+            (
+                s["name"].as_str().unwrap().to_owned(),
+                s["version"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("CERT".to_owned(), 1),
+            ("OTHER_KEY".into(), 1),
+            ("TEST_API_KEY".into(), 2)
+        ]
+    );
+    let text = serde_json::to_string(&listed).unwrap();
+    for value in ["test-value", "not-declared-value", "file-value-three"] {
+        assert!(!text.contains(value), "{value} listed");
+    }
+    assert!(
+        list(&db, PROJECT, &Scope::Environment("staging".into()))
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]

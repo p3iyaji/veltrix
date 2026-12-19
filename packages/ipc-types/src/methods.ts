@@ -108,6 +108,8 @@ import type {
   RuntimeGuideResult,
   RuntimeSelectInput,
   RuntimeSelectResult,
+  SecretListInput,
+  SecretListResult,
   SettingsGetInput,
   SettingsGetResult,
   SettingsProjectSetInput,
@@ -188,6 +190,7 @@ export const METHODS = {
   "runtime.detect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.guide": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.select": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "secret.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.project.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.security.set": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -257,6 +260,7 @@ export interface MethodTypes {
   "runtime.detect": { input: RuntimeDetectInput; result: RuntimeDetectResult };
   "runtime.guide": { input: RuntimeGuideInput; result: RuntimeGuideResult };
   "runtime.select": { input: RuntimeSelectInput; result: RuntimeSelectResult };
+  "secret.list": { input: SecretListInput; result: SecretListResult };
   "settings.get": { input: SettingsGetInput; result: SettingsGetResult };
   "settings.project.set": { input: SettingsProjectSetInput; result: SettingsProjectSetResult };
   "settings.security.set": { input: SettingsSecuritySetInput; result: SettingsSecuritySetResult };

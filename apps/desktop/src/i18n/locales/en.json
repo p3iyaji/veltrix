@@ -1165,7 +1165,8 @@
       "retyped": "{id} is now a {type} stage.",
       "retypedDropping": "{id} is now a {type} stage. Removed what that type doesn't have: {fields}.",
       "fixed": "Applied the fix for {rule}.",
-      "selectedWithIssues": "{name}, {issues}"
+      "selectedWithIssues": "{name}, {issues}",
+      "changedPipeline": "Changed the pipeline's {field}."
     },
     "refused": {
       "noStage": "That stage doesn't exist.",
@@ -1418,7 +1419,11 @@
       "paths": "src/**",
       "environment": "staging",
       "consumes": "workspace",
-      "context": "."
+      "context": ".",
+      "interval": "5m",
+      "remote": "origin",
+      "cron": "0 3 * * 1-5",
+      "ref": "HEAD"
     },
     "badge": {
       "errors": "{count, plural, one {# error} other {# errors}}",
@@ -1446,6 +1451,60 @@
       "noEditor": "This part of the pipeline gets its own editor in a later version.",
       "fixStale": "That fix no longer fits your changes. The list is being checked again.",
       "item": "{severity} {rule}: {message} {where}."
+    },
+    "settings": {
+      "open": "Pipeline settings",
+      "title": "Pipeline settings",
+      "general": "General",
+      "nameHelp": "What the run screens call this pipeline.",
+      "concurrency": {
+        "label": "When a run is already going",
+        "help": "What a new run does while another run of this project is active.",
+        "queue": "Wait its turn",
+        "skip": "Don't start",
+        "cancel_previous": "Cancel the earlier runs"
+      },
+      "defaults": "Defaults",
+      "defaultsHelp": "Used by every stage that doesn't set its own.",
+      "triggers": {
+        "title": "Triggers",
+        "help": "What starts a run besides starting it by hand. Automatic triggers start runs from a later version.",
+        "types": {
+          "manual": "By hand",
+          "git_poll": "New commits on a branch",
+          "git_hook": "Git hooks",
+          "schedule": "A schedule"
+        },
+        "branchesHelp": "The branches to watch: names or patterns such as release/*.",
+        "interval": "Check every",
+        "intervalHelp": "At least 1m.",
+        "remote": "Remote",
+        "hookEvents": "Hooks",
+        "cron": "Schedule (cron)",
+        "cronHelp": "Five fields in local time: minute, hour, day of the month, month, day of the week. Runs only while the computer and VELTRIX are running.",
+        "ref": "Branch or commit",
+        "refHelp": "What to run. Without one, the current branch (HEAD).",
+        "catchUp": {
+          "label": "Missed runs",
+          "help": "What happens when the computer was off at the scheduled time.",
+          "none": "Skip them",
+          "once": "Run once when back"
+        },
+        "newType": "New trigger",
+        "add": "Add trigger",
+        "remove": "Remove this trigger"
+      },
+      "secrets": {
+        "title": "Secrets",
+        "help": "The secrets stages may use. Their values are kept in the vault, never in the file; setting them comes in a later version.",
+        "name": "Name",
+        "nameHelp": "Capital letters, digits and underscores, such as API_TOKEN.",
+        "set": "Value set (version {version})",
+        "missing": "No value yet",
+        "unknown": "Couldn't check the vault",
+        "add": "Add secret",
+        "remove": "Remove {name}"
+      }
     }
   }
 }

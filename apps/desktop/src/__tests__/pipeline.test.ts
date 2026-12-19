@@ -42,6 +42,9 @@ beforeEach(() => {
   fake = createFakeEngine();
   fake.answers["pipeline.get"] = () => present();
   fake.answers["pipeline.validate"] = () => ({ valid: true, findings: [] });
+  fake.answers["secret.list"] = () => ({
+    secrets: [{ name: "API_TOKEN", description: null, version: 3, created_at: "t", updated_at: "t" }],
+  });
 });
 
 afterEach(() => {
@@ -318,7 +321,7 @@ describe("the Pipeline tab", () => {
       ({ file: ".veltrix/pipeline.json", pointer, rule, severity, message, explanation_id: "config.x", ...(fix ? { fix } : {}) });
     fake.answers["pipeline.get"] = () =>
       present({
-        pipeline: { ...PIPELINE, stages: PIPELINE.stages.map((st) => (st.id === "tests" ? { ...st, timout: "5m" } : st)) },
+        pipeline: { ...PIPELINE, triggers: [{ type: "git_poll", branches: ["nope"] }], stages: PIPELINE.stages.map((st) => (st.id === "tests" ? { ...st, timout: "5m" } : st)) },
         findings: [
           finding("/triggers/0", "P021", "warning", "The branch filter matches no branch."),
           finding("/stages/2/timout", "S:additionalProperties", "error", "Unknown field timout. Did you mean timeout?", { kind: "rename", pointer: "/stages/2/timout", to: "timeout" }),
@@ -344,8 +347,13 @@ describe("the Pipeline tab", () => {
     expect($("[data-node=tests]")!.dataset.selected).toBe("true");
     expect(text("[data-section=inspector] h2")).toBe("Unit tests");
     expect(document.activeElement?.closest("[data-field]")?.getAttribute("data-field")).toBe("stage-field-branches");
-    // Outside stages: said so.
+    // Outside stages: Pipeline settings open at the field (E21-05).
     await click("[data-finding=P021] [data-action=choose-finding]");
+    expect($("[data-section=inspector]")).toBeNull();
+    expect($("[data-section=settings]")).not.toBeNull();
+    expect(document.activeElement?.id).toBe("trigger-0-type");
+    await click("[data-finding='S:additionalProperties'] [data-action=choose-finding]");
+    expect($("[data-section=settings]")).toBeNull();
 
     // A fix, applied once, undone.
     expect(text("[data-finding='S:additionalProperties'] [data-action=apply-fix]")).toBe("Rename timout to timeout");
@@ -364,6 +372,78 @@ describe("the Pipeline tab", () => {
       const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
       expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
     }
+  });
+
+  it("edits the pipeline's settings: general, defaults, triggers and secrets with their vault status", async () => {
+    fake.answers["pipeline.get"] = () => present({ pipeline: { ...PIPELINE, secrets: [{ name: "API_TOKEN" }] } });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await click("[data-action=open-settings]");
+    expect($("[data-section=settings]")).not.toBeNull();
+    const change = async (sel: string, value: string) => {
+      const el = $<HTMLInputElement | HTMLSelectElement>(sel)!;
+      el.value = value;
+      el.dispatchEvent(new Event("change"));
+      await settled();
+    };
+    const draft = () => fake.calls.filter((c) => c.method === "pipeline.validate").at(-1)!.input as { pipeline: Record<string, unknown> };
+
+    await change("#pipeline-field-name", "Shop");
+    await change("#pipeline-field-concurrency", "cancel_previous");
+    await change("#pipeline-field-default-timeout", "20m");
+    await change("#pipeline-field-default-memory", "4096");
+
+    // Triggers: added by type; a new type keeps what it shares (branches).
+    await click("[data-action=add-trigger]");
+    expect($$("[data-trigger]")).toHaveLength(1);
+    expect($$("[data-field=trigger-0-branches] input").map((i) => (i as HTMLInputElement).value)).toEqual(["main"]);
+    await change("#trigger-0-interval", "10m");
+    await change("#trigger-0-type", "git_hook");
+    expect($<HTMLInputElement>("[data-hook-event=pre-push]")!.checked).toBe(false);
+    $<HTMLInputElement>("[data-hook-event=pre-push]")!.click();
+    await settled();
+    await change("#pipeline-new-trigger", "schedule");
+    await click("[data-action=add-trigger]");
+    await change("#trigger-1-cron", "0 3 * * 1-5");
+    await checked();
+    expect(draft().pipeline).toMatchObject({
+      name: "Shop",
+      concurrency: "cancel_previous",
+      defaults: { timeout: "20m", resources: { memory_mb: 4096 } },
+      triggers: [{ type: "git_hook", branches: ["main"], events: ["pre-push"] }, { type: "schedule", cron: "0 3 * * 1-5" }],
+    });
+    expect(draft().pipeline.triggers).toEqual([{ type: "git_hook", branches: ["main"], events: ["pre-push"] }, { type: "schedule", cron: "0 3 * * 1-5" }]);
+    $$("[data-trigger='0'] [data-action=remove-trigger]")[0]!.click();
+    await settled();
+    expect($$("[data-trigger]")).toHaveLength(1);
+
+    // Secrets: declarations, with whether the vault has a value (names only).
+    expect(text("[data-secret=API_TOKEN] [data-secret-value]")).toBe("Value set (version 3)");
+    await click("[data-action=add-secret]");
+    expect(text("[data-secret=NEW_SECRET_1] [data-secret-value]")).toBe("No value yet");
+    await change("#secret-1-name", "DEPLOY_KEY");
+    expect($("[data-secret=DEPLOY_KEY]")).not.toBeNull();
+    expect(fake.calls.filter((c) => c.method === "secret.list")[0]!.input).toEqual({ scope: "pipeline" });
+
+    // One undo step per change.
+    await click("[data-action=undo]");
+    expect($("[data-secret=NEW_SECRET_1]")).not.toBeNull();
+
+    const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
+    expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+    await click("[data-action=close-settings]");
+    expect($("[data-section=settings]")).toBeNull();
+  });
+
+  it("says when the vault can't be checked", async () => {
+    fake.answers["secret.list"] = () => {
+      throw new Error("vault locked");
+    };
+    fake.answers["pipeline.get"] = () => present({ pipeline: { ...PIPELINE, secrets: [{ name: "API_TOKEN" }] } });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await click("[data-action=open-settings]");
+    expect(text("[data-secret=API_TOKEN] [data-secret-value]")).toBe("Couldn't check the vault");
   });
 
   it("has no accessibility violations", async () => {
