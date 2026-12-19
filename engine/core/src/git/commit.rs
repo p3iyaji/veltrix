@@ -6,8 +6,10 @@
 //!   `GIT_REPO_UNTRUSTED`, never committed to with hooks off.
 //! - Only the paths asked for are committed (`git add`, then `git commit --only`), so anything
 //!   else the user staged stays staged and uncommitted.
-//! - The message is the user's, with the `Veltrix-Generated: true` trailer added, so the commit
-//!   doesn't trigger a run (Engine Spec §13, loop protection).
+//! - The message is the user's. For content VELTRIX generated, the `Veltrix-Generated: true`
+//!   trailer is added, so the commit doesn't trigger a run (Engine Spec §13, loop protection);
+//!   content the user wrote in an editor (`generated: false`, E21-06) gets none (Config Spec
+//!   §8.4).
 //! - A missing Git identity is reported (`GIT_IDENTITY_MISSING`), never filled in, and hooks
 //!   are never skipped: a failing hook is Git's own error.
 
@@ -38,6 +40,11 @@ impl From<GitError> for CommitError {
 /// The message as committed: trimmed, with the trailer added once. Tabs and line breaks are
 /// kept; other control characters are refused.
 pub fn message_with_trailer(message: &str) -> Result<String, CommitError> {
+    message_text(message, true)
+}
+
+/// The message as committed: trimmed, with the trailer added once when `generated`.
+pub fn message_text(message: &str, generated: bool) -> Result<String, CommitError> {
     let text = message.trim();
     if text.is_empty() {
         return Err(CommitError::Message("the commit message is empty".into()));
@@ -56,7 +63,7 @@ pub fn message_with_trailer(message: &str) -> Result<String, CommitError> {
         ));
     }
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    if text.lines().any(|l| l.trim() == TRAILER) {
+    if !generated || text.lines().any(|l| l.trim() == TRAILER) {
         return Ok(format!("{text}\n"));
     }
     Ok(format!("{text}\n\n{TRAILER}\n"))
@@ -75,17 +82,19 @@ pub async fn identity(cli: &GitCli, repo: &Repo, token: &CancelToken) -> Result<
     Ok(())
 }
 
-/// Commits `paths` with `message` (plus the trailer). `None` when none of them has changes.
+/// Commits `paths` with `message` (plus the trailer when `generated`). `None` when none of them
+/// has changes.
 pub async fn commit(
     cli: &GitCli,
     repo: &Repo,
     paths: &[RepoPath],
     message: &str,
+    generated: bool,
     token: &CancelToken,
 ) -> Result<Option<Oid>, CommitError> {
     // The trust check comes first: nothing runs in an untrusted repository.
     let command = cli.user_command(repo, "commit")?;
-    let text = message_with_trailer(message)?;
+    let text = message_text(message, generated)?;
     identity(cli, repo, token).await?;
     let status = cli.status(repo, token).await?;
     let changed: Vec<RepoPath> = paths

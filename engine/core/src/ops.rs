@@ -70,6 +70,17 @@ fn db_error(e: crate::db::DbError) -> RpcError {
     RpcError::veltrix(e.code(), e.to_string(), json!({}))
 }
 
+/// What `pipeline.save` would write (E21-06).
+struct SavePlan {
+    project_id: [u8; 16],
+    name: String,
+    path: std::path::PathBuf,
+    previous: Option<Vec<u8>>,
+    written: crate::config::versions::Written,
+    status: crate::config::drift::Status,
+    review: Option<crate::config::sensitive::Review>,
+}
+
 impl EngineOps {
     /// Operations bound to `lifecycle`.
     pub fn new(lifecycle: Arc<Lifecycle>) -> Self {
@@ -758,7 +769,13 @@ impl EngineOps {
             std::path::PathBuf::from(project["repository"].as_str().unwrap_or_default());
         let (repo, _) = trust::open(&cli, db, &repository).await?;
         let token = crate::cancel::CancelToken::new();
-        let sha = match commit::commit(&cli, &repo, &paths, message, &token).await {
+        // Generated content (the default) gets the trailer; editor saves don't (E21-06).
+        let generated = call
+            .input
+            .get("generated")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let sha = match commit::commit(&cli, &repo, &paths, message, generated, &token).await {
             Ok(sha) => sha,
             Err(CommitError::Git(e)) => return Err(e.into()),
             Err(CommitError::Identity(m)) => {
@@ -768,8 +785,10 @@ impl EngineOps {
         };
         let sha = sha.map(|s| s.as_str().to_owned());
         if let Some(sha) = &sha {
-            let mut event =
-                AuditEvent::new("git.commit", json!({ "sha": sha, "files": paths.len() }));
+            let mut event = AuditEvent::new(
+                "git.commit",
+                json!({ "sha": sha, "files": paths.len(), "generated": generated }),
+            );
             event.project_id = Some(id);
             db.write(move |tx| audit::record(tx, &event))
                 .await
@@ -1760,6 +1779,7 @@ impl EngineOps {
             "repository.trust" => self.repository_trust_requirement(call).await?,
             "project.config.approve" => self.config_approve_requirement(call).await?,
             "pipeline.gate.approve" => Some(self.gate_approve_requirement(call).await?),
+            "pipeline.save" => self.pipeline_save_requirement(call).await?,
             "settings.security.set" => Some(Self::security_requirement(call)),
             m => match call.operation.class {
                 OperationClass::HighRisk if !m.starts_with("approval.") => {
@@ -1899,6 +1919,216 @@ impl EngineOps {
             .await
             .map_err(db_error)?;
         Ok(json!({ "secrets": secrets }))
+    }
+
+    /// What saving `pipeline` would write and mean: its canonical bytes, the folder checked with
+    /// them, and the sensitive-change review against the approved configuration (E21-06).
+    async fn pipeline_save_plan(&self, call: &Call) -> Result<SavePlan, RpcError> {
+        use crate::config::versions::{Registry, Upgrade, WriteError};
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let project = crate::projects::get_one(db, id)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
+        let path = std::path::PathBuf::from(project["path"].as_str().unwrap_or_default());
+        let draft = call.input.get("pipeline").cloned().unwrap_or(Value::Null);
+        let rel = crate::config::rules::PIPELINE;
+        let previous = std::fs::read(path.join(rel)).ok();
+        let invalid = |findings: Vec<Value>| {
+            RpcError::veltrix(
+                "VALIDATION_CONFIG_INVALID",
+                "pipeline.json wouldn't be valid, so it wasn't saved",
+                json!({ "findings": findings }),
+            )
+        };
+        let written = Registry::production()
+            .write(rel, previous.as_deref(), &draft, Upgrade::Keep)
+            .map_err(|e| match e {
+                WriteError::Invalid(findings) => {
+                    invalid(findings.iter().map(crate::config::Finding::json).collect())
+                }
+                WriteError::NeedsUpgrade { message, .. } => {
+                    RpcError::veltrix("VALIDATION_SCHEMA", message, json!({}))
+                }
+            })?;
+        let mut folder = match crate::config::drift::read_folder(&path) {
+            Ok(Some(f)) => f,
+            _ => crate::config::drift::Folder {
+                files: Default::default(),
+                more: false,
+            },
+        };
+        folder.files.insert(rel.to_owned(), written.bytes.clone());
+        let branches = self.git_summary(&project).await.ok().map(|(_, _, b)| b);
+        let status = self
+            .check_folder(&project, &folder, branches.as_deref())
+            .await?;
+        if !status.valid() {
+            return Err(invalid(
+                status.json()["findings"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default(),
+            ));
+        }
+        let review = crate::config::sensitive::review(db, id, &status)
+            .await
+            .map_err(db_error)?;
+        Ok(SavePlan {
+            project_id: id,
+            name: project["name"]
+                .as_str()
+                .unwrap_or("this project")
+                .to_owned(),
+            path,
+            previous,
+            written,
+            status,
+            review,
+        })
+    }
+
+    /// Saving with sensitive changes is confirmed natively (owner decision 2026-12-19): the
+    /// engine-written dialog lists them, bound to the project and the configuration hash the
+    /// save makes. Without any, nothing is asked.
+    async fn pipeline_save_requirement(
+        &self,
+        call: &Call,
+    ) -> Result<Option<Requirement>, RpcError> {
+        let plan = match self.pipeline_save_plan(call).await {
+            Ok(p) => p,
+            // The handler reports why it can't save.
+            Err(_) => return Ok(None),
+        };
+        let Some(review) = plan.review.filter(|r| r.needed()) else {
+            return Ok(None);
+        };
+        Ok(Some(
+            Requirement::new(crate::config::sensitive::dialog(&plan.name, &review))
+                .bind("project_id", json!(call.meta.project_id))
+                .bind("config_hash", json!(review.config_hash)),
+        ))
+    }
+
+    /// `pipeline.save {pipeline, base, layout?, overwrite?}` (E21-06; Config Spec §8.4, owner
+    /// decisions 2026-12-19): writes the draft as the project's pipeline.json in canonical form,
+    /// never an invalid one, and the editor's layout file. If pipeline.json changed on disk since
+    /// `base` (the pipeline the draft started from), it refuses unless `overwrite`. The saved
+    /// configuration becomes the approved one: sensitive changes were confirmed natively.
+    async fn pipeline_save(&self, call: &Call) -> Result<Value, RpcError> {
+        let plan = self.pipeline_save_plan(call).await?;
+        let db = self.database()?;
+        let rel = crate::config::rules::PIPELINE;
+        // Changed on disk since the draft started?
+        let on_disk: Value = plan
+            .previous
+            .as_deref()
+            .and_then(|b| serde_json::from_slice(b).ok())
+            .unwrap_or(Value::Null);
+        let base = call.input.get("base").cloned().unwrap_or(Value::Null);
+        let overwrite = call.input.get("overwrite").and_then(Value::as_bool) == Some(true);
+        if on_disk != base && !overwrite {
+            return Err(RpcError::veltrix(
+                "VALIDATION_CONFIG_DRIFT",
+                "pipeline.json changed on disk since you started editing",
+                json!({ "reason": "changed_on_disk" }),
+            ));
+        }
+        let fail = |what: &str, e: std::io::Error| {
+            RpcError::veltrix(
+                "ENGINE_INTERNAL",
+                format!("{what} couldn't be written: {e}"),
+                json!({}),
+            )
+        };
+        if plan.written.changed {
+            crate::generate::write_in(&plan.path, rel, &plan.written.bytes)
+                .map_err(|e| fail("pipeline.json", e))?;
+        }
+        let mut layout_written = false;
+        if let Some(nodes) = call
+            .input
+            .get("layout")
+            .and_then(|l| l.get("nodes"))
+            .and_then(Value::as_object)
+        {
+            let mut sorted: Vec<(&String, &Value)> = nodes.iter().collect();
+            sorted.sort_by(|a, b| a.0.cmp(b.0));
+            let nodes: serde_json::Map<String, Value> = sorted
+                .into_iter()
+                .filter_map(|(k, v)| {
+                    let (x, y) = (v["x"].as_f64()?, v["y"].as_f64()?);
+                    // Whole pixels: positions needn't be finer, and diffs stay quiet.
+                    Some((
+                        k.clone(),
+                        json!({ "x": x.round() as i64, "y": y.round() as i64 }),
+                    ))
+                })
+                .collect();
+            // `schema_version` first, as Config Spec §8.3 shows it; stages in ID order.
+            let nodes_text = serde_json::to_string_pretty(&Value::Object(nodes))
+                .map_err(|e| fail("the layout file", std::io::Error::other(e)))?;
+            let bytes = format!(
+                "{{\n  \"schema_version\": 1,\n  \"nodes\": {}\n}}\n",
+                nodes_text.replace('\n', "\n  ")
+            )
+            .into_bytes();
+            let layout = ".veltrix/ui/pipeline.layout.json";
+            if std::fs::read(plan.path.join(layout)).ok().as_deref() != Some(bytes.as_slice()) {
+                crate::generate::write_in(&plan.path, layout, &bytes)
+                    .map_err(|e| fail("the layout file", e))?;
+                layout_written = true;
+            }
+        }
+        // The saved configuration is the approved one.
+        let now = crate::catalogue::now();
+        let changes =
+            match crate::config::sensitive::gate(db, plan.project_id, &plan.status, now.clone())
+                .await
+                .map_err(db_error)?
+            {
+                crate::config::sensitive::Gate::Proceed => 0,
+                crate::config::sensitive::Gate::Held(review) => {
+                    crate::config::sensitive::approve(
+                        db,
+                        plan.project_id,
+                        &review,
+                        crate::ipc::secret::parse_uuid(&call.correlation_id),
+                        now,
+                    )
+                    .await
+                    .map_err(db_error)?;
+                    review.changes.len()
+                }
+            };
+        crate::config::drift::record(db, plan.project_id, &plan.status, crate::catalogue::now())
+            .await
+            .map_err(db_error)?;
+        let mut event = AuditEvent::new(
+            "pipeline.save",
+            json!({ "config_hash": plan.status.hash, "changed": plan.written.changed,
+                    "layout": layout_written, "sensitive_changes": changes, "overwrite": overwrite }),
+        );
+        event.subject_type = Some("project".into());
+        event.subject_id = Some(plan.project_id);
+        event.project_id = Some(plan.project_id);
+        event.correlation_id = crate::ipc::secret::parse_uuid(&call.correlation_id);
+        db.write(move |tx| audit::record(tx, &event))
+            .await
+            .map_err(db_error)?;
+        let mut paths = Vec::new();
+        if plan.written.changed {
+            paths.push(rel);
+        }
+        if layout_written {
+            paths.push(".veltrix/ui/pipeline.layout.json");
+        }
+        Ok(json!({
+            "written": paths,
+            "config_hash": plan.status.hash,
+            "approved_changes": changes,
+        }))
     }
 
     /// `pipeline.validate {pipeline}` (E21-03): the findings `pipeline` would have as the
@@ -2261,6 +2491,7 @@ impl EngineOps {
             "pipeline.get" => self.pipeline_get(call).await,
             "secret.list" => self.secret_list(call).await,
             "pipeline.validate" => self.pipeline_validate(call).await,
+            "pipeline.save" => self.pipeline_save(call).await,
             "pipeline.gate.approve" => self.pipeline_gate_approve(call).await,
             "pipeline.gate.reject" => self.pipeline_gate_reject(call).await,
             "dependencies.set" => self.dependencies_set(call).await,
@@ -3239,6 +3470,234 @@ mod tests {
         };
         let commits = db.read(move |c| audit::query(c, &q)).await.unwrap();
         assert_eq!(commits.len(), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pipeline_save_writes_confirms_sensitive_changes_and_refuses_drift() {
+        use crate::git::cli::{Repo, Trust};
+        let t = crate::test_support::TempDir::new("ops-pipeline-save");
+        let git = match crate::git::detect(&crate::git::Search::system()).await {
+            crate::git::Detection::Ready(g) => g,
+            other => panic!("tests need Git 2.34+: {other:?}"),
+        };
+        let cli = GitCli::new(git.path.clone(), t.path().join("no-hooks")).unwrap();
+        let state = Arc::new(GitState::new());
+        state.set(crate::git::Detection::Ready(git));
+        state.set_cli(cli.clone());
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::workspaces::ensure_default(&db).await.unwrap();
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l).with_database(db.clone()).with_git(state);
+        let s = session();
+        let ws = ops
+            .dispatch(&s, &req("workspace.list", json!({})))
+            .await
+            .unwrap()["workspaces"][0]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let repo = t.path().join("app");
+        std::fs::create_dir_all(&repo).unwrap();
+        cli.command(&Repo::new(&repo, Trust::Full), "init")
+            .flag("-q")
+            .writes()
+            .run(&crate::cancel::CancelToken::new())
+            .await
+            .unwrap();
+        let examples = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schemas/veltrix/v1/examples/laravel");
+        std::fs::create_dir_all(repo.join(".veltrix/environments")).unwrap();
+        for f in [
+            "project.json",
+            "dependencies.json",
+            "pipeline.json",
+            "templates.lock",
+        ] {
+            std::fs::copy(examples.join(f), repo.join(".veltrix").join(f)).unwrap();
+        }
+        for f in ["staging.json", "production.json"] {
+            std::fs::copy(
+                examples.join("environments").join(f),
+                repo.join(".veltrix/environments").join(f),
+            )
+            .unwrap();
+        }
+        let added = ops
+            .dispatch(
+                &s,
+                &req(
+                    "project.add",
+                    json!({ "path": repo.to_string_lossy(), "workspace_id": ws }),
+                ),
+            )
+            .await
+            .unwrap();
+        let id = added["project"]["project_id"].as_str().unwrap().to_owned();
+        let pid = crate::ipc::secret::parse_uuid(&id).unwrap();
+        let call = |method: &str, input: Value, token: Option<&str>| Call {
+            meta: crate::registry::Meta {
+                project_id: Some(id.clone()),
+                confirmation_token: token.map(str::to_owned),
+                ..Default::default()
+            },
+            ..req(method, input)
+        };
+        // The example as the approved configuration.
+        let project = crate::projects::get_one(&db, pid).await.unwrap().unwrap();
+        let status = ops
+            .check_config(pid, &project, &repo, None)
+            .await
+            .unwrap()
+            .unwrap();
+        let review = crate::config::sensitive::review(&db, pid, &status)
+            .await
+            .unwrap()
+            .unwrap();
+        crate::config::sensitive::approve(&db, pid, &review, None, crate::catalogue::now())
+            .await
+            .unwrap();
+        let file = || -> Value {
+            serde_json::from_slice(&std::fs::read(repo.join(".veltrix/pipeline.json")).unwrap())
+                .unwrap()
+        };
+        let base = file();
+
+        // Not sensitive: saved without a dialog, with the layout file; approved.
+        let mut edited = base.clone();
+        edited["stages"][0]["name"] = json!("Install everything");
+        let r = ops
+            .handle(
+                &s,
+                &call(
+                    "pipeline.save",
+                    json!({ "pipeline": edited, "base": base,
+                            "layout": { "nodes": { "install": { "x": 0.4, "y": 10 } } } }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("PipelineSaveResult", &r).is_empty(),
+            "{r:#}"
+        );
+        assert_eq!(
+            r["written"],
+            json!([".veltrix/pipeline.json", ".veltrix/ui/pipeline.layout.json"])
+        );
+        assert_eq!(r["approved_changes"], 0);
+        assert_eq!(file()["stages"][0]["name"], "Install everything");
+        let text = std::fs::read_to_string(repo.join(".veltrix/pipeline.json")).unwrap();
+        assert!(text.ends_with("}\n"), "canonical text");
+        assert_eq!(
+            std::fs::read_to_string(repo.join(".veltrix/ui/pipeline.layout.json")).unwrap(),
+            "{\n  \"schema_version\": 1,\n  \"nodes\": {\n    \"install\": {\n      \"x\": 0,\n      \"y\": 10\n    }\n  }\n}\n"
+        );
+        assert_eq!(
+            crate::config::sensitive::approved_hash(&db, pid)
+                .await
+                .unwrap()
+                .as_deref(),
+            r["config_hash"].as_str()
+        );
+        // Again: nothing to write.
+        let again = ops
+            .handle(
+                &s,
+                &call(
+                    "pipeline.save",
+                    json!({ "pipeline": edited, "base": edited }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(again["written"], json!([]));
+
+        // Changed on disk since the draft started: refused unless overwritten.
+        let mut mine = edited.clone();
+        mine["stages"][0]["name"] = json!("Mine");
+        let e = ops
+            .handle(
+                &s,
+                &call(
+                    "pipeline.save",
+                    json!({ "pipeline": mine, "base": base }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "VALIDATION_CONFIG_DRIFT", "{e:?}");
+        assert_eq!(e.data["details"]["reason"], "changed_on_disk");
+        assert_eq!(file()["stages"][0]["name"], "Install everything");
+        ops.handle(
+            &s,
+            &call(
+                "pipeline.save",
+                json!({ "pipeline": mine, "base": base, "overwrite": true }),
+                None,
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(file()["stages"][0]["name"], "Mine");
+
+        // Never an invalid one.
+        let mut bad = mine.clone();
+        bad["stages"][1]["depends_on"] = json!(["nowhere"]);
+        let e = ops
+            .handle(
+                &s,
+                &call(
+                    "pipeline.save",
+                    json!({ "pipeline": bad, "base": mine }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "VALIDATION_CONFIG_INVALID", "{e:?}");
+        assert!(!e.data["details"]["findings"].as_array().unwrap().is_empty());
+        assert_eq!(file(), mine);
+
+        // Sensitive: a new pipeline secret is confirmed natively, then approved.
+        let mut secret = mine.clone();
+        let mut list = secret["secrets"].as_array().cloned().unwrap_or_default();
+        list.push(json!({ "name": "NEW_TOKEN" }));
+        secret["secrets"] = json!(list);
+        let input = json!({ "pipeline": secret, "base": mine });
+        let e = ops
+            .handle(&s, &call("pipeline.save", input.clone(), None))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "CONFIRM_REQUIRED", "{e:?}");
+        let summary = e.data["details"]["summary"].as_str().unwrap();
+        assert!(summary.contains("NEW_TOKEN"), "{summary}");
+        assert_eq!(file(), mine, "nothing written before the confirmation");
+        let challenge = e.data["details"]["challenge_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let token =
+            approve(&ops, "approval.confirm", &challenge).await.unwrap()["confirmation_token"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+        let r = ops
+            .handle(&s, &call("pipeline.save", input, Some(&token)))
+            .await
+            .unwrap();
+        assert!(r["approved_changes"].as_u64().unwrap() >= 1, "{r:#}");
+        assert_eq!(
+            crate::config::sensitive::approved_hash(&db, pid)
+                .await
+                .unwrap()
+                .as_deref(),
+            r["config_hash"].as_str()
+        );
+        assert!(file()["secrets"].to_string().contains("NEW_TOKEN"));
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -1147,7 +1147,7 @@
       "first": "Choose its type. It runs first."
     },
     "draft": {
-      "unsaved": "Unsaved changes, kept until VELTRIX closes (saving comes in a later version).",
+      "unsaved": "Unsaved changes.",
       "discard": "Discard",
       "discarded": "Changes discarded.",
       "changedOnDisk": "pipeline.json changed on disk since you started editing. Discard your changes to see it.",
@@ -1505,6 +1505,27 @@
         "add": "Add secret",
         "remove": "Remove {name}"
       }
+    },
+    "save": {
+      "action": "Save",
+      "saving": "Saving…",
+      "saved": "Saved pipeline.json.",
+      "savedApproved": "{count, plural, one {Saved, with # security-sensitive change approved.} other {Saved, with # security-sensitive changes approved.}}",
+      "nothing": "Nothing to save: the files already match.",
+      "invalid": "Fix the errors first: an invalid pipeline is never saved. Your changes stay as a draft.",
+      "conflict": "pipeline.json changed on disk since you started editing, so it wasn't saved.",
+      "overwrite": "Save mine over it",
+      "discardMine": "Discard my changes",
+      "declined": "Not saved: the security-sensitive changes weren't confirmed.",
+      "failed": "The pipeline couldn't be saved",
+      "commitTitle": "Commit the saved files?",
+      "commitLabel": "Commit message",
+      "commitMessage": "Update the pipeline",
+      "commit": "Commit",
+      "notNow": "Not now",
+      "committed": "Committed {sha}.",
+      "nothingToCommit": "Nothing to commit: the files match the last commit.",
+      "commitFailed": "The files couldn't be committed"
     }
   }
 }
