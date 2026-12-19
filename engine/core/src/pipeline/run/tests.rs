@@ -1063,10 +1063,16 @@ async fn a_real_run_waits_at_gates() {
     assert_eq!(g["instructions"], "Check staging first.");
     assert_eq!(g["run_number"], 1);
     wait_run(&f.db, one, "waiting_approval").await;
-    assert_eq!(
-        f.jobs.get(one).await.unwrap().unwrap()["state"],
-        "waiting_approval"
-    );
+    // The run's row moves first, then its job.
+    let mut job_waits = false;
+    for _ in 0..100 {
+        if f.jobs.get(one).await.unwrap().unwrap()["state"] == "waiting_approval" {
+            job_waits = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(job_waits, "the run's job waits for the gate too");
     let req = gate::approve_requirement(&f.shared, PROJECT, &gate_input(one))
         .await
         .unwrap();
