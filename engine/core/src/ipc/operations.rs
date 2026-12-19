@@ -547,6 +547,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "RuntimeSelectInput",
     },
     Operation {
+        method: "secret.list",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "SecretListInput",
+    },
+    Operation {
         method: "settings.get",
         since: "1.0",
         class: OperationClass::Read,

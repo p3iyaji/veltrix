@@ -1878,6 +1878,29 @@ impl EngineOps {
         }))
     }
 
+    /// `secret.list {scope, environment?}` (Engine Spec §12; E21-05): the project's secret names
+    /// in a scope, never their values.
+    async fn secret_list(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        project_row(db, id).await?;
+        let scope = match call.input.get("scope").and_then(Value::as_str) {
+            Some("environment") => crate::secrets::Scope::Environment(
+                call.input
+                    .get("environment")
+                    .and_then(Value::as_str)
+                    .filter(|e| !e.is_empty())
+                    .ok_or_else(|| invalid_params("an environment scope needs environment"))?
+                    .to_owned(),
+            ),
+            _ => crate::secrets::Scope::Pipeline,
+        };
+        let secrets = crate::secrets::list(db, id, &scope)
+            .await
+            .map_err(db_error)?;
+        Ok(json!({ "secrets": secrets }))
+    }
+
     /// `pipeline.validate {pipeline}` (E21-03): the findings `pipeline` would have as the
     /// project's `pipeline.json`, checked with the folder's other files exactly as Save will
     /// check it (Config Spec §7, §8.4). Nothing is written or recorded.
@@ -2236,6 +2259,7 @@ impl EngineOps {
             "pipeline.run.start" => self.pipeline_run_start(call).await,
             "pipeline.gate.list" => self.pipeline_gate_list(call).await,
             "pipeline.get" => self.pipeline_get(call).await,
+            "secret.list" => self.secret_list(call).await,
             "pipeline.validate" => self.pipeline_validate(call).await,
             "pipeline.gate.approve" => self.pipeline_gate_approve(call).await,
             "pipeline.gate.reject" => self.pipeline_gate_reject(call).await,
@@ -3406,6 +3430,23 @@ mod tests {
             .unwrap(),
             p
         );
+
+        // secret.list (E21-05): names only; none yet.
+        let listed = ops
+            .dispatch(
+                &s,
+                &Call {
+                    meta: crate::registry::Meta {
+                        project_id: Some(id.clone()),
+                        ..Default::default()
+                    },
+                    ..req("secret.list", json!({ "scope": "pipeline" }))
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(listed, json!({ "secrets": [] }));
+        assert!(crate::validate::validate_ipc("SecretListResult", &listed).is_empty());
 
         std::fs::write(repo.join(".veltrix/pipeline.json"), "{").unwrap();
         let broken = get().await;

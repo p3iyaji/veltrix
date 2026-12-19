@@ -2594,6 +2594,34 @@ export interface RuntimeSelectResult {
   capabilities: RuntimeReport | null;
 }
 /**
+ * secret.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SecretListInput".
+ */
+export interface SecretListInput {
+  scope: "pipeline" | "environment";
+  /**
+   * The environment, for scope environment.
+   */
+  environment?: string;
+}
+/**
+ * secret.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SecretListResult".
+ */
+export interface SecretListResult {
+  secrets: {
+    name: string;
+    description: string | null;
+    version: number;
+    created_at: string;
+    updated_at: string;
+  }[];
+}
+/**
  * App settings in the global scope (Engine Spec §4.12; E09-05, E09-06). settings.get returns every key, with its default when it was never set.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema

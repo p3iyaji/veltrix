@@ -7,8 +7,10 @@
 // on disk under it, the tab says so. The stage inspector (E21-03) edits every field; the draft
 // is checked by the engine (pipeline.validate) after each edit, and its findings replace the
 // saved file's. The validation panel (E21-04) lists them; choosing one goes to its stage and
-// field, and fixes apply one at a time; stages show badges. Save comes with E21-06.
-import type { PipelineGetResult, PipelineValidateResult } from "@veltrix/ipc-types";
+// field, and fixes apply one at a time; stages show badges. Pipeline settings (E21-05) edit the
+// name, concurrency, defaults, triggers and secret declarations, showing which secrets have a
+// value in the vault. Save comes with E21-06.
+import type { PipelineGetResult, PipelineValidateResult, SecretListResult } from "@veltrix/ipc-types";
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -20,6 +22,7 @@ import { handleKey } from "@/components/pipeline/keyboard";
 import { autoLayout } from "@/components/pipeline/layout";
 import { draftFor, LIST_FIRST, segments, STAGE_TYPES, type Fix, type Message, type Positions } from "@/components/pipeline/model";
 import ListView from "@/components/pipeline/ListView.vue";
+import PipelineSettings from "@/components/pipeline/PipelineSettings.vue";
 import StageInspector from "@/components/pipeline/StageInspector.vue";
 import ValidationPanel from "@/components/pipeline/ValidationPanel.vue";
 
@@ -42,7 +45,18 @@ const changedOnDisk = ref(false);
 /** The last refusal (a connection that isn't allowed), shown until the next edit. */
 const refusal = ref<string>("");
 
+/** The vault's pipeline secrets (names only), when they could be read. */
+const vaultSecrets = ref<SecretListResult["secrets"]>();
+async function loadSecrets() {
+  try {
+    vaultSecrets.value = (await engine.call("secret.list", { scope: "pipeline" }, { project_id: props.projectId })).secrets;
+  } catch {
+    vaultSecrets.value = undefined;
+  }
+}
+
 async function load(discard = false) {
+  void loadSecrets();
   try {
     const r = await engine.call("pipeline.get", {}, { project_id: props.projectId });
     result.value = r;
@@ -97,6 +111,7 @@ function words(m: Message): string {
     case "bad_id": return t("pipeline.refused.badId", { id: m.id });
     case "id_taken": return t("pipeline.refused.idTaken", { id: m.id });
     case "fixed": return t("pipeline.say.fixed", { rule: m.rule });
+    case "changedPipeline": return t("pipeline.say.changedPipeline", { field: m.field });
     case "undone": return t("pipeline.say.undone", { what: words(m.what) });
     case "redone": return t("pipeline.say.redone", { what: words(m.what) });
     case "no_stage": return t("pipeline.refused.noStage");
@@ -216,7 +231,18 @@ async function choose(f: Finding) {
   const [top, index, ...rest] = segments(f.pointer);
   const s = top === "stages" && index !== undefined ? stageAt(Number(index)) : undefined;
   if (!s) {
-    announce(t("pipeline.panel.noEditor"));
+    const field = settingsFieldFor(segments(f.pointer));
+    if (!field) {
+      announce(t("pipeline.panel.noEditor"));
+      return;
+    }
+    openSettings();
+    await nextTick();
+    const el =
+      document.getElementById(field) ??
+      document.querySelector<HTMLElement>(`[data-field="${field}"] :is(input, select, textarea, button)`) ??
+      document.getElementById("pipeline-field-name");
+    el?.focus();
     return;
   }
   inspect(s.id);
@@ -262,6 +288,27 @@ const inspected = computed(() => (inspecting.value ? model.byId.value.get(inspec
 function inspect(id: string) {
   model.select(id);
   inspecting.value = id;
+  settingsOpen.value = false;
+}
+
+/** The Pipeline settings panel, in the inspector's place. */
+const settingsOpen = ref(false);
+function openSettings() {
+  inspecting.value = null;
+  settingsOpen.value = true;
+}
+
+/** The settings field a pipeline-level pointer names. */
+function settingsFieldFor(path: string[]): string | undefined {
+  const [top, a, b] = path;
+  if (top === "name" || top === "description" || top === "concurrency") return `pipeline-field-${top}`;
+  if (top === "defaults") {
+    if (a === "resources") return b === "cpus" ? "pipeline-field-default-cpus" : "pipeline-field-default-memory";
+    return a === "timeout" ? "pipeline-field-default-timeout" : "pipeline-field-default-image";
+  }
+  if (top === "triggers") return a === undefined ? "pipeline-new-trigger" : `trigger-${a}-${(b ?? "type").replace(/_/g, "-")}`;
+  if (top === "secrets") return a === undefined ? "pipeline-add-secret" : `secret-${a}-${b === "description" ? "description" : "name"}`;
+  return undefined;
 }
 
 // ---- Add stage ----
@@ -408,6 +455,14 @@ function tidy() {
         </Button>
         <Button
           variant="outline"
+          :aria-pressed="settingsOpen"
+          data-action="open-settings"
+          @click="settingsOpen ? (settingsOpen = false) : openSettings()"
+        >
+          {{ t("pipeline.settings.open") }}
+        </Button>
+        <Button
+          variant="outline"
           :disabled="!model.canUndo.value"
           data-action="undo"
           @click="model.undo()"
@@ -507,8 +562,15 @@ function tidy() {
             @refused="refused"
           />
         </section>
+        <PipelineSettings
+          v-if="settingsOpen"
+          :model="model"
+          :findings="shownFindings"
+          :vault="vaultSecrets"
+          @close="settingsOpen = false"
+        />
         <StageInspector
-          v-if="inspected"
+          v-else-if="inspected"
           :model="model"
           :stage-id="inspected.id"
           :findings="shownFindings"

@@ -5582,6 +5582,78 @@
         }
       }
     },
+    "SecretListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "enum": [
+            "pipeline",
+            "environment"
+          ],
+          "default": "pipeline"
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "description": "The environment, for scope environment."
+        }
+      },
+      "required": [
+        "scope"
+      ],
+      "description": "secret.list: input."
+    },
+    "SecretListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "secrets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "version",
+              "created_at",
+              "updated_at"
+            ]
+          }
+        }
+      },
+      "required": [
+        "secrets"
+      ],
+      "description": "secret.list: result."
+    },
     "SensitiveChange": {
       "type": "object",
       "additionalProperties": false,

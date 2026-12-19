@@ -140,6 +140,7 @@ export type Message =
   | { code: "bad_id"; id: string }
   | { code: "id_taken"; id: string }
   | { code: "fixed"; rule: string }
+  | { code: "changedPipeline"; field: string }
   | { code: "undone"; what: Message }
   | { code: "redone"; what: Message }
   | { code: "no_stage" }
@@ -444,6 +445,16 @@ export function usePipelineModel() {
     commit({ code: "changed", id, field: path.join(".") }, withStages(next));
   }
 
+  /** Sets (or, when empty, removes) a pipeline-level field at `path` (name, concurrency,
+   * defaults, triggers, secrets; never stages): one undo step. */
+  function setPipelineField(path: string[], value: unknown) {
+    if (!path.length || path[0] === "stages" || path[0] === "schema_version") return;
+    const current = pipeline.value ?? {};
+    const next = setIn(current, path, value);
+    if (JSON.stringify(next) === JSON.stringify(current)) return;
+    commit({ code: "changedPipeline", field: path.join(".") }, next);
+  }
+
   /** Renames `from` to `to`, and every reference to it (depends_on, release_from). */
   function renameStage(from: string, to: string): Message | null {
     if (from === to) return null;
@@ -561,7 +572,7 @@ export function usePipelineModel() {
     pipeline, stages, positions, selected, announcement, layers, edges, ordered, byId,
     loaded, dirty, canUndo, canRedo,
     load, sameBase, tidy, move, select, navigate,
-    addStage, removeStage, cannotConnect, connect, disconnect, setField, renameStage, changeType, applyFix, undo, redo,
+    addStage, removeStage, cannotConnect, connect, disconnect, setField, setPipelineField, renameStage, changeType, applyFix, undo, redo,
   };
 }
 

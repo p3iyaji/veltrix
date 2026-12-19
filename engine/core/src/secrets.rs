@@ -21,7 +21,7 @@
 use secrecy::SecretString;
 use serde_json::{Value, json};
 
-use crate::db::Database;
+use crate::db::{Database, DbError};
 use crate::ipc::jsonrpc::RpcError;
 use crate::ipc::secret::uuid_string;
 use crate::vault::Vault;
@@ -77,6 +77,31 @@ impl Scope {
             Self::Environment(n) => n,
         }
     }
+}
+
+/// `secret.list` (Engine Spec §12; E21-05): the project's secrets in `scope`, names only
+/// (with description, version and times). It reads `secret_refs`, never the vault, so it works
+/// with the vault locked and can't reveal a value.
+pub async fn list(db: &Database, project: [u8; 16], scope: &Scope) -> Result<Vec<Value>, DbError> {
+    let (kind, name) = (scope.kind(), scope.name().to_owned());
+    db.read(move |c| {
+        let mut stmt = c.prepare(
+            "SELECT name, description, current_version, created_at, updated_at FROM secret_refs
+             WHERE project_id = ?1 AND scope_kind = ?2 AND scope_name = ?3 AND deleted_at IS NULL
+             ORDER BY name",
+        )?;
+        stmt.query_map(rusqlite::params![project.as_slice(), kind, name], |r| {
+            Ok(json!({
+                "name": r.get::<_, String>(0)?,
+                "description": r.get::<_, Option<String>>(1)?,
+                "version": r.get::<_, i64>(2)?,
+                "created_at": r.get::<_, String>(3)?,
+                "updated_at": r.get::<_, String>(4)?,
+            }))
+        })?
+        .collect()
+    })
+    .await
 }
 
 /// The vault scope string for `project`'s secrets in `scope`.

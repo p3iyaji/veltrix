@@ -210,6 +210,22 @@ describe("editing", () => {
     expect(m.dirty.value).toBe(false);
   });
 
+  it("sets pipeline-level fields, never stages or the schema version", () => {
+    const m = model();
+    m.setPipelineField(["defaults", "timeout"], "20m");
+    m.setPipelineField(["triggers"], [{ type: "manual" }]);
+    expect(m.pipeline.value).toMatchObject({ defaults: { timeout: "20m" }, triggers: [{ type: "manual" }] });
+    expect(m.announcement.value).toEqual({ code: "changedPipeline", field: "triggers" });
+    m.setPipelineField(["defaults", "timeout"], undefined);
+    expect(m.pipeline.value).not.toHaveProperty("defaults");
+    const before = JSON.stringify(m.pipeline.value);
+    m.setPipelineField(["stages"], []);
+    m.setPipelineField(["schema_version"], 2);
+    expect(JSON.stringify(m.pipeline.value)).toBe(before);
+    m.undo();
+    expect(m.pipeline.value).toHaveProperty("defaults.timeout", "20m");
+  });
+
   it("renames a stage and every reference to it", () => {
     const m = model();
     m.setField("staging", ["release_from"], "build");
