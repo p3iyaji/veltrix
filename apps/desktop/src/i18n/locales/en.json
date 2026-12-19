@@ -1163,7 +1163,9 @@
       "changed": "Changed {field} of {id}.",
       "renamed": "Renamed {from} to {to}.",
       "retyped": "{id} is now a {type} stage.",
-      "retypedDropping": "{id} is now a {type} stage. Removed what that type doesn't have: {fields}."
+      "retypedDropping": "{id} is now a {type} stage. Removed what that type doesn't have: {fields}.",
+      "fixed": "Applied the fix for {rule}.",
+      "selectedWithIssues": "{name}, {issues}"
     },
     "refused": {
       "noStage": "That stage doesn't exist.",
@@ -1417,6 +1419,33 @@
       "environment": "staging",
       "consumes": "workspace",
       "context": "."
+    },
+    "badge": {
+      "errors": "{count, plural, one {# error} other {# errors}}",
+      "warnings": "{count, plural, one {# warning} other {# warnings}}"
+    },
+    "panel": {
+      "title": "Problems",
+      "error": "Error",
+      "warning": "Warning",
+      "inStage": "In {stage}",
+      "inStageField": "In {stage} › {field}",
+      "parts": {
+        "triggers": "In the triggers",
+        "secrets": "In the pipeline's secrets",
+        "defaults": "In the defaults",
+        "concurrency": "In the concurrency setting",
+        "pipeline": "In the pipeline"
+      },
+      "fix": {
+        "rename": "Rename {from} to {to}",
+        "replace": "Set {field} to {value}",
+        "add": "Add {field}",
+        "addNamed": "Add {name} to {field}"
+      },
+      "noEditor": "This part of the pipeline gets its own editor in a later version.",
+      "fixStale": "That fix no longer fits your changes. The list is being checked again.",
+      "item": "{severity} {rule}: {message} {where}."
     }
   }
 }

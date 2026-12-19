@@ -14,7 +14,12 @@ import { useI18n } from "vue-i18n";
 import { NODE_HEIGHT, NODE_WIDTH } from "./layout";
 import { MINIMAP_FROM, type Message, type PipelineModel } from "./model";
 
-const props = defineProps<{ model: PipelineModel; typeLabel: (type: string) => string }>();
+const props = defineProps<{
+  model: PipelineModel;
+  typeLabel: (type: string) => string;
+  /** Findings per stage, for its badge. */
+  issues?: Record<string, { errors: number; warnings: number }>;
+}>();
 const emit = defineEmits<{ inspect: [id: string]; refused: [why: Message] }>();
 
 const canConnect = (c: { source: string; target: string }) => !props.model.cannotConnect(c.source, c.target);
@@ -120,7 +125,15 @@ defineExpose({ fit });
             :position="Position.Left"
             :connectable="true"
           />
-          <span class="truncate text-sm font-medium">{{ data.name }}</span>
+          <span class="flex items-center gap-1">
+            <span class="truncate text-sm font-medium">{{ data.name }}</span>
+            <span
+              v-if="issues?.[id]?.errors || issues?.[id]?.warnings"
+              class="ml-auto shrink-0 rounded px-1 text-xs font-medium"
+              :class="issues![id]!.errors ? 'bg-danger-bg text-danger' : 'bg-warning-bg text-warning'"
+              :data-badge="id"
+            >{{ issues![id]!.errors ? t("pipeline.badge.errors", { count: issues![id]!.errors }) : t("pipeline.badge.warnings", { count: issues![id]!.warnings }) }}</span>
+          </span>
           <span class="truncate text-xs text-fg-secondary">{{ typeLabel(String(data.type)) }}</span>
           <Handle
             aria-hidden="true"
