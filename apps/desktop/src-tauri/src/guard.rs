@@ -195,6 +195,7 @@ mod tests {
                 "allow-events-unsubscribe",
                 "allow-open-external",
                 "allow-export-audit",
+                "allow-export-log",
                 "allow-pick-folder",
                 "allow-update-check",
                 "allow-update-install"

@@ -146,6 +146,24 @@ export async function exportAudit(transport: Transport, fileName: string): Promi
   }
 }
 
+/** What exporting a job's log did: nothing if the user cancelled the Save dialog. */
+export type LogExport =
+  | { exported: false }
+  | { exported: true; path: string; lines: number; truncated: boolean };
+
+/**
+ * Exports job `jobId`'s log (E22-03): the core shows the system Save dialog, suggesting
+ * `fileName` (letters, digits, `.`, `-`, `_`, ending in `.log`), then runs `logs.export` there.
+ * The page never names the path.
+ */
+export async function exportLog(transport: Transport, jobId: string, fileName: string): Promise<LogExport> {
+  try {
+    return await transport.invoke<LogExport>(COMMANDS.exportLog, { jobId, fileName });
+  } catch (e) {
+    throw engineError(e);
+  }
+}
+
 /**
  * Shows the system folder picker (E11-02): the folder the user chose, or `null` if they
  * cancelled. The core shows it, so the page needs no dialog or file-system permission. Rejects

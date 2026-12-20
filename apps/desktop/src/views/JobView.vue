@@ -7,6 +7,7 @@ import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { Button } from "@/components/ui/button";
 import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
+import LogViewer from "@/components/veltrix/LogViewer.vue";
 import { useTopic } from "@/composables/useTopic";
 import { engine } from "@/ipc";
 import { STATE_LABELS, isActive, kindLabel } from "@/lib/jobs";
@@ -134,6 +135,23 @@ async function act(what: "cancel" | "resume") {
           {{ t("common.cancelJob") }}
         </Button>
       </div>
+      <section
+        aria-labelledby="job-log"
+        class="flex flex-col gap-2"
+      >
+        <h2
+          id="job-log"
+          class="text-md font-medium"
+        >
+          {{ t("log.title") }}
+        </h2>
+        <LogViewer
+          :key="job.job_id"
+          :job-id="job.job_id"
+          :file-name="`veltrix-${job.kind.replace(/\./g, '-')}`"
+          :failed="job.state === 'failed'"
+        />
+      </section>
     </template>
   </div>
 </template>

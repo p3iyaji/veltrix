@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/logs.export.json",
+  "title": "logs.export",
+  "description": "Writes a job's whole stored log as plain text (one line per record: time, stream, [step], text) to a new file at path, which the desktop core takes from the system Save dialog so the page never names it (E22-03; UX §12.2 masked download, owner decisions 2026-12-20). Lines were masked when written and go through the job's masking again on the way out. The file is never overwritten. Audited (logs.export).",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "path"
+      ],
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "path": {
+          "type": "string",
+          "description": "Absolute path of a new file; never overwritten."
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "lines",
+        "truncated"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Output past the job's log cap had been dropped."
+        }
+      }
+    }
+  }
+}

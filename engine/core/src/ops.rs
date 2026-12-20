@@ -207,6 +207,88 @@ impl EngineOps {
         Ok(json!({ "lines": page.lines, "next_seq": page.next_seq, "truncated": page.truncated }))
     }
 
+    /// `logs.export {job_id, path}` (E22-03, owner decisions 2026-12-20): writes the job's whole
+    /// stored log as plain text to a new file at `path`, which the core got from the system Save
+    /// dialog. Lines were masked when written; they go through the job's masking once more on
+    /// the way out (it still knows the secrets of a job that's running). Audited.
+    async fn logs_export(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = job_id_of(&call.input)?;
+        let path = match call.input.get("path").and_then(Value::as_str) {
+            Some(p) if std::path::Path::new(p).is_absolute() => std::path::PathBuf::from(p),
+            _ => return Err(invalid_params("path must be an absolute path")),
+        };
+        let jobs = self.jobs()?;
+        let job = jobs.get(id).await?.ok_or_else(|| {
+            RpcError::from(crate::state::StateError::NotFound(
+                crate::state::Entity::Job,
+                id,
+            ))
+        })?;
+        let Some(logs) = jobs.logs().cloned() else {
+            return Err(RpcError::veltrix(
+                "JOB_LOG_UNAVAILABLE",
+                "job logs aren't available",
+                json!({}),
+            ));
+        };
+        let target = path.clone();
+        let (lines, truncated) =
+            tokio::task::spawn_blocking(move || -> Result<(u64, bool), String> {
+                use std::io::Write;
+                let file = new_private_file(&target).map_err(|e| e.to_string())?;
+                let mut out = std::io::BufWriter::new(file);
+                let (mut from, mut count, mut truncated) = (1u64, 0u64, false);
+                loop {
+                    let page = logs.read(&id, from, 5_000).map_err(|e| e.to_string())?;
+                    truncated |= page.truncated;
+                    for l in &page.lines {
+                        let step = l["step"]
+                            .as_str()
+                            .map(|s| format!(" [{s}]"))
+                            .unwrap_or_default();
+                        let line = logs.masker().mask(&id, l["line"].as_str().unwrap_or(""));
+                        writeln!(
+                            out,
+                            "{} {}{} {}",
+                            l["ts"].as_str().unwrap_or(""),
+                            l["stream"].as_str().unwrap_or(""),
+                            step,
+                            line
+                        )
+                        .map_err(|e| e.to_string())?;
+                        count += 1;
+                    }
+                    match page.next_seq {
+                        Some(n) if n > from => from = n,
+                        _ => break,
+                    }
+                }
+                out.flush().map_err(|e| e.to_string())?;
+                Ok((count, truncated))
+            })
+            .await
+            .map_err(|e| RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({})))?
+            .map_err(|e| {
+                RpcError::veltrix(
+                    "JOB_LOG_UNAVAILABLE",
+                    format!("the log couldn't be exported: {e}"),
+                    json!({}),
+                )
+            })?;
+        let mut event = AuditEvent::new(
+            "logs.export",
+            json!({ "job_id": crate::ipc::secret::uuid_string(&id), "lines": lines, "kind": job["kind"] }),
+        );
+        event.project_id = job["project_id"]
+            .as_str()
+            .and_then(crate::ipc::secret::parse_uuid);
+        self.database()?
+            .write(move |tx| audit::record(tx, &event))
+            .await
+            .map_err(db_error)?;
+        Ok(json!({ "path": path.to_string_lossy(), "lines": lines, "truncated": truncated }))
+    }
+
     /// Adds the event bus (`events.subscribe`, `events.unsubscribe`).
     pub fn with_events(mut self, bus: Arc<EventBus>) -> Self {
         self.events = Some(bus);
@@ -2579,6 +2661,7 @@ impl EngineOps {
             "job.cancel" => self.job_cancel(call).await,
             "job.resume" => self.job_resume(call).await,
             "logs.read" => self.logs_read(call).await,
+            "logs.export" => self.logs_export(call).await,
             "repository.inspect" => self.repository_inspect(call).await,
             "runtime.detect" => self.runtime_refresh().await,
             "runtime.select" => self.runtime_select(call).await,
@@ -3592,6 +3675,110 @@ mod tests {
         };
         let commits = db.read(move |c| audit::query(c, &q)).await.unwrap();
         assert_eq!(commits.len(), 1);
+    }
+
+    /// A job that writes a few lines, one of them holding a secret it protected.
+    struct Talker;
+
+    impl crate::jobs::JobRunner for Talker {
+        fn kind(&self) -> &'static str {
+            "t.talker"
+        }
+        fn resources(&self, _: &crate::jobs::Submission) -> Vec<crate::jobs::Resource> {
+            vec![]
+        }
+        fn run(&self, ctx: crate::jobs::JobContext) -> crate::jobs::JobFuture {
+            Box::pin(async move {
+                use crate::joblogs::Stream;
+                ctx.protect(
+                    "API_TOKEN",
+                    &secrecy::SecretString::from("tok_9f8e7d6c5b4a".to_owned()),
+                );
+                ctx.log(Stream::System, Some("build"), "build: started");
+                ctx.log(
+                    Stream::Stdout,
+                    Some("build"),
+                    "\u{1b}[32mok\u{1b}[0m using tok_9f8e7d6c5b4a",
+                );
+                ctx.log(Stream::Stderr, Some("build"), "warning: careful");
+                Ok(json!({}))
+            })
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn logs_export_writes_a_masked_text_file_once() {
+        let t = crate::test_support::TempDir::new("ops-logs-export");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let masking = crate::masking::Masking::new();
+        let logs =
+            crate::joblogs::JobLogs::new(t.path(), Arc::clone(&db), Arc::clone(&masking) as _)
+                .unwrap();
+        let bus = EventBus::with_sources("e".into(), vec![Arc::clone(&logs) as _]);
+        bus.set_log_sink(Arc::clone(&logs) as _);
+        let jobs = crate::jobs::Scheduler::new(
+            Arc::clone(&db),
+            Arc::clone(&l),
+            Some(Arc::clone(&bus)),
+            vec![Arc::new(Talker)],
+            crate::jobs::Limits::default(),
+        );
+        jobs.attach_logs(Arc::clone(&logs));
+        let ops = EngineOps::new(l)
+            .with_database(db.clone())
+            .with_events(Arc::clone(&bus))
+            .with_jobs(Arc::clone(&jobs));
+        let id = [7u8; 16];
+        jobs.submit(crate::jobs::Submission::new(id, "t.talker", Map::new()))
+            .await
+            .unwrap();
+        for _ in 0..200 {
+            if jobs.get(id).await.unwrap().unwrap()["finished_at"].is_string() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        bus.flush_logs();
+        let path = t.path().join("out").join("build.log");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let input = json!({ "job_id": crate::ipc::secret::uuid_string(&id), "path": path.to_string_lossy() });
+        let r = ops
+            .dispatch(&session(), &req("logs.export", input.clone()))
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("LogsExportResult", &r).is_empty(),
+            "{r:#}"
+        );
+        assert_eq!(r["lines"], 3);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 3, "{text}");
+        assert!(
+            lines[0].ends_with(" system [build] build: started"),
+            "{text}"
+        );
+        assert!(
+            lines[2].ends_with(" stderr [build] warning: careful"),
+            "{text}"
+        );
+        assert!(!text.contains("tok_9f8e7d6c5b4a"), "{text}");
+        // Never over an existing file; only absolute paths.
+        let again = ops.dispatch(&session(), &req("logs.export", input)).await;
+        assert!(again.is_err());
+        let e = ops
+            .dispatch(
+                &session(),
+                &req(
+                    "logs.export",
+                    json!({ "job_id": crate::ipc::secret::uuid_string(&id), "path": "rel.log" }),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, -32602);
     }
 
     #[tokio::test(flavor = "multi_thread")]

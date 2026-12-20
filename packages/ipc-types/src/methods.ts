@@ -58,6 +58,8 @@ import type {
   JobListResult,
   JobResumeInput,
   JobResumeResult,
+  LogsExportInput,
+  LogsExportResult,
   LogsReadInput,
   LogsReadResult,
   PipelineGateApproveInput,
@@ -171,6 +173,7 @@ export const METHODS = {
   "job.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.resume": {"since":"1.0","class":"local-exec","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
+  "logs.export": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "logs.read": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "pipeline.gate.approve": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "pipeline.gate.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -244,6 +247,7 @@ export interface MethodTypes {
   "job.get": { input: JobGetInput; result: JobGetResult };
   "job.list": { input: JobListInput; result: JobListResult };
   "job.resume": { input: JobResumeInput; result: JobResumeResult };
+  "logs.export": { input: LogsExportInput; result: LogsExportResult };
   "logs.read": { input: LogsReadInput; result: LogsReadResult };
   "pipeline.gate.approve": { input: PipelineGateApproveInput; result: PipelineGateApproveResult };
   "pipeline.gate.list": { input: PipelineGateListInput; result: PipelineGateListResult };

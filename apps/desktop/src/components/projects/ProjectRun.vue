@@ -4,7 +4,8 @@
 // duration, the release it produced), the banner when it's held for a configuration review,
 // approval gates waiting in it (Approve, confirmed natively, or Reject), and its stages as a
 // view-only graph and as a list, each with its state, duration, exit code, reason and test
-// summary. It follows the run live; a stage's log opens in its job until E22-03.
+// summary. It follows the run live. Choosing a stage, in the graph or the list, shows its log
+// in the log viewer (E22-03).
 import type { PipelineGateListResult, PipelineRunGetResult } from "@veltrix/ipc-types";
 import { EngineError } from "@veltrix/ipc-client";
 import { computed, defineAsyncComponent, onScopeDispose, ref, watch } from "vue";
@@ -12,6 +13,7 @@ import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Button } from "@/components/ui/button";
 import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
+import LogViewer from "@/components/veltrix/LogViewer.vue";
 import StatusBadge from "@/components/veltrix/StatusBadge.vue";
 import type { CheckStatus } from "@/components/veltrix/status";
 import { autoLayout } from "@/components/pipeline/layout";
@@ -110,6 +112,21 @@ const states = computed(() =>
 );
 /** The graph shows each stage's state; its type isn't shown here. */
 const typeLabel = (type: string) => type;
+
+// ---- The chosen stage's log (E22-03) ----
+
+const logStage = ref<string | null>(null);
+watch(
+  () => model.selected.value,
+  (id) => {
+    if (id) logStage.value = id;
+  },
+);
+const logOf = computed(() => detail.value?.stages.find((s) => s.id === logStage.value && s.job_id));
+function showLog(id: string) {
+  model.select(id);
+  logStage.value = id;
+}
 
 // ---- Gates ----
 
@@ -372,17 +389,40 @@ async function decide(g: Gate, approve: boolean) {
               class="basis-full text-fg-secondary"
               data-stage-reason
             >{{ s.reason }}</span>
-            <RouterLink
+            <Button
               v-if="s.job_id"
-              :to="{ name: 'job', params: { id: s.job_id } }"
-              class="ml-auto underline-offset-2 hover:underline"
+              size="sm"
+              variant="outline"
+              class="ml-auto"
               :aria-label="t('run.stage.openLog', { stage: s.name })"
+              :aria-pressed="logStage === s.id"
               data-action="open-log"
+              @click="showLog(s.id)"
             >
               {{ t("run.stage.log") }}
-            </RouterLink>
+            </Button>
           </li>
         </ol>
+      </section>
+
+      <section
+        v-if="logOf"
+        class="flex flex-col gap-2"
+        aria-labelledby="run-log"
+        data-section="stage-log"
+      >
+        <h2
+          id="run-log"
+          class="text-md font-medium"
+        >
+          {{ t("run.logOf", { stage: logOf.name }) }}
+        </h2>
+        <LogViewer
+          :key="logOf.job_id!"
+          :job-id="logOf.job_id!"
+          :file-name="`run-${detail.run.number}-${logOf.id}`"
+          :failed="logOf.state === 'failed'"
+        />
       </section>
     </template>
   </div>
