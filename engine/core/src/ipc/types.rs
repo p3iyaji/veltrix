@@ -4667,6 +4667,23 @@ impl ::std::convert::TryFrom<::std::string::String> for LogRecordStream {
 pub struct LogTruncatedData {
     pub limit_bytes: ::std::num::NonZeroU64,
 }
+#[doc = "logs.export: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LogsExportInput {
+    pub job_id: Uuid,
+    #[doc = "Absolute path of a new file; never overwritten."]
+    pub path: ::std::string::String,
+}
+#[doc = "logs.export: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LogsExportResult {
+    pub lines: u64,
+    pub path: ::std::string::String,
+    #[doc = "Output past the job's log cap had been dropped."]
+    pub truncated: bool,
+}
 #[doc = "logs.read: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]

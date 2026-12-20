@@ -252,8 +252,17 @@ describe("a run's page", () => {
     expect(tests).toContain("exit 1");
     expect(text("[data-stage=tests] [data-stage-summary]")).toBe("1 passed · 1 failed · 1s");
     expect(text("[data-stage=deploy] [data-stage-reason]")).toBe("an earlier stage failed");
-    expect($<HTMLAnchorElement>("[data-stage=tests] [data-action=open-log]")!.getAttribute("href")).toBe("/activity/jobs/j2");
     expect($("[data-stage=deploy] [data-action=open-log]")).toBeNull();
+    // Show log: the stage's log in the viewer, in full since it failed (E22-03).
+    fake.answers["logs.read"] = (input: { job_id: string }) => ({
+      lines: input.job_id === "j2" ? [{ seq: 1, ts: "t", stream: "stderr", step: "tests", line: "1 failed" }] : [],
+      next_seq: null,
+      truncated: false,
+    });
+    await click("[data-stage=tests] [data-action=open-log]");
+    expect(text("#run-log")).toBe("Log of Unit tests");
+    expect($("[data-section=stage-log] [data-action=log-full]")!.getAttribute("aria-pressed")).toBe("true");
+    expect(text("[data-section=stage-log] [data-log-line='0']")).toBe("tests 1 failed");
     const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
     expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
     await click("[data-action=back-to-runs]");

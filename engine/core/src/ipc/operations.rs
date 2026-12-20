@@ -297,6 +297,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "JobResumeInput",
     },
     Operation {
+        method: "logs.export",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "LogsExportInput",
+    },
+    Operation {
         method: "logs.read",
         since: "1.0",
         class: OperationClass::Read,

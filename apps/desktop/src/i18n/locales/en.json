@@ -1595,8 +1595,8 @@
       "pending": "Waiting to start",
       "notRun": "Not run",
       "exit": "exit {code}",
-      "log": "Log",
-      "openLog": "Open the log of {stage}"
+      "log": "Show log",
+      "openLog": "Show the log of {stage}"
     },
     "gate": {
       "title": "{stage} is waiting for approval",
@@ -1607,6 +1607,31 @@
       "rejected": "Rejected {stage}.",
       "declined": "Not approved: the confirmation was declined.",
       "failed": "The decision couldn't be recorded"
-    }
+    },
+    "logOf": "Log of {stage}"
+  },
+  "log": {
+    "title": "Log",
+    "view": "Lines shown",
+    "summary": "Summary",
+    "full": "Full",
+    "search": "Search the log",
+    "found": "{count, plural, =0 {No lines match.} one {# line matches.} other {# lines match.}}",
+    "match": "{n} of {count}",
+    "none": "No match",
+    "previous": "Previous match",
+    "next": "Next match",
+    "pause": "Pause autoscroll",
+    "resume": "Resume autoscroll",
+    "pausedSaid": "Autoscroll paused.",
+    "resumedSaid": "Autoscroll resumed.",
+    "download": "Download",
+    "exported": "{count, plural, one {Saved # line to {path}.} other {Saved # lines to {path}.}}",
+    "exportFailed": "The log couldn't be saved",
+    "readFailed": "The log couldn't be read",
+    "truncated": "Output past the log's size limit was dropped.",
+    "label": "Log, {count, plural, one {# line} other {# lines}}",
+    "empty": "Nothing written yet.",
+    "summaryEmpty": "No VELTRIX lines or errors yet. Full shows every line."
   }
 }

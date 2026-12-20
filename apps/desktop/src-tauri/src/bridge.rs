@@ -104,6 +104,23 @@ pub fn export_file_name(suggested: &str) -> String {
     }
 }
 
+/// The file name the Save dialog suggests for a job's log: the page's suggestion if it's a
+/// plain name ending in `.log` (letters, digits, `.`, `-`, `_`), else `veltrix-job.log`.
+pub fn log_file_name(suggested: &str) -> String {
+    let ok = !suggested.is_empty()
+        && suggested.len() <= 100
+        && suggested.ends_with(".log")
+        && !suggested.starts_with('.')
+        && suggested
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_');
+    if ok {
+        suggested.to_owned()
+    } else {
+        "veltrix-job.log".to_owned()
+    }
+}
+
 #[derive(Debug, Default)]
 struct GateState {
     pending: bool,
@@ -191,13 +208,15 @@ pub struct Bridge<E, C> {
 }
 
 /// Methods the page may never call: confirmations belong to the core, and the core does the
-/// handshake.
+/// handshake. `logs.export` writes where the system Save dialog says, so only the core's
+/// `export_log` calls it: the page never names a path (E22-03).
 fn reserved(method: &str) -> bool {
     // `events.*` would subscribe the call connection, which doesn't read events: the page
     // subscribes through `events_subscribe` ([`crate::events`]).
     method.starts_with("approval.")
         || method.starts_with("events.")
         || method == veltrix_core::ipc::handshake::HELLO
+        || method == "logs.export"
 }
 
 /// Device authentication is asked for `high-risk` operations only (SR-07).
@@ -240,6 +259,16 @@ impl<E: Engine, C: Confirmer> Bridge<E, C> {
         if reserved(method) {
             return Err(RpcError::unknown_method(method));
         }
+        self.forward(method, meta, input).await
+    }
+
+    /// A call the core makes itself, reserved methods included (with the same confirmations).
+    async fn forward(
+        &self,
+        method: &str,
+        meta: Option<Map<String, Value>>,
+        input: Value,
+    ) -> Result<Value, RpcError> {
         let mut meta = meta.unwrap_or_default();
         meta.remove("confirmation_token");
         if !meta.contains_key("operation_id") {
@@ -360,6 +389,33 @@ impl<E: Engine, C: Confirmer> Bridge<E, C> {
                 "audit.export",
                 None,
                 json!({ "path": path.to_string_lossy() }),
+            )
+            .await?;
+        if let Some(o) = result.as_object_mut() {
+            o.insert("exported".into(), Value::Bool(true));
+        }
+        Ok(result)
+    }
+
+    /// Exports job `job_id`'s log to a file the user picks in the system Save dialog (E22-03;
+    /// owner decision 2026-12-20), like the audit export: the page only suggests a name.
+    /// `{"exported": false}` when the user cancels; otherwise `logs.export`'s result with
+    /// `"exported": true`.
+    pub async fn export_log(&self, job_id: &str, suggested: &str) -> Result<Value, RpcError> {
+        let pending = self.gate.begin()?;
+        let path = self
+            .confirmer
+            .choose_save_path(&log_file_name(suggested))
+            .await;
+        drop(pending);
+        let Some(path) = path else {
+            return Ok(json!({ "exported": false }));
+        };
+        let mut result = self
+            .forward(
+                "logs.export",
+                None,
+                json!({ "job_id": job_id, "path": path.to_string_lossy() }),
             )
             .await?;
         if let Some(o) = result.as_object_mut() {
@@ -771,6 +827,47 @@ mod tests {
         let (b, engine2, _) = bridge(Decision::Approved);
         assert_eq!(b.pick_folder().await.unwrap(), json!({ "path": null }));
         assert!(engine.methods().is_empty() && engine2.methods().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_job_log_is_exported_where_the_user_chooses() {
+        let engine = Arc::new(FakeEngine::default());
+        let responder = Arc::new(Responder {
+            save_to: Some(std::path::PathBuf::from("/chosen/run-3-tests.log")),
+            ..Responder::new(Decision::Approved)
+        });
+        let b = Bridge::new(Arc::clone(&engine), Arc::clone(&responder));
+        let r = b
+            .export_log("0190f6a0-0000-7000-8000-000000000001", "run-3-tests.log")
+            .await
+            .unwrap();
+        assert_eq!(r["exported"], true);
+        assert_eq!(*responder.saves.lock().unwrap(), ["run-3-tests.log"]);
+        {
+            let log = engine.log.lock().unwrap();
+            let (method, _, input) = log.last().unwrap();
+            assert_eq!(method, "logs.export");
+            assert_eq!(input["path"], "/chosen/run-3-tests.log");
+            assert_eq!(input["job_id"], "0190f6a0-0000-7000-8000-000000000001");
+        }
+        // Cancelled: nothing written; only plain .log names are suggested.
+        let (b, engine, responder) = bridge(Decision::Approved);
+        assert_eq!(
+            b.export_log("x", "../x.log").await.unwrap(),
+            json!({ "exported": false })
+        );
+        assert_eq!(*responder.saves.lock().unwrap(), ["veltrix-job.log"]);
+        assert!(!engine.methods().contains(&"logs.export".to_owned()));
+        // The page can't call it itself, naming a path.
+        let e = b
+            .call(
+                "logs.export",
+                None,
+                json!({ "job_id": "x", "path": "/etc/x" }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, -32601);
     }
 
     #[tokio::test]

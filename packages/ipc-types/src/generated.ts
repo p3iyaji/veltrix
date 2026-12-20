@@ -1537,6 +1537,33 @@ export interface LogRecord {
   line: string;
 }
 /**
+ * logs.export: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "LogsExportInput".
+ */
+export interface LogsExportInput {
+  job_id: Uuid;
+  /**
+   * Absolute path of a new file; never overwritten.
+   */
+  path: string;
+}
+/**
+ * logs.export: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "LogsExportResult".
+ */
+export interface LogsExportResult {
+  path: string;
+  lines: number;
+  /**
+   * Output past the job's log cap had been dropped.
+   */
+  truncated: boolean;
+}
+/**
  * logs.read: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema

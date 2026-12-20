@@ -177,6 +177,18 @@ async fn export_audit(bridge: State<'_, AppBridge>, file_name: String) -> Result
     Ok(bridge.export_audit(&file_name).await?)
 }
 
+/// Exports a job's log to a file the user picks in the system Save dialog (E22-03):
+/// `{"exported": false}` if they cancel, else `logs.export`'s result with `"exported": true`.
+/// The page only suggests a file name ([`bridge::log_file_name`]).
+#[tauri::command]
+async fn export_log(
+    bridge: State<'_, AppBridge>,
+    job_id: String,
+    file_name: String,
+) -> Result<Value, CallError> {
+    Ok(bridge.export_log(&job_id, &file_name).await?)
+}
+
 /// Lets the user choose a project folder in the system folder picker (E11-02):
 /// `{"path": null}` if they cancel. The page gets no dialog or file-system permission.
 #[tauri::command]
@@ -387,6 +399,7 @@ fn main() {
             engine_restart,
             device_auth_status,
             export_audit,
+            export_log,
             pick_folder,
             update_check,
             update_install,

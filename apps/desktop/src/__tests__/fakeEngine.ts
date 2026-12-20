@@ -148,6 +148,7 @@ export function createFakeEngine() {
   const cachesCleared: Record<string, number> = {};
   const cacheClearFails: Record<string, string> = {};
   const answers: Record<string, (input: never, meta?: { project_id?: string }) => unknown> = {
+    "logs.read": () => ({ lines: [], next_seq: null, truncated: false }),
     "engine.status": () => ({
       state: "ready",
       active_jobs: 0,
@@ -448,6 +449,12 @@ export function createFakeEngine() {
       calls.push({ method: "export_audit", input: { fileName } });
       if (exportTo === undefined) return { exported: false as const };
       return { exported: true as const, path: exportTo, records: 3, last_hash: null };
+    },
+    /** The core's Save dialog and logs.export: `exportTo` is what the user picks. */
+    exportLog: async (jobId: string, fileName: string) => {
+      calls.push({ method: "export_log", input: { jobId, fileName } });
+      if (exportTo === undefined) return { exported: false as const };
+      return { exported: true as const, path: exportTo, lines: 3, truncated: false };
     },
   };
 
