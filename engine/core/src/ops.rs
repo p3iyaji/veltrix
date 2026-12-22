@@ -2379,6 +2379,24 @@ impl EngineOps {
         }
         let pipeline = pipeline.unwrap_or(Value::Null);
         let stages = detail::stages(db, &run_row, &pipeline).await?;
+        // Its test reports, and the previous finished run's on the same branch (E22-04).
+        let this_reports = detail::reports(db, run).await?;
+        let previous = match detail::previous(
+            db,
+            project,
+            run_row["number"].as_i64().unwrap_or(0),
+            run_row["branch"].as_str().map(str::to_owned),
+        )
+        .await?
+        {
+            Some(mut p) => {
+                let id = crate::ipc::secret::parse_uuid(p["run_id"].as_str().unwrap_or(""))
+                    .unwrap_or([0; 16]);
+                p["reports"] = json!(detail::reports(db, id).await?);
+                p
+            }
+            None => Value::Null,
+        };
         // The run's own outcome, without the stage list repeated.
         let message = run_row["error"]["message"].clone();
         if let Some(o) = run_row.as_object_mut() {
@@ -2386,7 +2404,12 @@ impl EngineOps {
             o.remove("error");
             o.insert("message".into(), message);
         }
-        Ok(json!({ "run": run_row, "pipeline": pipeline, "stages": stages }))
+        Ok(json!({
+            "run": run_row,
+            "pipeline": pipeline,
+            "stages": stages,
+            "tests": { "reports": this_reports, "previous": previous },
+        }))
     }
 
     /// `pipeline.run.list {states?, branch?, trigger?, before?, limit?}` (E22-01): the

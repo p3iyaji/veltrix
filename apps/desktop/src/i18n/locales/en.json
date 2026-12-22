@@ -1633,5 +1633,20 @@
     "label": "Log, {count, plural, one {# line} other {# lines}}",
     "empty": "Nothing written yet.",
     "summaryEmpty": "No VELTRIX lines or errors yet. Full shows every line."
+  },
+  "tests": {
+    "title": "Tests",
+    "totals": "In all: {passed} passed · {failed} failed · {skipped} skipped",
+    "compared": "Compared with run #{number}.",
+    "junit": "{passed} passed · {failed} failed · {skipped} skipped",
+    "assertions": " · {count, plural, one {# assertion} other {# assertions}}",
+    "took": " · {duration}",
+    "delta": " ({delta} since the last run)",
+    "failed": "{count, plural, one {# failed test} other {# failed tests}}",
+    "new": "New",
+    "errored": "errored",
+    "showInLog": "Show in log",
+    "showInLogOf": "Show {name} in the log",
+    "fixed": "{count, plural, one {# fixed since the last run} other {# fixed since the last run}}"
   }
 }

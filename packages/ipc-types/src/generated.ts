@@ -1870,6 +1870,32 @@ export interface PipelineRunGetResult {
      */
     summary: string | null;
   }[];
+  /**
+   * The run's test reports, and the previous finished run's on the same branch, for comparing (E22-04).
+   */
+  tests: {
+    reports: {
+      stage_id: string;
+      kind: "junit" | "coverage";
+      /**
+       * As the step parsed it (E20-05): JUnit counts, duration, assertions and up to 50 failed tests {name, class, kind, message}; or coverage lines and branches with their percentages. Both with file and text.
+       */
+      summary: {};
+    }[];
+    previous: {
+      run_id: string;
+      number: number;
+      state: string;
+      reports: {
+        stage_id: string;
+        kind: "junit" | "coverage";
+        /**
+         * As the step parsed it (E20-05): JUnit counts, duration, assertions and up to 50 failed tests {name, class, kind, message}; or coverage lines and branches with their percentages. Both with file and text.
+         */
+        summary: {};
+      }[];
+    } | null;
+  };
 }
 /**
  * pipeline.run.list: input.

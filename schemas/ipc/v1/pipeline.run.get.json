@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.run.get.json",
   "title": "pipeline.run.get",
-  "description": "One run of the project in meta.project_id (required), by run_id or number (UX S-10; E22-02, owner decisions 2026-12-19): the run (state and why, trigger, branch, commit, times, the release it produced), the pipeline as it was (the stored snapshot for its configuration hash, else pipeline.json at its commit; null when neither can be read) and every stage with its state, from the run's verdict once finished, else from its steps so far (pending for those not started). An unknown run gives PIPELINE_RUN_NOT_FOUND.",
+  "description": "One run of the project in meta.project_id (required), by run_id or number (UX S-10; E22-02, owner decisions 2026-12-19): the run (state and why, trigger, branch, commit, times, the release it produced), the pipeline as it was (the stored snapshot for its configuration hash, else pipeline.json at its commit; null when neither can be read) and every stage with its state, from the run's verdict once finished, else from its steps so far (pending for those not started). With tests: the run's test reports by stage and the previous finished run's on the same branch (E22-04). An unknown run gives PIPELINE_RUN_NOT_FOUND.",
   "since": "1.0",
   "class": "read",
   "job": false,
@@ -271,12 +271,106 @@
               "summary"
             ]
           }
+        },
+        "tests": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The run's test reports, and the previous finished run's on the same branch, for comparing (E22-04).",
+          "properties": {
+            "reports": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "stage_id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "junit",
+                      "coverage"
+                    ]
+                  },
+                  "summary": {
+                    "type": "object",
+                    "description": "As the step parsed it (E20-05): JUnit counts, duration, assertions and up to 50 failed tests {name, class, kind, message}; or coverage lines and branches with their percentages. Both with file and text."
+                  }
+                },
+                "required": [
+                  "stage_id",
+                  "kind",
+                  "summary"
+                ]
+              }
+            },
+            "previous": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "run_id": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "integer"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "reports": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "stage_id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "junit",
+                              "coverage"
+                            ]
+                          },
+                          "summary": {
+                            "type": "object",
+                            "description": "As the step parsed it (E20-05): JUnit counts, duration, assertions and up to 50 failed tests {name, class, kind, message}; or coverage lines and branches with their percentages. Both with file and text."
+                          }
+                        },
+                        "required": [
+                          "stage_id",
+                          "kind",
+                          "summary"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "run_id",
+                    "number",
+                    "state",
+                    "reports"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "reports",
+            "previous"
+          ]
         }
       },
       "required": [
         "run",
         "pipeline",
-        "stages"
+        "stages",
+        "tests"
       ]
     }
   }

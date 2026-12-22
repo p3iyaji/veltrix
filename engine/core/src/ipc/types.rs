@@ -6015,6 +6015,7 @@ pub struct PipelineRunGetResult {
         ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     pub run: PipelineRunGetResultRun,
     pub stages: ::std::vec::Vec<PipelineRunGetResultStagesItem>,
+    pub tests: PipelineRunGetResultTests,
 }
 #[doc = "`PipelineRunGetResultRun`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -6077,6 +6078,145 @@ pub struct PipelineRunGetResultStagesItem {
     pub summary: ::std::option::Option<::std::string::String>,
     #[serde(rename = "type")]
     pub type_: ::serde_json::Value,
+}
+#[doc = "The run's test reports, and the previous finished run's on the same branch, for comparing (E22-04)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunGetResultTests {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub previous: ::std::option::Option<PipelineRunGetResultTestsPrevious>,
+    pub reports: ::std::vec::Vec<PipelineRunGetResultTestsReportsItem>,
+}
+#[doc = "`PipelineRunGetResultTestsPrevious`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunGetResultTestsPrevious {
+    pub number: i64,
+    pub reports: ::std::vec::Vec<PipelineRunGetResultTestsPreviousReportsItem>,
+    pub run_id: ::std::string::String,
+    pub state: ::std::string::String,
+}
+#[doc = "`PipelineRunGetResultTestsPreviousReportsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunGetResultTestsPreviousReportsItem {
+    pub kind: PipelineRunGetResultTestsPreviousReportsItemKind,
+    pub stage_id: ::std::string::String,
+    #[doc = "As the step parsed it (E20-05): JUnit counts, duration, assertions and up to 50 failed tests {name, class, kind, message}; or coverage lines and branches with their percentages. Both with file and text."]
+    pub summary: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+}
+#[doc = "`PipelineRunGetResultTestsPreviousReportsItemKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PipelineRunGetResultTestsPreviousReportsItemKind {
+    #[serde(rename = "junit")]
+    Junit,
+    #[serde(rename = "coverage")]
+    Coverage,
+}
+impl ::std::fmt::Display for PipelineRunGetResultTestsPreviousReportsItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Junit => f.write_str("junit"),
+            Self::Coverage => f.write_str("coverage"),
+        }
+    }
+}
+impl ::std::str::FromStr for PipelineRunGetResultTestsPreviousReportsItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "junit" => Ok(Self::Junit),
+            "coverage" => Ok(Self::Coverage),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineRunGetResultTestsPreviousReportsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for PipelineRunGetResultTestsPreviousReportsItemKind
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`PipelineRunGetResultTestsReportsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunGetResultTestsReportsItem {
+    pub kind: PipelineRunGetResultTestsReportsItemKind,
+    pub stage_id: ::std::string::String,
+    #[doc = "As the step parsed it (E20-05): JUnit counts, duration, assertions and up to 50 failed tests {name, class, kind, message}; or coverage lines and branches with their percentages. Both with file and text."]
+    pub summary: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+}
+#[doc = "`PipelineRunGetResultTestsReportsItemKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PipelineRunGetResultTestsReportsItemKind {
+    #[serde(rename = "junit")]
+    Junit,
+    #[serde(rename = "coverage")]
+    Coverage,
+}
+impl ::std::fmt::Display for PipelineRunGetResultTestsReportsItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Junit => f.write_str("junit"),
+            Self::Coverage => f.write_str("coverage"),
+        }
+    }
+}
+impl ::std::str::FromStr for PipelineRunGetResultTestsReportsItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "junit" => Ok(Self::Junit),
+            "coverage" => Ok(Self::Coverage),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineRunGetResultTestsReportsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineRunGetResultTestsReportsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "pipeline.run.list: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]

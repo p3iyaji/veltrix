@@ -174,3 +174,57 @@ pub async fn stages(db: &Database, row: &Value, pipeline: &Value) -> Result<Vec<
         .collect();
     Ok(out)
 }
+
+/// The run's test reports (E20-05) by stage, in the order they were stored: `{stage_id, kind:
+/// junit|coverage, summary}`, the summary as the step parsed it.
+pub async fn reports(db: &Database, run: [u8; 16]) -> Result<Vec<Value>, RpcError> {
+    db.read(move |c| {
+        let mut stmt = c.prepare(
+            "SELECT pj.stage_id, tr.format, tr.summary
+               FROM test_reports tr JOIN pipeline_jobs pj ON pj.id = tr.pipeline_job_id
+              WHERE pj.run_id = ?1
+              ORDER BY tr.created_at, tr.rowid",
+        )?;
+        stmt.query_map([run.as_slice()], |r| {
+            Ok(json!({
+                "stage_id": r.get::<_, String>(0)?,
+                "kind": r.get::<_, String>(1)?,
+                "summary": serde_json::from_str::<Value>(&r.get::<_, String>(2)?).unwrap_or(Value::Null),
+            }))
+        })?
+        .collect()
+    })
+    .await
+    .map_err(db_error)
+}
+
+/// The finished run before `number` on the same branch in `project` (E22-04): `{run_id,
+/// number, state}`, for comparing test results; `None` when there's none.
+pub async fn previous(
+    db: &Database,
+    project: [u8; 16],
+    number: i64,
+    branch: Option<String>,
+) -> Result<Option<Value>, RpcError> {
+    db.read(move |c| {
+        use rusqlite::OptionalExtension;
+        c.query_row(
+            "SELECT id, number, state FROM pipeline_runs
+              WHERE project_id = ?1 AND number < ?2 AND ref_name IS ?3
+                AND state IN ('succeeded', 'failed')
+              ORDER BY number DESC LIMIT 1",
+            rusqlite::params![project.as_slice(), number, branch],
+            |r| {
+                let id: Vec<u8> = r.get(0)?;
+                Ok(json!({
+                    "run_id": uuid_string(&<[u8; 16]>::try_from(id).unwrap_or([0; 16])),
+                    "number": r.get::<_, i64>(1)?,
+                    "state": r.get::<_, String>(2)?,
+                }))
+            },
+        )
+        .optional()
+    })
+    .await
+    .map_err(db_error)
+}

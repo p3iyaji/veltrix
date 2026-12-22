@@ -38,8 +38,10 @@ const props = withDefaults(
     failed?: boolean;
     /** Visible height, in rows. */
     rows?: number;
+    /** A search to start with (E22-04: a failed test's name); it shows every line. */
+    search?: string;
   }>(),
-  { fileName: "veltrix-job", failed: false, rows: 24 },
+  { fileName: "veltrix-job", failed: false, rows: 24, search: "" },
 );
 const { t } = useI18n();
 const { announce } = useAnnouncer("log");
@@ -119,6 +121,7 @@ onMounted(async () => {
     if (props.failed) mode.value = "full";
     await nextTick();
     toEnd();
+    findFirst();
   }
 });
 
@@ -214,6 +217,26 @@ watch(query, () => {
   if (current.value >= 0) reveal(matches.value[0]!);
   announce(query.value.trim() ? t("log.found", { count: matches.value.length }) : "");
 });
+
+/** Goes to the first match (after loading, or when a search is given from outside). */
+function findFirst() {
+  if (!query.value.trim()) return;
+  current.value = matches.value.length ? 0 : -1;
+  if (current.value >= 0) reveal(matches.value[0]!);
+}
+
+// A search from outside looks through every line.
+watch(
+  () => props.search,
+  async (q) => {
+    if (!q) return;
+    mode.value = "full";
+    query.value = q;
+    await nextTick();
+    if (!loading.value) findFirst();
+  },
+  { immediate: true },
+);
 
 function reveal(i: number) {
   const el = box.value;
