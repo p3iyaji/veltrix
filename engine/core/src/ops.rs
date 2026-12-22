@@ -2307,6 +2307,135 @@ impl EngineOps {
         .await
     }
 
+    /// The pipeline as run `run_row` had it: the stored snapshot for its configuration hash,
+    /// else `pipeline.json` at its commit from Git; null when neither can be read.
+    async fn run_pipeline(&self, project_row: &Value, run_row: &Value) -> Result<Value, RpcError> {
+        let db = self.database()?;
+        let hash = run_row["config_hash"].as_str().unwrap_or("").to_owned();
+        let mut pipeline = crate::config::drift::snapshot(db, &hash)
+            .await
+            .map_err(db_error)?
+            .and_then(|files| files.get(crate::config::rules::PIPELINE).cloned());
+        if pipeline.is_none()
+            && let Ok(cli) = self.git_cli()
+        {
+            let repository =
+                std::path::PathBuf::from(project_row["repository"].as_str().unwrap_or_default());
+            if let Ok((repo, _)) = trust::open(&cli, db, &repository).await
+                && let Ok(commit) =
+                    crate::git::cli::Oid::new(run_row["commit"].as_str().unwrap_or(""))
+            {
+                let root = project_row["root"].as_str().unwrap_or(".");
+                let rel = if root == "." {
+                    crate::config::rules::PIPELINE.to_owned()
+                } else {
+                    format!("{root}/{}", crate::config::rules::PIPELINE)
+                };
+                if let Ok(path) = crate::git::cli::RepoPath::new(&rel) {
+                    pipeline = cli
+                        .file_at(&repo, &commit, &path, &crate::cancel::CancelToken::new())
+                        .await
+                        .and_then(|b| serde_json::from_slice(&b).ok());
+                }
+            }
+        }
+        Ok(pipeline.unwrap_or(Value::Null))
+    }
+
+    /// `pipeline.run.rerun {run_id, only_failed?}` (E22-05; owner decisions 2026-12-22): a new
+    /// run of the same commit and configuration, trigger `rerun`. With `only_failed`, only the
+    /// failed stages, those after them and what feeds them run (`pipeline::run::rerun`); the
+    /// others count as passed.
+    async fn pipeline_run_rerun(&self, call: &Call) -> Result<Value, RpcError> {
+        use crate::pipeline::run::{Rerun, detail, rerun, start_with};
+        let project = required_project(call)?;
+        let db = self.database()?;
+        let row = project_row(db, project).await?;
+        let pipelines = self.pipelines()?;
+        let run = call
+            .input
+            .get("run_id")
+            .and_then(Value::as_str)
+            .and_then(crate::ipc::secret::parse_uuid)
+            .ok_or_else(|| invalid_params("run_id must be a UUID"))?;
+        let not_found = || {
+            RpcError::veltrix(
+                "PIPELINE_RUN_NOT_FOUND",
+                "that run doesn't exist in this project",
+                json!({}),
+            )
+        };
+        let run_row = detail::run_row(db, project, run)
+            .await?
+            .ok_or_else(not_found)?;
+        if [
+            "queued",
+            "preparing",
+            "running",
+            "waiting_approval",
+            "cancelling",
+        ]
+        .contains(&run_row["state"].as_str().unwrap_or(""))
+        {
+            return Err(RpcError::veltrix(
+                "PIPELINE_RUN_ACTIVE",
+                "that run hasn't finished; cancel it first or wait",
+                json!({ "state": run_row["state"] }),
+            ));
+        }
+        let only_failed = call.input.get("only_failed").and_then(Value::as_bool) == Some(true);
+        let stages = if only_failed {
+            let pipeline = self.run_pipeline(&row, &run_row).await?;
+            let verdict = detail::stages(db, &run_row, &pipeline).await?;
+            let picked = rerun::stages(&pipeline, &verdict);
+            if picked.is_empty() {
+                return Err(RpcError::veltrix(
+                    "PIPELINE_RERUN_NOTHING_FAILED",
+                    "no stage of that run failed, so there's nothing to run again",
+                    json!({}),
+                ));
+            }
+            Some(picked)
+        } else {
+            None
+        };
+        // The conditions are decided by what started the first run, not by "rerun".
+        let plan_trigger: String = db
+            .read(move |c| {
+                c.query_row(
+                    "SELECT input FROM jobs WHERE id = ?1",
+                    [run.as_slice()],
+                    |r| r.get::<_, String>(0),
+                )
+            })
+            .await
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| v["trigger"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| "manual".into());
+        let op = call
+            .meta
+            .operation_id
+            .as_deref()
+            .and_then(crate::ipc::secret::parse_uuid);
+        let commit = run_row["commit"].as_str().unwrap_or("").to_owned();
+        let mut r = start_with(
+            pipelines,
+            project,
+            Some(&commit),
+            op,
+            Rerun {
+                of: Some((run, run_row["number"].as_i64().unwrap_or(0))),
+                plan_trigger: Some(plan_trigger),
+                branch: run_row["branch"].as_str().map(str::to_owned),
+                stages: stages.clone(),
+            },
+        )
+        .await?;
+        r["stages"] = json!(stages);
+        Ok(r)
+    }
+
     /// `pipeline.run.get {run_id | number}` (E22-02): one run of the project in detail, with
     /// the pipeline as it was and every stage's state.
     async fn pipeline_run_get(&self, call: &Call) -> Result<Value, RpcError> {
@@ -2348,36 +2477,7 @@ impl EngineOps {
         let mut run_row = detail::run_row(db, project, run)
             .await?
             .ok_or_else(not_found)?;
-        // The pipeline as it was: the stored snapshot, else pipeline.json at the commit.
-        let hash = run_row["config_hash"].as_str().unwrap_or("").to_owned();
-        let mut pipeline = crate::config::drift::snapshot(db, &hash)
-            .await
-            .map_err(db_error)?
-            .and_then(|files| files.get(crate::config::rules::PIPELINE).cloned());
-        if pipeline.is_none()
-            && let Ok(cli) = self.git_cli()
-        {
-            let repository =
-                std::path::PathBuf::from(row["repository"].as_str().unwrap_or_default());
-            if let Ok((repo, _)) = trust::open(&cli, db, &repository).await
-                && let Ok(commit) =
-                    crate::git::cli::Oid::new(run_row["commit"].as_str().unwrap_or(""))
-            {
-                let root = row["root"].as_str().unwrap_or(".");
-                let rel = if root == "." {
-                    crate::config::rules::PIPELINE.to_owned()
-                } else {
-                    format!("{root}/{}", crate::config::rules::PIPELINE)
-                };
-                if let Ok(path) = crate::git::cli::RepoPath::new(&rel) {
-                    pipeline = cli
-                        .file_at(&repo, &commit, &path, &crate::cancel::CancelToken::new())
-                        .await
-                        .and_then(|b| serde_json::from_slice(&b).ok());
-                }
-            }
-        }
-        let pipeline = pipeline.unwrap_or(Value::Null);
+        let pipeline = self.run_pipeline(&row, &run_row).await?;
         let stages = detail::stages(db, &run_row, &pipeline).await?;
         // Its test reports, and the previous finished run's on the same branch (E22-04).
         let this_reports = detail::reports(db, run).await?;
@@ -2715,6 +2815,7 @@ impl EngineOps {
             "pipeline.run.start" => self.pipeline_run_start(call).await,
             "pipeline.run.list" => self.pipeline_run_list(call).await,
             "pipeline.run.get" => self.pipeline_run_get(call).await,
+            "pipeline.run.rerun" => self.pipeline_run_rerun(call).await,
             "pipeline.gate.list" => self.pipeline_gate_list(call).await,
             "pipeline.get" => self.pipeline_get(call).await,
             "secret.list" => self.secret_list(call).await,

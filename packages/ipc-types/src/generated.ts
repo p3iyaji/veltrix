@@ -157,6 +157,8 @@ export type KnownErrorCode =
   | "PIPELINE_GATE_NOT_WAITING"
   | "PIPELINE_GATE_REJECTED"
   | "PIPELINE_GATE_SELF_APPROVAL"
+  | "PIPELINE_RERUN_NOTHING_FAILED"
+  | "PIPELINE_RUN_ACTIVE"
   | "PIPELINE_RUN_FAILED"
   | "PIPELINE_RUN_NOT_FOUND"
   | "PIPELINE_STEP_FAILED"
@@ -1849,6 +1851,17 @@ export interface PipelineRunGetResult {
      * Why it failed, in words.
      */
     message: string | null;
+    /**
+     * The run this one re-runs (E22-05).
+     */
+    rerun_of: {
+      run_id: string;
+      number: number;
+      /**
+       * The stages it ran (re-run of failed stages); null when all ran.
+       */
+      only: string[] | null;
+    } | null;
   };
   pipeline: {} | null;
   stages: {
@@ -1857,7 +1870,7 @@ export interface PipelineRunGetResult {
     type: unknown;
     depends_on: unknown[];
     /**
-     * The step's state (job states), skipped, not_run, or pending for one not started yet.
+     * The step's state (job states), skipped, not_run, or pending for one not started yet. reused: not run in a re-run of failed stages, it passed in the run re-run (E22-05).
      */
     state: string;
     reason: string | null;
@@ -2561,6 +2574,48 @@ export interface PipelineRunListResult {
     release: string | null;
   }[];
   next_before: number | null;
+}
+/**
+ * pipeline.run.rerun: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineRunRerunInput".
+ */
+export interface PipelineRunRerunInput {
+  run_id: string;
+  only_failed?: boolean;
+}
+/**
+ * pipeline.run.rerun: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "PipelineRunRerunResult".
+ */
+export interface PipelineRunRerunResult {
+  job_id: Uuid;
+  /**
+   * null when skipped.
+   */
+  run_id: Uuid | null;
+  number: number | null;
+  state: JobState;
+  stream: string;
+  skipped: boolean;
+  /**
+   * The run that made this one skip.
+   */
+  active_run: Uuid | null;
+  /**
+   * Runs cancelled by cancel_previous.
+   */
+  cancelled: {
+    run_id: Uuid;
+    number: number;
+  }[];
+  /**
+   * The stages the re-run runs; null when it runs them all.
+   */
+  stages: string[] | null;
 }
 /**
  * pipeline.run.start: input.

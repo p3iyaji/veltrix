@@ -387,6 +387,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "PipelineRunListInput",
     },
     Operation {
+        method: "pipeline.run.rerun",
+        since: "1.0",
+        class: OperationClass::LocalExec,
+        job: true,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "PipelineRunRerunInput",
+    },
+    Operation {
         method: "pipeline.run.start",
         since: "1.0",
         class: OperationClass::LocalExec,

@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/pipeline.run.rerun.json",
+  "title": "pipeline.run.rerun",
+  "description": "Re-runs a finished run of the project in meta.project_id (required): a new run (trigger rerun) of the same commit and configuration, even if its branch has moved, with its conditions decided by what started the first run (E22-05; UX S-10, owner decisions 2026-12-22). With only_failed, only the stages that failed (failed, timed out, cancelled, interrupted), those after them and what feeds them run (their input isn't kept between runs: the producers of the workspace or artefacts they use, their dependencies when they declare none, approval gates before them, a deployment's build); the others count as passed (state reused). Concurrency applies as for any run. A run still going gives PIPELINE_RUN_ACTIVE; only_failed with nothing failed gives PIPELINE_RERUN_NOTHING_FAILED; an unknown run PIPELINE_RUN_NOT_FOUND.",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": true,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "only_failed": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The run's job (its ID is the run's), its number, state and the run's event topic.",
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null when skipped."
+        },
+        "number": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "common.json#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        },
+        "skipped": {
+          "type": "boolean"
+        },
+        "active_run": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The run that made this one skip."
+        },
+        "cancelled": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "run_id": {
+                "$ref": "common.json#/$defs/Uuid"
+              },
+              "number": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "run_id",
+              "number"
+            ]
+          },
+          "description": "Runs cancelled by cancel_previous."
+        },
+        "stages": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The stages the re-run runs; null when it runs them all."
+        }
+      },
+      "required": [
+        "job_id",
+        "run_id",
+        "number",
+        "state",
+        "stream",
+        "skipped",
+        "active_run",
+        "cancelled",
+        "stages"
+      ]
+    }
+  }
+}

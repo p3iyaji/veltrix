@@ -1456,3 +1456,124 @@ async fn a_real_run_creates_a_release() {
         )
         .await;
 }
+
+/// Re-running failed stages on a real runtime (E22-05): only the failed stage and what feeds
+/// it run again, at the same commit; the stage that passed is reused, and the new run says
+/// which run it re-runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_real_rerun_runs_only_what_failed() {
+    let detected = crate::test_support::test_runtime().await;
+    let Some((i, _docker)) = detected.selected.clone() else {
+        eprintln!("no container runtime: skipped");
+        return;
+    };
+    let Some(info) = detected.reports[i].info.clone() else {
+        return;
+    };
+    if info.os != "linux"
+        || Tool::find(&info.product, &detected.reports[i].candidate.url)
+            .await
+            .is_none()
+    {
+        eprintln!("no Linux runtime with a build CLI: skipped");
+        return;
+    }
+    let tmp = TempDir::new("run-rerun-catalogue");
+    let cat_dir = tmp.path().join("catalogue");
+    copy(&bundle(), &cat_dir);
+    let real = crate::compat::level2::tests::real_bundle();
+    std::fs::write(cat_dir.join("images.json"), real.images.to_string()).unwrap();
+    let runtime = Arc::new(RuntimeState::new());
+    runtime.set(detected.clone());
+    let f = fixture("run-rerun", &cat_dir, runtime, |r| {
+        crate::compat::level2::tests::node_app(r, &real, 0)
+    })
+    .await;
+    crate::runtime::check::store(
+        &f.db,
+        json!({
+            "runtime": { "product": info.product, "version": info.version, "api_version": info.api_version },
+            "capabilities": [{ "id": "dns_isolation", "status": "passed" }],
+        }),
+    )
+    .await
+    .unwrap();
+    let pipeline = json!({ "schema_version": 1, "name": "Rerun", "defaults": { "image": "catalogue:node-24" }, "stages": [
+        { "id": "prepare", "type": "custom", "commands": ["echo prepared > prepared.txt"] },
+        { "id": "flaky", "type": "custom", "depends_on": ["prepare"], "commands": ["test -f prepared.txt", "exit 4"] },
+        { "id": "steady", "type": "custom", "depends_on": ["prepare"], "commands": ["echo steady"] }
+    ] });
+    std::fs::write(
+        f.repo.join(".veltrix/pipeline.json"),
+        serde_json::to_string_pretty(&pipeline).unwrap(),
+    )
+    .unwrap();
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(&f.cli, &f.repo, &["commit", "-q", "-m", "rerun"]).await;
+    approve_current(&f).await;
+
+    let first = run_id(&start(&f.shared, PROJECT, None, None).await.unwrap());
+    assert_eq!(finished(&f.jobs, first).await["state"], "failed");
+    let row = detail::run_row(&f.db, PROJECT, first)
+        .await
+        .unwrap()
+        .unwrap();
+    let verdict = detail::stages(&f.db, &row, &pipeline).await.unwrap();
+    let picked = rerun::stages(&pipeline, &verdict);
+    assert_eq!(picked, ["prepare", "flaky"]);
+
+    // A new commit on the branch doesn't change what the re-run runs.
+    git(
+        &f.cli,
+        &f.repo,
+        &["commit", "-q", "--allow-empty", "-m", "later"],
+    )
+    .await;
+    let r = start_with(
+        &f.shared,
+        PROJECT,
+        Some(row["commit"].as_str().unwrap()),
+        None,
+        Rerun {
+            of: Some((first, 1)),
+            plan_trigger: Some("manual".into()),
+            branch: Some("main".into()),
+            stages: Some(picked),
+        },
+    )
+    .await
+    .unwrap();
+    let second = run_id(&r);
+    let job = finished(&f.jobs, second).await;
+    assert_eq!(job["state"], "failed", "{job:#}");
+    let states: Vec<(String, String)> = job["error"]["data"]["details"]["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["id"].as_str().unwrap().to_owned(),
+                s["state"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        states,
+        [
+            ("prepare".to_owned(), "succeeded".to_owned()),
+            ("flaky".into(), "failed".into()),
+            ("steady".into(), "reused".into())
+        ]
+    );
+    let again = detail::run_row(&f.db, PROJECT, second)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(again["trigger"], "rerun");
+    assert_eq!(again["commit"], row["commit"]);
+    assert_eq!(again["branch"], "main");
+    assert_eq!(again["rerun_of"]["number"], 1);
+    assert_eq!(again["rerun_of"]["only"], json!(["prepare", "flaky"]));
+    let shown = detail::stages(&f.db, &again, &pipeline).await.unwrap();
+    assert_eq!(shown[2]["reason"], "passed in run #1");
+}

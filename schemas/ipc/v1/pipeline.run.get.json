@@ -145,6 +145,45 @@
                 }
               ],
               "description": "Why it failed, in words."
+            },
+            "rerun_of": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "run_id": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "integer"
+                    },
+                    "only": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The stages it ran (re-run of failed stages); null when all ran."
+                    }
+                  },
+                  "required": [
+                    "run_id",
+                    "number",
+                    "only"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The run this one re-runs (E22-05)."
             }
           },
           "required": [
@@ -161,7 +200,8 @@
             "started_at",
             "finished_at",
             "release",
-            "message"
+            "message",
+            "rerun_of"
           ]
         },
         "pipeline": {
@@ -193,7 +233,7 @@
               },
               "state": {
                 "type": "string",
-                "description": "The step's state (job states), skipped, not_run, or pending for one not started yet."
+                "description": "The step's state (job states), skipped, not_run, or pending for one not started yet. reused: not run in a re-run of failed stages, it passed in the run re-run (E22-05)."
               },
               "reason": {
                 "anyOf": [

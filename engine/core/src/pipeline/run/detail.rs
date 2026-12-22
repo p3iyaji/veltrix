@@ -24,7 +24,8 @@ pub async fn run_row(
                     rel.id, rel.rid, rel.digest, rel.smoke_test, rel.platform,
                     (SELECT reason FROM state_transitions
                       WHERE entity_type = 'pipeline_run' AND entity_id = r.id
-                      ORDER BY at DESC, rowid DESC LIMIT 1)
+                      ORDER BY at DESC, rowid DESC LIMIT 1),
+                    r.trigger_detail
                FROM pipeline_runs r
                JOIN jobs j ON j.id = r.id
                LEFT JOIN releases rel ON rel.id = r.release_id
@@ -60,6 +61,13 @@ pub async fn run_row(
                     "started_at": r.get::<_, Option<String>>(8)?,
                     "finished_at": r.get::<_, Option<String>>(9)?,
                     "release": release,
+                    // A re-run's run and the stages it ran (E22-05).
+                    "rerun_of": r
+                        .get::<_, Option<String>>(18)?
+                        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                        .filter(|d| d["rerun_of"].is_string())
+                        .map(|d| json!({ "run_id": d["rerun_of"], "number": d["number"], "only": d["only"] }))
+                        .unwrap_or(Value::Null),
                     "result": parsed(10)?,
                     "error": parsed(11)?,
                 }))

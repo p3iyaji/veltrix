@@ -617,6 +617,22 @@
       "why": "This project has no run with that number or ID.",
       "fix": "Open the project's Runs tab to see its runs."
     },
+    "PIPELINE_RERUN_NOTHING_FAILED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "pipeline.rerun_nothing_failed",
+      "title": "No stage failed in that run",
+      "why": "Re-running failed stages needs at least one stage that failed, timed out, was cancelled or was interrupted.",
+      "fix": "Use Re-run all to run every stage again."
+    },
+    "PIPELINE_RUN_ACTIVE": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "pipeline.run_active",
+      "title": "That run hasn't finished",
+      "why": "A run can be re-run once it has finished.",
+      "fix": "Wait for it to finish, or cancel it, then re-run it."
+    },
     "PIPELINE_RUN_FAILED": {
       "rpc_code": -32000,
       "retryable": false,

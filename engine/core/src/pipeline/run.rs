@@ -581,8 +581,33 @@ pub async fn start(
     reference: Option<&str>,
     operation_id: Option<[u8; 16]>,
 ) -> Result<Value, RpcError> {
+    start_with(shared, project, reference, operation_id, Rerun::default()).await
+}
+
+/// What makes a run a re-run (E22-05): the run it re-runs, the trigger its conditions were
+/// decided by, the branch it ran on, and the stages to run (`None`: all of them).
+#[derive(Debug, Clone, Default)]
+pub struct Rerun {
+    pub of: Option<([u8; 16], i64)>,
+    pub plan_trigger: Option<String>,
+    pub branch: Option<String>,
+    pub stages: Option<Vec<String>>,
+}
+
+/// [`start`], or a re-run of an earlier run's commit with `rerun`.
+pub async fn start_with(
+    shared: &Shared,
+    project: [u8; 16],
+    reference: Option<&str>,
+    operation_id: Option<[u8; 16]>,
+    rerun: Rerun,
+) -> Result<Value, RpcError> {
     let db = &shared.database;
-    let preview = super::preview(db, &shared.git, project, reference, "manual").await?;
+    let plan_trigger = rerun
+        .plan_trigger
+        .clone()
+        .unwrap_or_else(|| "manual".into());
+    let preview = super::preview(db, &shared.git, project, reference, &plan_trigger).await?;
     if preview["valid"] != true {
         let errors = preview["findings"]
             .as_array()
@@ -638,20 +663,43 @@ pub async fn start(
         .as_str()
         .unwrap_or("Pipeline")
         .to_owned();
-    let branch = preview["branch"].as_str().map(str::to_owned);
+    // A re-run keeps the branch its run had (its ref is a commit ID).
+    let branch = rerun
+        .branch
+        .clone()
+        .or_else(|| preview["branch"].as_str().map(str::to_owned));
     let mut input = Map::new();
     input.insert("commit".into(), json!(commit));
     input.insert("branch".into(), json!(branch));
     input.insert("ref".into(), json!(reference));
-    input.insert("trigger".into(), json!("manual"));
+    input.insert("trigger".into(), json!(plan_trigger));
     input.insert("config_hash".into(), json!(hash));
+    if let Some((_, number)) = rerun.of {
+        input.insert("rerun_of".into(), json!(number));
+    }
+    if let Some(stages) = &rerun.stages {
+        input.insert("stages".into(), json!(stages));
+    }
     let mut s = Submission::new(id, RUN_KIND, input);
     s.project_id = Some(project);
     let scheduler = shared.scheduler()?;
     let (job_id, _) = scheduler.submit(s).await?;
     // The run's row, in the same state as its job; the runner waits for it. Its ref is the one
-    // asked for, else the branch the commit was taken from (the runs list shows it).
-    let reference = reference.map(str::to_owned).or(branch.clone());
+    // asked for, else the branch the commit was taken from (the runs list shows it); a
+    // re-run's is its run's branch.
+    let reference = if rerun.of.is_some() {
+        branch.clone()
+    } else {
+        reference.map(str::to_owned).or(branch.clone())
+    };
+    let trigger_type = if rerun.of.is_some() {
+        "rerun"
+    } else {
+        "manual"
+    };
+    let detail = rerun.of.map(|(of, number)| {
+        json!({ "rerun_of": uuid_string(&of), "number": number, "only": rerun.stages }).to_string()
+    });
     shared
         .machines
         .create(Entity::PipelineRun, id, "queued", id, move |tx| {
@@ -661,10 +709,21 @@ pub async fn start(
                 |r| r.get(0),
             )?;
             tx.execute(
-                "INSERT INTO pipeline_runs (id, project_id, number, trigger_type, ref_name, commit_sha,
-                   config_hash, pipeline_name, state, created_at)
-                 VALUES (?1, ?2, ?3, 'manual', ?4, ?5, ?6, ?7, 'queued', ?8)",
-                rusqlite::params![id.as_slice(), project.as_slice(), number, reference, commit, hash, name, now()],
+                "INSERT INTO pipeline_runs (id, project_id, number, trigger_type, trigger_detail,
+                   ref_name, commit_sha, config_hash, pipeline_name, state, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'queued', ?10)",
+                rusqlite::params![
+                    id.as_slice(),
+                    project.as_slice(),
+                    number,
+                    trigger_type,
+                    detail,
+                    reference,
+                    commit,
+                    hash,
+                    name,
+                    now()
+                ],
             )?;
             Ok(())
         })
@@ -804,6 +863,8 @@ enum Outcome {
     Succeeded,
     /// Succeeded, with a warning (a release whose smoke test failed or couldn't run).
     Warned(String),
+    /// Not run in a re-run: it passed in the run re-run (E22-05), and counts as passed.
+    Reused(String),
     Failed {
         allowed: bool,
         state: String,
@@ -1221,6 +1282,7 @@ async fn run(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
                 Outcome::Running(j) => ("running", None, Some(uuid_string(j))),
                 Outcome::Succeeded => ("succeeded", None, None),
                 Outcome::Warned(w) => ("succeeded", Some(w.clone()), None),
+                Outcome::Reused(r) => ("reused", Some(r.clone()), None),
                 Outcome::Failed { state, allowed } => (
                     state.as_str(),
                     allowed.then(|| "allowed to fail".to_owned()),
@@ -1369,6 +1431,20 @@ async fn execute(
         .map(str::to_owned);
     // Whether the run waits for a gate.
     let mut held = false;
+    // A re-run of failed stages (E22-05): only these run; the others passed in the run re-run.
+    let only: Option<BTreeSet<String>> =
+        ctx.input.get("stages").and_then(Value::as_array).map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        });
+    let reused = format!(
+        "passed in run #{}",
+        ctx.input
+            .get("rerun_of")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+    );
 
     loop {
         // Cancelled: cancel what runs, and wait for it.
@@ -1479,6 +1555,10 @@ async fn execute(
             if p["decision"] == "skipped" {
                 let r = p["reason"].as_str().unwrap_or("skipped").to_owned();
                 outcomes.insert(sid.clone(), Outcome::Skipped(r));
+                continue;
+            }
+            if only.as_ref().is_some_and(|o| !o.contains(sid)) {
+                outcomes.insert(sid.clone(), Outcome::Reused(reused.clone()));
                 continue;
             }
             // when.status.
@@ -2554,6 +2634,7 @@ async fn compatibility(
 pub mod detail;
 pub mod gate;
 mod release;
+pub mod rerun;
 
 #[cfg(test)]
 mod tests;
