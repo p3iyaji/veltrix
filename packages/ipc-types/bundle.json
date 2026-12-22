@@ -4039,12 +4039,106 @@
               "summary"
             ]
           }
+        },
+        "tests": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The run's test reports, and the previous finished run's on the same branch, for comparing (E22-04).",
+          "properties": {
+            "reports": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "stage_id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "junit",
+                      "coverage"
+                    ]
+                  },
+                  "summary": {
+                    "type": "object",
+                    "description": "As the step parsed it (E20-05): JUnit counts, duration, assertions and up to 50 failed tests {name, class, kind, message}; or coverage lines and branches with their percentages. Both with file and text."
+                  }
+                },
+                "required": [
+                  "stage_id",
+                  "kind",
+                  "summary"
+                ]
+              }
+            },
+            "previous": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "run_id": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "integer"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "reports": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "stage_id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "junit",
+                              "coverage"
+                            ]
+                          },
+                          "summary": {
+                            "type": "object",
+                            "description": "As the step parsed it (E20-05): JUnit counts, duration, assertions and up to 50 failed tests {name, class, kind, message}; or coverage lines and branches with their percentages. Both with file and text."
+                          }
+                        },
+                        "required": [
+                          "stage_id",
+                          "kind",
+                          "summary"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "run_id",
+                    "number",
+                    "state",
+                    "reports"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "reports",
+            "previous"
+          ]
         }
       },
       "required": [
         "run",
         "pipeline",
-        "stages"
+        "stages",
+        "tests"
       ],
       "description": "pipeline.run.get: result."
     },

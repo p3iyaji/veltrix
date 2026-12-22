@@ -615,6 +615,50 @@ async fn a_real_run_executes_the_dag() {
     assert_eq!(st("build")["reason"], "an earlier stage failed");
     assert_eq!(run_state(&f.db, id2).await, "failed");
 
+    // Its test reports, and the previous run on main to compare with (E22-04).
+    let reports = detail::reports(&f.db, id2).await.unwrap();
+    let kinds: Vec<(String, String)> = reports
+        .iter()
+        .map(|r| {
+            (
+                r["stage_id"].as_str().unwrap().to_owned(),
+                r["kind"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert!(
+        kinds.contains(&("tests".to_owned(), "junit".to_owned())),
+        "{kinds:?}"
+    );
+    assert!(
+        kinds.contains(&("tests".to_owned(), "coverage".to_owned())),
+        "{kinds:?}"
+    );
+    let junit = reports
+        .iter()
+        .find(|r| r["stage_id"] == "tests" && r["kind"] == "junit")
+        .unwrap();
+    assert_eq!(junit["summary"]["failed"][0]["name"], "b");
+    assert_eq!(junit["summary"]["failed"][0]["message"], "boom");
+    let previous = detail::previous(&f.db, PROJECT, 2, Some("main".into()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(previous["number"], 1);
+    assert_eq!(previous["state"], "succeeded");
+    assert!(
+        detail::previous(&f.db, PROJECT, 1, Some("main".into()))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        detail::previous(&f.db, PROJECT, 2, Some("other".into()))
+            .await
+            .unwrap()
+            .is_none()
+    );
+
     // Nothing of either run is left.
     for run in [id, id2] {
         let left = docker

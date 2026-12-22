@@ -14,6 +14,7 @@ import { RouterLink } from "vue-router";
 import { Button } from "@/components/ui/button";
 import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import LogViewer from "@/components/veltrix/LogViewer.vue";
+import TestResults from "@/components/projects/TestResults.vue";
 import StatusBadge from "@/components/veltrix/StatusBadge.vue";
 import type { CheckStatus } from "@/components/veltrix/status";
 import { autoLayout } from "@/components/pipeline/layout";
@@ -116,6 +117,8 @@ const typeLabel = (type: string) => type;
 // ---- The chosen stage's log (E22-03) ----
 
 const logStage = ref<string | null>(null);
+/** A search to open the log with (a failed test's name, E22-04). */
+const logSearch = ref("");
 watch(
   () => model.selected.value,
   (id) => {
@@ -123,10 +126,12 @@ watch(
   },
 );
 const logOf = computed(() => detail.value?.stages.find((s) => s.id === logStage.value && s.job_id));
-function showLog(id: string) {
+function showLog(id: string, search = "") {
   model.select(id);
   logStage.value = id;
+  logSearch.value = search;
 }
+const stageName = (id: string) => detail.value?.stages.find((s) => s.id === id)?.name ?? id;
 
 // ---- Gates ----
 
@@ -405,6 +410,12 @@ async function decide(g: Gate, approve: boolean) {
         </ol>
       </section>
 
+      <TestResults
+        :tests="detail.tests"
+        :stage-name="stageName"
+        @show-in-log="(stage, search) => showLog(stage, search)"
+      />
+
       <section
         v-if="logOf"
         class="flex flex-col gap-2"
@@ -422,6 +433,7 @@ async function decide(g: Gate, approve: boolean) {
           :job-id="logOf.job_id!"
           :file-name="`run-${detail.run.number}-${logOf.id}`"
           :failed="logOf.state === 'failed'"
+          :search="logSearch"
         />
       </section>
     </template>

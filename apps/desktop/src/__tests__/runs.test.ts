@@ -196,7 +196,7 @@ describe("a run's page", () => {
       { id: "deploy", type: "deployment", depends_on: ["approve"] },
     ],
   };
-  type Detail = { run: Record<string, unknown>; pipeline: unknown; stages: Record<string, unknown>[] };
+  type Detail = { run: Record<string, unknown>; pipeline: unknown; stages: Record<string, unknown>[]; tests: { reports: unknown[]; previous: unknown } };
   let detail: Detail;
   const stage = (id: string, name: string, type: string, state: string, extra: Record<string, unknown> = {}) => ({
     id, name, type, depends_on: [], state, reason: null, job_id: null, started_at: null, finished_at: null, exit_code: null, summary: null, ...extra,
@@ -217,6 +217,7 @@ describe("a run's page", () => {
         stage("approve", "Ship it", "manual_approval", "skipped", { reason: "an earlier stage failed" }),
         stage("deploy", "deploy", "deployment", "skipped", { reason: "an earlier stage failed" }),
       ],
+      tests: { reports: [], previous: null },
     };
     fake.answers["pipeline.run.get"] = (input: { number?: number }) => {
       if (input.number !== 7) {
@@ -314,6 +315,57 @@ describe("a run's page", () => {
     fake.emit(`run/${detail.run.run_id}`, "state", { state: "succeeded" });
     await settled();
     expect(text("[data-run-state]")).toBe("Succeeded");
+  });
+
+  it("shows the test results, compared with the previous run, and finds a failure in the log", async () => {
+    const junit = (failed: { name: string; class?: string; message?: string }[], passed: number) => ({
+      tests: passed + failed.length, passed, failures: failed.length, errors: 0, skipped: 1, assertions: 40, duration_ms: 65_000,
+      failed: failed.map((f) => ({ kind: "failure", class: f.class ?? null, message: f.message ?? null, name: f.name })), file: "reports/junit.xml",
+    });
+    const coverage = (pct: number) => ({ format: "lcov", lines_covered: 842, lines_total: 1000, branches_covered: null, branches_total: null, lines_percent: pct, branches_percent: null, file: "reports/lcov.info", text: `Lines ${pct}% (842 of 1,000)` });
+    detail.tests = {
+      reports: [
+        { stage_id: "tests", kind: "junit", summary: junit([{ name: "orders are paid", class: "OrderTest", message: "expected 200, got 500" }, { name: "login works", class: "AuthTest" }], 10) },
+        { stage_id: "tests", kind: "coverage", summary: coverage(84.2) },
+      ],
+      previous: {
+        run_id: "p", number: 6, state: "failed",
+        reports: [
+          { stage_id: "tests", kind: "junit", summary: junit([{ name: "login works", class: "AuthTest" }, { name: "cart totals", class: "CartTest" }], 10) },
+          { stage_id: "tests", kind: "coverage", summary: coverage(82.9) },
+        ],
+      },
+    };
+    fake.answers["logs.read"] = () => ({
+      lines: [
+        { seq: 1, ts: "t", stream: "stdout", step: "tests", line: "PASS cart totals" },
+        { seq: 1, ts: "t", stream: "stdout", step: "tests", line: "FAIL orders are paid" },
+      ],
+      next_seq: null,
+      truncated: false,
+    });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs/7`);
+    expect(text("[data-tests-totals]")).toBe("In all: 10 passed · 2 failed · 1 skipped");
+    expect(text("[data-tests-compared]")).toBe("Compared with run #6.");
+    expect(text("[data-tests-stage=tests] [data-tests-junit]")).toBe("10 passed · 2 failed · 1 skipped · 40 assertions · 1m05");
+    expect(text("[data-tests-stage=tests] [data-tests-coverage]")).toBe("Lines 84.2% (842 of 1,000) (+1.3 since the last run)");
+    // New and still failing; fixed since the last run.
+    expect($$("[data-failed-test]").map((f) => [f.dataset.failedTest, f.querySelector("[data-new-failure]") !== null])).toEqual([
+      ["orders are paid", true],
+      ["login works", false],
+    ]);
+    expect(text("[data-failed-test='orders are paid']")).toContain("OrderTest › orders are paid");
+    expect(text("[data-failed-test='orders are paid']")).toContain("expected 200, got 500");
+    expect($$("[data-fixed-test]").map((f) => f.dataset.fixedTest)).toEqual(["cart totals"]);
+    // Show in log: the stage's log, every line, searched for the test.
+    await click("[data-failed-test='orders are paid'] [data-action=show-in-log]");
+    expect(text("#run-log")).toBe("Log of Unit tests");
+    expect($<HTMLInputElement>("[data-section=stage-log] [data-log-search]")!.value).toBe("orders are paid");
+    expect($("[data-section=stage-log] [data-action=log-full]")!.getAttribute("aria-pressed")).toBe("true");
+    expect($("[data-section=stage-log] [data-current=true]")!.textContent).toContain("FAIL orders are paid");
+    const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
+    expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
   });
 
   it("says when the run doesn't exist", async () => {
