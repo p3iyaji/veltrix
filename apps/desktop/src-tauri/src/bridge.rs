@@ -208,14 +208,15 @@ pub struct Bridge<E, C> {
 }
 
 /// Methods the page may never call: confirmations belong to the core, and the core does the
-/// handshake. `logs.export` writes where the system Save dialog says, so only the core's
-/// `export_log` calls it: the page never names a path (E22-03).
+/// handshake. `audit.export` and `logs.export` write where the system Save dialog says, so only
+/// the core's `export_audit` and `export_log` call them: the page never names a path (E22-03).
 fn reserved(method: &str) -> bool {
     // `events.*` would subscribe the call connection, which doesn't read events: the page
     // subscribes through `events_subscribe` ([`crate::events`]).
     method.starts_with("approval.")
         || method.starts_with("events.")
         || method == veltrix_core::ipc::handshake::HELLO
+        || method == "audit.export"
         || method == "logs.export"
 }
 
@@ -385,7 +386,7 @@ impl<E: Engine, C: Confirmer> Bridge<E, C> {
             return Ok(json!({ "exported": false }));
         };
         let mut result = self
-            .call(
+            .forward(
                 "audit.export",
                 None,
                 json!({ "path": path.to_string_lossy() }),
@@ -877,6 +878,13 @@ mod tests {
         assert_eq!(r, json!({ "exported": false }));
         // The page can only suggest a plain file name.
         assert_eq!(*responder.saves.lock().unwrap(), ["veltrix-audit.jsonl"]);
+        assert!(!engine.methods().contains(&"audit.export".to_owned()));
+        // The page can't call it itself, naming a path.
+        let e = b
+            .call("audit.export", None, json!({ "path": "/etc/x.jsonl" }))
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, -32601);
         assert!(!engine.methods().contains(&"audit.export".to_owned()));
     }
 
