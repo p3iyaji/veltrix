@@ -20,3 +20,7 @@ overrides:
 # cross-spawn (via eslint, dev-only) before 7.1.1 lets a command that isn't a plain program
 # name inject on Windows. Remove when eslint's range picks up 7.1.1+ on its own.
   "cross-spawn@>=7.0.0 <7.1.1": "7.1.2"      # GHSA-w3gc-668g-rf8f
+# parse5 (via @intlify/eslint-plugin-vue-i18n, dev-only) before 8.1.1 can be made to hang on
+# bad surrogate pairs. The plugin still asks for ^7; it works with 8 (the desktop's i18n lint
+# passes, and still fails on raw text). Remove when the plugin allows 8.1.1+ itself.
+  "parse5@>=7.0.0 <8.1.1": "8.1.1"           # GHSA-wp8c-jm64-5g84
