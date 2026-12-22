@@ -409,6 +409,16 @@
         "why": "The stage says the person who started the run may not approve it (self_approval: forbidden), and nobody else can approve in this version.",
         "fix": "Change self_approval to allowed_when_solo or allowed in pipeline.json, or reject the stage."
       },
+      "rerun_nothing_failed": {
+        "title": "No stage failed in that run",
+        "why": "Re-running failed stages needs at least one stage that failed, timed out, was cancelled or was interrupted.",
+        "fix": "Use Re-run all to run every stage again."
+      },
+      "run_active": {
+        "title": "That run hasn't finished",
+        "why": "A run can be re-run once it has finished.",
+        "fix": "Wait for it to finish, or cancel it, then re-run it."
+      },
       "run_failed": {
         "title": "The run failed",
         "why": "At least one stage failed, and it wasn't allowed to fail. The details list each stage and how it ended.",

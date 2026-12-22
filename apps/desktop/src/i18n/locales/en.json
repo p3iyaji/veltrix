@@ -1567,7 +1567,8 @@
       "commit": "Commit",
       "branch": "Branch",
       "duration": "Duration",
-      "started": "Started"
+      "started": "Started",
+      "actions": "Actions"
     },
     "duration": {
       "seconds": "{s}s",
@@ -1578,7 +1579,9 @@
     "open": "Open run {number}",
     "none": "No runs yet. Run pipeline starts one.",
     "noneMatching": "No runs match these filters.",
-    "more": "Show older runs"
+    "more": "Show older runs",
+    "cancel": "Cancel",
+    "cancelRun": "Cancel run {number}"
   },
   "run": {
     "back": "All runs",
@@ -1596,7 +1599,8 @@
       "notRun": "Not run",
       "exit": "exit {code}",
       "log": "Show log",
-      "openLog": "Show the log of {stage}"
+      "openLog": "Show the log of {stage}",
+      "reused": "Reused"
     },
     "gate": {
       "title": "{stage} is waiting for approval",
@@ -1608,7 +1612,18 @@
       "declined": "Not approved: the confirmation was declined.",
       "failed": "The decision couldn't be recorded"
     },
-    "logOf": "Log of {stage}"
+    "logOf": "Log of {stage}",
+    "cancel": "Cancel run",
+    "cancelConfirm": "Cancel run #{number}? Stages that are running are stopped.",
+    "cancelYes": "Cancel the run",
+    "cancelNo": "Keep it running",
+    "cancelAsked": "Cancelling the run.",
+    "cancelFailed": "The run couldn't be cancelled",
+    "rerunFailed": "Re-run failed stages",
+    "rerunAll": "Re-run all",
+    "rerunError": "The run couldn't be re-run",
+    "rerunOf": "Re-run of run #{number}",
+    "rerunOfFailed": "Re-run of the failed stages of run #{number}"
   },
   "log": {
     "title": "Log",

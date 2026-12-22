@@ -10,6 +10,7 @@ import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import ConfirmBar from "@/components/veltrix/ConfirmBar.vue";
 import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import StatusBadge from "@/components/veltrix/StatusBadge.vue";
 import type { CheckStatus } from "@/components/veltrix/status";
@@ -18,6 +19,7 @@ import { useTopic } from "@/composables/useTopic";
 import { engine } from "@/ipc";
 import { STATE_LABELS } from "@/lib/jobs";
 import { fullTime, timeAgo } from "@/lib/time";
+import { toastError } from "@/lib/errors";
 
 const props = defineProps<{ projectId: string; uncommitted?: number }>();
 const { t } = useI18n();
@@ -123,6 +125,26 @@ function duration(r: Run, now = Date.now()): string {
   return t("runs.duration.hours", { h: Math.floor(m / 60), m: String(m % 60).padStart(2, "0") });
 }
 
+// ---- Cancel a run that's going (E22-05) ----
+
+const ACTIVE = ["queued", "preparing", "running", "waiting_approval"];
+const confirming = ref<Run | null>(null);
+const cancelling = ref(false);
+async function cancel() {
+  const r = confirming.value;
+  if (!r) return;
+  cancelling.value = true;
+  try {
+    await engine.call("job.cancel", { job_id: r.run_id });
+    confirming.value = null;
+    await load();
+  } catch (e) {
+    toastError(e, t("run.cancelFailed"));
+  } finally {
+    cancelling.value = false;
+  }
+}
+
 async function run() {
   const n = await startRun(props.projectId);
   if (n !== undefined) await load();
@@ -200,6 +222,17 @@ async function run() {
       </label>
     </div>
 
+    <ConfirmBar
+      v-if="confirming"
+      :message="t('run.cancelConfirm', { number: confirming.number })"
+      :confirm-label="t('run.cancelYes')"
+      :cancel-label="t('run.cancelNo')"
+      tone="danger"
+      :busy="cancelling"
+      data-section="cancel-confirm"
+      @confirm="cancel"
+      @cancel="confirming = null"
+    />
     <ErrorExplanation
       v-if="error"
       :error="error"
@@ -227,6 +260,7 @@ async function run() {
           <TableHead>{{ t("runs.column.branch") }}</TableHead>
           <TableHead>{{ t("runs.column.duration") }}</TableHead>
           <TableHead>{{ t("runs.column.started") }}</TableHead>
+          <TableHead><span class="sr-only">{{ t("runs.column.actions") }}</span></TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -263,6 +297,18 @@ async function run() {
               :datetime="r.created_at"
               :title="fullTime(new Date(r.created_at))"
             >{{ timeAgo(new Date(r.created_at)) }}</time>
+          </TableCell>
+          <TableCell>
+            <Button
+              v-if="ACTIVE.includes(r.state)"
+              size="sm"
+              variant="ghost"
+              :aria-label="t('runs.cancelRun', { number: r.number })"
+              data-action="cancel-run"
+              @click="confirming = r"
+            >
+              {{ t("runs.cancel") }}
+            </Button>
           </TableCell>
         </TableRow>
       </TableBody>

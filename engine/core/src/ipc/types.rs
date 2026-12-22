@@ -3970,6 +3970,10 @@ pub enum KnownErrorCode {
     PipelineGateRejected,
     #[serde(rename = "PIPELINE_GATE_SELF_APPROVAL")]
     PipelineGateSelfApproval,
+    #[serde(rename = "PIPELINE_RERUN_NOTHING_FAILED")]
+    PipelineRerunNothingFailed,
+    #[serde(rename = "PIPELINE_RUN_ACTIVE")]
+    PipelineRunActive,
     #[serde(rename = "PIPELINE_RUN_FAILED")]
     PipelineRunFailed,
     #[serde(rename = "PIPELINE_RUN_NOT_FOUND")]
@@ -4154,6 +4158,8 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::PipelineGateNotWaiting => f.write_str("PIPELINE_GATE_NOT_WAITING"),
             Self::PipelineGateRejected => f.write_str("PIPELINE_GATE_REJECTED"),
             Self::PipelineGateSelfApproval => f.write_str("PIPELINE_GATE_SELF_APPROVAL"),
+            Self::PipelineRerunNothingFailed => f.write_str("PIPELINE_RERUN_NOTHING_FAILED"),
+            Self::PipelineRunActive => f.write_str("PIPELINE_RUN_ACTIVE"),
             Self::PipelineRunFailed => f.write_str("PIPELINE_RUN_FAILED"),
             Self::PipelineRunNotFound => f.write_str("PIPELINE_RUN_NOT_FOUND"),
             Self::PipelineStepFailed => f.write_str("PIPELINE_STEP_FAILED"),
@@ -4288,6 +4294,8 @@ impl ::std::str::FromStr for KnownErrorCode {
             "PIPELINE_GATE_NOT_WAITING" => Ok(Self::PipelineGateNotWaiting),
             "PIPELINE_GATE_REJECTED" => Ok(Self::PipelineGateRejected),
             "PIPELINE_GATE_SELF_APPROVAL" => Ok(Self::PipelineGateSelfApproval),
+            "PIPELINE_RERUN_NOTHING_FAILED" => Ok(Self::PipelineRerunNothingFailed),
+            "PIPELINE_RUN_ACTIVE" => Ok(Self::PipelineRunActive),
             "PIPELINE_RUN_FAILED" => Ok(Self::PipelineRunFailed),
             "PIPELINE_RUN_NOT_FOUND" => Ok(Self::PipelineRunNotFound),
             "PIPELINE_STEP_FAILED" => Ok(Self::PipelineStepFailed),
@@ -6038,6 +6046,9 @@ pub struct PipelineRunGetResultRun {
     pub reason: ::std::option::Option<::std::string::String>,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub release: ::std::option::Option<PipelineRunGetResultRunRelease>,
+    #[doc = "The run this one re-runs (E22-05)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub rerun_of: ::std::option::Option<PipelineRunGetResultRunRerunOf>,
     pub run_id: ::std::string::String,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub started_at: ::std::option::Option<::std::string::String>,
@@ -6053,6 +6064,16 @@ pub struct PipelineRunGetResultRunRelease {
     pub release_id: ::std::string::String,
     pub rid: ::std::string::String,
     pub smoke_test: ::std::string::String,
+}
+#[doc = "`PipelineRunGetResultRunRerunOf`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunGetResultRunRerunOf {
+    pub number: i64,
+    #[doc = "The stages it ran (re-run of failed stages); null when all ran."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub only: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    pub run_id: ::std::string::String,
 }
 #[doc = "`PipelineRunGetResultStagesItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -6071,7 +6092,7 @@ pub struct PipelineRunGetResultStagesItem {
     pub reason: ::std::option::Option<::std::string::String>,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub started_at: ::std::option::Option<::std::string::String>,
-    #[doc = "The step's state (job states), skipped, not_run, or pending for one not started yet."]
+    #[doc = "The step's state (job states), skipped, not_run, or pending for one not started yet. reused: not run in a re-run of failed stages, it passed in the run re-run (E22-05)."]
     pub state: ::std::string::String,
     #[doc = "The test reports' one-line summary, when there were reports (E20-05)."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -6452,6 +6473,95 @@ pub struct PipelineRunListResultRunsItem {
     pub started_at: ::std::option::Option<::std::string::String>,
     pub state: ::std::string::String,
     pub trigger: ::std::string::String,
+}
+#[doc = "pipeline.run.rerun: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunRerunInput {
+    #[serde(default)]
+    pub only_failed: bool,
+    pub run_id: PipelineRunRerunInputRunId,
+}
+#[doc = "`PipelineRunRerunInputRunId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PipelineRunRerunInputRunId(::std::string::String);
+impl ::std::ops::Deref for PipelineRunRerunInputRunId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PipelineRunRerunInputRunId> for ::std::string::String {
+    fn from(value: PipelineRunRerunInputRunId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PipelineRunRerunInputRunId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PipelineRunRerunInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PipelineRunRerunInputRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PipelineRunRerunInputRunId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "pipeline.run.rerun: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunRerunResult {
+    #[doc = "The run that made this one skip."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub active_run: ::std::option::Option<Uuid>,
+    #[doc = "Runs cancelled by cancel_previous."]
+    pub cancelled: ::std::vec::Vec<PipelineRunRerunResultCancelledItem>,
+    pub job_id: Uuid,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub number: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "null when skipped."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub run_id: ::std::option::Option<Uuid>,
+    pub skipped: bool,
+    #[doc = "The stages the re-run runs; null when it runs them all."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub stages: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    pub state: JobState,
+    pub stream: ::std::string::String,
+}
+#[doc = "`PipelineRunRerunResultCancelledItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRunRerunResultCancelledItem {
+    pub number: i64,
+    pub run_id: Uuid,
 }
 #[doc = "pipeline.run.start: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]

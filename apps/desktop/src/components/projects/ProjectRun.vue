@@ -5,13 +5,15 @@
 // approval gates waiting in it (Approve, confirmed natively, or Reject), and its stages as a
 // view-only graph and as a list, each with its state, duration, exit code, reason and test
 // summary. It follows the run live. Choosing a stage, in the graph or the list, shows its log
-// in the log viewer (E22-03).
+// in the log viewer (E22-03). Cancel (with an inline confirmation) stops a run that's going;
+// a finished one can be re-run, all of it or only what failed (E22-05).
 import type { PipelineGateListResult, PipelineRunGetResult } from "@veltrix/ipc-types";
 import { EngineError } from "@veltrix/ipc-client";
 import { computed, defineAsyncComponent, onScopeDispose, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { RouterLink } from "vue-router";
+import { RouterLink, useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
+import ConfirmBar from "@/components/veltrix/ConfirmBar.vue";
 import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
 import LogViewer from "@/components/veltrix/LogViewer.vue";
 import TestResults from "@/components/projects/TestResults.vue";
@@ -82,6 +84,7 @@ onScopeDispose(() => clearInterval(timer));
 
 function label(state: string): string {
   if (state === "pending") return t("run.stage.pending");
+  if (state === "reused") return t("run.stage.reused");
   if (state === "not_run") return t("run.stage.notRun");
   return (STATE_LABELS as Record<string, string>)[state] ?? state;
 }
@@ -89,6 +92,7 @@ function look(state: string): CheckStatus {
   if (state === "succeeded") return "passed";
   if (["failed", "interrupted", "timed_out"].includes(state)) return "failed";
   if (state === "waiting_approval") return "warning";
+  if (state === "reused") return "passed";
   if (["skipped", "not_run", "cancelled"].includes(state)) return "not_run";
   return "unknown";
 }
@@ -132,6 +136,49 @@ function showLog(id: string, search = "") {
   logSearch.value = search;
 }
 const stageName = (id: string) => detail.value?.stages.find((s) => s.id === id)?.name ?? id;
+
+// ---- Cancel and re-run (E22-05) ----
+
+const router = useRouter();
+const confirmingCancel = ref(false);
+const cancelling = ref(false);
+async function cancel() {
+  if (!detail.value) return;
+  cancelling.value = true;
+  try {
+    await engine.call("job.cancel", { job_id: detail.value.run.run_id });
+    confirmingCancel.value = false;
+    announce(t("run.cancelAsked"));
+    await load();
+  } catch (e) {
+    toastError(e, t("run.cancelFailed"));
+  } finally {
+    cancelling.value = false;
+  }
+}
+const FAILED = ["failed", "timed_out", "cancelled", "interrupted"];
+const canRerunFailed = computed(() => !active.value && (detail.value?.stages ?? []).some((s) => FAILED.includes(s.state)));
+const rerunning = ref(false);
+async function rerun(onlyFailed: boolean) {
+  if (!detail.value) return;
+  rerunning.value = true;
+  try {
+    const r = await engine.call(
+      "pipeline.run.rerun",
+      { run_id: detail.value.run.run_id, only_failed: onlyFailed },
+      { project_id: props.projectId },
+    );
+    if (r.skipped || !r.number) {
+      announce(t("runs.start.skipped"));
+      return;
+    }
+    await router.push({ name: "project-run", params: { projectId: props.projectId, number: r.number } });
+  } catch (e) {
+    toastError(e, t("run.rerunError"));
+  } finally {
+    rerunning.value = false;
+  }
+}
 
 // ---- Gates ----
 
@@ -192,7 +239,58 @@ async function decide(g: Gate, approve: boolean) {
             :label="label(detail.run.state)"
             data-run-state
           />
+          <div class="ml-auto flex gap-2">
+            <Button
+              v-if="active && detail.run.state !== 'cancelling' && !confirmingCancel"
+              variant="outline"
+              data-action="cancel-run"
+              @click="confirmingCancel = true"
+            >
+              {{ t("run.cancel") }}
+            </Button>
+            <template v-if="!active">
+              <Button
+                v-if="canRerunFailed"
+                :disabled="rerunning"
+                data-action="rerun-failed"
+                @click="rerun(true)"
+              >
+                {{ t("run.rerunFailed") }}
+              </Button>
+              <Button
+                :variant="canRerunFailed ? 'outline' : 'default'"
+                :disabled="rerunning"
+                data-action="rerun-all"
+                @click="rerun(false)"
+              >
+                {{ t("run.rerunAll") }}
+              </Button>
+            </template>
+          </div>
         </div>
+        <ConfirmBar
+          v-if="confirmingCancel && active"
+          :message="t('run.cancelConfirm', { number: detail.run.number })"
+          :confirm-label="t('run.cancelYes')"
+          :cancel-label="t('run.cancelNo')"
+          tone="danger"
+          :busy="cancelling"
+          data-section="cancel-confirm"
+          @confirm="cancel"
+          @cancel="confirmingCancel = false"
+        />
+        <p
+          v-if="detail.run.rerun_of"
+          class="text-sm"
+          data-rerun-of
+        >
+          <RouterLink
+            :to="{ name: 'project-run', params: { projectId, number: detail.run.rerun_of.number } }"
+            class="underline-offset-2 hover:underline"
+          >
+            {{ detail.run.rerun_of.only ? t("run.rerunOfFailed", { number: detail.run.rerun_of.number }) : t("run.rerunOf", { number: detail.run.rerun_of.number }) }}
+          </RouterLink>
+        </p>
         <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
           <dt class="text-fg-secondary">
             {{ t("runs.column.commit") }}

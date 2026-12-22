@@ -144,6 +144,18 @@ describe("the Runs tab", () => {
     expect(text("[data-section=empty]")).toBe("No runs match these filters.");
   });
 
+  it("cancels a running run from its row", async () => {
+    fake.answers["job.cancel"] = () => ({ state: "cancelling" });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs`);
+    expect($("[data-run='2'] [data-action=cancel-run]")).toBeNull();
+    await click("[data-run='3'] [data-action=cancel-run]");
+    expect(text("[data-section=cancel-confirm]")).toContain("Cancel run #3?");
+    await click("[data-section=cancel-confirm] [data-action=confirm]");
+    expect(fake.calls.filter((c) => c.method === "job.cancel").at(-1)!.input).toEqual({ job_id: runs.find((r) => r.number === 3)!.run_id });
+    expect($("[data-section=cancel-confirm]")).toBeNull();
+  });
+
   it("starts a run and follows the project's runs live", async () => {
     const id = project("/work/shop");
     await open(`/projects/${id}/runs`);
@@ -366,6 +378,71 @@ describe("a run's page", () => {
     expect($("[data-section=stage-log] [data-current=true]")!.textContent).toContain("FAIL orders are paid");
     const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
     expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+  });
+
+  it("cancels a run that's going, after an inline confirmation", async () => {
+    detail.run = { ...detail.run, state: "running", reason: null, finished_at: null, release: null, message: null, rerun_of: null };
+    fake.answers["job.cancel"] = () => ({ state: "cancelling" });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs/7`);
+    expect($("[data-action=rerun-all]")).toBeNull();
+    await click("[data-action=cancel-run]");
+    expect(text("[data-section=cancel-confirm]")).toContain("Cancel run #7? Stages that are running are stopped.");
+    // Keep it running: nothing sent.
+    await click("[data-section=cancel-confirm] [data-action=cancel]");
+    expect(fake.calls.filter((c) => c.method === "job.cancel")).toHaveLength(0);
+    expect($("[data-section=cancel-confirm]")).toBeNull();
+    // Cancel it.
+    await click("[data-action=cancel-run]");
+    detail.run = { ...detail.run, state: "cancelling" };
+    await click("[data-section=cancel-confirm] [data-action=confirm]");
+    expect(fake.calls.filter((c) => c.method === "job.cancel").at(-1)!.input).toEqual({ job_id: detail.run.run_id });
+    expect(text("[data-run-state]")).toBe("Cancelling");
+  });
+
+  it("re-runs failed stages or all of a finished run, and says what a re-run re-runs", async () => {
+    detail.run = { ...detail.run, rerun_of: null };
+    fake.answers["pipeline.run.rerun"] = (input: { only_failed: boolean }) => {
+      const r = run(8, "queued");
+      runs.unshift(r);
+      return { job_id: r.run_id, run_id: r.run_id, number: 8, state: "queued", stream: "s", skipped: false, active_run: null, cancelled: [], stages: input.only_failed ? ["install", "tests"] : null };
+    };
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs/7`);
+    expect($("[data-action=cancel-run]")).toBeNull();
+    // The re-run's page, once it exists.
+    const first = detail;
+    fake.answers["pipeline.run.get"] = (input: { number?: number }) => {
+      if (input.number === 8) {
+        return structuredClone({
+          ...first,
+          run: { ...first.run, number: 8, state: "running", trigger: "rerun", finished_at: null, release: null, message: null, rerun_of: { run_id: first.run.run_id, number: 7, only: ["install", "tests"] } },
+          stages: first.stages.map((s) => (s.id === "approve" ? { ...s, state: "reused", reason: "passed in run #7" } : s)),
+        });
+      }
+      return structuredClone(first);
+    };
+    await click("[data-action=rerun-failed]");
+    expect(fake.calls.filter((c) => c.method === "pipeline.run.rerun").at(-1)).toMatchObject({ input: { run_id: first.run.run_id, only_failed: true }, meta: { project_id: id } });
+    expect(router.currentRoute.value.params.number).toBe("8");
+    expect(text("[data-rerun-of]")).toBe("Re-run of the failed stages of run #7");
+    await click("[data-action=view-list]");
+    expect(text("[data-stage=approve]")).toContain("Reused");
+    expect(text("[data-stage=approve] [data-stage-reason]")).toBe("passed in run #7");
+    // Re-run all from the first run.
+    await router.push(`/projects/${id}/runs/7`);
+    await settled();
+    await click("[data-action=rerun-all]");
+    expect(fake.calls.filter((c) => c.method === "pipeline.run.rerun").at(-1)!.input).toMatchObject({ only_failed: false });
+  });
+
+  it("offers Re-run all only when nothing failed", async () => {
+    detail.run = { ...detail.run, state: "succeeded", rerun_of: null, message: null };
+    detail.stages = detail.stages.map((s) => ({ ...s, state: "succeeded", reason: null }));
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs/7`);
+    expect($("[data-action=rerun-failed]")).toBeNull();
+    expect($("[data-action=rerun-all]")).not.toBeNull();
   });
 
   it("says when the run doesn't exist", async () => {
