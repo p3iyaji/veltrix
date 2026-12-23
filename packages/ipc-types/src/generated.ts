@@ -191,11 +191,16 @@ export type KnownErrorCode =
   | "RUNTIME_NOT_FOUND"
   | "RUNTIME_PROFILE_REFUSED"
   | "RUNTIME_SERVICE_UNHEALTHY"
+  | "SERVER_KEY_EXISTS"
+  | "SERVER_KEY_MISSING"
   | "SERVER_NOT_FOUND"
+  | "SERVER_NO_LOGIN_USER"
   | "SSH_AUTH_FAILED"
   | "SSH_HOSTKEY_CHANGED"
   | "SSH_HOSTKEY_MISMATCH"
   | "SSH_HOSTKEY_UNKNOWN"
+  | "SSH_KEY_PASSPHRASE"
+  | "SSH_KEY_REFUSED"
   | "SSH_PERMISSION_DENIED"
   | "SSH_UNREACHABLE"
   | "STATE_INTERRUPTED"
@@ -3759,6 +3764,102 @@ export interface ServerHostkeyTrustResult {
     superseded_at: string | null;
     current: boolean;
   };
+}
+/**
+ * server.key.generate: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerKeyGenerateInput".
+ */
+export interface ServerKeyGenerateInput {
+  server_id: string;
+  replace?: boolean;
+}
+/**
+ * server.key.generate: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerKeyGenerateResult".
+ */
+export interface ServerKeyGenerateResult {
+  key: {
+    credential_id: string;
+    public_key: string;
+    fingerprint: string;
+    key_type: string;
+  };
+}
+/**
+ * server.key.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerKeyGetInput".
+ */
+export interface ServerKeyGetInput {
+  server_id: string;
+}
+/**
+ * server.key.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerKeyGetResult".
+ */
+export interface ServerKeyGetResult {
+  key: {
+    credential_id: string;
+    public_key: string;
+    fingerprint: string;
+    key_type: string;
+  } | null;
+  login_user: string | null;
+}
+/**
+ * server.key.import: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerKeyImportInput".
+ */
+export interface ServerKeyImportInput {
+  server_id: string;
+  private_key: string;
+  passphrase?: string;
+  replace?: boolean;
+}
+/**
+ * server.key.import: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerKeyImportResult".
+ */
+export interface ServerKeyImportResult {
+  key: {
+    credential_id: string;
+    public_key: string;
+    fingerprint: string;
+    key_type: string;
+  };
+}
+/**
+ * server.key.install: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerKeyInstallInput".
+ */
+export interface ServerKeyInstallInput {
+  server_id: string;
+  password: string;
+}
+/**
+ * server.key.install: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerKeyInstallResult".
+ */
+export interface ServerKeyInstallResult {
+  installed: boolean;
+  already_present: boolean;
+  verified: boolean;
+  user: string;
 }
 /**
  * App settings in the global scope (Engine Spec §4.12; E09-05, E09-06). settings.get returns every key, with its default when it was never set.

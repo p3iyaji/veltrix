@@ -46,6 +46,7 @@ pub mod secretscan;
 pub mod secure_fs;
 pub mod selection;
 pub mod serve;
+pub mod serverkeys;
 pub mod settings;
 pub mod ssh;
 pub mod state;

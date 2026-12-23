@@ -1039,6 +1039,82 @@ impl EngineOps {
         Ok(json!({ "key": key.json() }))
     }
 
+    /// The open vault, or why it can't be used.
+    fn vault(&self) -> Result<&crate::vault::Vault, RpcError> {
+        match self.vault.as_deref() {
+            Some(VaultState::Ready(v)) => Ok(v),
+            Some(VaultState::Unavailable(e)) => {
+                Err(RpcError::veltrix(e.code(), e.to_string(), json!({})))
+            }
+            None => Err(RpcError::veltrix(
+                "VAULT_NOT_OPENED",
+                "the vault isn't open",
+                json!({}),
+            )),
+        }
+    }
+
+    fn operation_id(call: &Call, fallback: [u8; 16]) -> [u8; 16] {
+        call.meta
+            .operation_id
+            .as_deref()
+            .and_then(crate::ipc::secret::parse_uuid)
+            .unwrap_or(fallback)
+    }
+
+    /// `server.key.get` (E25-03): the server's key, public part only, if it has one.
+    async fn server_key_get(&self, call: &Call) -> Result<Value, RpcError> {
+        let server = self.server_of(call).await?;
+        let key = crate::serverkeys::current(self.database()?, server.id).await?;
+        Ok(
+            json!({ "key": key.as_ref().map(crate::serverkeys::Stored::json), "login_user": server.admin_user }),
+        )
+    }
+
+    /// `server.key.generate` (`text: None`) and `server.key.import` (the core passes the file
+    /// the user picked): stores the server's key in the vault.
+    async fn server_key_new(&self, call: &Call, text: Option<String>) -> Result<Value, RpcError> {
+        use secrecy::SecretString;
+        let db = self.database()?;
+        let vault = self.vault()?;
+        let server = self.server_of(call).await?;
+        let replace = call.input.get("replace").and_then(Value::as_bool) == Some(true);
+        let (key, action) = match text {
+            None => (crate::serverkeys::generate()?, "server.key.generate"),
+            Some(text) => {
+                let passphrase = call
+                    .input
+                    .get("passphrase")
+                    .and_then(Value::as_str)
+                    .filter(|p| !p.is_empty())
+                    .map(|p| SecretString::from(p.to_owned()));
+                (
+                    crate::serverkeys::parse(&text, passphrase.as_ref())?,
+                    "server.key.import",
+                )
+            }
+        };
+        let op = Self::operation_id(call, server.id);
+        let stored =
+            crate::serverkeys::store(db, vault, &server, &key, action, replace, op).await?;
+        Ok(json!({ "key": stored.json() }))
+    }
+
+    /// `server.key.install {server_id, password}` (E25-03): installs the server's key for its
+    /// login user with a one-time password, then proves the key works.
+    async fn server_key_install(&self, call: &Call) -> Result<Value, RpcError> {
+        use secrecy::SecretString;
+        let server = self.server_of(call).await?;
+        let password = call
+            .input
+            .get("password")
+            .and_then(Value::as_str)
+            .filter(|p| !p.is_empty())
+            .map(|p| SecretString::from(p.to_owned()))
+            .ok_or_else(|| invalid_params("password is required"))?;
+        crate::serverkeys::install(self.database()?, self.vault()?, &server, password).await
+    }
+
     /// `server.hostkey.list`: the server's keys, newest first.
     async fn hostkey_list(&self, call: &Call) -> Result<Value, RpcError> {
         let server = self.server_of(call).await?;
@@ -3064,6 +3140,18 @@ impl EngineOps {
             "server.hostkey.probe" => self.hostkey_probe(call).await,
             "server.hostkey.trust" => self.hostkey_trust(call).await,
             "server.hostkey.list" => self.hostkey_list(call).await,
+            "server.key.get" => self.server_key_get(call).await,
+            "server.key.generate" => self.server_key_new(call, None).await,
+            "server.key.import" => {
+                let text = call
+                    .input
+                    .get("private_key")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| invalid_params("private_key is required"))?
+                    .to_owned();
+                self.server_key_new(call, Some(text)).await
+            }
+            "server.key.install" => self.server_key_install(call).await,
             "trigger.status" => self.trigger_status(call, false).await,
             "trigger.check" => self.trigger_status(call, true).await,
             "pipeline.validate" => self.pipeline_validate(call).await,
@@ -3364,6 +3452,99 @@ mod tests {
     async fn approve(ops: &EngineOps, method: &str, id: &str) -> Result<Value, RpcError> {
         ops.handle(&session(), &req(method, json!({ "challenge_id": id })))
             .await
+    }
+
+    /// Server keys through the operations (E25-03): none, generated, imported (as the core
+    /// passes it), refused, replaced only when asked.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn server_keys_through_the_operations() {
+        let t = crate::test_support::TempDir::new("ops-serverkeys");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        let keys = crate::vault::FileKeyStore::new(t.path().join("test-vault.key"));
+        let vault = Arc::new(VaultState::Ready(
+            crate::vault::Vault::open(t.path(), &keys).unwrap(),
+        ));
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l)
+            .with_database(Arc::clone(&db))
+            .with_vault(vault);
+        db.write(|tx| {
+            tx.execute(
+                "INSERT INTO servers (id, label, host, admin_user, created_at) VALUES (?1, 'web-1', '203.0.113.10', 'ubuntu', 't')",
+                [[1u8; 16].as_slice()],
+            )
+            .map(drop)
+        })
+        .await
+        .unwrap();
+        let id = crate::ipc::secret::uuid_string(&[1; 16]);
+        let run = |method: &str, input: Value| {
+            let c = req(method, input);
+            let ops = &ops;
+            async move { ops.handle(&session(), &c).await }
+        };
+        let valid = |name: &str, v: &Value| {
+            let errors = crate::validate::validate_ipc(name, v);
+            assert!(errors.is_empty(), "{name}: {errors:?}");
+        };
+        let r = run("server.key.get", json!({ "server_id": id }))
+            .await
+            .unwrap();
+        valid("ServerKeyGetResult", &r);
+        assert_eq!(
+            (r["key"].clone(), r["login_user"].as_str()),
+            (Value::Null, Some("ubuntu"))
+        );
+        let r = run("server.key.generate", json!({ "server_id": id }))
+            .await
+            .unwrap();
+        valid("ServerKeyGenerateResult", &r);
+        assert_eq!(r["key"]["key_type"], "Ed25519");
+        let first = r["key"]["fingerprint"].clone();
+        assert_eq!(
+            run("server.key.get", json!({ "server_id": id }))
+                .await
+                .unwrap()["key"]["fingerprint"],
+            first
+        );
+        // As the core passes a picked file: an existing key needs replace.
+        let key = crate::serverkeys::generate().unwrap();
+        let text = key
+            .to_openssh(russh::keys::ssh_key::LineEnding::LF)
+            .unwrap()
+            .to_string();
+        let e = run(
+            "server.key.import",
+            json!({ "server_id": id, "private_key": text }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(e.data["code"], "SERVER_KEY_EXISTS");
+        let r = run(
+            "server.key.import",
+            json!({ "server_id": id, "private_key": text, "replace": true }),
+        )
+        .await
+        .unwrap();
+        valid("ServerKeyImportResult", &r);
+        assert_ne!(r["key"]["fingerprint"], first);
+        assert!(!r.to_string().contains("PRIVATE KEY"));
+        let e = run(
+            "server.key.import",
+            json!({ "server_id": id, "private_key": "not a key", "replace": true }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(e.data["code"], "SSH_KEY_REFUSED");
+        // Installing needs the password field.
+        let e = run(
+            "server.key.install",
+            json!({ "server_id": id, "password": "" }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(e.data["code"], "PROTOCOL_INVALID_PARAMS");
     }
 
     /// Host keys (E25-02): probed without credentials, trusted through the native dialog,

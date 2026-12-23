@@ -4858,8 +4858,14 @@ pub enum KnownErrorCode {
     RuntimeProfileRefused,
     #[serde(rename = "RUNTIME_SERVICE_UNHEALTHY")]
     RuntimeServiceUnhealthy,
+    #[serde(rename = "SERVER_KEY_EXISTS")]
+    ServerKeyExists,
+    #[serde(rename = "SERVER_KEY_MISSING")]
+    ServerKeyMissing,
     #[serde(rename = "SERVER_NOT_FOUND")]
     ServerNotFound,
+    #[serde(rename = "SERVER_NO_LOGIN_USER")]
+    ServerNoLoginUser,
     #[serde(rename = "SSH_AUTH_FAILED")]
     SshAuthFailed,
     #[serde(rename = "SSH_HOSTKEY_CHANGED")]
@@ -4868,6 +4874,10 @@ pub enum KnownErrorCode {
     SshHostkeyMismatch,
     #[serde(rename = "SSH_HOSTKEY_UNKNOWN")]
     SshHostkeyUnknown,
+    #[serde(rename = "SSH_KEY_PASSPHRASE")]
+    SshKeyPassphrase,
+    #[serde(rename = "SSH_KEY_REFUSED")]
+    SshKeyRefused,
     #[serde(rename = "SSH_PERMISSION_DENIED")]
     SshPermissionDenied,
     #[serde(rename = "SSH_UNREACHABLE")]
@@ -5026,11 +5036,16 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::RuntimeNotFound => f.write_str("RUNTIME_NOT_FOUND"),
             Self::RuntimeProfileRefused => f.write_str("RUNTIME_PROFILE_REFUSED"),
             Self::RuntimeServiceUnhealthy => f.write_str("RUNTIME_SERVICE_UNHEALTHY"),
+            Self::ServerKeyExists => f.write_str("SERVER_KEY_EXISTS"),
+            Self::ServerKeyMissing => f.write_str("SERVER_KEY_MISSING"),
             Self::ServerNotFound => f.write_str("SERVER_NOT_FOUND"),
+            Self::ServerNoLoginUser => f.write_str("SERVER_NO_LOGIN_USER"),
             Self::SshAuthFailed => f.write_str("SSH_AUTH_FAILED"),
             Self::SshHostkeyChanged => f.write_str("SSH_HOSTKEY_CHANGED"),
             Self::SshHostkeyMismatch => f.write_str("SSH_HOSTKEY_MISMATCH"),
             Self::SshHostkeyUnknown => f.write_str("SSH_HOSTKEY_UNKNOWN"),
+            Self::SshKeyPassphrase => f.write_str("SSH_KEY_PASSPHRASE"),
+            Self::SshKeyRefused => f.write_str("SSH_KEY_REFUSED"),
             Self::SshPermissionDenied => f.write_str("SSH_PERMISSION_DENIED"),
             Self::SshUnreachable => f.write_str("SSH_UNREACHABLE"),
             Self::StateInterrupted => f.write_str("STATE_INTERRUPTED"),
@@ -5169,11 +5184,16 @@ impl ::std::str::FromStr for KnownErrorCode {
             "RUNTIME_NOT_FOUND" => Ok(Self::RuntimeNotFound),
             "RUNTIME_PROFILE_REFUSED" => Ok(Self::RuntimeProfileRefused),
             "RUNTIME_SERVICE_UNHEALTHY" => Ok(Self::RuntimeServiceUnhealthy),
+            "SERVER_KEY_EXISTS" => Ok(Self::ServerKeyExists),
+            "SERVER_KEY_MISSING" => Ok(Self::ServerKeyMissing),
             "SERVER_NOT_FOUND" => Ok(Self::ServerNotFound),
+            "SERVER_NO_LOGIN_USER" => Ok(Self::ServerNoLoginUser),
             "SSH_AUTH_FAILED" => Ok(Self::SshAuthFailed),
             "SSH_HOSTKEY_CHANGED" => Ok(Self::SshHostkeyChanged),
             "SSH_HOSTKEY_MISMATCH" => Ok(Self::SshHostkeyMismatch),
             "SSH_HOSTKEY_UNKNOWN" => Ok(Self::SshHostkeyUnknown),
+            "SSH_KEY_PASSPHRASE" => Ok(Self::SshKeyPassphrase),
+            "SSH_KEY_REFUSED" => Ok(Self::SshKeyRefused),
             "SSH_PERMISSION_DENIED" => Ok(Self::SshPermissionDenied),
             "SSH_UNREACHABLE" => Ok(Self::SshUnreachable),
             "STATE_INTERRUPTED" => Ok(Self::StateInterrupted),
@@ -11041,6 +11061,456 @@ pub struct ServerHostkeyTrustResultKey {
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub superseded_at: ::std::option::Option<::std::string::String>,
     pub trusted_at: ::std::string::String,
+}
+#[doc = "server.key.generate: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyGenerateInput {
+    #[serde(default)]
+    pub replace: bool,
+    pub server_id: ServerKeyGenerateInputServerId,
+}
+#[doc = "`ServerKeyGenerateInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServerKeyGenerateInputServerId(::std::string::String);
+impl ::std::ops::Deref for ServerKeyGenerateInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServerKeyGenerateInputServerId> for ::std::string::String {
+    fn from(value: ServerKeyGenerateInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServerKeyGenerateInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerKeyGenerateInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerKeyGenerateInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServerKeyGenerateInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "server.key.generate: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyGenerateResult {
+    pub key: ServerKeyGenerateResultKey,
+}
+#[doc = "`ServerKeyGenerateResultKey`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyGenerateResultKey {
+    pub credential_id: ::std::string::String,
+    pub fingerprint: ::std::string::String,
+    pub key_type: ::std::string::String,
+    pub public_key: ::std::string::String,
+}
+#[doc = "server.key.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyGetInput {
+    pub server_id: ServerKeyGetInputServerId,
+}
+#[doc = "`ServerKeyGetInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServerKeyGetInputServerId(::std::string::String);
+impl ::std::ops::Deref for ServerKeyGetInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServerKeyGetInputServerId> for ::std::string::String {
+    fn from(value: ServerKeyGetInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServerKeyGetInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerKeyGetInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerKeyGetInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServerKeyGetInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "server.key.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyGetResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub key: ::std::option::Option<ServerKeyGetResultKey>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub login_user: ::std::option::Option<::std::string::String>,
+}
+#[doc = "`ServerKeyGetResultKey`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyGetResultKey {
+    pub credential_id: ::std::string::String,
+    pub fingerprint: ::std::string::String,
+    pub key_type: ::std::string::String,
+    pub public_key: ::std::string::String,
+}
+#[doc = "server.key.import: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyImportInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub passphrase: ::std::option::Option<ServerKeyImportInputPassphrase>,
+    pub private_key: ServerKeyImportInputPrivateKey,
+    #[serde(default)]
+    pub replace: bool,
+    pub server_id: ServerKeyImportInputServerId,
+}
+#[doc = "`ServerKeyImportInputPassphrase`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServerKeyImportInputPassphrase(::std::string::String);
+impl ::std::ops::Deref for ServerKeyImportInputPassphrase {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServerKeyImportInputPassphrase> for ::std::string::String {
+    fn from(value: ServerKeyImportInputPassphrase) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServerKeyImportInputPassphrase {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerKeyImportInputPassphrase {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerKeyImportInputPassphrase {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServerKeyImportInputPassphrase {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ServerKeyImportInputPrivateKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServerKeyImportInputPrivateKey(::std::string::String);
+impl ::std::ops::Deref for ServerKeyImportInputPrivateKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServerKeyImportInputPrivateKey> for ::std::string::String {
+    fn from(value: ServerKeyImportInputPrivateKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServerKeyImportInputPrivateKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerKeyImportInputPrivateKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 65536usize {
+            return Err("longer than 65536 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerKeyImportInputPrivateKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServerKeyImportInputPrivateKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ServerKeyImportInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServerKeyImportInputServerId(::std::string::String);
+impl ::std::ops::Deref for ServerKeyImportInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServerKeyImportInputServerId> for ::std::string::String {
+    fn from(value: ServerKeyImportInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServerKeyImportInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerKeyImportInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerKeyImportInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServerKeyImportInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "server.key.import: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyImportResult {
+    pub key: ServerKeyImportResultKey,
+}
+#[doc = "`ServerKeyImportResultKey`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyImportResultKey {
+    pub credential_id: ::std::string::String,
+    pub fingerprint: ::std::string::String,
+    pub key_type: ::std::string::String,
+    pub public_key: ::std::string::String,
+}
+#[doc = "server.key.install: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyInstallInput {
+    pub password: ServerKeyInstallInputPassword,
+    pub server_id: ServerKeyInstallInputServerId,
+}
+#[doc = "`ServerKeyInstallInputPassword`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServerKeyInstallInputPassword(::std::string::String);
+impl ::std::ops::Deref for ServerKeyInstallInputPassword {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServerKeyInstallInputPassword> for ::std::string::String {
+    fn from(value: ServerKeyInstallInputPassword) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServerKeyInstallInputPassword {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerKeyInstallInputPassword {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerKeyInstallInputPassword {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServerKeyInstallInputPassword {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ServerKeyInstallInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServerKeyInstallInputServerId(::std::string::String);
+impl ::std::ops::Deref for ServerKeyInstallInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServerKeyInstallInputServerId> for ::std::string::String {
+    fn from(value: ServerKeyInstallInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServerKeyInstallInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerKeyInstallInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerKeyInstallInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServerKeyInstallInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "server.key.install: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyInstallResult {
+    pub already_present: bool,
+    pub installed: bool,
+    pub user: ::std::string::String,
+    pub verified: bool,
 }
 #[doc = "App settings in the global scope (Engine Spec §4.12; E09-05, E09-06). settings.get returns every key, with its default when it was never set."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
