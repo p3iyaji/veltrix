@@ -1472,7 +1472,7 @@
       "defaultsHelp": "Used by every stage that doesn't set its own.",
       "triggers": {
         "title": "Triggers",
-        "help": "What starts a run besides starting it by hand. Git hooks start runs once their hooks are installed; new commits on a branch and schedules start runs from a later version.",
+        "help": "What starts a run besides starting it by hand. New commits on a branch are checked while VELTRIX runs, and Git hooks start runs once their hooks are installed; schedules start runs from a later version.",
         "types": {
           "manual": "By hand",
           "git_poll": "New commits on a branch",
@@ -1555,6 +1555,17 @@
       "remove": "Remove hooks",
       "installed": "Git hooks installed",
       "removed": "Git hooks removed"
+    },
+    "poll": {
+      "title": "Checking for new commits",
+      "notYet": "VELTRIX checks the pipeline in your last commit, so this trigger starts working once it's saved and committed. The first commit it sees is only noted; later ones start runs.",
+      "lastChecked": "Last checked",
+      "never": "Not yet",
+      "nextCheck": "Next check",
+      "failed": "The last check failed ({count} in a row), so checks are further apart for now: {error}",
+      "checkNow": "Check now",
+      "checking": "Checking…",
+      "checkFailed": "Couldn't check for new commits"
     }
   },
   "runs": {

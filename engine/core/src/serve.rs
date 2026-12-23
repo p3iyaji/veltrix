@@ -429,10 +429,14 @@ async fn serve(
             }
         })
     };
+    // Remote-branch polling (§13, E23-03): due triggers checked every 15 s until shutdown.
+    let poller = crate::pipeline::poll::Poller::new(Arc::clone(&pipelines));
+    let polling = poller.spawn();
     let mut ops = EngineOps::new(Arc::clone(&lifecycle))
         .with_database(Arc::clone(&database))
         .with_jobs(jobs)
         .with_pipelines(Arc::clone(&pipelines))
+        .with_poller(poller)
         .with_vault(vault)
         .with_git(git)
         .with_runtime(runtime)
@@ -521,6 +525,7 @@ async fn serve(
     audit_check.abort();
     pruning.abort();
     git_detection.abort();
+    polling.abort();
     runtime_detection.abort();
     batching.abort();
     let _ = std::fs::remove_file(started.paths.info_file());

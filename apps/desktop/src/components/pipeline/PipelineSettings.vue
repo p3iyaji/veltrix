@@ -4,13 +4,15 @@
 // (image, time limit, resources), Triggers (manual, Git polling, Git hooks, schedules) and
 // Secrets (the declarations, with whether each has a value in the vault: names only, from
 // secret.list). Each change is one undo step and the draft is checked as for stages. A Git hook
-// trigger shows its hooks with Install / Remove (E23-02); polling and schedules fire from later
-// E23 stories; secret values are set with E27-02.
+// trigger shows its hooks with Install / Remove (E23-02), a polling trigger its last and next
+// check with Check now (E23-03); schedules fire from a later E23 story; secret values are set
+// with E27-02.
 import type { PipelineValidateResult, SecretListResult } from "@veltrix/ipc-types";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import GitHooks from "./GitHooks.vue";
+import PollStatus from "./PollStatus.vue";
 import FieldProblems from "./fields/FieldProblems.vue";
 import ListField from "./fields/ListField.vue";
 import SelectField from "./fields/SelectField.vue";
@@ -321,6 +323,12 @@ function stored(name: string | undefined) {
             monospace
             :problems="at(`/triggers/${i}/remote`)"
             @change="(v) => setTrigger(i, 'remote', v)"
+          />
+          <PollStatus
+            v-if="projectId && strings(tr.branches).length"
+            :project-id="projectId"
+            :remote="typeof tr.remote === 'string' ? tr.remote : undefined"
+            :branches="strings(tr.branches)"
           />
         </template>
         <template v-if="tr.type === 'git_hook'">
