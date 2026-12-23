@@ -450,6 +450,14 @@ impl StateMachines {
         Self { database, bus }
     }
 
+    /// Publishes `kind` with `data` on `topic`, when there's an event bus (approvals, which have
+    /// no topic of their own, announce changes on `engine`; E24-02).
+    pub fn publish(&self, topic: &str, kind: &str, data: serde_json::Value) {
+        if let Some(bus) = &self.bus {
+            bus.publish(topic, kind, data);
+        }
+    }
+
     /// Records a new entity's first state. `insert` creates its row, with `state = initial`,
     /// in the same transaction.
     pub async fn create<F>(

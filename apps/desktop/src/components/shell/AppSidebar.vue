@@ -1,16 +1,18 @@
 <script setup lang="ts">
-// The global destinations (UX §4). Collapsible to icons; the choice is remembered. Recent and
-// pinned projects, and the Approvals badge, arrive with projects (E07) and approvals (E29).
+// The global destinations (UX §4). Collapsible to icons; the choice is remembered. Approvals
+// shows how many decisions are waiting (E24-02). Recent and pinned projects arrive with E07.
 import { Activity, FolderKanban, House, PanelLeftClose, PanelLeftOpen, Server, Settings, ShieldCheck } from "@lucide/vue";
 import { storeToRefs } from "pinia";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DESTINATIONS } from "@/router";
+import { useApprovalsStore } from "@/stores/approvals";
 import { useShellStore } from "@/stores/shell";
 
 const icons = { home: House, projects: FolderKanban, servers: Server, approvals: ShieldCheck, activity: Activity, settings: Settings };
 const { sidebarCollapsed: collapsed } = storeToRefs(useShellStore());
+const { count: waiting } = storeToRefs(useApprovalsStore());
 const { t } = useI18n();
 const top = DESTINATIONS.filter((d) => d.name !== "settings");
 const bottom = DESTINATIONS.filter((d) => d.name === "settings");
@@ -55,6 +57,15 @@ const bottom = DESTINATIONS.filter((d) => d.name === "settings");
                   aria-hidden="true"
                 />
                 <span :class="{ 'sr-only': collapsed }">{{ d.title }}</span>
+                <span
+                  v-if="d.name === 'approvals' && waiting"
+                  :class="collapsed ? 'absolute ml-3 -mt-4 min-w-4 px-1 text-[10px]' : 'ml-auto px-1.5 text-xs'"
+                  class="rounded-full bg-warning-bg font-medium text-warning tabular-nums"
+                  data-approvals-badge
+                >
+                  <span aria-hidden="true">{{ waiting }}</span>
+                  <span class="sr-only">{{ t("approvals.badge", { count: waiting }) }}</span>
+                </span>
               </a>
             </RouterLink>
           </TooltipTrigger>

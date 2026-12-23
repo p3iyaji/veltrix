@@ -1712,5 +1712,36 @@
     "showInLog": "Show in log",
     "showInLogOf": "Show {name} in the log",
     "fixed": "{count, plural, one {# fixed since the last run} other {# fixed since the last run}}"
+  },
+  "approvals": {
+    "badge": "{count, plural, one {# decision waiting} other {# decisions waiting}}",
+    "intro": "Decisions waiting for you across your projects, oldest first.",
+    "empty": "Nothing is waiting for your approval.",
+    "listLabel": "{count, plural, one {# decision waiting} other {# decisions waiting}}",
+    "waiting": "waiting since {ago}",
+    "expires": "expires {when}",
+    "hide": "Hide",
+    "gate": {
+      "title": "Approve “{stage}” in run #{number}"
+    },
+    "review": {
+      "title": "Review the pipeline configuration",
+      "button": "Review",
+      "holds": "{count, plural, one {Holds run {runs} until it's reviewed.} other {Holds runs {runs} until it's reviewed.}}"
+    },
+    "bound": {
+      "project": "Project",
+      "run": "Run",
+      "stage": "Stage",
+      "commit": "Commit"
+    },
+    "forbidden": "This stage can't be approved by the person who started the run, and nobody else can approve yet. It can still be rejected.",
+    "approve": "Approve…",
+    "reject": "Reject",
+    "rejectConfirm": "Reject “{stage}”? The stages after it won't run.",
+    "approved": "Approved “{stage}” in {project}.",
+    "rejected": "Rejected “{stage}” in {project}.",
+    "declined": "Not approved: the confirmation was declined.",
+    "failed": "Couldn't record the decision"
   }
 }

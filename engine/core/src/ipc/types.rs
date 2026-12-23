@@ -65,6 +65,109 @@ impl<'de> ::serde::Deserialize<'de> for ApprovalConfirmResultConfirmationToken {
             })
     }
 }
+#[doc = "approval.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalListInput {}
+#[doc = "approval.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalListResult {
+    pub count: u64,
+    pub items: ::std::vec::Vec<ApprovalListResultItemsItem>,
+}
+#[doc = "`ApprovalListResultItemsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalListResultItemsItem {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub approval_id: ::std::option::Option<::std::string::String>,
+    pub commit: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub config_hash: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub instructions: ::std::option::Option<::std::string::String>,
+    pub kind: ApprovalListResultItemsItemKind,
+    pub project_id: ::std::string::String,
+    pub project_name: ::std::string::String,
+    #[serde(
+        rename = "ref",
+        deserialize_with = "::std::option::Option::deserialize"
+    )]
+    pub ref_: ::std::option::Option<::std::string::String>,
+    pub requested_at: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub run_id: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub run_number: ::std::option::Option<i64>,
+    pub runs: ::std::vec::Vec<ApprovalListResultItemsItemRunsItem>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub self_approval: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub stage_id: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub stage_name: ::std::option::Option<::std::string::String>,
+}
+#[doc = "`ApprovalListResultItemsItemKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ApprovalListResultItemsItemKind {
+    #[serde(rename = "pipeline_gate")]
+    PipelineGate,
+    #[serde(rename = "config_review")]
+    ConfigReview,
+}
+impl ::std::fmt::Display for ApprovalListResultItemsItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::PipelineGate => f.write_str("pipeline_gate"),
+            Self::ConfigReview => f.write_str("config_review"),
+        }
+    }
+}
+impl ::std::str::FromStr for ApprovalListResultItemsItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pipeline_gate" => Ok(Self::PipelineGate),
+            "config_review" => Ok(Self::ConfigReview),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ApprovalListResultItemsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ApprovalListResultItemsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ApprovalListResultItemsItemRunsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalListResultItemsItemRunsItem {
+    pub number: i64,
+    pub run_id: ::std::string::String,
+}
 #[doc = "approval.reject: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2843,7 +2946,7 @@ pub struct Event {
     pub seq: ::std::num::NonZeroU64,
     pub topic: Topic,
     pub ts: Timestamp,
-    #[doc = "state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On the engine topic also schedule_missed (data: project_id, pipeline_name, cron, missed, caught_up) when a schedule's moments passed while VELTRIX or the computer was off (E23-04). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01)."]
+    #[doc = "state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On the engine topic also approval (data: approval_id, subject_type, state) when an approval is requested, decided or ends (E24-02). On the engine topic also schedule_missed (data: project_id, pipeline_name, cron, missed, caught_up) when a schedule's moments passed while VELTRIX or the computer was off (E23-04). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01)."]
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
 }

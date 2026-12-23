@@ -270,7 +270,7 @@ const WAITING: &str = "SELECT a.id, pj.id, r.id, r.number, pj.stage_id, r.commit
    JOIN jobs j ON j.id = pj.id
    JOIN projects p ON p.id = r.project_id
   WHERE a.subject_type = 'pipeline_gate' AND a.state = 'pending'
-    AND j.state = 'waiting_approval' AND r.project_id = ?1";
+    AND j.state = 'waiting_approval'";
 
 fn waiting_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Waiting> {
     let id = |v: Vec<u8>| <[u8; 16]>::try_from(v).unwrap_or([0; 16]);
@@ -306,7 +306,9 @@ pub async fn list(shared: &Shared, project: [u8; 16]) -> Result<Value, RpcError>
     let rows: Vec<Waiting> = shared
         .database
         .read(move |c| {
-            let mut q = c.prepare(&format!("{WAITING} ORDER BY a.requested_at"))?;
+            let mut q = c.prepare(&format!(
+                "{WAITING} AND r.project_id = ?1 ORDER BY a.requested_at"
+            ))?;
             q.query_map([project.as_slice()], waiting_row)?
                 .collect::<rusqlite::Result<Vec<_>>>()
         })
@@ -335,6 +337,151 @@ pub async fn list(shared: &Shared, project: [u8; 16]) -> Result<Value, RpcError>
     Ok(json!({ "gates": gates }))
 }
 
+/// A run held for a configuration review: project, its name, configuration hash, run, number,
+/// created, commit and ref.
+type HeldRun = (
+    Vec<u8>,
+    String,
+    String,
+    Vec<u8>,
+    i64,
+    String,
+    String,
+    Option<String>,
+);
+
+/// `approval.list` (UX S-22; E24-02, owner decisions 2026-12-23): everything waiting for a
+/// decision, across projects, oldest first. Each item is a waiting gate (`pipeline_gate`) or a
+/// project's configuration review that runs are held for (`config_review`, one per project and
+/// configuration hash, with the runs it holds).
+pub async fn queue(shared: &Shared) -> Result<Value, RpcError> {
+    let gates: Vec<(Waiting, Vec<u8>)> = shared
+        .database
+        .read(|c| {
+            let mut q = c.prepare(&format!(
+                "{} ORDER BY a.requested_at",
+                WAITING.replacen("SELECT a.id,", "SELECT r.project_id, a.id,", 1)
+            ))?;
+            q.query_map([], |r| {
+                let project: Vec<u8> = r.get(0)?;
+                // The rest is a `Waiting` row, one column along.
+                let id = |v: Vec<u8>| <[u8; 16]>::try_from(v).unwrap_or([0; 16]);
+                Ok((
+                    Waiting {
+                        approval: id(r.get(1)?),
+                        gate_job: id(r.get(2)?),
+                        run_id: id(r.get(3)?),
+                        number: r.get(4)?,
+                        stage_id: r.get(5)?,
+                        commit: r.get(6)?,
+                        ref_name: r.get(7)?,
+                        requested_at: r.get(8)?,
+                        expires_at: r.get(9)?,
+                        project_name: r.get(10)?,
+                    },
+                    project,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .map_err(db_error)?;
+    let mut items: Vec<Value> = gates
+        .into_iter()
+        .map(|(w, project)| {
+            let stage = stage_of(shared, &w.run_id, &w.stage_id);
+            json!({
+                "kind": "pipeline_gate",
+                "project_id": <[u8; 16]>::try_from(project).map(|p| uuid_string(&p)).unwrap_or_default(),
+                "project_name": w.project_name,
+                "requested_at": w.requested_at,
+                "expires_at": w.expires_at,
+                "approval_id": uuid_string(&w.approval),
+                "run_id": uuid_string(&w.run_id),
+                "run_number": w.number,
+                "stage_id": w.stage_id,
+                "stage_name": stage["name"].as_str().unwrap_or(&w.stage_id),
+                "instructions": stage["approval"]["instructions"],
+                "self_approval": stage["approval"]["self_approval"].as_str().unwrap_or("allowed_when_solo"),
+                "commit": w.commit,
+                "ref": w.ref_name,
+                "config_hash": null,
+                "runs": [],
+            })
+        })
+        .collect();
+    // Runs held for a configuration review (E13-06): one item per project and configuration.
+    let held: Vec<HeldRun> = shared
+        .database
+        .read(|c| {
+            let mut q = c.prepare(
+                "SELECT r.project_id, p.name, r.config_hash, r.id, r.number, r.created_at, r.commit_sha, r.ref_name
+                   FROM pipeline_runs r
+                   JOIN projects p ON p.id = r.project_id
+                  WHERE r.state = 'waiting_approval'
+                    AND (SELECT reason FROM state_transitions
+                          WHERE entity_type = 'pipeline_run' AND entity_id = r.id
+                          ORDER BY at DESC, rowid DESC LIMIT 1) = 'config_review'
+                  ORDER BY r.created_at",
+            )?;
+            q.query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .map_err(db_error)?;
+    let mut reviews: Vec<Value> = Vec::new();
+    for (project, name, hash, run, number, created, commit, reference) in held {
+        let project = <[u8; 16]>::try_from(project)
+            .map(|p| uuid_string(&p))
+            .unwrap_or_default();
+        let run = <[u8; 16]>::try_from(run)
+            .map(|r| uuid_string(&r))
+            .unwrap_or_default();
+        let entry = json!({ "run_id": run, "number": number });
+        if let Some(item) = reviews
+            .iter_mut()
+            .find(|i| i["project_id"] == project.as_str() && i["config_hash"] == hash.as_str())
+        {
+            if let Some(runs) = item["runs"].as_array_mut() {
+                runs.push(entry);
+            }
+            continue;
+        }
+        reviews.push(json!({
+            "kind": "config_review",
+            "project_id": project,
+            "project_name": name,
+            "requested_at": created,
+            "expires_at": null,
+            "approval_id": null,
+            "run_id": null,
+            "run_number": null,
+            "stage_id": null,
+            "stage_name": null,
+            "instructions": null,
+            "self_approval": null,
+            "commit": commit,
+            "ref": reference,
+            "config_hash": hash,
+            "runs": [entry],
+        }));
+    }
+    items.extend(reviews);
+    items.sort_by(|a, b| a["requested_at"].as_str().cmp(&b["requested_at"].as_str()));
+    Ok(json!({ "count": items.len(), "items": items }))
+}
+
 /// The waiting gate of `stage_id` in `run_id` (in `project`), or `PIPELINE_GATE_NOT_WAITING`.
 async fn find(
     shared: &Shared,
@@ -346,7 +493,9 @@ async fn find(
     let row: Option<Waiting> = shared
         .database
         .read(move |c| {
-            let mut q = c.prepare(&format!("{WAITING} AND r.id = ?2 AND pj.stage_id = ?3"))?;
+            let mut q = c.prepare(&format!(
+                "{WAITING} AND r.project_id = ?1 AND r.id = ?2 AND pj.stage_id = ?3"
+            ))?;
             let mut rows = q.query_map(
                 rusqlite::params![project.as_slice(), run_id.as_slice(), sid],
                 waiting_row,

@@ -17,6 +17,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "ApprovalConfirmInput",
     },
     Operation {
+        method: "approval.list",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "ApprovalListInput",
+    },
+    Operation {
         method: "approval.reject",
         since: "1.0",
         class: OperationClass::HighRisk,

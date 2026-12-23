@@ -20,6 +20,8 @@
 //! - [`expire_overdue`] expires pending approvals past their expiry; [`spawn_sweep`] runs it at
 //!   start and every minute, so nothing waits on a request nobody can answer any more.
 //! - An approved approval doesn't expire: its bindings guard it (owner decision).
+//! - Each change is announced as an `approval` event on the `engine` topic (`{approval_id,
+//!   subject_type, state}`), so the Approvals badge and queue stay current (E24-02).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -33,6 +35,30 @@ use crate::state::{Entity, StateError, StateMachines};
 
 /// How often [`spawn_sweep`] expires overdue requests.
 pub const SWEEP_EVERY: Duration = Duration::from_secs(60);
+
+/// Announces that approval `id` (of `subject_type`) is now `state`.
+fn announce(machines: &StateMachines, id: [u8; 16], subject_type: &str, state: &str) {
+    machines.publish(
+        "engine",
+        "approval",
+        json!({
+            "approval_id": crate::ipc::secret::uuid_string(&id),
+            "subject_type": subject_type,
+            "state": state,
+        }),
+    );
+}
+
+/// [`announce`], reading the approval's subject type.
+async fn announce_any(machines: &StateMachines, db: &Database, id: [u8; 16], state: &str) {
+    let kind = get(db, id)
+        .await
+        .ok()
+        .flatten()
+        .map(|a| a.subject_type)
+        .unwrap_or_default();
+    announce(machines, id, &kind, state);
+}
 
 /// The canonical SHA-256 of `bindings`, hex.
 pub fn binding_hash(bindings: &Value) -> String {
@@ -246,6 +272,7 @@ pub async fn request(
         .map_err(|e| RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({})))?;
     let hash = binding_hash(&n.bindings);
     let requested_at = now();
+    let subject_type = n.subject_type;
     machines
         .create(Entity::Approval, id, "pending", n.correlation_id, move |tx| {
             tx.execute(
@@ -265,6 +292,7 @@ pub async fn request(
         })
         .await
         .map_err(state_error)?;
+    announce(machines, id, subject_type, "pending");
     Ok(id)
 }
 
@@ -324,6 +352,7 @@ pub async fn decide(
         })
         .await
         .map_err(state_error)?;
+    announce(machines, id, &a.subject_type, to);
     get(db, id).await?.ok_or(ApprovalError::NotFound)
 }
 
@@ -399,6 +428,7 @@ pub async fn consume(
         )
         .await
         .map_err(state_error)?;
+    announce(machines, id, &a.subject_type, "consumed");
     Ok(())
 }
 
@@ -437,7 +467,10 @@ pub async fn invalidate(
         )
         .await;
     match r {
-        Ok(_) => Ok(true),
+        Ok(t) => {
+            announce_any(machines, db, id, &t.to).await;
+            Ok(true)
+        }
         Err(StateError::Invalid { .. }) => Ok(false),
         Err(e) => Err(state_error(e)),
     }
@@ -471,7 +504,10 @@ pub async fn expire(
         )
         .await;
     match r {
-        Ok(_) => Ok(true),
+        Ok(t) => {
+            announce_any(machines, db, id, &t.to).await;
+            Ok(true)
+        }
         Err(StateError::Invalid { .. }) => Ok(false),
         Err(e) => Err(state_error(e)),
     }

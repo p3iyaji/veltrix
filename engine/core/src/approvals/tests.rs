@@ -222,3 +222,36 @@ async fn rejected_withdrawn_and_expired() {
     assert_eq!(get(&db, later).await.unwrap().unwrap().state, "expired");
     assert_eq!(get(&db, approved).await.unwrap().unwrap().state, "approved");
 }
+
+#[tokio::test]
+async fn every_change_is_announced_on_the_engine_topic() {
+    let t = TempDir::new("approvals-events");
+    let db = Arc::new(Database::open(t.path()).unwrap());
+    let bus = crate::events::EventBus::new("test-epoch".into());
+    let m = StateMachines::new(Arc::clone(&db), Some(Arc::clone(&bus)));
+    let mut events = bus.connect("queue");
+    bus.subscribe("queue", &[("engine".to_owned(), None)])
+        .unwrap();
+    let id = request(&m, &db, new(11, None)).await.unwrap();
+    decide(&m, &db, id, decision(true)).await.unwrap();
+    consume(&m, &db, id, &new(11, None).bindings, [9; 16])
+        .await
+        .unwrap();
+    let other = request(&m, &db, new(12, None)).await.unwrap();
+    invalidate(&m, &db, other, "withdrawn", [9; 16])
+        .await
+        .unwrap();
+    let mut seen = Vec::new();
+    for _ in 0..5 {
+        let e = tokio::time::timeout(Duration::from_secs(5), events.next())
+            .await
+            .unwrap();
+        assert_eq!(e.kind, "approval");
+        assert_eq!(e.data["subject_type"], "deployment");
+        seen.push(e.data["state"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(
+        seen,
+        ["pending", "approved", "consumed", "pending", "invalidated"]
+    );
+}

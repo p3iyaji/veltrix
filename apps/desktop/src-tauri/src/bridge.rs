@@ -3,9 +3,9 @@
 //! The webview calls `engine_call(method, input, meta)`. The core forwards it over its own
 //! engine connection as the `desktop` client, with two exceptions:
 //!
-//! - **`approval.*` and `engine.hello` are never forwarded.** Only the core answers
-//!   confirmations, so a compromised page can start a production deployment but never approve
-//!   one. `meta.confirmation_token` from the page is dropped. Nor are `events.*`: the page
+//! - **`approval.*` (except the read-only `approval.list`, E24-02) and `engine.hello` are never
+//!   forwarded.** Only the core answers confirmations, so a compromised page can start a
+//!   production deployment but never approve one. `meta.confirmation_token` from the page is dropped. Nor are `events.*`: the page
 //!   subscribes through [`crate::events`], whose connection reads events.
 //! - **`CONFIRM_REQUIRED` is handled here.** The core shows the engine's summary in a native
 //!   dialog (a sheet on the focused main window), asks for device authentication for
@@ -213,7 +213,9 @@ pub struct Bridge<E, C> {
 fn reserved(method: &str) -> bool {
     // `events.*` would subscribe the call connection, which doesn't read events: the page
     // subscribes through `events_subscribe` ([`crate::events`]).
-    method.starts_with("approval.")
+    // `approval.confirm` / `approval.reject` answer native confirmations, so only the core
+    // calls them; `approval.list` (the queue, E24-02) only reads.
+    (method.starts_with("approval.") && method != "approval.list")
         || method.starts_with("events.")
         || method == veltrix_core::ipc::handshake::HELLO
         || method == "audit.export"
@@ -607,6 +609,9 @@ mod tests {
             assert_eq!(error_code(&e), "PROTOCOL_UNKNOWN_METHOD", "{m}");
         }
         assert!(engine.methods().is_empty(), "nothing reached the engine");
+        // The queue only reads, so it goes through (E24-02).
+        b.call("approval.list", None, json!({})).await.unwrap();
+        assert_eq!(engine.methods(), ["approval.list"]);
 
         // A token the page made up is dropped, so the engine asks for confirmation.
         let (b, engine, responder) = bridge(Decision::Declined("dialog"));

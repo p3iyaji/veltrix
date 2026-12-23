@@ -46,7 +46,9 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
             ? () => import("./views/ActivityView.vue")
             : d.name === "projects"
               ? () => import("./views/ProjectsView.vue")
-              : PlaceholderView,
+              : d.name === "approvals"
+                ? () => import("./views/ApprovalsView.vue")
+                : PlaceholderView,
       meta: {
         get title() {
           return d.title;
