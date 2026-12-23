@@ -271,6 +271,8 @@ async fn serve(
         install.clone(),
         Some(Arc::clone(&bus)),
     );
+    // Change plans' sudo passwords: in memory, shared by changeplan.apply and its runner.
+    let plan_passwords: Arc<crate::plans::Passwords> = Arc::default();
     // Jobs (§6, E06-01). Job kinds register their runners in their own stories.
     let runners: Vec<Arc<dyn crate::jobs::JobRunner>> = vec![
         Arc::new(crate::runtime::check::CheckRunner {
@@ -278,6 +280,13 @@ async fn serve(
             database: Arc::clone(&database),
             data: started.paths.data.clone(),
             install: install.clone(),
+        }),
+        // Change plans (E26-02).
+        Arc::new(crate::plans::ApplyRunner {
+            database: Arc::clone(&database),
+            vault: Arc::clone(&vault),
+            machines: pipelines.machines().clone(),
+            passwords: Arc::clone(&plan_passwords),
         }),
         // Server inspection (E26-01).
         Arc::new(crate::inspect::InspectRunner {
@@ -445,6 +454,7 @@ async fn serve(
         .with_jobs(jobs)
         .with_pipelines(Arc::clone(&pipelines))
         .with_poller(poller)
+        .with_plan_passwords(plan_passwords)
         .with_vault(vault)
         .with_git(git)
         .with_runtime(runtime)

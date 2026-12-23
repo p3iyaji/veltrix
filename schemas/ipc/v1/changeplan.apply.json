@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/changeplan.apply.json",
+  "title": "changeplan.apply",
+  "description": "Applies an approved plan as a changeplan.apply job (E26-02): the server is inspected again (a changed inspection hash invalidates the plan, CHANGE_PLAN_INVALIDATED), the approval is used once, then each step is verified (skipped if satisfied), run and verified again; outcomes are recorded and the first failure stops the plan, with nothing undone automatically. sudo_password, for privileged steps when sudo asks for one, is kept in memory for this job only, masked, never stored. Never retried automatically. Audited.",
+  "since": "1.0",
+  "class": "remote-change",
+  "job": true,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "sudo_password": {
+          "type": "string",
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "plan_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The result of an operation that starts a job (Engine Spec §4.5): its ID (the request's operation_id), state, and the event topic to follow.",
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "common.json#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "state",
+        "stream"
+      ]
+    }
+  }
+}

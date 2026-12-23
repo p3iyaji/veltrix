@@ -247,6 +247,16 @@ pub const ACTIONS: &[Action] = &[
         verify: None,
     },
     Action {
+        name: "fs.exists",
+        class: Class::Read,
+        sudo: Sudo::Allowed,
+        params: &[PATH],
+        command: Command::Argv(&[Part::Lit("test"), Part::Lit("-e"), Part::Param("path")]),
+        stdin: false,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
         name: "fs.read_file",
         class: Class::Read,
         sudo: Sudo::Allowed,

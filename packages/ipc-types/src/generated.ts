@@ -22,20 +22,6 @@ export type Timestamp = string;
  */
 export type Hash32 = string;
 /**
- * Who is connecting; decides the allow-list (Engine Spec §4.3).
- *
- * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "ClientKind".
- */
-export type ClientKind = "desktop" | "git-credential" | "trigger";
-/**
- * A check's status, as readiness's; not run is never passed (Catalogue Spec §15).
- *
- * This interface was referenced by `IpcV1`'s JSON-Schema
- * via the `definition` "CompatStatus".
- */
-export type CompatStatus = "passed" | "failed" | "warning" | "not_run" | "unknown";
-/**
  * Job state (Engine Spec §7.2).
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -53,6 +39,20 @@ export type JobState =
   | "cancelled"
   | "skipped"
   | "interrupted";
+/**
+ * Who is connecting; decides the allow-list (Engine Spec §4.3).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ClientKind".
+ */
+export type ClientKind = "desktop" | "git-credential" | "trigger";
+/**
+ * A check's status, as readiness's; not run is never passed (Catalogue Spec §15).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "CompatStatus".
+ */
+export type CompatStatus = "passed" | "failed" | "warning" | "not_run" | "unknown";
 /**
  * major.minor, e.g. "1.0".
  *
@@ -96,6 +96,11 @@ export type KnownErrorCode =
   | "CATALOGUE_ROLLBACK"
   | "CATALOGUE_TOO_NEW"
   | "CATALOGUE_UNTRUSTED"
+  | "CHANGE_PLAN_INVALIDATED"
+  | "CHANGE_PLAN_NOT_APPROVED"
+  | "CHANGE_PLAN_NOT_FOUND"
+  | "CHANGE_PLAN_NOT_PROPOSED"
+  | "CHANGE_PLAN_TEMPLATE_UNKNOWN"
   | "COMPAT_NOT_CONFIGURED"
   | "COMPAT_NO_CATALOGUE"
   | "COMPAT_REPORT_NOT_FOUND"
@@ -200,6 +205,7 @@ export type KnownErrorCode =
   | "SERVER_KEY_MISSING"
   | "SERVER_LABEL_TAKEN"
   | "SERVER_NOT_FOUND"
+  | "SERVER_NOT_INSPECTED"
   | "SERVER_NO_LOGIN_USER"
   | "SSH_AUTH_FAILED"
   | "SSH_HOSTKEY_CHANGED"
@@ -489,6 +495,247 @@ export interface CatalogueGetResult {
      */
     source: "baseline" | "download";
   };
+}
+/**
+ * changeplan.apply: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanApplyInput".
+ */
+export interface ChangeplanApplyInput {
+  plan_id: string;
+  sudo_password?: string;
+}
+/**
+ * changeplan.apply: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanApplyResult".
+ */
+export interface ChangeplanApplyResult {
+  job_id: Uuid;
+  state: JobState;
+  stream: string;
+}
+/**
+ * changeplan.approve: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanApproveInput".
+ */
+export interface ChangeplanApproveInput {
+  plan_id: string;
+}
+/**
+ * changeplan.approve: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanApproveResult".
+ */
+export interface ChangeplanApproveResult {
+  plan_id: string;
+  server_id: string;
+  template: string;
+  purpose: string;
+  based_on_inspection_hash: string;
+  plan_hash: string;
+  state: "draft" | "proposed" | "approved" | "applying" | "applied" | "failed" | "rejected" | "expired" | "invalidated";
+  approval: {
+    approval_id: string;
+    state: string;
+    expires_at: string | null;
+  } | null;
+  steps: {
+    step_id: string;
+    seq: number;
+    key: string;
+    description: string;
+    action: string;
+    params: {};
+    commands_preview: string[];
+    privileged: boolean;
+    risk: "low" | "medium" | "high";
+    reverse: string | null;
+    outcome: ("already_satisfied" | "succeeded" | "failed" | "reversed") | null;
+    detail: {} | null;
+  }[];
+}
+/**
+ * changeplan.create: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanCreateInput".
+ */
+export interface ChangeplanCreateInput {
+  server_id: string;
+  template: string;
+  params?: {};
+}
+/**
+ * changeplan.create: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanCreateResult".
+ */
+export interface ChangeplanCreateResult {
+  plan_id: string;
+  server_id: string;
+  template: string;
+  purpose: string;
+  based_on_inspection_hash: string;
+  plan_hash: string;
+  state: "draft" | "proposed" | "approved" | "applying" | "applied" | "failed" | "rejected" | "expired" | "invalidated";
+  approval: {
+    approval_id: string;
+    state: string;
+    expires_at: string | null;
+  } | null;
+  steps: {
+    step_id: string;
+    seq: number;
+    key: string;
+    description: string;
+    action: string;
+    params: {};
+    commands_preview: string[];
+    privileged: boolean;
+    risk: "low" | "medium" | "high";
+    reverse: string | null;
+    outcome: ("already_satisfied" | "succeeded" | "failed" | "reversed") | null;
+    detail: {} | null;
+  }[];
+}
+/**
+ * changeplan.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanGetInput".
+ */
+export interface ChangeplanGetInput {
+  plan_id: string;
+}
+/**
+ * changeplan.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanGetResult".
+ */
+export interface ChangeplanGetResult {
+  plan_id: string;
+  server_id: string;
+  template: string;
+  purpose: string;
+  based_on_inspection_hash: string;
+  plan_hash: string;
+  state: "draft" | "proposed" | "approved" | "applying" | "applied" | "failed" | "rejected" | "expired" | "invalidated";
+  approval: {
+    approval_id: string;
+    state: string;
+    expires_at: string | null;
+  } | null;
+  steps: {
+    step_id: string;
+    seq: number;
+    key: string;
+    description: string;
+    action: string;
+    params: {};
+    commands_preview: string[];
+    privileged: boolean;
+    risk: "low" | "medium" | "high";
+    reverse: string | null;
+    outcome: ("already_satisfied" | "succeeded" | "failed" | "reversed") | null;
+    detail: {} | null;
+  }[];
+}
+/**
+ * changeplan.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanListInput".
+ */
+export interface ChangeplanListInput {
+  server_id: string;
+}
+/**
+ * changeplan.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanListResult".
+ */
+export interface ChangeplanListResult {
+  plans: {
+    plan_id: string;
+    server_id: string;
+    template: string;
+    purpose: string;
+    based_on_inspection_hash: string;
+    plan_hash: string;
+    state:
+      "draft" | "proposed" | "approved" | "applying" | "applied" | "failed" | "rejected" | "expired" | "invalidated";
+    approval: {
+      approval_id: string;
+      state: string;
+      expires_at: string | null;
+    } | null;
+    steps: {
+      step_id: string;
+      seq: number;
+      key: string;
+      description: string;
+      action: string;
+      params: {};
+      commands_preview: string[];
+      privileged: boolean;
+      risk: "low" | "medium" | "high";
+      reverse: string | null;
+      outcome: ("already_satisfied" | "succeeded" | "failed" | "reversed") | null;
+      detail: {} | null;
+    }[];
+  }[];
+}
+/**
+ * changeplan.reject: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanRejectInput".
+ */
+export interface ChangeplanRejectInput {
+  plan_id: string;
+}
+/**
+ * changeplan.reject: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanRejectResult".
+ */
+export interface ChangeplanRejectResult {
+  plan_id: string;
+  server_id: string;
+  template: string;
+  purpose: string;
+  based_on_inspection_hash: string;
+  plan_hash: string;
+  state: "draft" | "proposed" | "approved" | "applying" | "applied" | "failed" | "rejected" | "expired" | "invalidated";
+  approval: {
+    approval_id: string;
+    state: string;
+    expires_at: string | null;
+  } | null;
+  steps: {
+    step_id: string;
+    seq: number;
+    key: string;
+    description: string;
+    action: string;
+    params: {};
+    commands_preview: string[];
+    privileged: boolean;
+    risk: "low" | "medium" | "high";
+    reverse: string | null;
+    outcome: ("already_satisfied" | "succeeded" | "failed" | "reversed") | null;
+    detail: {} | null;
+  }[];
 }
 /**
  * One compatibility check (Catalogue Spec §15): L1-001…013, a known issue L1-1xx, or a Level 2 step L2-*.

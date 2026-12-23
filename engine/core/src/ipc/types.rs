@@ -549,6 +549,1666 @@ impl ::std::convert::TryFrom<::std::string::String> for CatalogueGetResultHeadSo
         value.parse()
     }
 }
+#[doc = "changeplan.apply: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanApplyInput {
+    pub plan_id: ChangeplanApplyInputPlanId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sudo_password: ::std::option::Option<ChangeplanApplyInputSudoPassword>,
+}
+#[doc = "`ChangeplanApplyInputPlanId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChangeplanApplyInputPlanId(::std::string::String);
+impl ::std::ops::Deref for ChangeplanApplyInputPlanId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChangeplanApplyInputPlanId> for ::std::string::String {
+    fn from(value: ChangeplanApplyInputPlanId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChangeplanApplyInputPlanId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanApplyInputPlanId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanApplyInputPlanId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChangeplanApplyInputPlanId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ChangeplanApplyInputSudoPassword`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChangeplanApplyInputSudoPassword(::std::string::String);
+impl ::std::ops::Deref for ChangeplanApplyInputSudoPassword {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChangeplanApplyInputSudoPassword> for ::std::string::String {
+    fn from(value: ChangeplanApplyInputSudoPassword) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChangeplanApplyInputSudoPassword {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanApplyInputSudoPassword {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanApplyInputSudoPassword {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChangeplanApplyInputSudoPassword {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "changeplan.apply: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanApplyResult {
+    pub job_id: Uuid,
+    pub state: JobState,
+    pub stream: ::std::string::String,
+}
+#[doc = "changeplan.approve: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanApproveInput {
+    pub plan_id: ChangeplanApproveInputPlanId,
+}
+#[doc = "`ChangeplanApproveInputPlanId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChangeplanApproveInputPlanId(::std::string::String);
+impl ::std::ops::Deref for ChangeplanApproveInputPlanId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChangeplanApproveInputPlanId> for ::std::string::String {
+    fn from(value: ChangeplanApproveInputPlanId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChangeplanApproveInputPlanId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanApproveInputPlanId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanApproveInputPlanId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChangeplanApproveInputPlanId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "changeplan.approve: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanApproveResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub approval: ::std::option::Option<ChangeplanApproveResultApproval>,
+    pub based_on_inspection_hash: ::std::string::String,
+    pub plan_hash: ::std::string::String,
+    pub plan_id: ::std::string::String,
+    pub purpose: ::std::string::String,
+    pub server_id: ::std::string::String,
+    pub state: ChangeplanApproveResultState,
+    pub steps: ::std::vec::Vec<ChangeplanApproveResultStepsItem>,
+    pub template: ::std::string::String,
+}
+#[doc = "`ChangeplanApproveResultApproval`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanApproveResultApproval {
+    pub approval_id: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    pub state: ::std::string::String,
+}
+#[doc = "`ChangeplanApproveResultState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanApproveResultState {
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "proposed")]
+    Proposed,
+    #[serde(rename = "approved")]
+    Approved,
+    #[serde(rename = "applying")]
+    Applying,
+    #[serde(rename = "applied")]
+    Applied,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "rejected")]
+    Rejected,
+    #[serde(rename = "expired")]
+    Expired,
+    #[serde(rename = "invalidated")]
+    Invalidated,
+}
+impl ::std::fmt::Display for ChangeplanApproveResultState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Draft => f.write_str("draft"),
+            Self::Proposed => f.write_str("proposed"),
+            Self::Approved => f.write_str("approved"),
+            Self::Applying => f.write_str("applying"),
+            Self::Applied => f.write_str("applied"),
+            Self::Failed => f.write_str("failed"),
+            Self::Rejected => f.write_str("rejected"),
+            Self::Expired => f.write_str("expired"),
+            Self::Invalidated => f.write_str("invalidated"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanApproveResultState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "draft" => Ok(Self::Draft),
+            "proposed" => Ok(Self::Proposed),
+            "approved" => Ok(Self::Approved),
+            "applying" => Ok(Self::Applying),
+            "applied" => Ok(Self::Applied),
+            "failed" => Ok(Self::Failed),
+            "rejected" => Ok(Self::Rejected),
+            "expired" => Ok(Self::Expired),
+            "invalidated" => Ok(Self::Invalidated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanApproveResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanApproveResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChangeplanApproveResultStepsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanApproveResultStepsItem {
+    pub action: ::std::string::String,
+    pub commands_preview: ::std::vec::Vec<::std::string::String>,
+    pub description: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub detail:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub key: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub outcome: ::std::option::Option<ChangeplanApproveResultStepsItemOutcome>,
+    pub params: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub privileged: bool,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reverse: ::std::option::Option<::std::string::String>,
+    pub risk: ChangeplanApproveResultStepsItemRisk,
+    pub seq: i64,
+    pub step_id: ::std::string::String,
+}
+#[doc = "`ChangeplanApproveResultStepsItemOutcome`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanApproveResultStepsItemOutcome {
+    #[serde(rename = "already_satisfied")]
+    AlreadySatisfied,
+    #[serde(rename = "succeeded")]
+    Succeeded,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "reversed")]
+    Reversed,
+}
+impl ::std::fmt::Display for ChangeplanApproveResultStepsItemOutcome {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::AlreadySatisfied => f.write_str("already_satisfied"),
+            Self::Succeeded => f.write_str("succeeded"),
+            Self::Failed => f.write_str("failed"),
+            Self::Reversed => f.write_str("reversed"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanApproveResultStepsItemOutcome {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "already_satisfied" => Ok(Self::AlreadySatisfied),
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            "reversed" => Ok(Self::Reversed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanApproveResultStepsItemOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanApproveResultStepsItemOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChangeplanApproveResultStepsItemRisk`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanApproveResultStepsItemRisk {
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+}
+impl ::std::fmt::Display for ChangeplanApproveResultStepsItemRisk {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Low => f.write_str("low"),
+            Self::Medium => f.write_str("medium"),
+            Self::High => f.write_str("high"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanApproveResultStepsItemRisk {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanApproveResultStepsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanApproveResultStepsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "changeplan.create: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanCreateInput {
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub params: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub server_id: ChangeplanCreateInputServerId,
+    pub template: ChangeplanCreateInputTemplate,
+}
+#[doc = "`ChangeplanCreateInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChangeplanCreateInputServerId(::std::string::String);
+impl ::std::ops::Deref for ChangeplanCreateInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChangeplanCreateInputServerId> for ::std::string::String {
+    fn from(value: ChangeplanCreateInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChangeplanCreateInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanCreateInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanCreateInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChangeplanCreateInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ChangeplanCreateInputTemplate`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChangeplanCreateInputTemplate(::std::string::String);
+impl ::std::ops::Deref for ChangeplanCreateInputTemplate {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChangeplanCreateInputTemplate> for ::std::string::String {
+    fn from(value: ChangeplanCreateInputTemplate) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChangeplanCreateInputTemplate {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanCreateInputTemplate {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 63usize {
+            return Err("longer than 63 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanCreateInputTemplate {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChangeplanCreateInputTemplate {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "changeplan.create: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanCreateResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub approval: ::std::option::Option<ChangeplanCreateResultApproval>,
+    pub based_on_inspection_hash: ::std::string::String,
+    pub plan_hash: ::std::string::String,
+    pub plan_id: ::std::string::String,
+    pub purpose: ::std::string::String,
+    pub server_id: ::std::string::String,
+    pub state: ChangeplanCreateResultState,
+    pub steps: ::std::vec::Vec<ChangeplanCreateResultStepsItem>,
+    pub template: ::std::string::String,
+}
+#[doc = "`ChangeplanCreateResultApproval`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanCreateResultApproval {
+    pub approval_id: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    pub state: ::std::string::String,
+}
+#[doc = "`ChangeplanCreateResultState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanCreateResultState {
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "proposed")]
+    Proposed,
+    #[serde(rename = "approved")]
+    Approved,
+    #[serde(rename = "applying")]
+    Applying,
+    #[serde(rename = "applied")]
+    Applied,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "rejected")]
+    Rejected,
+    #[serde(rename = "expired")]
+    Expired,
+    #[serde(rename = "invalidated")]
+    Invalidated,
+}
+impl ::std::fmt::Display for ChangeplanCreateResultState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Draft => f.write_str("draft"),
+            Self::Proposed => f.write_str("proposed"),
+            Self::Approved => f.write_str("approved"),
+            Self::Applying => f.write_str("applying"),
+            Self::Applied => f.write_str("applied"),
+            Self::Failed => f.write_str("failed"),
+            Self::Rejected => f.write_str("rejected"),
+            Self::Expired => f.write_str("expired"),
+            Self::Invalidated => f.write_str("invalidated"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanCreateResultState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "draft" => Ok(Self::Draft),
+            "proposed" => Ok(Self::Proposed),
+            "approved" => Ok(Self::Approved),
+            "applying" => Ok(Self::Applying),
+            "applied" => Ok(Self::Applied),
+            "failed" => Ok(Self::Failed),
+            "rejected" => Ok(Self::Rejected),
+            "expired" => Ok(Self::Expired),
+            "invalidated" => Ok(Self::Invalidated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanCreateResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanCreateResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChangeplanCreateResultStepsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanCreateResultStepsItem {
+    pub action: ::std::string::String,
+    pub commands_preview: ::std::vec::Vec<::std::string::String>,
+    pub description: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub detail:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub key: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub outcome: ::std::option::Option<ChangeplanCreateResultStepsItemOutcome>,
+    pub params: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub privileged: bool,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reverse: ::std::option::Option<::std::string::String>,
+    pub risk: ChangeplanCreateResultStepsItemRisk,
+    pub seq: i64,
+    pub step_id: ::std::string::String,
+}
+#[doc = "`ChangeplanCreateResultStepsItemOutcome`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanCreateResultStepsItemOutcome {
+    #[serde(rename = "already_satisfied")]
+    AlreadySatisfied,
+    #[serde(rename = "succeeded")]
+    Succeeded,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "reversed")]
+    Reversed,
+}
+impl ::std::fmt::Display for ChangeplanCreateResultStepsItemOutcome {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::AlreadySatisfied => f.write_str("already_satisfied"),
+            Self::Succeeded => f.write_str("succeeded"),
+            Self::Failed => f.write_str("failed"),
+            Self::Reversed => f.write_str("reversed"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanCreateResultStepsItemOutcome {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "already_satisfied" => Ok(Self::AlreadySatisfied),
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            "reversed" => Ok(Self::Reversed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanCreateResultStepsItemOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanCreateResultStepsItemOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChangeplanCreateResultStepsItemRisk`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanCreateResultStepsItemRisk {
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+}
+impl ::std::fmt::Display for ChangeplanCreateResultStepsItemRisk {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Low => f.write_str("low"),
+            Self::Medium => f.write_str("medium"),
+            Self::High => f.write_str("high"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanCreateResultStepsItemRisk {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanCreateResultStepsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanCreateResultStepsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "changeplan.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanGetInput {
+    pub plan_id: ChangeplanGetInputPlanId,
+}
+#[doc = "`ChangeplanGetInputPlanId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChangeplanGetInputPlanId(::std::string::String);
+impl ::std::ops::Deref for ChangeplanGetInputPlanId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChangeplanGetInputPlanId> for ::std::string::String {
+    fn from(value: ChangeplanGetInputPlanId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChangeplanGetInputPlanId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanGetInputPlanId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanGetInputPlanId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChangeplanGetInputPlanId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "changeplan.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanGetResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub approval: ::std::option::Option<ChangeplanGetResultApproval>,
+    pub based_on_inspection_hash: ::std::string::String,
+    pub plan_hash: ::std::string::String,
+    pub plan_id: ::std::string::String,
+    pub purpose: ::std::string::String,
+    pub server_id: ::std::string::String,
+    pub state: ChangeplanGetResultState,
+    pub steps: ::std::vec::Vec<ChangeplanGetResultStepsItem>,
+    pub template: ::std::string::String,
+}
+#[doc = "`ChangeplanGetResultApproval`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanGetResultApproval {
+    pub approval_id: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    pub state: ::std::string::String,
+}
+#[doc = "`ChangeplanGetResultState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanGetResultState {
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "proposed")]
+    Proposed,
+    #[serde(rename = "approved")]
+    Approved,
+    #[serde(rename = "applying")]
+    Applying,
+    #[serde(rename = "applied")]
+    Applied,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "rejected")]
+    Rejected,
+    #[serde(rename = "expired")]
+    Expired,
+    #[serde(rename = "invalidated")]
+    Invalidated,
+}
+impl ::std::fmt::Display for ChangeplanGetResultState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Draft => f.write_str("draft"),
+            Self::Proposed => f.write_str("proposed"),
+            Self::Approved => f.write_str("approved"),
+            Self::Applying => f.write_str("applying"),
+            Self::Applied => f.write_str("applied"),
+            Self::Failed => f.write_str("failed"),
+            Self::Rejected => f.write_str("rejected"),
+            Self::Expired => f.write_str("expired"),
+            Self::Invalidated => f.write_str("invalidated"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanGetResultState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "draft" => Ok(Self::Draft),
+            "proposed" => Ok(Self::Proposed),
+            "approved" => Ok(Self::Approved),
+            "applying" => Ok(Self::Applying),
+            "applied" => Ok(Self::Applied),
+            "failed" => Ok(Self::Failed),
+            "rejected" => Ok(Self::Rejected),
+            "expired" => Ok(Self::Expired),
+            "invalidated" => Ok(Self::Invalidated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanGetResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanGetResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChangeplanGetResultStepsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanGetResultStepsItem {
+    pub action: ::std::string::String,
+    pub commands_preview: ::std::vec::Vec<::std::string::String>,
+    pub description: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub detail:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub key: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub outcome: ::std::option::Option<ChangeplanGetResultStepsItemOutcome>,
+    pub params: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub privileged: bool,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reverse: ::std::option::Option<::std::string::String>,
+    pub risk: ChangeplanGetResultStepsItemRisk,
+    pub seq: i64,
+    pub step_id: ::std::string::String,
+}
+#[doc = "`ChangeplanGetResultStepsItemOutcome`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanGetResultStepsItemOutcome {
+    #[serde(rename = "already_satisfied")]
+    AlreadySatisfied,
+    #[serde(rename = "succeeded")]
+    Succeeded,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "reversed")]
+    Reversed,
+}
+impl ::std::fmt::Display for ChangeplanGetResultStepsItemOutcome {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::AlreadySatisfied => f.write_str("already_satisfied"),
+            Self::Succeeded => f.write_str("succeeded"),
+            Self::Failed => f.write_str("failed"),
+            Self::Reversed => f.write_str("reversed"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanGetResultStepsItemOutcome {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "already_satisfied" => Ok(Self::AlreadySatisfied),
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            "reversed" => Ok(Self::Reversed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanGetResultStepsItemOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanGetResultStepsItemOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChangeplanGetResultStepsItemRisk`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanGetResultStepsItemRisk {
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+}
+impl ::std::fmt::Display for ChangeplanGetResultStepsItemRisk {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Low => f.write_str("low"),
+            Self::Medium => f.write_str("medium"),
+            Self::High => f.write_str("high"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanGetResultStepsItemRisk {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanGetResultStepsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanGetResultStepsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "changeplan.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanListInput {
+    pub server_id: ChangeplanListInputServerId,
+}
+#[doc = "`ChangeplanListInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChangeplanListInputServerId(::std::string::String);
+impl ::std::ops::Deref for ChangeplanListInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChangeplanListInputServerId> for ::std::string::String {
+    fn from(value: ChangeplanListInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChangeplanListInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanListInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanListInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChangeplanListInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "changeplan.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanListResult {
+    pub plans: ::std::vec::Vec<ChangeplanListResultPlansItem>,
+}
+#[doc = "`ChangeplanListResultPlansItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanListResultPlansItem {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub approval: ::std::option::Option<ChangeplanListResultPlansItemApproval>,
+    pub based_on_inspection_hash: ::std::string::String,
+    pub plan_hash: ::std::string::String,
+    pub plan_id: ::std::string::String,
+    pub purpose: ::std::string::String,
+    pub server_id: ::std::string::String,
+    pub state: ChangeplanListResultPlansItemState,
+    pub steps: ::std::vec::Vec<ChangeplanListResultPlansItemStepsItem>,
+    pub template: ::std::string::String,
+}
+#[doc = "`ChangeplanListResultPlansItemApproval`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanListResultPlansItemApproval {
+    pub approval_id: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    pub state: ::std::string::String,
+}
+#[doc = "`ChangeplanListResultPlansItemState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanListResultPlansItemState {
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "proposed")]
+    Proposed,
+    #[serde(rename = "approved")]
+    Approved,
+    #[serde(rename = "applying")]
+    Applying,
+    #[serde(rename = "applied")]
+    Applied,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "rejected")]
+    Rejected,
+    #[serde(rename = "expired")]
+    Expired,
+    #[serde(rename = "invalidated")]
+    Invalidated,
+}
+impl ::std::fmt::Display for ChangeplanListResultPlansItemState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Draft => f.write_str("draft"),
+            Self::Proposed => f.write_str("proposed"),
+            Self::Approved => f.write_str("approved"),
+            Self::Applying => f.write_str("applying"),
+            Self::Applied => f.write_str("applied"),
+            Self::Failed => f.write_str("failed"),
+            Self::Rejected => f.write_str("rejected"),
+            Self::Expired => f.write_str("expired"),
+            Self::Invalidated => f.write_str("invalidated"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanListResultPlansItemState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "draft" => Ok(Self::Draft),
+            "proposed" => Ok(Self::Proposed),
+            "approved" => Ok(Self::Approved),
+            "applying" => Ok(Self::Applying),
+            "applied" => Ok(Self::Applied),
+            "failed" => Ok(Self::Failed),
+            "rejected" => Ok(Self::Rejected),
+            "expired" => Ok(Self::Expired),
+            "invalidated" => Ok(Self::Invalidated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanListResultPlansItemState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanListResultPlansItemState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChangeplanListResultPlansItemStepsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanListResultPlansItemStepsItem {
+    pub action: ::std::string::String,
+    pub commands_preview: ::std::vec::Vec<::std::string::String>,
+    pub description: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub detail:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub key: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub outcome: ::std::option::Option<ChangeplanListResultPlansItemStepsItemOutcome>,
+    pub params: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub privileged: bool,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reverse: ::std::option::Option<::std::string::String>,
+    pub risk: ChangeplanListResultPlansItemStepsItemRisk,
+    pub seq: i64,
+    pub step_id: ::std::string::String,
+}
+#[doc = "`ChangeplanListResultPlansItemStepsItemOutcome`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanListResultPlansItemStepsItemOutcome {
+    #[serde(rename = "already_satisfied")]
+    AlreadySatisfied,
+    #[serde(rename = "succeeded")]
+    Succeeded,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "reversed")]
+    Reversed,
+}
+impl ::std::fmt::Display for ChangeplanListResultPlansItemStepsItemOutcome {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::AlreadySatisfied => f.write_str("already_satisfied"),
+            Self::Succeeded => f.write_str("succeeded"),
+            Self::Failed => f.write_str("failed"),
+            Self::Reversed => f.write_str("reversed"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanListResultPlansItemStepsItemOutcome {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "already_satisfied" => Ok(Self::AlreadySatisfied),
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            "reversed" => Ok(Self::Reversed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanListResultPlansItemStepsItemOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for ChangeplanListResultPlansItemStepsItemOutcome
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChangeplanListResultPlansItemStepsItemRisk`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanListResultPlansItemStepsItemRisk {
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+}
+impl ::std::fmt::Display for ChangeplanListResultPlansItemStepsItemRisk {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Low => f.write_str("low"),
+            Self::Medium => f.write_str("medium"),
+            Self::High => f.write_str("high"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanListResultPlansItemStepsItemRisk {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanListResultPlansItemStepsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanListResultPlansItemStepsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "changeplan.reject: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanRejectInput {
+    pub plan_id: ChangeplanRejectInputPlanId,
+}
+#[doc = "`ChangeplanRejectInputPlanId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChangeplanRejectInputPlanId(::std::string::String);
+impl ::std::ops::Deref for ChangeplanRejectInputPlanId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChangeplanRejectInputPlanId> for ::std::string::String {
+    fn from(value: ChangeplanRejectInputPlanId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChangeplanRejectInputPlanId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanRejectInputPlanId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanRejectInputPlanId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChangeplanRejectInputPlanId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "changeplan.reject: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanRejectResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub approval: ::std::option::Option<ChangeplanRejectResultApproval>,
+    pub based_on_inspection_hash: ::std::string::String,
+    pub plan_hash: ::std::string::String,
+    pub plan_id: ::std::string::String,
+    pub purpose: ::std::string::String,
+    pub server_id: ::std::string::String,
+    pub state: ChangeplanRejectResultState,
+    pub steps: ::std::vec::Vec<ChangeplanRejectResultStepsItem>,
+    pub template: ::std::string::String,
+}
+#[doc = "`ChangeplanRejectResultApproval`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanRejectResultApproval {
+    pub approval_id: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    pub state: ::std::string::String,
+}
+#[doc = "`ChangeplanRejectResultState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanRejectResultState {
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "proposed")]
+    Proposed,
+    #[serde(rename = "approved")]
+    Approved,
+    #[serde(rename = "applying")]
+    Applying,
+    #[serde(rename = "applied")]
+    Applied,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "rejected")]
+    Rejected,
+    #[serde(rename = "expired")]
+    Expired,
+    #[serde(rename = "invalidated")]
+    Invalidated,
+}
+impl ::std::fmt::Display for ChangeplanRejectResultState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Draft => f.write_str("draft"),
+            Self::Proposed => f.write_str("proposed"),
+            Self::Approved => f.write_str("approved"),
+            Self::Applying => f.write_str("applying"),
+            Self::Applied => f.write_str("applied"),
+            Self::Failed => f.write_str("failed"),
+            Self::Rejected => f.write_str("rejected"),
+            Self::Expired => f.write_str("expired"),
+            Self::Invalidated => f.write_str("invalidated"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanRejectResultState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "draft" => Ok(Self::Draft),
+            "proposed" => Ok(Self::Proposed),
+            "approved" => Ok(Self::Approved),
+            "applying" => Ok(Self::Applying),
+            "applied" => Ok(Self::Applied),
+            "failed" => Ok(Self::Failed),
+            "rejected" => Ok(Self::Rejected),
+            "expired" => Ok(Self::Expired),
+            "invalidated" => Ok(Self::Invalidated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanRejectResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanRejectResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChangeplanRejectResultStepsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanRejectResultStepsItem {
+    pub action: ::std::string::String,
+    pub commands_preview: ::std::vec::Vec<::std::string::String>,
+    pub description: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub detail:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub key: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub outcome: ::std::option::Option<ChangeplanRejectResultStepsItemOutcome>,
+    pub params: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub privileged: bool,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reverse: ::std::option::Option<::std::string::String>,
+    pub risk: ChangeplanRejectResultStepsItemRisk,
+    pub seq: i64,
+    pub step_id: ::std::string::String,
+}
+#[doc = "`ChangeplanRejectResultStepsItemOutcome`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanRejectResultStepsItemOutcome {
+    #[serde(rename = "already_satisfied")]
+    AlreadySatisfied,
+    #[serde(rename = "succeeded")]
+    Succeeded,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "reversed")]
+    Reversed,
+}
+impl ::std::fmt::Display for ChangeplanRejectResultStepsItemOutcome {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::AlreadySatisfied => f.write_str("already_satisfied"),
+            Self::Succeeded => f.write_str("succeeded"),
+            Self::Failed => f.write_str("failed"),
+            Self::Reversed => f.write_str("reversed"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanRejectResultStepsItemOutcome {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "already_satisfied" => Ok(Self::AlreadySatisfied),
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            "reversed" => Ok(Self::Reversed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanRejectResultStepsItemOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanRejectResultStepsItemOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChangeplanRejectResultStepsItemRisk`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChangeplanRejectResultStepsItemRisk {
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+}
+impl ::std::fmt::Display for ChangeplanRejectResultStepsItemRisk {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Low => f.write_str("low"),
+            Self::Medium => f.write_str("medium"),
+            Self::High => f.write_str("high"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChangeplanRejectResultStepsItemRisk {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanRejectResultStepsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanRejectResultStepsItemRisk {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "Who is connecting; decides the allow-list (Engine Spec §4.3)."]
 #[derive(
     :: serde :: Deserialize,
@@ -4668,6 +6328,16 @@ pub enum KnownErrorCode {
     CatalogueTooNew,
     #[serde(rename = "CATALOGUE_UNTRUSTED")]
     CatalogueUntrusted,
+    #[serde(rename = "CHANGE_PLAN_INVALIDATED")]
+    ChangePlanInvalidated,
+    #[serde(rename = "CHANGE_PLAN_NOT_APPROVED")]
+    ChangePlanNotApproved,
+    #[serde(rename = "CHANGE_PLAN_NOT_FOUND")]
+    ChangePlanNotFound,
+    #[serde(rename = "CHANGE_PLAN_NOT_PROPOSED")]
+    ChangePlanNotProposed,
+    #[serde(rename = "CHANGE_PLAN_TEMPLATE_UNKNOWN")]
+    ChangePlanTemplateUnknown,
     #[serde(rename = "COMPAT_NOT_CONFIGURED")]
     CompatNotConfigured,
     #[serde(rename = "COMPAT_NO_CATALOGUE")]
@@ -4876,6 +6546,8 @@ pub enum KnownErrorCode {
     ServerLabelTaken,
     #[serde(rename = "SERVER_NOT_FOUND")]
     ServerNotFound,
+    #[serde(rename = "SERVER_NOT_INSPECTED")]
+    ServerNotInspected,
     #[serde(rename = "SERVER_NO_LOGIN_USER")]
     ServerNoLoginUser,
     #[serde(rename = "SSH_AUTH_FAILED")]
@@ -4951,6 +6623,11 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::CatalogueRollback => f.write_str("CATALOGUE_ROLLBACK"),
             Self::CatalogueTooNew => f.write_str("CATALOGUE_TOO_NEW"),
             Self::CatalogueUntrusted => f.write_str("CATALOGUE_UNTRUSTED"),
+            Self::ChangePlanInvalidated => f.write_str("CHANGE_PLAN_INVALIDATED"),
+            Self::ChangePlanNotApproved => f.write_str("CHANGE_PLAN_NOT_APPROVED"),
+            Self::ChangePlanNotFound => f.write_str("CHANGE_PLAN_NOT_FOUND"),
+            Self::ChangePlanNotProposed => f.write_str("CHANGE_PLAN_NOT_PROPOSED"),
+            Self::ChangePlanTemplateUnknown => f.write_str("CHANGE_PLAN_TEMPLATE_UNKNOWN"),
             Self::CompatNotConfigured => f.write_str("COMPAT_NOT_CONFIGURED"),
             Self::CompatNoCatalogue => f.write_str("COMPAT_NO_CATALOGUE"),
             Self::CompatReportNotFound => f.write_str("COMPAT_REPORT_NOT_FOUND"),
@@ -5057,6 +6734,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::ServerKeyMissing => f.write_str("SERVER_KEY_MISSING"),
             Self::ServerLabelTaken => f.write_str("SERVER_LABEL_TAKEN"),
             Self::ServerNotFound => f.write_str("SERVER_NOT_FOUND"),
+            Self::ServerNotInspected => f.write_str("SERVER_NOT_INSPECTED"),
             Self::ServerNoLoginUser => f.write_str("SERVER_NO_LOGIN_USER"),
             Self::SshAuthFailed => f.write_str("SSH_AUTH_FAILED"),
             Self::SshHostkeyChanged => f.write_str("SSH_HOSTKEY_CHANGED"),
@@ -5107,6 +6785,11 @@ impl ::std::str::FromStr for KnownErrorCode {
             "CATALOGUE_ROLLBACK" => Ok(Self::CatalogueRollback),
             "CATALOGUE_TOO_NEW" => Ok(Self::CatalogueTooNew),
             "CATALOGUE_UNTRUSTED" => Ok(Self::CatalogueUntrusted),
+            "CHANGE_PLAN_INVALIDATED" => Ok(Self::ChangePlanInvalidated),
+            "CHANGE_PLAN_NOT_APPROVED" => Ok(Self::ChangePlanNotApproved),
+            "CHANGE_PLAN_NOT_FOUND" => Ok(Self::ChangePlanNotFound),
+            "CHANGE_PLAN_NOT_PROPOSED" => Ok(Self::ChangePlanNotProposed),
+            "CHANGE_PLAN_TEMPLATE_UNKNOWN" => Ok(Self::ChangePlanTemplateUnknown),
             "COMPAT_NOT_CONFIGURED" => Ok(Self::CompatNotConfigured),
             "COMPAT_NO_CATALOGUE" => Ok(Self::CompatNoCatalogue),
             "COMPAT_REPORT_NOT_FOUND" => Ok(Self::CompatReportNotFound),
@@ -5211,6 +6894,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "SERVER_KEY_MISSING" => Ok(Self::ServerKeyMissing),
             "SERVER_LABEL_TAKEN" => Ok(Self::ServerLabelTaken),
             "SERVER_NOT_FOUND" => Ok(Self::ServerNotFound),
+            "SERVER_NOT_INSPECTED" => Ok(Self::ServerNotInspected),
             "SERVER_NO_LOGIN_USER" => Ok(Self::ServerNoLoginUser),
             "SSH_AUTH_FAILED" => Ok(Self::SshAuthFailed),
             "SSH_HOSTKEY_CHANGED" => Ok(Self::SshHostkeyChanged),

@@ -14,6 +14,18 @@ import type {
   AuditVerifyResult,
   CatalogueGetInput,
   CatalogueGetResult,
+  ChangeplanApplyInput,
+  ChangeplanApplyResult,
+  ChangeplanApproveInput,
+  ChangeplanApproveResult,
+  ChangeplanCreateInput,
+  ChangeplanCreateResult,
+  ChangeplanGetInput,
+  ChangeplanGetResult,
+  ChangeplanListInput,
+  ChangeplanListResult,
+  ChangeplanRejectInput,
+  ChangeplanRejectResult,
   CompatCheckInput,
   CompatCheckResult,
   CompatReportGetInput,
@@ -193,6 +205,12 @@ export const METHODS = {
   "audit.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "audit.verify": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "catalogue.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.apply": {"since":"1.0","class":"remote-change","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.approve": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.create": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.reject": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "compat.check": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "compat.report.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "compat.report.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -288,6 +306,12 @@ export interface MethodTypes {
   "audit.list": { input: AuditListInput; result: AuditListResult };
   "audit.verify": { input: AuditVerifyInput; result: AuditVerifyResult };
   "catalogue.get": { input: CatalogueGetInput; result: CatalogueGetResult };
+  "changeplan.apply": { input: ChangeplanApplyInput; result: ChangeplanApplyResult };
+  "changeplan.approve": { input: ChangeplanApproveInput; result: ChangeplanApproveResult };
+  "changeplan.create": { input: ChangeplanCreateInput; result: ChangeplanCreateResult };
+  "changeplan.get": { input: ChangeplanGetInput; result: ChangeplanGetResult };
+  "changeplan.list": { input: ChangeplanListInput; result: ChangeplanListResult };
+  "changeplan.reject": { input: ChangeplanRejectInput; result: ChangeplanRejectResult };
   "compat.check": { input: CompatCheckInput; result: CompatCheckResult };
   "compat.report.get": { input: CompatReportGetInput; result: CompatReportGetResult };
   "compat.report.list": { input: CompatReportListInput; result: CompatReportListResult };

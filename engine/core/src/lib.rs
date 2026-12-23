@@ -37,6 +37,7 @@ pub mod ops;
 pub mod os_signals;
 pub mod paths;
 pub mod pipeline;
+pub mod plans;
 pub mod projects;
 pub mod reconcile;
 pub mod registry;
