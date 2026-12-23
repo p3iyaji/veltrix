@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/server.hostkey.probe.json",
+  "title": "server.hostkey.probe",
+  "description": "Connects to the server far enough to see its host key and the negotiated signature algorithm, sends no credential, and disconnects (Engine Spec §10.3; SR-08; E25-02, owner decisions 2026-12-23). state: pinned (the trusted key), unknown (nothing trusted yet: trust it with server.hostkey.trust), changed (another key is trusted: connections are refused until it's re-trusted), or pinned_from_expected (nothing was trusted and the fingerprint given when the server was added matched, so it's now trusted without a prompt). An expected fingerprint that doesn't match is SSH_HOSTKEY_MISMATCH. shared_with lists other servers whose trusted key is the same.",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "presented": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fingerprint": {
+              "type": "string"
+            },
+            "key_type": {
+              "type": "string"
+            },
+            "algorithm": {
+              "type": "string"
+            },
+            "host_key_algorithm": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fingerprint",
+            "key_type",
+            "algorithm",
+            "host_key_algorithm"
+          ]
+        },
+        "state": {
+          "enum": [
+            "pinned",
+            "unknown",
+            "changed",
+            "pinned_from_expected"
+          ]
+        },
+        "pinned": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "fingerprint": {
+                  "type": "string"
+                },
+                "key_type": {
+                  "type": "string"
+                },
+                "trusted_at": {
+                  "type": "string"
+                },
+                "superseded_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "current": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "fingerprint",
+                "key_type",
+                "trusted_at",
+                "superseded_at",
+                "current"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shared_with": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "server_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "server_id",
+              "label"
+            ]
+          }
+        }
+      },
+      "required": [
+        "presented",
+        "state",
+        "pinned",
+        "expected_fingerprint",
+        "shared_with"
+      ]
+    }
+  }
+}

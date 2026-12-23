@@ -935,6 +935,117 @@ impl EngineOps {
             .await
     }
 
+    /// The server in `input.server_id` (E25-02).
+    async fn server_of(&self, call: &Call) -> Result<crate::hostkeys::Server, RpcError> {
+        let id = call
+            .input
+            .get("server_id")
+            .and_then(Value::as_str)
+            .and_then(crate::ipc::secret::parse_uuid)
+            .ok_or_else(|| invalid_params("server_id must be a UUID"))?;
+        crate::hostkeys::server(self.database()?, id).await
+    }
+
+    /// `server.hostkey.probe` (Engine Spec §10.3; E25-02): the presented key against the pinned
+    /// one and the expected fingerprint; an expected fingerprint that matches pins it.
+    async fn hostkey_probe(&self, call: &Call) -> Result<Value, RpcError> {
+        use crate::hostkeys::{self, How, State};
+        let db = self.database()?;
+        let server = self.server_of(call).await?;
+        let probe = crate::ssh::probe(&server.host, server.port).await?;
+        let mut pinned = hostkeys::current(db, server.id).await?;
+        let state = hostkeys::check(&server, pinned.as_ref(), &probe)?;
+        if state == State::Expected {
+            let op = call
+                .meta
+                .operation_id
+                .as_deref()
+                .and_then(crate::ipc::secret::parse_uuid)
+                .unwrap_or(server.id);
+            pinned = Some(hostkeys::pin(db, server.id, &probe, op, How::Expected).await?);
+        }
+        let shared = hostkeys::shared_with(db, server.id, &probe.key.fingerprint).await?;
+        let mut presented = probe.key.json();
+        presented["host_key_algorithm"] = json!(probe.negotiated.host_key);
+        Ok(json!({
+            "presented": presented,
+            "state": state.as_str(),
+            "pinned": pinned.as_ref().map(crate::hostkeys::Pinned::json),
+            "expected_fingerprint": server.expected_fingerprint,
+            "shared_with": shared.iter().map(|(id, label)| json!({ "server_id": crate::ipc::secret::uuid_string(id), "label": label })).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// Probes the server for `server.hostkey.trust`: its key must still be the one the user
+    /// chose, and an expected fingerprint must match.
+    async fn hostkey_trust_probe(
+        &self,
+        call: &Call,
+    ) -> Result<(crate::hostkeys::Server, crate::ssh::Probe), RpcError> {
+        let db = self.database()?;
+        let server = self.server_of(call).await?;
+        let wanted = call
+            .input
+            .get("fingerprint")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let probe = crate::ssh::probe(&server.host, server.port).await?;
+        if !crate::hostkeys::fingerprints_equal(&wanted, &probe.key.fingerprint) {
+            return Err(crate::ssh::SshError::HostKeyChanged {
+                presented: probe.key,
+                pinned: vec![wanted],
+            }
+            .into());
+        }
+        let pinned = crate::hostkeys::current(db, server.id).await?;
+        crate::hostkeys::check(&server, pinned.as_ref(), &probe)?;
+        Ok((server, probe))
+    }
+
+    /// What trusting a host key asks the user to confirm (§10.3): the engine's dialog text,
+    /// bound to the server and the fingerprint.
+    async fn hostkey_trust_requirement(&self, call: &Call) -> Result<Requirement, RpcError> {
+        let db = self.database()?;
+        let (server, probe) = self.hostkey_trust_probe(call).await?;
+        let pinned = crate::hostkeys::current(db, server.id).await?;
+        let shared = crate::hostkeys::shared_with(db, server.id, &probe.key.fingerprint).await?;
+        let previous = pinned.filter(|p| p.fingerprint != probe.key.fingerprint);
+        Ok(Requirement::new(crate::hostkeys::dialog(
+            &server,
+            &probe,
+            previous.as_ref(),
+            &shared,
+        ))
+        .bind(
+            "server_id",
+            json!(crate::ipc::secret::uuid_string(&server.id)),
+        )
+        .bind("fingerprint", json!(probe.key.fingerprint)))
+    }
+
+    /// `server.hostkey.trust` (high-risk; the core has confirmed it): pins the presented key.
+    async fn hostkey_trust(&self, call: &Call) -> Result<Value, RpcError> {
+        let db = self.database()?;
+        let (server, probe) = self.hostkey_trust_probe(call).await?;
+        let op = call
+            .meta
+            .operation_id
+            .as_deref()
+            .and_then(crate::ipc::secret::parse_uuid)
+            .unwrap_or(server.id);
+        let key = crate::hostkeys::pin(db, server.id, &probe, op, crate::hostkeys::How::Confirmed)
+            .await?;
+        Ok(json!({ "key": key.json() }))
+    }
+
+    /// `server.hostkey.list`: the server's keys, newest first.
+    async fn hostkey_list(&self, call: &Call) -> Result<Value, RpcError> {
+        let server = self.server_of(call).await?;
+        let keys = crate::hostkeys::history(self.database()?, server.id).await?;
+        Ok(json!({ "keys": keys.iter().map(crate::hostkeys::Pinned::json).collect::<Vec<_>>() }))
+    }
+
     async fn git_commit(&self, call: &Call) -> Result<Value, RpcError> {
         use crate::git::cli::RepoPath;
         use crate::git::commit::{self, CommitError};
@@ -1986,6 +2097,7 @@ impl EngineOps {
             "repository.trust" => self.repository_trust_requirement(call).await?,
             "project.config.approve" => self.config_approve_requirement(call).await?,
             "pipeline.gate.approve" => Some(self.gate_approve_requirement(call).await?),
+            "server.hostkey.trust" => Some(self.hostkey_trust_requirement(call).await?),
             "pipeline.save" => self.pipeline_save_requirement(call).await?,
             "settings.security.set" => Some(Self::security_requirement(call)),
             m => match call.operation.class {
@@ -2949,6 +3061,9 @@ impl EngineOps {
             "git.hooks.install" => self.git_hooks(call, Some(true)).await,
             "git.hooks.remove" => self.git_hooks(call, Some(false)).await,
             "trigger.fire" => self.trigger_fire(call).await,
+            "server.hostkey.probe" => self.hostkey_probe(call).await,
+            "server.hostkey.trust" => self.hostkey_trust(call).await,
+            "server.hostkey.list" => self.hostkey_list(call).await,
             "trigger.status" => self.trigger_status(call, false).await,
             "trigger.check" => self.trigger_status(call, true).await,
             "pipeline.validate" => self.pipeline_validate(call).await,
@@ -3249,6 +3364,257 @@ mod tests {
     async fn approve(ops: &EngineOps, method: &str, id: &str) -> Result<Value, RpcError> {
         ops.handle(&session(), &req(method, json!({ "challenge_id": id })))
             .await
+    }
+
+    /// Host keys (E25-02): probed without credentials, trusted through the native dialog,
+    /// pinned from an expected fingerprint, refused on a mismatch, re-trusted with history, and
+    /// servers sharing a key warned about.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn host_keys_are_probed_trusted_and_kept_as_history() {
+        use crate::ssh::testing::{key, serve};
+        use russh::keys::HashAlg;
+        let t = crate::test_support::TempDir::new("ops-hostkeys");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l).with_database(Arc::clone(&db));
+        let (k1, k2, k3) = (key(), key(), key());
+        let fp =
+            |k: &russh::keys::PrivateKey| k.public_key().fingerprint(HashAlg::Sha256).to_string();
+        let (f1, f2, f3) = (fp(&k1), fp(&k2), fp(&k3));
+        let (p1, p2, p3) = (serve(k1).await, serve(k2).await, serve(k3).await);
+        // Servers as the add-server flow (E25-06) will write them.
+        let add = |n: u8, label: &'static str, port: u16, expected: Option<String>| {
+            let db = Arc::clone(&db);
+            async move {
+                db.write(move |tx| {
+                    tx.execute(
+                        "INSERT INTO servers (id, label, host, port, expected_fingerprint, created_at)
+                         VALUES (?1, ?2, '127.0.0.1', ?3, ?4, 't')",
+                        rusqlite::params![[n; 16].as_slice(), label, port, expected],
+                    )
+                    .map(drop)
+                })
+                .await
+                .unwrap();
+                crate::ipc::secret::uuid_string(&[n; 16])
+            }
+        };
+        let a = add(1, "web-1", p1, None).await;
+        let b = add(2, "web-2", p1, None).await; // a clone of web-1: same key
+        let c = add(
+            3,
+            "db-1",
+            p2,
+            Some(f2.trim_start_matches("SHA256:").to_owned()),
+        )
+        .await;
+        let d = add(4, "db-2", p2, Some("SHA256:not-this-one".into())).await;
+        let call = |method: &str, input: Value, token: Option<&str>| Call {
+            meta: crate::registry::Meta {
+                confirmation_token: token.map(str::to_owned),
+                ..Default::default()
+            },
+            ..req(method, input)
+        };
+        let probe = |id: &str| {
+            let c = call("server.hostkey.probe", json!({ "server_id": id }), None);
+            let ops = &ops;
+            async move { ops.handle(&session(), &c).await }
+        };
+        let valid = |name: &str, v: &Value| {
+            let errors = crate::validate::validate_ipc(name, v);
+            assert!(errors.is_empty(), "{name}: {errors:?}");
+        };
+
+        // First contact: unknown, with the key and the negotiated algorithm.
+        let r = probe(&a).await.unwrap();
+        valid("ServerHostkeyProbeResult", &r);
+        assert_eq!(
+            (r["state"].as_str(), r["presented"]["fingerprint"].as_str()),
+            (Some("unknown"), Some(f1.as_str()))
+        );
+        assert_eq!(r["presented"]["key_type"], "Ed25519");
+        assert_eq!(r["presented"]["host_key_algorithm"], "ssh-ed25519");
+        assert_eq!(r["pinned"], Value::Null);
+
+        // Trusting needs the native dialog, bound to the server and fingerprint.
+        let trust = json!({ "server_id": a, "fingerprint": f1 });
+        let e = ops
+            .handle(
+                &session(),
+                &call("server.hostkey.trust", trust.clone(), None),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "CONFIRM_REQUIRED", "{e:?}");
+        let summary = e.data["details"]["summary"].as_str().unwrap();
+        assert!(
+            summary.contains(&format!("Fingerprint: {f1}"))
+                && summary.contains("Key type: Ed25519"),
+            "{summary}"
+        );
+        assert_eq!(e.data["details"]["binds"]["fingerprint"], f1.as_str());
+        let id = e.data["details"]["challenge_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let tok = approve(&ops, "approval.confirm", &id).await.unwrap()["confirmation_token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let r = ops
+            .handle(&session(), &call("server.hostkey.trust", trust, Some(&tok)))
+            .await
+            .unwrap();
+        valid("ServerHostkeyTrustResult", &r);
+        assert_eq!(
+            (
+                r["key"]["fingerprint"].as_str(),
+                r["key"]["current"].as_bool()
+            ),
+            (Some(f1.as_str()), Some(true))
+        );
+        assert_eq!(probe(&a).await.unwrap()["state"], "pinned");
+        assert_eq!(
+            crate::hostkeys::pinned(&db, [1; 16]).await.unwrap(),
+            crate::ssh::HostKeys(vec![f1.clone()])
+        );
+
+        // A clone with the same key: shared_with names it, and the dialog warns.
+        let r = probe(&b).await.unwrap();
+        assert_eq!(
+            r["shared_with"],
+            json!([{ "server_id": a, "label": "web-1" }])
+        );
+        let e = ops
+            .handle(
+                &session(),
+                &call(
+                    "server.hostkey.trust",
+                    json!({ "server_id": b, "fingerprint": f1 }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            e.data["details"]["summary"]
+                .as_str()
+                .unwrap()
+                .contains("Warning: web-1 already uses this key.")
+        );
+
+        // A stale fingerprint is refused before any dialog.
+        let e = ops
+            .handle(
+                &session(),
+                &call(
+                    "server.hostkey.trust",
+                    json!({ "server_id": b, "fingerprint": f3 }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "SSH_HOSTKEY_CHANGED");
+
+        // An expected fingerprint that matches pins without a prompt; one that doesn't is refused.
+        let r = probe(&c).await.unwrap();
+        assert_eq!(r["state"], "pinned_from_expected");
+        assert_eq!(r["pinned"]["fingerprint"], f2.as_str());
+        assert_eq!(
+            probe(&d).await.unwrap_err().data["code"],
+            "SSH_HOSTKEY_MISMATCH"
+        );
+        let e = ops
+            .handle(
+                &session(),
+                &call(
+                    "server.hostkey.trust",
+                    json!({ "server_id": d, "fingerprint": f2 }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "SSH_HOSTKEY_MISMATCH");
+
+        // web-1 reinstalled with a new key: changed, re-trusted with a warning, history kept.
+        db.write(move |tx| {
+            tx.execute(
+                "UPDATE servers SET port = ?1 WHERE id = ?2",
+                rusqlite::params![p3, [1u8; 16].as_slice()],
+            )
+            .map(drop)
+        })
+        .await
+        .unwrap();
+        assert_eq!(probe(&a).await.unwrap()["state"], "changed");
+        let trust = json!({ "server_id": a, "fingerprint": f3 });
+        let e = ops
+            .handle(
+                &session(),
+                &call("server.hostkey.trust", trust.clone(), None),
+            )
+            .await
+            .unwrap_err();
+        let summary = e.data["details"]["summary"].as_str().unwrap();
+        assert!(
+            summary.contains("This REPLACES the key trusted on") && summary.contains(&f1),
+            "{summary}"
+        );
+        let id = e.data["details"]["challenge_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let tok = approve(&ops, "approval.confirm", &id).await.unwrap()["confirmation_token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        ops.handle(&session(), &call("server.hostkey.trust", trust, Some(&tok)))
+            .await
+            .unwrap();
+        let r = ops
+            .handle(
+                &session(),
+                &call("server.hostkey.list", json!({ "server_id": a }), None),
+            )
+            .await
+            .unwrap();
+        valid("ServerHostkeyListResult", &r);
+        let keys: Vec<(String, bool)> = r["keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|k| {
+                (
+                    k["fingerprint"].as_str().unwrap().to_owned(),
+                    k["current"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(keys, [(f3.clone(), true), (f1.clone(), false)]);
+
+        // Audited with how each key was trusted, never the address.
+        let rows: Vec<String> = db
+            .read(|c| {
+                let mut st = c.prepare("SELECT data FROM audit_logs WHERE action = 'server.hostkey.trust' ORDER BY seq")?;
+                let rows = st.query_map([], |r| r.get(0))?.filter_map(Result::ok).collect();
+                Ok(rows)
+            })
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        assert!(rows[0].contains("\"how\":\"confirmed\""));
+        assert!(rows[1].contains("\"how\":\"expected_fingerprint\""));
+        assert!(rows[2].contains(&format!("\"previous\":\"{f1}\"")));
+        assert!(rows.iter().all(|r| !r.contains("127.0.0.1")));
+        // An unknown server.
+        let e = probe(&crate::ipc::secret::uuid_string(&[9; 16]))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "SERVER_NOT_FOUND");
     }
 
     #[tokio::test(flavor = "multi_thread")]

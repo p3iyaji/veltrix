@@ -3528,8 +3528,10 @@
         "RUNTIME_NOT_FOUND",
         "RUNTIME_PROFILE_REFUSED",
         "RUNTIME_SERVICE_UNHEALTHY",
+        "SERVER_NOT_FOUND",
         "SSH_AUTH_FAILED",
         "SSH_HOSTKEY_CHANGED",
+        "SSH_HOSTKEY_MISMATCH",
         "SSH_HOSTKEY_UNKNOWN",
         "SSH_PERMISSION_DENIED",
         "SSH_UNREACHABLE",
@@ -7025,6 +7027,268 @@
         "pointer",
         "message"
       ]
+    },
+    "ServerHostkeyListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ],
+      "description": "server.hostkey.list: input."
+    },
+    "ServerHostkeyListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "fingerprint": {
+                "type": "string"
+              },
+              "key_type": {
+                "type": "string"
+              },
+              "trusted_at": {
+                "type": "string"
+              },
+              "superseded_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "current": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "fingerprint",
+              "key_type",
+              "trusted_at",
+              "superseded_at",
+              "current"
+            ]
+          }
+        }
+      },
+      "required": [
+        "keys"
+      ],
+      "description": "server.hostkey.list: result."
+    },
+    "ServerHostkeyProbeInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ],
+      "description": "server.hostkey.probe: input."
+    },
+    "ServerHostkeyProbeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "presented": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fingerprint": {
+              "type": "string"
+            },
+            "key_type": {
+              "type": "string"
+            },
+            "algorithm": {
+              "type": "string"
+            },
+            "host_key_algorithm": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fingerprint",
+            "key_type",
+            "algorithm",
+            "host_key_algorithm"
+          ]
+        },
+        "state": {
+          "enum": [
+            "pinned",
+            "unknown",
+            "changed",
+            "pinned_from_expected"
+          ]
+        },
+        "pinned": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "fingerprint": {
+                  "type": "string"
+                },
+                "key_type": {
+                  "type": "string"
+                },
+                "trusted_at": {
+                  "type": "string"
+                },
+                "superseded_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "current": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "fingerprint",
+                "key_type",
+                "trusted_at",
+                "superseded_at",
+                "current"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shared_with": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "server_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "server_id",
+              "label"
+            ]
+          }
+        }
+      },
+      "required": [
+        "presented",
+        "state",
+        "pinned",
+        "expected_fingerprint",
+        "shared_with"
+      ],
+      "description": "server.hostkey.probe: result."
+    },
+    "ServerHostkeyTrustInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The fingerprint the user is trusting (from server.hostkey.probe); refused if the server now presents another."
+        }
+      },
+      "required": [
+        "server_id",
+        "fingerprint"
+      ],
+      "description": "server.hostkey.trust: input."
+    },
+    "ServerHostkeyTrustResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fingerprint": {
+              "type": "string"
+            },
+            "key_type": {
+              "type": "string"
+            },
+            "trusted_at": {
+              "type": "string"
+            },
+            "superseded_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "current": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "fingerprint",
+            "key_type",
+            "trusted_at",
+            "superseded_at",
+            "current"
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "description": "server.hostkey.trust: result."
     },
     "Settings": {
       "type": "object",

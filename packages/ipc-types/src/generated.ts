@@ -191,8 +191,10 @@ export type KnownErrorCode =
   | "RUNTIME_NOT_FOUND"
   | "RUNTIME_PROFILE_REFUSED"
   | "RUNTIME_SERVICE_UNHEALTHY"
+  | "SERVER_NOT_FOUND"
   | "SSH_AUTH_FAILED"
   | "SSH_HOSTKEY_CHANGED"
+  | "SSH_HOSTKEY_MISMATCH"
   | "SSH_HOSTKEY_UNKNOWN"
   | "SSH_PERMISSION_DENIED"
   | "SSH_UNREACHABLE"
@@ -3669,6 +3671,94 @@ export interface SecretListResult {
     created_at: string;
     updated_at: string;
   }[];
+}
+/**
+ * server.hostkey.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerHostkeyListInput".
+ */
+export interface ServerHostkeyListInput {
+  server_id: string;
+}
+/**
+ * server.hostkey.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerHostkeyListResult".
+ */
+export interface ServerHostkeyListResult {
+  keys: {
+    fingerprint: string;
+    key_type: string;
+    trusted_at: string;
+    superseded_at: string | null;
+    current: boolean;
+  }[];
+}
+/**
+ * server.hostkey.probe: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerHostkeyProbeInput".
+ */
+export interface ServerHostkeyProbeInput {
+  server_id: string;
+}
+/**
+ * server.hostkey.probe: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerHostkeyProbeResult".
+ */
+export interface ServerHostkeyProbeResult {
+  presented: {
+    fingerprint: string;
+    key_type: string;
+    algorithm: string;
+    host_key_algorithm: string;
+  };
+  state: "pinned" | "unknown" | "changed" | "pinned_from_expected";
+  pinned: {
+    fingerprint: string;
+    key_type: string;
+    trusted_at: string;
+    superseded_at: string | null;
+    current: boolean;
+  } | null;
+  expected_fingerprint: string | null;
+  shared_with: {
+    server_id: string;
+    label: string;
+  }[];
+}
+/**
+ * server.hostkey.trust: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerHostkeyTrustInput".
+ */
+export interface ServerHostkeyTrustInput {
+  server_id: string;
+  /**
+   * The fingerprint the user is trusting (from server.hostkey.probe); refused if the server now presents another.
+   */
+  fingerprint: string;
+}
+/**
+ * server.hostkey.trust: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerHostkeyTrustResult".
+ */
+export interface ServerHostkeyTrustResult {
+  key: {
+    fingerprint: string;
+    key_type: string;
+    trusted_at: string;
+    superseded_at: string | null;
+    current: boolean;
+  };
 }
 /**
  * App settings in the global scope (Engine Spec §4.12; E09-05, E09-06). settings.get returns every key, with its default when it was never set.

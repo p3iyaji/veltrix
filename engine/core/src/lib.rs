@@ -22,6 +22,7 @@ pub mod events;
 pub mod generate;
 pub mod git;
 pub mod hardening;
+pub mod hostkeys;
 pub mod idempotency;
 pub mod instance;
 pub mod ipc;
