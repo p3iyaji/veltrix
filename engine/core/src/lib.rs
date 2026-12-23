@@ -46,6 +46,7 @@ pub mod secure_fs;
 pub mod selection;
 pub mod serve;
 pub mod settings;
+pub mod ssh;
 pub mod state;
 pub mod templates;
 #[cfg(test)]

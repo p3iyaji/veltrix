@@ -19,6 +19,18 @@ trusted-publisher = "github:RustCrypto/traits"
 start = "2026-06-08"
 end = "2027-11-30"
 
+[[trusted.aes]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/block-ciphers"
+start = "2026-04-10"
+end = "2027-12-23"
+
+[[trusted.aes-gcm]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/AEADs"
+start = "2026-08-21"
+end = "2027-12-23"
+
 [[trusted.aho-corasick]]
 criteria = "safe-to-deploy"
 user-id = 189 # Andrew Gallant (BurntSushi)
@@ -30,6 +42,12 @@ criteria = "safe-to-deploy"
 trusted-publisher = "github:open-source-cooperative/apple-native-keyring-store"
 start = "2026-11-22"
 end = "2027-11-30"
+
+[[trusted.argon2]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/password-hashes"
+start = "2026-08-27"
+end = "2027-12-23"
 
 [[trusted.async-channel]]
 criteria = "safe-to-deploy"
@@ -73,17 +91,47 @@ user-id = 3618 # David Tolnay (dtolnay)
 start = "2019-07-23"
 end = "2027-11-30"
 
+[[trusted.base16ct]]
+criteria = "safe-to-deploy"
+user-id = 267 # Tony Arcieri (tarcieri)
+start = "2022-01-13"
+end = "2027-12-23"
+
+[[trusted.base64ct]]
+criteria = "safe-to-deploy"
+user-id = 267 # Tony Arcieri (tarcieri)
+start = "2021-01-21"
+end = "2027-12-23"
+
+[[trusted.bcrypt-pbkdf]]
+criteria = "safe-to-deploy"
+user-id = 267 # Tony Arcieri (tarcieri)
+start = "2020-10-18"
+end = "2027-12-23"
+
 [[trusted.bitflags]]
 criteria = "safe-to-deploy"
 user-id = 3204 # Ashley Mannix (KodrAus)
 start = "2019-05-02"
 end = "2027-11-30"
 
+[[trusted.blake2]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/hashes"
+start = "2026-04-15"
+end = "2027-12-23"
+
 [[trusted.block-buffer]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:RustCrypto/utils"
 start = "2026-02-24"
 end = "2027-11-30"
+
+[[trusted.blowfish]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/block-ciphers"
+start = "2026-04-10"
+end = "2027-12-23"
 
 [[trusted.bollard]]
 criteria = "safe-to-deploy"
@@ -109,6 +157,12 @@ user-id = 6741 # Alice Ryhl (Darksonn)
 start = "2021-01-11"
 end = "2027-11-30"
 notes = "Tokio maintainer. Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
+
+[[trusted.cbc]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/block-modes"
+start = "2026-02-27"
+end = "2027-12-23"
 
 [[trusted.cc]]
 criteria = "safe-to-deploy"
@@ -152,6 +206,12 @@ user-id = 2396 # Josh Bowman-Matthews (jdm)
 start = "2019-11-12"
 end = "2027-11-30"
 
+[[trusted.cpubits]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/utils"
+start = "2026-04-28"
+end = "2027-12-23"
+
 [[trusted.cpufeatures]]
 criteria = "safe-to-deploy"
 user-id = 267 # Tony Arcieri (tarcieri)
@@ -170,11 +230,23 @@ user-id = 33035 # Taiki Endo (taiki-e)
 start = "2020-10-12"
 end = "2027-11-30"
 
+[[trusted.crypto-bigint]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/crypto-bigint"
+start = "2026-02-12"
+end = "2027-12-23"
+
 [[trusted.crypto-common]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:RustCrypto/traits"
 start = "2026-02-04"
 end = "2027-11-30"
+
+[[trusted.ctr]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/block-modes"
+start = "2026-02-27"
+end = "2027-12-23"
 
 [[trusted.ctutils]]
 criteria = "safe-to-deploy"
@@ -188,11 +260,41 @@ user-id = 103233 # Daniel Brotsky (brotskydotcom)
 start = "2024-07-05"
 end = "2027-11-30"
 
+[[trusted.der]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/formats"
+start = "2026-02-11"
+end = "2027-12-23"
+
+[[trusted.des]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/block-ciphers"
+start = "2026-04-10"
+end = "2027-12-23"
+
 [[trusted.digest]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:RustCrypto/traits"
 start = "2026-02-12"
 end = "2027-11-30"
+
+[[trusted.ecdsa]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/signatures"
+start = "2026-04-15"
+end = "2027-12-23"
+
+[[trusted.ed25519]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/signatures"
+start = "2026-05-03"
+end = "2027-12-23"
+
+[[trusted.elliptic-curve]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/traits"
+start = "2026-03-10"
+end = "2027-12-23"
 
 [[trusted.event-listener-strategy]]
 criteria = "safe-to-deploy"
@@ -218,6 +320,12 @@ trusted-publisher = "github:rust-lang/cc-rs"
 start = "2025-09-05"
 end = "2027-11-30"
 
+[[trusted.ghash]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/universal-hashes"
+start = "2026-02-28"
+end = "2027-12-23"
+
 [[trusted.globset]]
 criteria = "safe-to-deploy"
 user-id = 189 # Andrew Gallant (BurntSushi)
@@ -241,6 +349,18 @@ criteria = "safe-to-deploy"
 user-id = 4556 # Dirkjan Ochtman (djc)
 start = "2025-10-26"
 end = "2027-11-30"
+
+[[trusted.hkdf]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/KDFs"
+start = "2026-03-30"
+end = "2027-12-23"
+
+[[trusted.hmac]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/MACs"
+start = "2026-03-20"
+end = "2027-12-23"
 
 [[trusted.hybrid-array]]
 criteria = "safe-to-deploy"
@@ -358,6 +478,18 @@ start = "2024-07-23"
 end = "2027-12-01"
 notes = "Build dependency of cc for zstd-sys (E06-06); the Rust project's rust-lang-owner account, already trusted for cfg-if."
 
+[[trusted.keccak]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/sponges"
+start = "2026-02-26"
+end = "2027-12-23"
+
+[[trusted.kem]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/traits"
+start = "2026-02-05"
+end = "2027-12-23"
+
 [[trusted.keyring-core]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:open-source-cooperative/keyring-core"
@@ -428,6 +560,24 @@ start = "2019-12-17"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
 
+[[trusted.ml-dsa]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/signatures"
+start = "2026-03-26"
+end = "2027-12-23"
+
+[[trusted.ml-kem]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/KEMs"
+start = "2026-02-05"
+end = "2027-12-23"
+
+[[trusted.module-lattice]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/KEMs"
+start = "2026-02-05"
+end = "2027-12-23"
+
 [[trusted.muda]]
 criteria = "safe-to-deploy"
 user-id = 95389 # tauri (tauri-bot)
@@ -452,12 +602,78 @@ user-id = 4556 # Dirkjan Ochtman (djc)
 start = "2025-12-29"
 end = "2027-11-30"
 
+[[trusted.p256]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/elliptic-curves"
+start = "2026-04-19"
+end = "2027-12-23"
+
+[[trusted.p384]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/elliptic-curves"
+start = "2026-04-19"
+end = "2027-12-23"
+
+[[trusted.p521]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/elliptic-curves"
+start = "2026-04-19"
+end = "2027-12-23"
+
+[[trusted.pageant]]
+criteria = "safe-to-deploy"
+user-id = 142686 # Eugene (Eugeny)
+start = "2024-08-17"
+end = "2027-12-23"
+
+[[trusted.password-hash]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/traits"
+start = "2026-03-10"
+end = "2027-12-23"
+
+[[trusted.pbkdf2]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/password-hashes"
+start = "2026-04-21"
+end = "2027-12-23"
+
+[[trusted.pem-rfc7468]]
+criteria = "safe-to-deploy"
+user-id = 267 # Tony Arcieri (tarcieri)
+start = "2021-02-16"
+end = "2027-12-23"
+
+[[trusted.phc]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/formats"
+start = "2026-03-09"
+end = "2027-12-23"
+
 [[trusted.pin-project-lite]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:taiki-e/pin-project-lite"
 start = "2026-02-27"
 end = "2027-11-30"
 notes = "Tokio dependency, published from its GitHub repository via crates.io trusted publishing; 0.2.16 is already audited by imported auditors."
+
+[[trusted.pkcs1]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/formats"
+start = "2026-10-05"
+end = "2027-12-23"
+
+[[trusted.pkcs5]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/formats"
+start = "2026-04-24"
+end = "2027-12-23"
+
+[[trusted.pkcs8]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/formats"
+start = "2026-02-11"
+end = "2027-12-23"
 
 [[trusted.polling]]
 criteria = "safe-to-deploy"
@@ -470,6 +686,24 @@ criteria = "safe-to-deploy"
 trusted-publisher = "github:RustCrypto/universal-hashes"
 start = "2026-05-10"
 end = "2027-11-30"
+
+[[trusted.polyval]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/universal-hashes"
+start = "2026-02-10"
+end = "2027-12-23"
+
+[[trusted.primefield]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/elliptic-curves"
+start = "2026-04-17"
+end = "2027-12-23"
+
+[[trusted.primeorder]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/elliptic-curves"
+start = "2026-04-17"
+end = "2027-12-23"
 
 [[trusted.proc-macro2]]
 criteria = "safe-to-deploy"
@@ -503,11 +737,23 @@ user-id = 189 # Andrew Gallant (BurntSushi)
 start = "2019-03-30"
 end = "2027-11-30"
 
+[[trusted.rfc6979]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/signatures"
+start = "2026-05-06"
+end = "2027-12-23"
+
 [[trusted.ring]]
 criteria = "safe-to-deploy"
 user-id = 2751 # Joe Birr-Pixton (ctz)
 start = "2025-02-22"
 end = "2027-11-30"
+
+[[trusted.rsa]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/RSA"
+start = "2026-02-27"
+end = "2027-12-23"
 
 [[trusted.rsqlite-vfs]]
 criteria = "safe-to-deploy"
@@ -520,6 +766,24 @@ criteria = "safe-to-deploy"
 user-id = 5062 # gwenn (gwenn)
 start = "2019-03-10"
 end = "2027-11-30"
+
+[[trusted.russh]]
+criteria = "safe-to-deploy"
+user-id = 142686 # Eugene (Eugeny)
+start = "2022-03-13"
+end = "2027-12-23"
+
+[[trusted.russh-cryptovec]]
+criteria = "safe-to-deploy"
+user-id = 142686 # Eugene (Eugeny)
+start = "2022-03-13"
+end = "2027-12-23"
+
+[[trusted.russh-util]]
+criteria = "safe-to-deploy"
+user-id = 142686 # Eugene (Eugeny)
+start = "2024-11-02"
+end = "2027-12-23"
 
 [[trusted.rustls]]
 criteria = "safe-to-deploy"
@@ -544,6 +808,24 @@ criteria = "safe-to-deploy"
 user-id = 3618 # David Tolnay (dtolnay)
 start = "2019-05-02"
 end = "2027-11-30"
+
+[[trusted.salsa20]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/stream-ciphers"
+start = "2026-03-30"
+end = "2027-12-23"
+
+[[trusted.scrypt]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/password-hashes"
+start = "2026-04-22"
+end = "2027-12-23"
+
+[[trusted.sec1]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/formats"
+start = "2026-03-10"
+end = "2027-12-23"
 
 [[trusted.secrecy]]
 criteria = "safe-to-deploy"
@@ -591,17 +873,47 @@ start = "2019-02-28"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
 
+[[trusted.serdect]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/formats"
+start = "2026-05-04"
+end = "2027-12-23"
+
+[[trusted.sha1]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/hashes"
+start = "2026-03-27"
+end = "2027-12-23"
+
 [[trusted.sha2]]
 criteria = "safe-to-deploy"
 trusted-publisher = "github:RustCrypto/hashes"
 start = "2026-03-25"
 end = "2027-11-30"
 
+[[trusted.sha3]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/hashes"
+start = "2026-02-26"
+end = "2027-12-23"
+
+[[trusted.shake]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/XOFs"
+start = "2026-05-15"
+end = "2027-12-23"
+
 [[trusted.sharded-slab]]
 criteria = "safe-to-deploy"
 user-id = 1249
 start = "2019-10-02"
 end = "2027-11-30"
+
+[[trusted.signature]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/traits"
+start = "2026-05-02"
+end = "2027-12-23"
 
 [[trusted.smallvec]]
 criteria = "safe-to-deploy"
@@ -616,11 +928,47 @@ start = "2020-09-09"
 end = "2027-11-30"
 notes = "Trusted by Mozilla and Bytecode Alliance (and ISRG where noted by cargo vet)."
 
+[[trusted.spki]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/formats"
+start = "2026-04-04"
+end = "2027-12-23"
+
+[[trusted.sponge-cursor]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/utils"
+start = "2026-05-08"
+end = "2027-12-23"
+
 [[trusted.sqlite-wasm-rs]]
 criteria = "safe-to-deploy"
 user-id = 89675 # Nico Goh (Spxg)
 start = "2024-12-29"
 end = "2027-11-30"
+
+[[trusted.ssh-cipher]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/SSH"
+start = "2026-05-11"
+end = "2027-12-23"
+
+[[trusted.ssh-derive]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/SSH"
+start = "2026-05-10"
+end = "2027-12-23"
+
+[[trusted.ssh-encoding]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/SSH"
+start = "2026-05-10"
+end = "2027-12-23"
+
+[[trusted.ssh-key]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/SSH"
+start = "2026-06-29"
+end = "2027-12-23"
 
 [[trusted.syn]]
 criteria = "safe-to-deploy"
@@ -946,6 +1294,12 @@ criteria = "safe-to-deploy"
 user-id = 64539 # Kenny Kerr (kennykerr)
 start = "2021-10-27"
 end = "2027-11-30"
+
+[[trusted.wnaf]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:RustCrypto/elliptic-curves"
+start = "2026-06-23"
+end = "2027-12-23"
 
 [[trusted.wry]]
 criteria = "safe-to-deploy"

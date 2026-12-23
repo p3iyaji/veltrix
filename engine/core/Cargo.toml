@@ -34,6 +34,10 @@ md-5 = { version = "0.11", default-features = false }
 quick-xml = { version = "0.42", default-features = false }
 # Local time zones for schedules (E23-04, owner decision 2026-12-23).
 jiff = "1.0.3"
+# SSH client (Engine Spec §10.3; E25-01, owner decisions 2026-12-23): the ring backend, and only
+# the algorithms §10.3 allows. No SHA-1 (`hash-sha1`), AES-CBC, 3DES, finite-field DH, NIST
+# ECDH, NIST ML-KEM or ML-DSA.
+russh = { version = "0.67.1", default-features = false, features = ["ring", "cipher-aes-gcm", "cipher-aes-ctr", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption"] }
 # The vault (§10.4, decision E13; E05-04). XChaCha20-Poly1305 without its getrandom feature: the
 # engine draws nonces from the OS itself (ipc::secret::os_random). Secrets in memory are
 # zeroised and never printed.
@@ -86,6 +90,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 [dev-dependencies]
 # Paused clock for timeout tests.
 tokio = { version = "1", features = ["test-util"] }
+# Keys made at run time for the SSH tests, so no private key is ever committed (E25-01).
+rand = { version = "0.10", features = ["thread_rng"] }
 
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
 # OS keychain access on macOS and Windows: the core crate, with one store per OS below.
