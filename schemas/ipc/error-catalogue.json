@@ -1,6 +1,46 @@
 {
   "description": "VELTRIX error catalogue (Engine Spec §4.6, UX §11.2). One entry per code: the JSON-RPC number, whether retrying can help, the explanation shown in guided mode, and the suggested fix. Shared with the R2 REST API. Validated against errors.json#/$defs/CatalogueEntry.",
   "errors": {
+    "APPROVAL_ALREADY_DECIDED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "approval.already_decided",
+      "title": "That approval was already decided",
+      "why": "Approvals are decided once; someone, or its expiry, decided this one first.",
+      "fix": "Refresh to see its decision, and ask for a new approval if one is still needed."
+    },
+    "APPROVAL_EXPIRED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "approval.expired",
+      "title": "The approval expired",
+      "why": "Nobody approved or rejected it before its expiry, so it can't be approved any more.",
+      "fix": "Start the operation again to ask for a new approval."
+    },
+    "APPROVAL_INVALIDATED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "approval.invalidated",
+      "title": "The approval no longer applies",
+      "why": "What it was given for changed since (such as a release, a diff or a commit), or the operation it was for was cancelled.",
+      "fix": "Review what changed and approve it again."
+    },
+    "APPROVAL_NOT_APPROVED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "approval.not_approved",
+      "title": "That approval hasn't been given",
+      "why": "The operation needs an approval that was given and hasn't been used yet.",
+      "fix": "Approve it first, or ask for a new one."
+    },
+    "APPROVAL_NOT_FOUND": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "approval.not_found",
+      "title": "That approval doesn't exist",
+      "why": "No approval has that ID.",
+      "fix": "Refresh the list of approvals."
+    },
     "AUDIT_EXPORT_FAILED": {
       "rpc_code": -32000,
       "retryable": false,

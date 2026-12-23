@@ -1,5 +1,32 @@
 {
   "errors": {
+    "approval": {
+      "already_decided": {
+        "title": "That approval was already decided",
+        "why": "Approvals are decided once; someone, or its expiry, decided this one first.",
+        "fix": "Refresh to see its decision, and ask for a new approval if one is still needed."
+      },
+      "expired": {
+        "title": "The approval expired",
+        "why": "Nobody approved or rejected it before its expiry, so it can't be approved any more.",
+        "fix": "Start the operation again to ask for a new approval."
+      },
+      "invalidated": {
+        "title": "The approval no longer applies",
+        "why": "What it was given for changed since (such as a release, a diff or a commit), or the operation it was for was cancelled.",
+        "fix": "Review what changed and approve it again."
+      },
+      "not_approved": {
+        "title": "That approval hasn't been given",
+        "why": "The operation needs an approval that was given and hasn't been used yet.",
+        "fix": "Approve it first, or ask for a new one."
+      },
+      "not_found": {
+        "title": "That approval doesn't exist",
+        "why": "No approval has that ID.",
+        "fix": "Refresh the list of approvals."
+      }
+    },
     "audit": {
       "export_failed": {
         "title": "The audit log couldn't be exported",

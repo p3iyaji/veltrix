@@ -319,6 +319,8 @@ pub static APPROVAL: Machine = Machine {
         ("pending", "approved"),
         ("pending", "rejected"),
         ("pending", "expired"),
+        // Withdrawn before a decision: its subject went away (E24-01, owner decision).
+        ("pending", "invalidated"),
         ("approved", "invalidated"),
         ("approved", "consumed"),
     ],
@@ -536,6 +538,10 @@ impl StateMachines {
             .write_then(
                 move |tx| {
                     let table = entity.table();
+                    // An approval's row is frozen once its state is final (`approvals_frozen`),
+                    // so its own changes (`consumed_at`, `invalidated_reason`) go first (E24-01).
+                    let mut changes = Some(changes);
+                    let first = entity == Entity::Approval && existing.is_some();
                     let from = match existing {
                         None => None,
                         Some(()) => {
@@ -556,6 +562,9 @@ impl StateMachines {
                                     to,
                                 }));
                             }
+                            if first && let Some(c) = changes.take() {
+                                c(tx)?;
+                            }
                             tx.execute(
                                 &format!("UPDATE {table} SET state = ?1 WHERE id = ?2"),
                                 rusqlite::params![to, id.as_slice()],
@@ -563,7 +572,9 @@ impl StateMachines {
                             Some(current)
                         }
                     };
-                    changes(tx)?;
+                    if let Some(c) = changes.take() {
+                        c(tx)?;
+                    }
                     if entity == Entity::Job && bus_f.is_some() {
                         *lock(&summary_f) = job_summary(tx, &id)?;
                     }

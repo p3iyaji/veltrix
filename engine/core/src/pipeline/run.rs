@@ -466,6 +466,11 @@ impl Shared {
     }
 
     /// Tells the run's project topic (`project/<id>`, kind `run`) that it is now `state`.
+    /// The state machines runs and approvals change through (the approval sweep, E24-01).
+    pub fn machines(&self) -> &StateMachines {
+        &self.machines
+    }
+
     /// Publishes `kind` with `data` on `topic`, when there's an event bus (schedules' missed
     /// runs, E23-04).
     pub fn publish(&self, topic: &str, kind: &str, data: Value) {
