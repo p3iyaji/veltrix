@@ -45,6 +45,8 @@ pub struct EngineOps {
     pipelines: Option<Arc<crate::pipeline::run::Shared>>,
     /// Remote-branch polling (E23-03).
     poller: Option<Arc<crate::pipeline::poll::Poller>>,
+    /// Change plans' sudo passwords, in memory for their apply job only (E26-02).
+    plan_passwords: Arc<crate::plans::Passwords>,
     /// `<data>`, for paths the runtime guide names.
     data: Option<std::path::PathBuf>,
 }
@@ -94,6 +96,7 @@ impl EngineOps {
             git: None,
             pipelines: None,
             poller: None,
+            plan_passwords: Arc::default(),
             runtime: None,
             reconciliation: None,
             events: None,
@@ -104,6 +107,12 @@ impl EngineOps {
     }
 
     /// Adds the data folder (`runtime.guide` names `<data>/worktrees`).
+    /// The store change-plan apply jobs take their sudo password from (E26-02).
+    pub fn with_plan_passwords(mut self, p: Arc<crate::plans::Passwords>) -> Self {
+        self.plan_passwords = p;
+        self
+    }
+
     /// Remote-branch polling (E23-03), for `trigger.status` and `trigger.check`.
     pub fn with_poller(mut self, poller: Arc<crate::pipeline::poll::Poller>) -> Self {
         self.poller = Some(poller);
@@ -1052,6 +1061,14 @@ impl EngineOps {
                 json!({}),
             )),
         }
+    }
+
+    fn plan_of(call: &Call) -> Result<[u8; 16], RpcError> {
+        call.input
+            .get("plan_id")
+            .and_then(Value::as_str)
+            .and_then(crate::ipc::secret::parse_uuid)
+            .ok_or_else(|| invalid_params("plan_id must be a UUID"))
     }
 
     fn operation_id(call: &Call, fallback: [u8; 16]) -> [u8; 16] {
@@ -2174,6 +2191,9 @@ impl EngineOps {
             "project.config.approve" => self.config_approve_requirement(call).await?,
             "pipeline.gate.approve" => Some(self.gate_approve_requirement(call).await?),
             "server.hostkey.trust" => Some(self.hostkey_trust_requirement(call).await?),
+            "changeplan.approve" => Some(
+                crate::plans::approve_requirement(self.database()?, Self::plan_of(call)?).await?,
+            ),
             "pipeline.save" => self.pipeline_save_requirement(call).await?,
             "settings.security.set" => Some(Self::security_requirement(call)),
             m => match call.operation.class {
@@ -3166,6 +3186,88 @@ impl EngineOps {
             "server.inspection.get" => {
                 let server = self.server_of(call).await?;
                 crate::inspect::latest(self.database()?, server.id).await
+            }
+            "changeplan.create" => {
+                let server = self.server_of(call).await?;
+                let template = call
+                    .input
+                    .get("template")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let params = call
+                    .input
+                    .get("params")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                crate::plans::create(
+                    self.pipelines()?.machines(),
+                    self.database()?,
+                    server.id,
+                    &template,
+                    &params,
+                )
+                .await
+            }
+            "changeplan.get" => {
+                crate::plans::get(
+                    self.pipelines()?.machines(),
+                    self.database()?,
+                    Self::plan_of(call)?,
+                )
+                .await
+            }
+            "changeplan.list" => {
+                let server = self.server_of(call).await?;
+                crate::plans::list(self.pipelines()?.machines(), self.database()?, server.id).await
+            }
+            "changeplan.approve" | "changeplan.reject" => {
+                let approve = call.method() == "changeplan.approve";
+                let device_auth = if approve {
+                    crate::settings::device_auth(self.database()?).await.ok()
+                } else {
+                    None
+                };
+                crate::plans::decide(
+                    self.pipelines()?.machines(),
+                    self.database()?,
+                    Self::plan_of(call)?,
+                    approve,
+                    device_auth,
+                )
+                .await
+            }
+            "changeplan.apply" => {
+                let plan = Self::plan_of(call)?;
+                let p = crate::plans::ready(self.pipelines()?.machines(), self.database()?, plan)
+                    .await?;
+                let id = Self::operation_id(
+                    call,
+                    crate::ipc::secret::uuid_v7_bytes().map_err(|e| {
+                        RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({}))
+                    })?,
+                );
+                if let Some(pw) = call
+                    .input
+                    .get("sudo_password")
+                    .and_then(Value::as_str)
+                    .filter(|p| !p.is_empty())
+                {
+                    self.plan_passwords
+                        .put(id, secrecy::SecretString::from(pw.to_owned()));
+                }
+                let mut s = crate::plans::submission(plan, p.server, id);
+                s.correlation_id = id;
+                let submitted = match self.jobs() {
+                    Ok(jobs) => jobs.submit(s).await,
+                    Err(e) => Err(e),
+                };
+                let (job_id, state) = submitted.inspect_err(|_| {
+                    // No job will take the password: drop it now.
+                    self.plan_passwords.take(&id);
+                })?;
+                Ok(json!({ "job_id": job_id, "state": state, "stream": format!("job/{job_id}") }))
             }
             "server.key.get" => self.server_key_get(call).await,
             "server.key.generate" => self.server_key_new(call, None).await,

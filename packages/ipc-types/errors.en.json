@@ -85,6 +85,33 @@
         "fix": "Download the catalogue from VELTRIX again."
       }
     },
+    "change": {
+      "plan_invalidated": {
+        "title": "The server changed since the plan was made",
+        "why": "Before changing a server, VELTRIX inspects it again; what the plan was based on is different now, so the plan and its approval no longer apply.",
+        "fix": "Inspect the server and make the plan again."
+      },
+      "plan_not_approved": {
+        "title": "The plan isn't approved",
+        "why": "Only an approved plan can be applied.",
+        "fix": "Review and approve the plan first."
+      },
+      "plan_not_found": {
+        "title": "That change plan doesn't exist",
+        "why": "No plan has that ID.",
+        "fix": "Refresh the server's plans."
+      },
+      "plan_not_proposed": {
+        "title": "The plan was already decided",
+        "why": "It was approved, rejected, applied or expired already.",
+        "fix": "Make a new plan if one is still needed."
+      },
+      "plan_template_unknown": {
+        "title": "Unknown plan",
+        "why": "VELTRIX has no plan template with that name.",
+        "fix": "Choose one of the plans VELTRIX offers for this server."
+      }
+    },
     "compat": {
       "not_configured": {
         "title": "The project's versions aren't set up yet",
@@ -635,6 +662,11 @@
         "title": "That server doesn't exist",
         "why": "No server has that ID, or it was removed.",
         "fix": "Refresh the list of servers."
+      },
+      "not_inspected": {
+        "title": "The server hasn't been inspected",
+        "why": "A plan is based on what's on the server, so it needs an inspection first.",
+        "fix": "Inspect the server, then make the plan."
       },
       "no_login_user": {
         "title": "No user to log in as",

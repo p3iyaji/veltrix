@@ -622,6 +622,1017 @@
       },
       "description": "catalogue.get: result."
     },
+    "ChangeplanApplyInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "sudo_password": {
+          "type": "string",
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "plan_id"
+      ],
+      "description": "changeplan.apply: input."
+    },
+    "ChangeplanApplyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "changeplan.apply: result.",
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "state",
+        "stream"
+      ]
+    },
+    "ChangeplanApproveInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "plan_id"
+      ],
+      "description": "changeplan.approve: input."
+    },
+    "ChangeplanApproveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "based_on_inspection_hash": {
+          "type": "string"
+        },
+        "plan_hash": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "draft",
+            "proposed",
+            "approved",
+            "applying",
+            "applied",
+            "failed",
+            "rejected",
+            "expired",
+            "invalidated"
+          ]
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "approval_id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "approval_id",
+                "state",
+                "expires_at"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "step_id": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "commands_preview": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "privileged": {
+                "type": "boolean"
+              },
+              "risk": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "reverse": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "already_satisfied",
+                      "succeeded",
+                      "failed",
+                      "reversed"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "step_id",
+              "seq",
+              "key",
+              "description",
+              "action",
+              "params",
+              "commands_preview",
+              "privileged",
+              "risk",
+              "reverse",
+              "outcome",
+              "detail"
+            ]
+          }
+        }
+      },
+      "required": [
+        "plan_id",
+        "server_id",
+        "template",
+        "purpose",
+        "based_on_inspection_hash",
+        "plan_hash",
+        "state",
+        "approval",
+        "steps"
+      ],
+      "description": "changeplan.approve: result."
+    },
+    "ChangeplanCreateInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "template": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "server_id",
+        "template"
+      ],
+      "description": "changeplan.create: input."
+    },
+    "ChangeplanCreateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "based_on_inspection_hash": {
+          "type": "string"
+        },
+        "plan_hash": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "draft",
+            "proposed",
+            "approved",
+            "applying",
+            "applied",
+            "failed",
+            "rejected",
+            "expired",
+            "invalidated"
+          ]
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "approval_id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "approval_id",
+                "state",
+                "expires_at"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "step_id": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "commands_preview": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "privileged": {
+                "type": "boolean"
+              },
+              "risk": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "reverse": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "already_satisfied",
+                      "succeeded",
+                      "failed",
+                      "reversed"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "step_id",
+              "seq",
+              "key",
+              "description",
+              "action",
+              "params",
+              "commands_preview",
+              "privileged",
+              "risk",
+              "reverse",
+              "outcome",
+              "detail"
+            ]
+          }
+        }
+      },
+      "required": [
+        "plan_id",
+        "server_id",
+        "template",
+        "purpose",
+        "based_on_inspection_hash",
+        "plan_hash",
+        "state",
+        "approval",
+        "steps"
+      ],
+      "description": "changeplan.create: result."
+    },
+    "ChangeplanGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "plan_id"
+      ],
+      "description": "changeplan.get: input."
+    },
+    "ChangeplanGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "based_on_inspection_hash": {
+          "type": "string"
+        },
+        "plan_hash": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "draft",
+            "proposed",
+            "approved",
+            "applying",
+            "applied",
+            "failed",
+            "rejected",
+            "expired",
+            "invalidated"
+          ]
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "approval_id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "approval_id",
+                "state",
+                "expires_at"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "step_id": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "commands_preview": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "privileged": {
+                "type": "boolean"
+              },
+              "risk": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "reverse": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "already_satisfied",
+                      "succeeded",
+                      "failed",
+                      "reversed"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "step_id",
+              "seq",
+              "key",
+              "description",
+              "action",
+              "params",
+              "commands_preview",
+              "privileged",
+              "risk",
+              "reverse",
+              "outcome",
+              "detail"
+            ]
+          }
+        }
+      },
+      "required": [
+        "plan_id",
+        "server_id",
+        "template",
+        "purpose",
+        "based_on_inspection_hash",
+        "plan_hash",
+        "state",
+        "approval",
+        "steps"
+      ],
+      "description": "changeplan.get: result."
+    },
+    "ChangeplanListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ],
+      "description": "changeplan.list: input."
+    },
+    "ChangeplanListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plans": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "plan_id": {
+                "type": "string"
+              },
+              "server_id": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "based_on_inspection_hash": {
+                "type": "string"
+              },
+              "plan_hash": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "draft",
+                  "proposed",
+                  "approved",
+                  "applying",
+                  "applied",
+                  "failed",
+                  "rejected",
+                  "expired",
+                  "invalidated"
+                ]
+              },
+              "approval": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "approval_id": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "expires_at": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "approval_id",
+                      "state",
+                      "expires_at"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "step_id": {
+                      "type": "string"
+                    },
+                    "seq": {
+                      "type": "integer"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object"
+                    },
+                    "commands_preview": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "privileged": {
+                      "type": "boolean"
+                    },
+                    "risk": {
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high"
+                      ]
+                    },
+                    "reverse": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "outcome": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "already_satisfied",
+                            "succeeded",
+                            "failed",
+                            "reversed"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "step_id",
+                    "seq",
+                    "key",
+                    "description",
+                    "action",
+                    "params",
+                    "commands_preview",
+                    "privileged",
+                    "risk",
+                    "reverse",
+                    "outcome",
+                    "detail"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "plan_id",
+              "server_id",
+              "template",
+              "purpose",
+              "based_on_inspection_hash",
+              "plan_hash",
+              "state",
+              "approval",
+              "steps"
+            ]
+          }
+        }
+      },
+      "required": [
+        "plans"
+      ],
+      "description": "changeplan.list: result."
+    },
+    "ChangeplanRejectInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "plan_id"
+      ],
+      "description": "changeplan.reject: input."
+    },
+    "ChangeplanRejectResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "based_on_inspection_hash": {
+          "type": "string"
+        },
+        "plan_hash": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "draft",
+            "proposed",
+            "approved",
+            "applying",
+            "applied",
+            "failed",
+            "rejected",
+            "expired",
+            "invalidated"
+          ]
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "approval_id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "approval_id",
+                "state",
+                "expires_at"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "step_id": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "commands_preview": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "privileged": {
+                "type": "boolean"
+              },
+              "risk": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "reverse": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "already_satisfied",
+                      "succeeded",
+                      "failed",
+                      "reversed"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "step_id",
+              "seq",
+              "key",
+              "description",
+              "action",
+              "params",
+              "commands_preview",
+              "privileged",
+              "risk",
+              "reverse",
+              "outcome",
+              "detail"
+            ]
+          }
+        }
+      },
+      "required": [
+        "plan_id",
+        "server_id",
+        "template",
+        "purpose",
+        "based_on_inspection_hash",
+        "plan_hash",
+        "state",
+        "approval",
+        "steps"
+      ],
+      "description": "changeplan.reject: result."
+    },
     "ClientKind": {
       "type": "string",
       "enum": [
@@ -3433,6 +4444,11 @@
         "CATALOGUE_ROLLBACK",
         "CATALOGUE_TOO_NEW",
         "CATALOGUE_UNTRUSTED",
+        "CHANGE_PLAN_INVALIDATED",
+        "CHANGE_PLAN_NOT_APPROVED",
+        "CHANGE_PLAN_NOT_FOUND",
+        "CHANGE_PLAN_NOT_PROPOSED",
+        "CHANGE_PLAN_TEMPLATE_UNKNOWN",
         "COMPAT_NOT_CONFIGURED",
         "COMPAT_NO_CATALOGUE",
         "COMPAT_REPORT_NOT_FOUND",
@@ -3537,6 +4553,7 @@
         "SERVER_KEY_MISSING",
         "SERVER_LABEL_TAKEN",
         "SERVER_NOT_FOUND",
+        "SERVER_NOT_INSPECTED",
         "SERVER_NO_LOGIN_USER",
         "SSH_AUTH_FAILED",
         "SSH_HOSTKEY_CHANGED",
