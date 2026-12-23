@@ -881,6 +881,22 @@
       "why": "A service the stage needs (a test database or Redis) stopped, or wasn't healthy in time. Its last log lines are attached.",
       "fix": "Read the service's log lines; check its image and env in the pipeline, then run again."
     },
+    "SERVER_KEY_EXISTS": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "server.key_exists",
+      "title": "The server already has a key",
+      "why": "Replacing a key that's already installed can lock VELTRIX out of the server.",
+      "fix": "Replace it only if you mean to, then install the new key."
+    },
+    "SERVER_KEY_MISSING": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "server.key_missing",
+      "title": "The server has no key yet",
+      "why": "VELTRIX connects with a key from its vault, and this server has none.",
+      "fix": "Generate a key, or import one you already use."
+    },
     "SERVER_NOT_FOUND": {
       "rpc_code": -32000,
       "retryable": false,
@@ -888,6 +904,14 @@
       "title": "That server doesn't exist",
       "why": "No server has that ID, or it was removed.",
       "fix": "Refresh the list of servers."
+    },
+    "SERVER_NO_LOGIN_USER": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "server.no_login_user",
+      "title": "No user to log in as",
+      "why": "The server has no user set for VELTRIX to connect as.",
+      "fix": "Set the user (for example ubuntu or root) on the server's settings."
     },
     "SSH_AUTH_FAILED": {
       "rpc_code": -32000,
@@ -920,6 +944,22 @@
       "title": "VELTRIX doesn't know this server's identity yet",
       "why": "This is the first connection, or its identity was never trusted.",
       "fix": "Compare the fingerprint with your hosting provider's console, then trust it."
+    },
+    "SSH_KEY_PASSPHRASE": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "ssh.key_passphrase",
+      "title": "The key needs its passphrase",
+      "why": "The key file is protected by a passphrase, or the passphrase given is wrong.",
+      "fix": "Enter the key's passphrase and import it again."
+    },
+    "SSH_KEY_REFUSED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "ssh.key_refused",
+      "title": "That key can't be used",
+      "why": "VELTRIX accepts Ed25519, ECDSA P-256 and RSA keys of at least 3072 bits; shorter RSA keys and older types are too weak.",
+      "fix": "Generate a new key in VELTRIX, or import an Ed25519 key."
     },
     "SSH_PERMISSION_DENIED": {
       "rpc_code": -32000,

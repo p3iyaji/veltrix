@@ -181,6 +181,22 @@ impl Confirmer for NativeConfirmer {
         rx.await.ok().flatten().and_then(|p| p.into_path().ok())
     }
 
+    async fn choose_key_file(&self) -> Option<std::path::PathBuf> {
+        use tauri_plugin_dialog::DialogExt;
+        let window = self.app.get_webview_window("main")?;
+        let _ = window.set_focus();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.app
+            .dialog()
+            .file()
+            .set_title("Choose the server's private key")
+            .set_parent(&window)
+            .pick_file(move |path| {
+                let _ = tx.send(path);
+            });
+        rx.await.ok().flatten().and_then(|p| p.into_path().ok())
+    }
+
     async fn choose_folder(&self) -> Option<std::path::PathBuf> {
         use tauri_plugin_dialog::DialogExt;
         let window = self.app.get_webview_window("main")?;
@@ -409,6 +425,11 @@ impl Confirmer for TestResponder {
     async fn choose_folder(&self) -> Option<std::path::PathBuf> {
         eprintln!("veltrix e2e-confirm: choose a folder");
         std::env::var_os("VELTRIX_E2E_FOLDER").map(std::path::PathBuf::from)
+    }
+
+    async fn choose_key_file(&self) -> Option<std::path::PathBuf> {
+        eprintln!("veltrix e2e-confirm: choose a key file");
+        std::env::var_os("VELTRIX_E2E_KEY_FILE").map(std::path::PathBuf::from)
     }
 
     async fn choose_save_path(&self, file_name: &str) -> Option<std::path::PathBuf> {

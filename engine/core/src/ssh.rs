@@ -296,12 +296,40 @@ pub fn command_line(argv: &[&str]) -> String {
     argv.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ")
 }
 
+/// How to authenticate.
+pub enum Auth {
+    /// A private key (from the vault).
+    Key(Arc<PrivateKey>),
+    /// A password, only to install a key the first time (PRD §18.4; E25-03). Never stored or
+    /// logged.
+    Password(secrecy::SecretString),
+}
+
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Never the key or the password.
+        f.write_str(match self {
+            Self::Key(_) => "Auth::Key",
+            Self::Password(_) => "Auth::Password",
+        })
+    }
+}
+
 /// Connects to `target`, checks its host key against `pinned` before authenticating, then
 /// authenticates as `target.user` with `key`.
 pub async fn connect(
     target: &Target,
     pinned: &HostKeys,
     key: Arc<PrivateKey>,
+) -> Result<Connection, SshError> {
+    connect_with(target, pinned, Auth::Key(key)).await
+}
+
+/// [`connect`] with either a key or a one-time password.
+pub async fn connect_with(
+    target: &Target,
+    pinned: &HostKeys,
+    auth: Auth,
 ) -> Result<Connection, SshError> {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let handler = Client {
@@ -325,21 +353,39 @@ pub async fn connect(
             }
             Err(_) => return Err(SshError::Unreachable("it didn't answer in time".into())),
         };
-    let hash = if matches!(key.algorithm(), Algorithm::Rsa { .. }) {
-        handle
-            .best_supported_rsa_hash()
+    let auth = match auth {
+        Auth::Key(key) => {
+            let hash = if matches!(key.algorithm(), Algorithm::Rsa { .. }) {
+                handle
+                    .best_supported_rsa_hash()
+                    .await
+                    .map_err(|e| SshError::Unreachable(e.to_string()))?
+                    .flatten()
+                    .or(Some(HashAlg::Sha512))
+            } else {
+                None
+            };
+            tokio::time::timeout(
+                CONNECT_TIMEOUT,
+                handle.authenticate_publickey(
+                    target.user.clone(),
+                    PrivateKeyWithHashAlg::new(key, hash),
+                ),
+            )
             .await
-            .map_err(|e| SshError::Unreachable(e.to_string()))?
-            .flatten()
-            .or(Some(HashAlg::Sha512))
-    } else {
-        None
-    };
-    let auth = tokio::time::timeout(
-        CONNECT_TIMEOUT,
-        handle.authenticate_publickey(target.user.clone(), PrivateKeyWithHashAlg::new(key, hash)),
-    )
-    .await
+        }
+        Auth::Password(password) => {
+            use secrecy::ExposeSecret;
+            tokio::time::timeout(
+                CONNECT_TIMEOUT,
+                handle.authenticate_password(
+                    target.user.clone(),
+                    password.expose_secret().to_owned(),
+                ),
+            )
+            .await
+        }
+    }
     .map_err(|_| SshError::Unreachable("authentication didn't finish in time".into()))?
     .map_err(|e| SshError::Unreachable(e.to_string()))?;
     if !auth.success() {
@@ -673,6 +719,43 @@ pub(crate) mod testing {
             }
         });
         port
+    }
+
+    /// Runs `docker` with `args`; `None` when it isn't there or fails.
+    pub fn docker(args: &[&str], stdin: Option<&str>) -> Option<String> {
+        use std::io::Write;
+        let mut cmd = std::process::Command::new("docker");
+        cmd.args(args)
+            .stdin(if stdin.is_some() {
+                std::process::Stdio::piped()
+            } else {
+                std::process::Stdio::null()
+            })
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let mut child = cmd.spawn().ok()?;
+        if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
+            pipe.write_all(text.as_bytes()).ok()?;
+        }
+        let out = child.wait_with_output().ok()?;
+        if !out.status.success() {
+            eprintln!("docker {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            return None;
+        }
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    }
+
+    /// Removes the container and image when the test ends, however it ends.
+    pub struct Cleanup {
+        pub container: String,
+        pub image: String,
+    }
+
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = docker(&["rm", "-f", &self.container], None);
+            let _ = docker(&["rmi", &self.image], None);
+        }
     }
 
     pub fn key() -> russh::keys::PrivateKey {

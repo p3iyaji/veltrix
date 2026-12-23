@@ -3528,11 +3528,16 @@
         "RUNTIME_NOT_FOUND",
         "RUNTIME_PROFILE_REFUSED",
         "RUNTIME_SERVICE_UNHEALTHY",
+        "SERVER_KEY_EXISTS",
+        "SERVER_KEY_MISSING",
         "SERVER_NOT_FOUND",
+        "SERVER_NO_LOGIN_USER",
         "SSH_AUTH_FAILED",
         "SSH_HOSTKEY_CHANGED",
         "SSH_HOSTKEY_MISMATCH",
         "SSH_HOSTKEY_UNKNOWN",
+        "SSH_KEY_PASSPHRASE",
+        "SSH_KEY_REFUSED",
         "SSH_PERMISSION_DENIED",
         "SSH_UNREACHABLE",
         "STATE_INTERRUPTED",
@@ -7289,6 +7294,235 @@
         "key"
       ],
       "description": "server.hostkey.trust: result."
+    },
+    "ServerKeyGenerateInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "replace": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "server_id"
+      ],
+      "description": "server.key.generate: input."
+    },
+    "ServerKeyGenerateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "credential_id": {
+              "type": "string"
+            },
+            "public_key": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "key_type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "credential_id",
+            "public_key",
+            "fingerprint",
+            "key_type"
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "description": "server.key.generate: result."
+    },
+    "ServerKeyGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ],
+      "description": "server.key.get: input."
+    },
+    "ServerKeyGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "credential_id": {
+                  "type": "string"
+                },
+                "public_key": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "type": "string"
+                },
+                "key_type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "credential_id",
+                "public_key",
+                "fingerprint",
+                "key_type"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "login_user": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "login_user"
+      ],
+      "description": "server.key.get: result."
+    },
+    "ServerKeyImportInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "private_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        },
+        "passphrase": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "replace": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "server_id",
+        "private_key"
+      ],
+      "description": "server.key.import: input."
+    },
+    "ServerKeyImportResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "credential_id": {
+              "type": "string"
+            },
+            "public_key": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string"
+            },
+            "key_type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "credential_id",
+            "public_key",
+            "fingerprint",
+            "key_type"
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "description": "server.key.import: result."
+    },
+    "ServerKeyInstallInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "server_id",
+        "password"
+      ],
+      "description": "server.key.install: input."
+    },
+    "ServerKeyInstallResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "installed": {
+          "type": "boolean"
+        },
+        "already_present": {
+          "type": "boolean"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "installed",
+        "already_present",
+        "verified",
+        "user"
+      ],
+      "description": "server.key.install: result."
     },
     "Settings": {
       "type": "object",

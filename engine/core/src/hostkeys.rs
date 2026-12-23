@@ -31,10 +31,21 @@ pub struct Server {
     pub host: String,
     pub port: u16,
     pub deploy_user: String,
+    /// The user VELTRIX logs in as until the deploy user exists (E25-03).
+    pub admin_user: Option<String>,
     pub expected_fingerprint: Option<String>,
 }
 
 impl Server {
+    /// Where to connect as the login (admin) user; `None` when none was given.
+    pub fn login(&self) -> Option<Target> {
+        self.admin_user.as_ref().map(|u| Target {
+            host: self.host.clone(),
+            port: self.port,
+            user: u.clone(),
+        })
+    }
+
     /// Where to connect as the deploy user.
     pub fn target(&self) -> Target {
         Target {
@@ -51,7 +62,7 @@ pub async fn server(db: &Database, id: [u8; 16]) -> Result<Server, RpcError> {
         .read(move |c| {
             use rusqlite::OptionalExtension;
             c.query_row(
-                "SELECT label, host, port, deploy_user, expected_fingerprint FROM servers
+                "SELECT label, host, port, deploy_user, expected_fingerprint, admin_user FROM servers
                   WHERE id = ?1 AND removed_at IS NULL",
                 [id.as_slice()],
                 |r| {
@@ -62,6 +73,7 @@ pub async fn server(db: &Database, id: [u8; 16]) -> Result<Server, RpcError> {
                         port: u16::try_from(r.get::<_, i64>(2)?).unwrap_or(22),
                         deploy_user: r.get(3)?,
                         expected_fingerprint: r.get(4)?,
+                        admin_user: r.get(5)?,
                     })
                 },
             )

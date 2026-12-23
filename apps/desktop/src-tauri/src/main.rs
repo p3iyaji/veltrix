@@ -189,6 +189,21 @@ async fn export_log(
     Ok(bridge.export_log(&job_id, &file_name).await?)
 }
 
+/// Imports a private key for a server from a file the user picks in the system Open dialog
+/// (E25-03): the core reads it and passes it to `server.key.import`, so the page never holds the
+/// key. `passphrase` is the page's masked field, for an encrypted key.
+#[tauri::command]
+async fn import_server_key(
+    bridge: State<'_, AppBridge>,
+    server_id: String,
+    passphrase: Option<String>,
+    replace: Option<bool>,
+) -> Result<Value, CallError> {
+    Ok(bridge
+        .import_server_key(&server_id, passphrase.as_deref(), replace.unwrap_or(false))
+        .await?)
+}
+
 /// Lets the user choose a project folder in the system folder picker (E11-02):
 /// `{"path": null}` if they cancel. The page gets no dialog or file-system permission.
 #[tauri::command]
@@ -400,6 +415,7 @@ fn main() {
             device_auth_status,
             export_audit,
             export_log,
+            import_server_key,
             pick_folder,
             update_check,
             update_install,

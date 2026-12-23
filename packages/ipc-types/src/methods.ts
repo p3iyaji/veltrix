@@ -134,6 +134,14 @@ import type {
   ServerHostkeyProbeResult,
   ServerHostkeyTrustInput,
   ServerHostkeyTrustResult,
+  ServerKeyGenerateInput,
+  ServerKeyGenerateResult,
+  ServerKeyGetInput,
+  ServerKeyGetResult,
+  ServerKeyImportInput,
+  ServerKeyImportResult,
+  ServerKeyInstallInput,
+  ServerKeyInstallResult,
   SettingsGetInput,
   SettingsGetResult,
   SettingsProjectSetInput,
@@ -233,6 +241,10 @@ export const METHODS = {
   "server.hostkey.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.hostkey.probe": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.hostkey.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.key.generate": {"since":"1.0","class":"secret-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.key.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.key.import": {"since":"1.0","class":"secret-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.key.install": {"since":"1.0","class":"remote-change","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.project.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.security.set": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -318,6 +330,10 @@ export interface MethodTypes {
   "server.hostkey.list": { input: ServerHostkeyListInput; result: ServerHostkeyListResult };
   "server.hostkey.probe": { input: ServerHostkeyProbeInput; result: ServerHostkeyProbeResult };
   "server.hostkey.trust": { input: ServerHostkeyTrustInput; result: ServerHostkeyTrustResult };
+  "server.key.generate": { input: ServerKeyGenerateInput; result: ServerKeyGenerateResult };
+  "server.key.get": { input: ServerKeyGetInput; result: ServerKeyGetResult };
+  "server.key.import": { input: ServerKeyImportInput; result: ServerKeyImportResult };
+  "server.key.install": { input: ServerKeyInstallInput; result: ServerKeyInstallResult };
   "settings.get": { input: SettingsGetInput; result: SettingsGetResult };
   "settings.project.set": { input: SettingsProjectSetInput; result: SettingsProjectSetResult };
   "settings.security.set": { input: SettingsSecuritySetInput; result: SettingsSecuritySetResult };

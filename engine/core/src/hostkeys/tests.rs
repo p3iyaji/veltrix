@@ -22,6 +22,7 @@ fn server_with(expected: Option<&str>) -> Server {
         host: "203.0.113.10".into(),
         port: 22,
         deploy_user: "veltrix".into(),
+        admin_user: Some("ubuntu".into()),
         expected_fingerprint: expected.map(str::to_owned),
     }
 }

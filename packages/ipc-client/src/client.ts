@@ -169,6 +169,29 @@ export async function exportLog(transport: Transport, jobId: string, fileName: s
   }
 }
 
+/** What importing a server key did: nothing if the user cancelled the Open dialog. */
+export type ServerKeyImport =
+  | { imported: false }
+  | { imported: true; key: { credential_id: string; public_key: string; fingerprint: string; key_type: string } };
+
+/**
+ * Imports a private key for server `serverId` (E25-03): the core shows the system Open dialog,
+ * reads the file and passes it to `server.key.import`, so the page never holds the key.
+ * `passphrase` (for an encrypted key) is used once and never kept.
+ */
+export async function importServerKey(
+  transport: Transport,
+  serverId: string,
+  passphrase?: string,
+  replace = false,
+): Promise<ServerKeyImport> {
+  try {
+    return await transport.invoke<ServerKeyImport>(COMMANDS.importServerKey, { serverId, passphrase, replace });
+  } catch (e) {
+    throw engineError(e);
+  }
+}
+
 /**
  * Shows the system folder picker (E11-02): the folder the user chose, or `null` if they
  * cancelled. The core shows it, so the page needs no dialog or file-system permission. Rejects

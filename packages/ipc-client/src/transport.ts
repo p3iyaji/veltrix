@@ -16,6 +16,7 @@ export const COMMANDS = {
   deviceAuth: "device_auth_status",
   exportAudit: "export_audit",
   exportLog: "export_log",
+  importServerKey: "import_server_key",
   pickFolder: "pick_folder",
   updateCheck: "update_check",
   updateInstall: "update_install",
