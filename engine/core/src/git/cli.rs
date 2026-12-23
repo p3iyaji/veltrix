@@ -384,6 +384,26 @@ impl GitCli {
         parse_log(&cmd.run(token).await?)
     }
 
+    /// Whether `commit`'s message has the `Veltrix-Generated: true` trailer (Config Spec §8.4):
+    /// a commit VELTRIX made, which never triggers runs (Engine Spec §13, E23-05).
+    pub async fn generated(
+        &self,
+        repo: &Repo,
+        commit: &Oid,
+        token: &CancelToken,
+    ) -> Result<bool, GitError> {
+        let out = self
+            .command(repo, "log")
+            .count("--max-count", 1)
+            .flag("--format=%(trailers:key=Veltrix-Generated,valueonly)")
+            .revs(&[Rev::Commit(commit.clone())])
+            .run(token)
+            .await?;
+        Ok(String::from_utf8_lossy(&out)
+            .lines()
+            .any(|l| l.trim().eq_ignore_ascii_case("true")))
+    }
+
     /// Local and remote-tracking branches.
     pub async fn branches(
         &self,

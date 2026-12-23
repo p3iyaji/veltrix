@@ -3308,6 +3308,723 @@ pub struct GitCommitResult {
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub sha: ::std::option::Option<::std::string::String>,
 }
+#[doc = "git.hooks.install: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GitHooksInstallInput {
+    pub events: ::std::vec::Vec<GitHooksInstallInputEventsItem>,
+}
+#[doc = "`GitHooksInstallInputEventsItem`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitHooksInstallInputEventsItem {
+    #[serde(rename = "post-commit")]
+    PostCommit,
+    #[serde(rename = "post-merge")]
+    PostMerge,
+    #[serde(rename = "pre-push")]
+    PrePush,
+}
+impl ::std::fmt::Display for GitHooksInstallInputEventsItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::PostCommit => f.write_str("post-commit"),
+            Self::PostMerge => f.write_str("post-merge"),
+            Self::PrePush => f.write_str("pre-push"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitHooksInstallInputEventsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "post-commit" => Ok(Self::PostCommit),
+            "post-merge" => Ok(Self::PostMerge),
+            "pre-push" => Ok(Self::PrePush),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitHooksInstallInputEventsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitHooksInstallInputEventsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "git.hooks.install: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GitHooksInstallResult {
+    pub events: ::std::vec::Vec<GitHooksInstallResultEventsItem>,
+    pub hooks_dir: ::std::string::String,
+    pub launcher: ::std::string::String,
+    #[doc = "Installing needs a trusted repository (hooks run code)."]
+    pub trusted: bool,
+}
+#[doc = "`GitHooksInstallResultEventsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GitHooksInstallResultEventsItem {
+    pub event: GitHooksInstallResultEventsItemEvent,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub hooks_path: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub manager: ::std::option::Option<GitHooksInstallResultEventsItemManager>,
+    pub other_content: bool,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub snippet: ::std::option::Option<::std::string::String>,
+    pub state: GitHooksInstallResultEventsItemState,
+}
+#[doc = "`GitHooksInstallResultEventsItemEvent`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitHooksInstallResultEventsItemEvent {
+    #[serde(rename = "post-commit")]
+    PostCommit,
+    #[serde(rename = "post-merge")]
+    PostMerge,
+    #[serde(rename = "pre-push")]
+    PrePush,
+}
+impl ::std::fmt::Display for GitHooksInstallResultEventsItemEvent {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::PostCommit => f.write_str("post-commit"),
+            Self::PostMerge => f.write_str("post-merge"),
+            Self::PrePush => f.write_str("pre-push"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitHooksInstallResultEventsItemEvent {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "post-commit" => Ok(Self::PostCommit),
+            "post-merge" => Ok(Self::PostMerge),
+            "pre-push" => Ok(Self::PrePush),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitHooksInstallResultEventsItemEvent {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitHooksInstallResultEventsItemEvent {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`GitHooksInstallResultEventsItemManager`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitHooksInstallResultEventsItemManager {
+    #[serde(rename = "husky")]
+    Husky,
+    #[serde(rename = "lefthook")]
+    Lefthook,
+    #[serde(rename = "pre-commit")]
+    PreCommit,
+    #[serde(rename = "hooks_path")]
+    HooksPath,
+}
+impl ::std::fmt::Display for GitHooksInstallResultEventsItemManager {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Husky => f.write_str("husky"),
+            Self::Lefthook => f.write_str("lefthook"),
+            Self::PreCommit => f.write_str("pre-commit"),
+            Self::HooksPath => f.write_str("hooks_path"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitHooksInstallResultEventsItemManager {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "husky" => Ok(Self::Husky),
+            "lefthook" => Ok(Self::Lefthook),
+            "pre-commit" => Ok(Self::PreCommit),
+            "hooks_path" => Ok(Self::HooksPath),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitHooksInstallResultEventsItemManager {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitHooksInstallResultEventsItemManager {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`GitHooksInstallResultEventsItemState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitHooksInstallResultEventsItemState {
+    #[serde(rename = "installed")]
+    Installed,
+    #[serde(rename = "not_installed")]
+    NotInstalled,
+    #[serde(rename = "managed")]
+    Managed,
+    #[serde(rename = "disabled")]
+    Disabled,
+}
+impl ::std::fmt::Display for GitHooksInstallResultEventsItemState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Installed => f.write_str("installed"),
+            Self::NotInstalled => f.write_str("not_installed"),
+            Self::Managed => f.write_str("managed"),
+            Self::Disabled => f.write_str("disabled"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitHooksInstallResultEventsItemState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "installed" => Ok(Self::Installed),
+            "not_installed" => Ok(Self::NotInstalled),
+            "managed" => Ok(Self::Managed),
+            "disabled" => Ok(Self::Disabled),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitHooksInstallResultEventsItemState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitHooksInstallResultEventsItemState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "git.hooks.remove: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GitHooksRemoveInput {
+    pub events: ::std::vec::Vec<GitHooksRemoveInputEventsItem>,
+}
+#[doc = "`GitHooksRemoveInputEventsItem`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitHooksRemoveInputEventsItem {
+    #[serde(rename = "post-commit")]
+    PostCommit,
+    #[serde(rename = "post-merge")]
+    PostMerge,
+    #[serde(rename = "pre-push")]
+    PrePush,
+}
+impl ::std::fmt::Display for GitHooksRemoveInputEventsItem {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::PostCommit => f.write_str("post-commit"),
+            Self::PostMerge => f.write_str("post-merge"),
+            Self::PrePush => f.write_str("pre-push"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitHooksRemoveInputEventsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "post-commit" => Ok(Self::PostCommit),
+            "post-merge" => Ok(Self::PostMerge),
+            "pre-push" => Ok(Self::PrePush),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitHooksRemoveInputEventsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitHooksRemoveInputEventsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "git.hooks.remove: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GitHooksRemoveResult {
+    pub events: ::std::vec::Vec<GitHooksRemoveResultEventsItem>,
+    pub hooks_dir: ::std::string::String,
+    pub launcher: ::std::string::String,
+    #[doc = "Installing needs a trusted repository (hooks run code)."]
+    pub trusted: bool,
+}
+#[doc = "`GitHooksRemoveResultEventsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GitHooksRemoveResultEventsItem {
+    pub event: GitHooksRemoveResultEventsItemEvent,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub hooks_path: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub manager: ::std::option::Option<GitHooksRemoveResultEventsItemManager>,
+    pub other_content: bool,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub snippet: ::std::option::Option<::std::string::String>,
+    pub state: GitHooksRemoveResultEventsItemState,
+}
+#[doc = "`GitHooksRemoveResultEventsItemEvent`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitHooksRemoveResultEventsItemEvent {
+    #[serde(rename = "post-commit")]
+    PostCommit,
+    #[serde(rename = "post-merge")]
+    PostMerge,
+    #[serde(rename = "pre-push")]
+    PrePush,
+}
+impl ::std::fmt::Display for GitHooksRemoveResultEventsItemEvent {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::PostCommit => f.write_str("post-commit"),
+            Self::PostMerge => f.write_str("post-merge"),
+            Self::PrePush => f.write_str("pre-push"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitHooksRemoveResultEventsItemEvent {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "post-commit" => Ok(Self::PostCommit),
+            "post-merge" => Ok(Self::PostMerge),
+            "pre-push" => Ok(Self::PrePush),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitHooksRemoveResultEventsItemEvent {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitHooksRemoveResultEventsItemEvent {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`GitHooksRemoveResultEventsItemManager`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitHooksRemoveResultEventsItemManager {
+    #[serde(rename = "husky")]
+    Husky,
+    #[serde(rename = "lefthook")]
+    Lefthook,
+    #[serde(rename = "pre-commit")]
+    PreCommit,
+    #[serde(rename = "hooks_path")]
+    HooksPath,
+}
+impl ::std::fmt::Display for GitHooksRemoveResultEventsItemManager {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Husky => f.write_str("husky"),
+            Self::Lefthook => f.write_str("lefthook"),
+            Self::PreCommit => f.write_str("pre-commit"),
+            Self::HooksPath => f.write_str("hooks_path"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitHooksRemoveResultEventsItemManager {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "husky" => Ok(Self::Husky),
+            "lefthook" => Ok(Self::Lefthook),
+            "pre-commit" => Ok(Self::PreCommit),
+            "hooks_path" => Ok(Self::HooksPath),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitHooksRemoveResultEventsItemManager {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitHooksRemoveResultEventsItemManager {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`GitHooksRemoveResultEventsItemState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitHooksRemoveResultEventsItemState {
+    #[serde(rename = "installed")]
+    Installed,
+    #[serde(rename = "not_installed")]
+    NotInstalled,
+    #[serde(rename = "managed")]
+    Managed,
+    #[serde(rename = "disabled")]
+    Disabled,
+}
+impl ::std::fmt::Display for GitHooksRemoveResultEventsItemState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Installed => f.write_str("installed"),
+            Self::NotInstalled => f.write_str("not_installed"),
+            Self::Managed => f.write_str("managed"),
+            Self::Disabled => f.write_str("disabled"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitHooksRemoveResultEventsItemState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "installed" => Ok(Self::Installed),
+            "not_installed" => Ok(Self::NotInstalled),
+            "managed" => Ok(Self::Managed),
+            "disabled" => Ok(Self::Disabled),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitHooksRemoveResultEventsItemState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitHooksRemoveResultEventsItemState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "git.hooks.status: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GitHooksStatusInput {}
+#[doc = "git.hooks.status: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GitHooksStatusResult {
+    pub events: ::std::vec::Vec<GitHooksStatusResultEventsItem>,
+    pub hooks_dir: ::std::string::String,
+    pub launcher: ::std::string::String,
+    #[doc = "Installing needs a trusted repository (hooks run code)."]
+    pub trusted: bool,
+}
+#[doc = "`GitHooksStatusResultEventsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GitHooksStatusResultEventsItem {
+    pub event: GitHooksStatusResultEventsItemEvent,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub hooks_path: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub manager: ::std::option::Option<GitHooksStatusResultEventsItemManager>,
+    pub other_content: bool,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub snippet: ::std::option::Option<::std::string::String>,
+    pub state: GitHooksStatusResultEventsItemState,
+}
+#[doc = "`GitHooksStatusResultEventsItemEvent`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitHooksStatusResultEventsItemEvent {
+    #[serde(rename = "post-commit")]
+    PostCommit,
+    #[serde(rename = "post-merge")]
+    PostMerge,
+    #[serde(rename = "pre-push")]
+    PrePush,
+}
+impl ::std::fmt::Display for GitHooksStatusResultEventsItemEvent {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::PostCommit => f.write_str("post-commit"),
+            Self::PostMerge => f.write_str("post-merge"),
+            Self::PrePush => f.write_str("pre-push"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitHooksStatusResultEventsItemEvent {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "post-commit" => Ok(Self::PostCommit),
+            "post-merge" => Ok(Self::PostMerge),
+            "pre-push" => Ok(Self::PrePush),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitHooksStatusResultEventsItemEvent {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitHooksStatusResultEventsItemEvent {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`GitHooksStatusResultEventsItemManager`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitHooksStatusResultEventsItemManager {
+    #[serde(rename = "husky")]
+    Husky,
+    #[serde(rename = "lefthook")]
+    Lefthook,
+    #[serde(rename = "pre-commit")]
+    PreCommit,
+    #[serde(rename = "hooks_path")]
+    HooksPath,
+}
+impl ::std::fmt::Display for GitHooksStatusResultEventsItemManager {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Husky => f.write_str("husky"),
+            Self::Lefthook => f.write_str("lefthook"),
+            Self::PreCommit => f.write_str("pre-commit"),
+            Self::HooksPath => f.write_str("hooks_path"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitHooksStatusResultEventsItemManager {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "husky" => Ok(Self::Husky),
+            "lefthook" => Ok(Self::Lefthook),
+            "pre-commit" => Ok(Self::PreCommit),
+            "hooks_path" => Ok(Self::HooksPath),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitHooksStatusResultEventsItemManager {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitHooksStatusResultEventsItemManager {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`GitHooksStatusResultEventsItemState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum GitHooksStatusResultEventsItemState {
+    #[serde(rename = "installed")]
+    Installed,
+    #[serde(rename = "not_installed")]
+    NotInstalled,
+    #[serde(rename = "managed")]
+    Managed,
+    #[serde(rename = "disabled")]
+    Disabled,
+}
+impl ::std::fmt::Display for GitHooksStatusResultEventsItemState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Installed => f.write_str("installed"),
+            Self::NotInstalled => f.write_str("not_installed"),
+            Self::Managed => f.write_str("managed"),
+            Self::Disabled => f.write_str("disabled"),
+        }
+    }
+}
+impl ::std::str::FromStr for GitHooksStatusResultEventsItemState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "installed" => Ok(Self::Installed),
+            "not_installed" => Ok(Self::NotInstalled),
+            "managed" => Ok(Self::Managed),
+            "disabled" => Ok(Self::Disabled),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GitHooksStatusResultEventsItemState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GitHooksStatusResultEventsItemState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "Git detection (Engine Spec §10.1): the `git` field of engine.status and the data of the `git` event on the `engine` topic. \"checking\" until start-up detection finishes. When unavailable, code is GIT_NOT_INSTALLED or GIT_TOO_OLD and guidance lists ways to install or update Git on this OS, most usual first. Never includes a path."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -10412,6 +11129,208 @@ impl<'de> ::serde::Deserialize<'de> for Topic {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
     }
+}
+#[doc = "trigger.fire: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerFireInput {
+    pub event: TriggerFireInputEvent,
+    pub repo: TriggerFireInputRepo,
+}
+#[doc = "`TriggerFireInputEvent`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TriggerFireInputEvent {
+    #[serde(rename = "post-commit")]
+    PostCommit,
+    #[serde(rename = "post-merge")]
+    PostMerge,
+    #[serde(rename = "pre-push")]
+    PrePush,
+}
+impl ::std::fmt::Display for TriggerFireInputEvent {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::PostCommit => f.write_str("post-commit"),
+            Self::PostMerge => f.write_str("post-merge"),
+            Self::PrePush => f.write_str("pre-push"),
+        }
+    }
+}
+impl ::std::str::FromStr for TriggerFireInputEvent {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "post-commit" => Ok(Self::PostCommit),
+            "post-merge" => Ok(Self::PostMerge),
+            "pre-push" => Ok(Self::PrePush),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TriggerFireInputEvent {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TriggerFireInputEvent {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`TriggerFireInputRepo`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TriggerFireInputRepo(::std::string::String);
+impl ::std::ops::Deref for TriggerFireInputRepo {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TriggerFireInputRepo> for ::std::string::String {
+    fn from(value: TriggerFireInputRepo) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TriggerFireInputRepo {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for TriggerFireInputRepo {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 4096usize {
+            return Err("longer than 4096 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TriggerFireInputRepo {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TriggerFireInputRepo {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "trigger.fire: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerFireResult {
+    pub reason: TriggerFireResultReason,
+    #[doc = "The runs started (one per project in the repository whose trigger matched)."]
+    pub runs: ::std::vec::Vec<TriggerFireResultRunsItem>,
+    pub started: bool,
+}
+#[doc = "`TriggerFireResultReason`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TriggerFireResultReason {
+    #[serde(rename = "started")]
+    Started,
+    #[serde(rename = "skipped")]
+    Skipped,
+    #[serde(rename = "not_a_project")]
+    NotAProject,
+    #[serde(rename = "no_matching_trigger")]
+    NoMatchingTrigger,
+    #[serde(rename = "generated_commit")]
+    GeneratedCommit,
+    #[serde(rename = "detached_head")]
+    DetachedHead,
+    #[serde(rename = "invalid_config")]
+    InvalidConfig,
+}
+impl ::std::fmt::Display for TriggerFireResultReason {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Started => f.write_str("started"),
+            Self::Skipped => f.write_str("skipped"),
+            Self::NotAProject => f.write_str("not_a_project"),
+            Self::NoMatchingTrigger => f.write_str("no_matching_trigger"),
+            Self::GeneratedCommit => f.write_str("generated_commit"),
+            Self::DetachedHead => f.write_str("detached_head"),
+            Self::InvalidConfig => f.write_str("invalid_config"),
+        }
+    }
+}
+impl ::std::str::FromStr for TriggerFireResultReason {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "started" => Ok(Self::Started),
+            "skipped" => Ok(Self::Skipped),
+            "not_a_project" => Ok(Self::NotAProject),
+            "no_matching_trigger" => Ok(Self::NoMatchingTrigger),
+            "generated_commit" => Ok(Self::GeneratedCommit),
+            "detached_head" => Ok(Self::DetachedHead),
+            "invalid_config" => Ok(Self::InvalidConfig),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TriggerFireResultReason {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TriggerFireResultReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`TriggerFireResultRunsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerFireResultRunsItem {
+    pub number: i64,
+    pub project_id: ::std::string::String,
+    pub run_id: ::std::string::String,
 }
 #[doc = "A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs)."]
 #[derive(

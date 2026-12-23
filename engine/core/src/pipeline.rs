@@ -651,6 +651,7 @@ pub fn layout(path: &std::path::Path) -> (Option<Value>, Option<&'static str>) {
 
 pub mod reports;
 pub mod run;
+pub mod triggers;
 
 #[cfg(test)]
 mod tests;

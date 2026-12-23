@@ -49,6 +49,7 @@ pub mod state;
 pub mod templates;
 #[cfg(test)]
 mod test_support;
+pub mod trigger;
 pub mod validate;
 pub mod vault;
 pub mod versions;

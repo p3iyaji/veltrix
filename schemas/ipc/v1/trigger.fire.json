@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/trigger.fire.json",
+  "title": "trigger.fire",
+  "description": "Called by `veltrix-engine trigger` from an installed Git hook (Engine Spec §13; E23-02, E23-05). Finds the project whose repository is at repo, reads its pipeline at HEAD, and starts a run (trigger git_hook) when a git_hook trigger lists event and its branches match the current branch. A HEAD commit with the Veltrix-Generated: true trailer starts nothing (loop protection). Every firing is logged with its outcome.",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "trigger"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "event": {
+          "enum": [
+            "post-commit",
+            "post-merge",
+            "pre-push"
+          ]
+        }
+      },
+      "required": [
+        "repo",
+        "event"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "started": {
+          "type": "boolean"
+        },
+        "reason": {
+          "enum": [
+            "started",
+            "skipped",
+            "not_a_project",
+            "no_matching_trigger",
+            "generated_commit",
+            "detached_head",
+            "invalid_config"
+          ]
+        },
+        "runs": {
+          "type": "array",
+          "description": "The runs started (one per project in the repository whose trigger matched).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "project_id": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "project_id",
+              "run_id",
+              "number"
+            ]
+          }
+        }
+      },
+      "required": [
+        "started",
+        "reason",
+        "runs"
+      ]
+    }
+  }
+}

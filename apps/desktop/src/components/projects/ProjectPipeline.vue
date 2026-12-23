@@ -735,6 +735,7 @@ function tidy() {
           :model="model"
           :findings="shownFindings"
           :vault="vaultSecrets"
+          :project-id="projectId"
           @close="settingsOpen = false"
         />
         <StageInspector

@@ -21,6 +21,7 @@
 
 pub mod cli;
 pub mod commit;
+pub mod hooks;
 pub mod trust;
 pub mod worktree;
 
