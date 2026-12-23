@@ -4535,6 +4535,16 @@ impl ::std::convert::TryFrom<::std::string::String> for JobState {
     PartialOrd,
 )]
 pub enum KnownErrorCode {
+    #[serde(rename = "APPROVAL_ALREADY_DECIDED")]
+    ApprovalAlreadyDecided,
+    #[serde(rename = "APPROVAL_EXPIRED")]
+    ApprovalExpired,
+    #[serde(rename = "APPROVAL_INVALIDATED")]
+    ApprovalInvalidated,
+    #[serde(rename = "APPROVAL_NOT_APPROVED")]
+    ApprovalNotApproved,
+    #[serde(rename = "APPROVAL_NOT_FOUND")]
+    ApprovalNotFound,
     #[serde(rename = "AUDIT_EXPORT_FAILED")]
     AuditExportFailed,
     #[serde(rename = "AUTH_CLIENT_NOT_ALLOWED")]
@@ -4797,6 +4807,11 @@ pub enum KnownErrorCode {
 impl ::std::fmt::Display for KnownErrorCode {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
+            Self::ApprovalAlreadyDecided => f.write_str("APPROVAL_ALREADY_DECIDED"),
+            Self::ApprovalExpired => f.write_str("APPROVAL_EXPIRED"),
+            Self::ApprovalInvalidated => f.write_str("APPROVAL_INVALIDATED"),
+            Self::ApprovalNotApproved => f.write_str("APPROVAL_NOT_APPROVED"),
+            Self::ApprovalNotFound => f.write_str("APPROVAL_NOT_FOUND"),
             Self::AuditExportFailed => f.write_str("AUDIT_EXPORT_FAILED"),
             Self::AuthClientNotAllowed => f.write_str("AUTH_CLIENT_NOT_ALLOWED"),
             Self::AuthInvalidToken => f.write_str("AUTH_INVALID_TOKEN"),
@@ -4935,6 +4950,11 @@ impl ::std::str::FromStr for KnownErrorCode {
     type Err = self::error::ConversionError;
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
+            "APPROVAL_ALREADY_DECIDED" => Ok(Self::ApprovalAlreadyDecided),
+            "APPROVAL_EXPIRED" => Ok(Self::ApprovalExpired),
+            "APPROVAL_INVALIDATED" => Ok(Self::ApprovalInvalidated),
+            "APPROVAL_NOT_APPROVED" => Ok(Self::ApprovalNotApproved),
+            "APPROVAL_NOT_FOUND" => Ok(Self::ApprovalNotFound),
             "AUDIT_EXPORT_FAILED" => Ok(Self::AuditExportFailed),
             "AUTH_CLIENT_NOT_ALLOWED" => Ok(Self::AuthClientNotAllowed),
             "AUTH_INVALID_TOKEN" => Ok(Self::AuthInvalidToken),

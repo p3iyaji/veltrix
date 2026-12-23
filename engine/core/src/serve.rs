@@ -432,6 +432,9 @@ async fn serve(
     // Remote-branch polling (§13, E23-03): due triggers checked every 15 s until shutdown.
     let poller = crate::pipeline::poll::Poller::new(Arc::clone(&pipelines));
     let polling = poller.spawn();
+    // Approvals past their expiry (§7.4, E24-01): expired at start and every minute.
+    let approval_sweep =
+        crate::approvals::spawn_sweep(pipelines.machines().clone(), Arc::clone(&database));
     let mut ops = EngineOps::new(Arc::clone(&lifecycle))
         .with_database(Arc::clone(&database))
         .with_jobs(jobs)
@@ -526,6 +529,7 @@ async fn serve(
     pruning.abort();
     git_detection.abort();
     polling.abort();
+    approval_sweep.abort();
     runtime_detection.abort();
     batching.abort();
     let _ = std::fs::remove_file(started.paths.info_file());

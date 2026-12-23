@@ -3233,6 +3233,11 @@
     "KnownErrorCode": {
       "type": "string",
       "enum": [
+        "APPROVAL_ALREADY_DECIDED",
+        "APPROVAL_EXPIRED",
+        "APPROVAL_INVALIDATED",
+        "APPROVAL_NOT_APPROVED",
+        "APPROVAL_NOT_FOUND",
         "AUDIT_EXPORT_FAILED",
         "AUTH_CLIENT_NOT_ALLOWED",
         "AUTH_INVALID_TOKEN",

@@ -24,7 +24,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::{Shared, db_error, internal, now, uuid_string};
-use crate::audit::{self, AuditEvent};
+use crate::approvals;
 use crate::cancel::Cancelled;
 use crate::ipc::jsonrpc::RpcError;
 use crate::joblogs::Stream;
@@ -71,65 +71,9 @@ impl JobRunner for GateRunner {
     }
 }
 
-fn sha256(text: &str) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 /// Milliseconds since the epoch as RFC 3339 (UTC, milliseconds), as `now()` writes.
 fn at_ms(ms: u64) -> String {
     crate::instance::rfc3339_utc_millis(ms)
-}
-
-/// A pending approval's state, decision and expiry.
-struct Decision {
-    state: String,
-    decided_at: Option<String>,
-    expires_at: Option<String>,
-}
-
-async fn decision(shared: &Shared, approval: [u8; 16]) -> Result<Decision, RpcError> {
-    shared
-        .database
-        .read(move |c| {
-            c.query_row(
-                "SELECT state, decided_at, expires_at FROM approvals WHERE id = ?1",
-                [approval.as_slice()],
-                |r| {
-                    Ok(Decision {
-                        state: r.get(0)?,
-                        decided_at: r.get(1)?,
-                        expires_at: r.get(2)?,
-                    })
-                },
-            )
-        })
-        .await
-        .map_err(db_error)
-}
-
-/// Moves a still-pending approval to `to` (`expired`, `invalidated`).
-async fn close(
-    shared: &Shared,
-    approval: [u8; 16],
-    to: &'static str,
-    reason: Option<&'static str>,
-) -> Result<(), RpcError> {
-    shared
-        .database
-        .write(move |tx| {
-            tx.execute(
-                "UPDATE approvals SET state = ?1, invalidated_reason = ?2
-                 WHERE id = ?3 AND state = 'pending'",
-                rusqlite::params![to, reason, approval.as_slice()],
-            )
-            .map(drop)
-        })
-        .await
-        .map_err(db_error)
 }
 
 async fn gate(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
@@ -176,53 +120,30 @@ async fn gate(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
         "commit": run.commit.as_str(),
         "config_hash": config_hash,
     });
-    let binding_hash = sha256(&crate::canonical::canonical_json(&bindings));
-    let new_id = crate::ipc::secret::uuid_v7_bytes().map_err(internal)?;
     let requested = crate::idempotency::now_millis();
-    let (requested_at, expires_at) = (
-        at_ms(requested),
-        at_ms(requested.saturating_add(u64::try_from(GATE_WAIT.as_millis()).unwrap_or(0))),
-    );
+    let expires_at =
+        at_ms(requested.saturating_add(u64::try_from(GATE_WAIT.as_millis()).unwrap_or(0)));
     let project = run.project;
     let audit_data = json!({
         "run_id": uuid_string(&run_id), "run_number": number, "stage_id": stage_id,
         "commit": run.commit.as_str(), "expires_at": expires_at,
     });
-    let approval: [u8; 16] = shared
-        .database
-        .write(move |tx| {
-            let existing: Option<Vec<u8>> = tx
-                .query_row(
-                    "SELECT id FROM approvals WHERE subject_type = 'pipeline_gate' AND subject_id = ?1",
-                    [gate_id.as_slice()],
-                    |r| r.get(0),
-                )
-                .ok();
-            if let Some(id) = existing.and_then(|v| <[u8; 16]>::try_from(v).ok()) {
-                return Ok(id);
-            }
-            tx.execute(
-                "INSERT INTO approvals (id, subject_type, subject_id, bindings, binding_hash, state, requested_at, expires_at)
-                 VALUES (?1, 'pipeline_gate', ?2, ?3, ?4, 'pending', ?5, ?6)",
-                rusqlite::params![
-                    new_id.as_slice(),
-                    gate_id.as_slice(),
-                    bindings.to_string(),
-                    binding_hash,
-                    requested_at,
-                    expires_at
-                ],
-            )?;
-            let mut event = AuditEvent::new("pipeline.gate.request", audit_data);
-            event.subject_type = Some("approval".into());
-            event.subject_id = Some(new_id);
-            event.project_id = Some(project);
-            event.correlation_id = Some(corr);
-            audit::record(tx, &event)?;
-            Ok(new_id)
-        })
-        .await
-        .map_err(db_error)?;
+    // The approval: one per gate job, kept if the job runs again (E24-01).
+    let approval = approvals::request(
+        &shared.machines,
+        &shared.database,
+        approvals::NewApproval {
+            subject_type: "pipeline_gate",
+            subject_id: gate_id,
+            bindings: bindings.clone(),
+            expires_at: Some(expires_at),
+            project: Some(project),
+            action: "pipeline.gate.request",
+            data: audit_data,
+            correlation_id: corr,
+        },
+    )
+    .await?;
     let _ = shared
         .database
         .write(move |tx| {
@@ -244,33 +165,46 @@ async fn gate(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
         .await?;
 
     // Wait for a decision, the expiry or a cancel; then back to running to finish.
+    let expired = || {
+        ctx.log(
+            Stream::System,
+            Some(&stage_id),
+            &format!("{name}: nobody decided within 24 hours, so it expired"),
+        );
+        RpcError::veltrix(
+            "PIPELINE_GATE_EXPIRED",
+            format!("{name} wasn't approved within 24 hours"),
+            json!({ "approval_id": uuid_string(&approval), "stage_id": stage_id }),
+        )
+    };
     let outcome = loop {
         if let Some(reason) = ctx.token.reason() {
-            close(
-                shared,
+            approvals::invalidate(
+                &shared.machines,
+                &shared.database,
                 approval,
-                "invalidated",
-                Some("the run was cancelled"),
+                "the run was cancelled",
+                corr,
             )
             .await?;
             break Err(Cancelled { reason }.into());
         }
-        let d = decision(shared, approval).await?;
+        let d = approvals::get(&shared.database, approval)
+            .await?
+            .ok_or_else(|| internal("the gate's approval is gone"))?;
         match d.state.as_str() {
+            // Used once, for exactly what it was given for (E24-01).
             "approved" | "consumed" => {
-                let at = now();
-                shared
-                    .database
-                    .write(move |tx| {
-                        tx.execute(
-                            "UPDATE approvals SET state = 'consumed', consumed_at = ?1
-                             WHERE id = ?2 AND state = 'approved'",
-                            rusqlite::params![at, approval.as_slice()],
-                        )
-                        .map(drop)
-                    })
-                    .await
-                    .map_err(db_error)?;
+                if d.state == "approved" {
+                    approvals::consume(
+                        &shared.machines,
+                        &shared.database,
+                        approval,
+                        &bindings,
+                        corr,
+                    )
+                    .await?;
+                }
                 ctx.log(
                     Stream::System,
                     Some(&stage_id),
@@ -298,18 +232,11 @@ async fn gate(shared: &Shared, ctx: &JobContext) -> Result<Value, RpcError> {
                     }),
                 ));
             }
-            "pending" if d.expires_at.as_deref().is_some_and(|e| e <= now().as_str()) => {
-                close(shared, approval, "expired", None).await?;
-                ctx.log(
-                    Stream::System,
-                    Some(&stage_id),
-                    &format!("{name}: nobody decided within 24 hours, so it expired"),
-                );
-                break Err(RpcError::veltrix(
-                    "PIPELINE_GATE_EXPIRED",
-                    format!("{name} wasn't approved within 24 hours"),
-                    json!({ "approval_id": uuid_string(&approval), "stage_id": stage_id }),
-                ));
+            // Expired by the sweep, or overdue now.
+            "expired" => break Err(expired()),
+            "pending" if d.overdue(&now()) => {
+                approvals::expire(&shared.machines, &shared.database, approval, corr).await?;
+                break Err(expired());
             }
             "pending" => tokio::time::sleep(LOOK).await,
             other => {
@@ -554,8 +481,7 @@ async fn decide(
     if approved {
         self_approval(&stage, &stage_id)?;
     }
-    let (approval, at) = (w.approval, now());
-    let state = if approved { "approved" } else { "rejected" };
+    let approval = w.approval;
     let action = if approved {
         "pipeline.gate.approve"
     } else {
@@ -565,45 +491,44 @@ async fn decide(
         "run_id": uuid_string(&w.run_id), "run_number": w.number, "stage_id": stage_id,
         "commit": w.commit,
     });
-    let (decided_at, native) = (at.clone(), approved);
-    let changed = shared
-        .database
-        .write(move |tx| {
-            let n = tx.execute(
-                "UPDATE approvals SET state = ?1, decided_at = ?2, decided_by = 'local-user',
-                   native_dialog = ?3, device_auth = ?4
-                 WHERE id = ?5 AND state = 'pending'",
-                rusqlite::params![
-                    state,
-                    decided_at,
-                    i64::from(native),
-                    device_auth.map(i64::from),
-                    approval.as_slice()
-                ],
-            )?;
-            if n == 1 {
-                let mut event = AuditEvent::new(action, data);
-                event.subject_type = Some("approval".into());
-                event.subject_id = Some(approval);
-                event.project_id = Some(project);
-                event.correlation_id = correlation_id;
-                audit::record(tx, &event)?;
-            }
-            Ok(n)
-        })
-        .await
-        .map_err(db_error)?;
-    if changed != 1 {
-        return Err(RpcError::veltrix(
-            "PIPELINE_GATE_NOT_WAITING",
-            format!("{stage_id} was decided in the meantime"),
-            json!({ "run_id": uuid_string(&run), "stage_id": stage_id }),
-        ));
-    }
+    // Decided once, through the approval lifecycle (E24-01).
+    let decided = approvals::decide(
+        &shared.machines,
+        &shared.database,
+        approval,
+        approvals::Decision {
+            approve: approved,
+            native_dialog: approved,
+            device_auth,
+            action,
+            data,
+            project: Some(project),
+            correlation_id: correlation_id.unwrap_or(approval),
+        },
+    )
+    .await;
+    let a = match decided {
+        Ok(a) => a,
+        Err(approvals::ApprovalError::AlreadyDecided(_)) => {
+            return Err(RpcError::veltrix(
+                "PIPELINE_GATE_NOT_WAITING",
+                format!("{stage_id} was decided in the meantime"),
+                json!({ "run_id": uuid_string(&run), "stage_id": stage_id }),
+            ));
+        }
+        Err(approvals::ApprovalError::Expired) => {
+            return Err(RpcError::veltrix(
+                "PIPELINE_GATE_EXPIRED",
+                format!("{stage_id} wasn't approved within 24 hours"),
+                json!({ "approval_id": uuid_string(&approval), "stage_id": stage_id }),
+            ));
+        }
+        Err(e) => return Err(e.into()),
+    };
     Ok(json!({
         "approval_id": uuid_string(&approval),
-        "decision": state,
-        "decided_at": at,
+        "decision": a.state,
+        "decided_at": a.decided_at,
     }))
 }
 
