@@ -913,6 +913,14 @@
       "why": "A service the stage needs (a test database or Redis) stopped, or wasn't healthy in time. Its last log lines are attached.",
       "fix": "Read the service's log lines; check its image and env in the pipeline, then run again."
     },
+    "SERVER_IN_USE": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "server.in_use",
+      "title": "The server is still in use",
+      "why": "A project's environment deploys to it, so removing it would leave that environment without a server.",
+      "fix": "Point those environments at another server first."
+    },
     "SERVER_KEY_EXISTS": {
       "rpc_code": -32000,
       "retryable": false,
@@ -928,6 +936,14 @@
       "title": "The server has no key yet",
       "why": "VELTRIX connects with a key from its vault, and this server has none.",
       "fix": "Generate a key, or import one you already use."
+    },
+    "SERVER_LABEL_TAKEN": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "server.label_taken",
+      "title": "That name is taken",
+      "why": "Another server already has this label, and environment files name servers by label.",
+      "fix": "Choose another label, such as web-2."
     },
     "SERVER_NOT_FOUND": {
       "rpc_code": -32000,

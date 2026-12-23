@@ -128,6 +128,10 @@ import type {
   RuntimeSelectResult,
   SecretListInput,
   SecretListResult,
+  ServerAddInput,
+  ServerAddResult,
+  ServerCheckInput,
+  ServerCheckResult,
   ServerHostkeyListInput,
   ServerHostkeyListResult,
   ServerHostkeyProbeInput,
@@ -142,6 +146,10 @@ import type {
   ServerKeyImportResult,
   ServerKeyInstallInput,
   ServerKeyInstallResult,
+  ServerListInput,
+  ServerListResult,
+  ServerRemoveInput,
+  ServerRemoveResult,
   SettingsGetInput,
   SettingsGetResult,
   SettingsProjectSetInput,
@@ -238,6 +246,8 @@ export const METHODS = {
   "runtime.guide": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.select": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "secret.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.add": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.check": {"since":"1.0","class":"remote-read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.hostkey.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.hostkey.probe": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.hostkey.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -245,6 +255,8 @@ export const METHODS = {
   "server.key.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.key.import": {"since":"1.0","class":"secret-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.key.install": {"since":"1.0","class":"remote-change","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.remove": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.project.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.security.set": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -327,6 +339,8 @@ export interface MethodTypes {
   "runtime.guide": { input: RuntimeGuideInput; result: RuntimeGuideResult };
   "runtime.select": { input: RuntimeSelectInput; result: RuntimeSelectResult };
   "secret.list": { input: SecretListInput; result: SecretListResult };
+  "server.add": { input: ServerAddInput; result: ServerAddResult };
+  "server.check": { input: ServerCheckInput; result: ServerCheckResult };
   "server.hostkey.list": { input: ServerHostkeyListInput; result: ServerHostkeyListResult };
   "server.hostkey.probe": { input: ServerHostkeyProbeInput; result: ServerHostkeyProbeResult };
   "server.hostkey.trust": { input: ServerHostkeyTrustInput; result: ServerHostkeyTrustResult };
@@ -334,6 +348,8 @@ export interface MethodTypes {
   "server.key.get": { input: ServerKeyGetInput; result: ServerKeyGetResult };
   "server.key.import": { input: ServerKeyImportInput; result: ServerKeyImportResult };
   "server.key.install": { input: ServerKeyInstallInput; result: ServerKeyInstallResult };
+  "server.list": { input: ServerListInput; result: ServerListResult };
+  "server.remove": { input: ServerRemoveInput; result: ServerRemoveResult };
   "settings.get": { input: SettingsGetInput; result: SettingsGetResult };
   "settings.project.set": { input: SettingsProjectSetInput; result: SettingsProjectSetResult };
   "settings.security.set": { input: SettingsSecuritySetInput; result: SettingsSecuritySetResult };

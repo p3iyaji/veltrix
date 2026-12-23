@@ -451,6 +451,14 @@ export function createFakeEngine() {
       if (exportTo === undefined) return { exported: false as const };
       return { exported: true as const, path: exportTo, records: 3, last_hash: null };
     },
+    /** The core's Open dialog and server.key.import (E25-03): answered by `answers["server.key.import"]`. */
+    importServerKey: async (serverId: string, passphrase?: string, replace?: boolean) => {
+      const input = { server_id: serverId, passphrase, replace: replace ?? false };
+      calls.push({ method: "import_server_key", input });
+      const answer = answers["server.key.import"];
+      if (!answer) return { imported: false as const };
+      return { imported: true as const, ...(answer(input as never) as object) } as never;
+    },
     /** The core's Save dialog and logs.export: `exportTo` is what the user picks. */
     exportLog: async (jobId: string, fileName: string) => {
       calls.push({ method: "export_log", input: { jobId, fileName } });

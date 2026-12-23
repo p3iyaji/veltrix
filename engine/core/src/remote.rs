@@ -122,6 +122,16 @@ pub const ACTIONS: &[Action] = &[
         verify: None,
     },
     Action {
+        name: "inspect.arch",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[],
+        command: Command::Argv(&[Part::Lit("uname"), Part::Lit("-m")]),
+        stdin: false,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
         name: "fs.free_space",
         class: Class::Read,
         sudo: Sudo::Never,

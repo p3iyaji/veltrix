@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/server.add.json",
+  "title": "server.add",
+  "description": "Adds a server (UX S-19, F-6; E25-06, owner decisions 2026-12-23): label (the name environment files use as their target: ^[a-z][a-z0-9-]{0,62}$, unique, not \"local\"), host (a host name or IP address), port, the user VELTRIX logs in as, and an optional expected SHA-256 host-key fingerprint (SR-08). The host stays on this computer. Audited.",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 22
+        },
+        "login_user": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "expected_fingerprint": {
+          "type": "string",
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "label",
+        "host",
+        "login_user"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "login_user": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "os_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "os_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "arch": {
+          "anyOf": [
+            {
+              "enum": [
+                "x86_64",
+                "arm64"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "host_key": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "fingerprint": {
+                  "type": "string"
+                },
+                "key_type": {
+                  "type": "string"
+                },
+                "trusted_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "fingerprint",
+                "key_type",
+                "trusted_at"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "fingerprint": {
+                  "type": "string"
+                },
+                "key_type": {
+                  "type": "string"
+                },
+                "public_key": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "fingerprint",
+                "key_type",
+                "public_key"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "server_id",
+        "label",
+        "host",
+        "port",
+        "login_user",
+        "expected_fingerprint",
+        "os_id",
+        "os_version",
+        "arch",
+        "created_at",
+        "host_key",
+        "key"
+      ]
+    }
+  }
+}

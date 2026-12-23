@@ -38,7 +38,9 @@
     "projectDependencies": "Dependencies",
     "projectPipeline": "Pipeline",
     "projectRuns": "Runs",
-    "projectRun": "Run"
+    "projectRun": "Run",
+    "serverNew": "Add a server",
+    "server": "Server"
   },
   "shell": {
     "skip": "Skip to content",
@@ -1743,5 +1745,95 @@
     "rejected": "Rejected “{stage}” in {project}.",
     "declined": "Not approved: the confirmation was declined.",
     "failed": "Couldn't record the decision"
+  },
+  "servers": {
+    "add": "Add server",
+    "empty": "No servers yet. Add one to deploy to it.",
+    "caption": "Servers",
+    "columns": {
+      "label": "Name",
+      "host": "Login",
+      "os": "System",
+      "hostKey": "Host key",
+      "key": "Key",
+      "added": "Added"
+    },
+    "unknown": "Not checked yet",
+    "trusted": "Trusted",
+    "notTrusted": "Not trusted yet",
+    "noKey": "No key",
+    "back": "All servers",
+    "notFound": "That server doesn't exist or was removed.",
+    "added": "Added {label}.",
+    "addFailed": "Couldn't add the server",
+    "remove": "Remove server",
+    "removeConfirm": "Remove {label}? It's kept in the history, and its name can be used again.",
+    "removed": "Server removed.",
+    "removeFailed": "Couldn't remove the server",
+    "new": {
+      "title": "Add a server",
+      "intro": "VELTRIX connects over SSH with a key of its own. You can give it the server's fingerprint now, so the first connection is checked.",
+      "label": "Name",
+      "labelPlaceholder": "web-1",
+      "labelHelp": "Lower-case letters, digits and hyphens. Environment files name the server by this, so it's committed; the address stays on this computer.",
+      "host": "Host name or IP address",
+      "hostPlaceholder": "203.0.113.10",
+      "port": "SSH port",
+      "user": "User to log in as",
+      "userHelp": "Often root or ubuntu, as your provider set it up. A dedicated deploy user comes later.",
+      "expected": "Expected host-key fingerprint (optional)",
+      "expectedPlaceholder": "SHA256:…",
+      "expectedHelp": "Copy it from your hosting provider's console. If it matches, the first connection needs no confirmation; if it doesn't, VELTRIX won't connect.",
+      "save": "Save and continue"
+    },
+    "key": {
+      "title": "1. A key for this server",
+      "help": "VELTRIX logs in with its own key. Generate one, or import a key you already use (the file stays on this computer; the page never sees it).",
+      "generate": "Generate a key",
+      "import": "Import a key file…",
+      "generated": "Key generated.",
+      "imported": "Key imported.",
+      "failed": "Couldn't set the key",
+      "stored": "{type} key stored in the vault. Its public part:",
+      "copy": "Copy public key",
+      "copyHelp": "Paste it into your provider's panel (\"SSH keys\"), or install it below with the server's password once.",
+      "passphrase": "Passphrase for this key",
+      "passphraseHelp": "The key file is protected. Enter its passphrase, then choose the file again. It's used once and not kept.",
+      "passphraseNeeded": "The key needs its passphrase."
+    },
+    "hostKey": {
+      "title": "2. Trust the server",
+      "help": "Connect to see the server's host key. Compare its fingerprint with the one your provider shows before trusting it.",
+      "connect": "Connect",
+      "recheck": "Check the host key again",
+      "pinned": "{type} host key trusted:",
+      "changed": "The server now presents a different key from the one trusted. This can mean it was reinstalled, or that someone is intercepting the connection: check with your provider first.",
+      "type": "Key type",
+      "fingerprint": "Fingerprint",
+      "algorithm": "Signature algorithm",
+      "shared": "Warning: {servers} already use this key. Servers that share a host key can impersonate each other.",
+      "trust": "Trust…",
+      "trusted": "Host key trusted.",
+      "fromExpected": "The fingerprint matched the one you gave, so the host key is trusted.",
+      "declined": "Not trusted: the confirmation was declined.",
+      "failed": "Couldn't trust the host key"
+    },
+    "install": {
+      "title": "3. Install the key",
+      "help": "If you didn't paste the public key into your provider's panel, VELTRIX can add it for {user} using the password once.",
+      "password": "Password for {user}",
+      "button": "Install with password",
+      "done": "Key installed, and a key login worked.",
+      "present": "The key was already installed; a key login worked.",
+      "failed": "Couldn't install the key",
+      "skip": "The password is used for this one connection and never kept. Skip this if the key is already on the server."
+    },
+    "check": {
+      "title": "4. Check the connection",
+      "button": "Check connection",
+      "result": "Connected with the key: {os}, {arch}.",
+      "done": "Connected: {os}, {arch}.",
+      "next": "Inspecting the server and preparing it for deployments come next."
+    }
   }
 }

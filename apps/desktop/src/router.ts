@@ -48,7 +48,9 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
               ? () => import("./views/ProjectsView.vue")
               : d.name === "approvals"
                 ? () => import("./views/ApprovalsView.vue")
-                : PlaceholderView,
+                : d.name === "servers"
+                  ? () => import("./views/ServersView.vue")
+                  : PlaceholderView,
       meta: {
         get title() {
           return d.title;
@@ -71,6 +73,19 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       name: "onboarding",
       component: () => import("./views/OnboardingView.vue"),
       meta: { get title() { return t("nav.welcome"); }, bare: true },
+    },
+    // Add a server, and finish one (UX S-19; E25-06).
+    {
+      path: "/servers/new",
+      name: "server-new",
+      component: () => import("./views/ServerView.vue"),
+      meta: { get title() { return t("nav.serverNew"); } },
+    },
+    {
+      path: "/servers/:serverId",
+      name: "server",
+      component: () => import("./views/ServerView.vue"),
+      meta: { get title() { return t("nav.server"); } },
     },
     // Project overview (UX S-06; E11-03). `projectId` is what useMode reads.
     {

@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/server.list.json",
+  "title": "server.list",
+  "description": "The servers not removed, by label (UX S-18; E25-06): host, login user, OS and architecture from the last check, the trusted host key, and the stored key's public part.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "servers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "server_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "host": {
+                "type": "string"
+              },
+              "port": {
+                "type": "integer"
+              },
+              "login_user": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "expected_fingerprint": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "os_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "os_version": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "arch": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "x86_64",
+                      "arm64"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "host_key": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "fingerprint": {
+                        "type": "string"
+                      },
+                      "key_type": {
+                        "type": "string"
+                      },
+                      "trusted_at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "fingerprint",
+                      "key_type",
+                      "trusted_at"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "key": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "fingerprint": {
+                        "type": "string"
+                      },
+                      "key_type": {
+                        "type": "string"
+                      },
+                      "public_key": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "fingerprint",
+                      "key_type",
+                      "public_key"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "server_id",
+              "label",
+              "host",
+              "port",
+              "login_user",
+              "expected_fingerprint",
+              "os_id",
+              "os_version",
+              "arch",
+              "created_at",
+              "host_key",
+              "key"
+            ]
+          }
+        }
+      },
+      "required": [
+        "servers"
+      ]
+    }
+  }
+}

@@ -3140,6 +3140,16 @@ impl EngineOps {
             "server.hostkey.probe" => self.hostkey_probe(call).await,
             "server.hostkey.trust" => self.hostkey_trust(call).await,
             "server.hostkey.list" => self.hostkey_list(call).await,
+            "server.add" => crate::servers::add(self.database()?, &call.input).await,
+            "server.list" => crate::servers::list(self.database()?).await,
+            "server.check" => {
+                let server = self.server_of(call).await?;
+                crate::servers::check(self.database()?, self.vault()?, server.id).await
+            }
+            "server.remove" => {
+                let server = self.server_of(call).await?;
+                crate::servers::remove(self.database()?, server.id).await
+            }
             "server.key.get" => self.server_key_get(call).await,
             "server.key.generate" => self.server_key_new(call, None).await,
             "server.key.import" => {
