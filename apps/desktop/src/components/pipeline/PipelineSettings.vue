@@ -3,12 +3,14 @@
 // pipeline's own fields, beside the stages: General (name, description, concurrency), Defaults
 // (image, time limit, resources), Triggers (manual, Git polling, Git hooks, schedules) and
 // Secrets (the declarations, with whether each has a value in the vault: names only, from
-// secret.list). Each change is one undo step and the draft is checked as for stages. Triggers
-// fire from E23; secret values are set with E27-02.
+// secret.list). Each change is one undo step and the draft is checked as for stages. A Git hook
+// trigger shows its hooks with Install / Remove (E23-02); polling and schedules fire from later
+// E23 stories; secret values are set with E27-02.
 import type { PipelineValidateResult, SecretListResult } from "@veltrix/ipc-types";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
+import GitHooks from "./GitHooks.vue";
 import FieldProblems from "./fields/FieldProblems.vue";
 import ListField from "./fields/ListField.vue";
 import SelectField from "./fields/SelectField.vue";
@@ -24,6 +26,8 @@ const props = defineProps<{
   findings: Finding[];
   /** The vault's pipeline secrets (names only), when known. */
   vault?: SecretListResult["secrets"];
+  /** The project, for the Git hooks behind a Git hook trigger. */
+  projectId?: string;
 }>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
@@ -354,6 +358,11 @@ function stored(name: string | undefined) {
             monospace
             :problems="at(`/triggers/${i}/branches`)"
             @change="(v) => setTrigger(i, 'branches', v)"
+          />
+          <GitHooks
+            v-if="projectId && strings(tr.events).length"
+            :project-id="projectId"
+            :events="strings(tr.events)"
           />
         </template>
         <template v-if="tr.type === 'schedule'">

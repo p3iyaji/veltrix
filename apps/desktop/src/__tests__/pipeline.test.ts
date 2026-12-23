@@ -54,7 +54,26 @@ beforeEach(() => {
   fake.answers["secret.list"] = () => ({
     secrets: [{ name: "API_TOKEN", description: null, version: 3, created_at: "t", updated_at: "t" }],
   });
+  fake.answers["git.hooks.status"] = () => hooks({});
 });
+
+/** A git.hooks.* result: every event not installed unless `states` says otherwise. */
+function hooks(states: Record<string, Record<string, unknown>>, trusted = true) {
+  return {
+    hooks_dir: "/work/shop/.git/hooks",
+    launcher: "/data/bin/veltrix-trigger",
+    trusted,
+    events: ["post-commit", "post-merge", "pre-push"].map((event) => ({
+      event,
+      state: "not_installed",
+      manager: null,
+      hooks_path: null,
+      snippet: null,
+      other_content: false,
+      ...states[event],
+    })),
+  };
+}
 
 afterEach(() => {
   for (const w of mounted.splice(0)) w.unmount();
@@ -442,6 +461,65 @@ describe("the Pipeline tab", () => {
     expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
     await click("[data-action=close-settings]");
     expect($("[data-section=settings]")).toBeNull();
+  });
+
+  it("installs and removes a Git hook trigger's hooks, and shows the line for a hook manager", async () => {
+    fake.answers["pipeline.get"] = () =>
+      present({ pipeline: { ...PIPELINE, triggers: [{ type: "git_hook", events: ["post-commit", "pre-push"] }] } });
+    const snippet = "# .husky/pre-push\nveltrix-trigger --event pre-push\n";
+    let installed = false;
+    const now = () =>
+      hooks({
+        "post-commit": installed ? { state: "installed" } : {},
+        "pre-push": { state: "managed", manager: "husky", snippet },
+      });
+    fake.answers["git.hooks.status"] = now;
+    fake.answers["git.hooks.install"] = () => {
+      installed = true;
+      return now();
+    };
+    fake.answers["git.hooks.remove"] = () => {
+      installed = false;
+      return now();
+    };
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await click("[data-action=open-settings]");
+
+    // Only the trigger's events, each with its state; nothing is installed on its own.
+    expect($$("[data-section=git-hooks] [data-hook]").map((h) => `${h.dataset.hook}:${h.dataset.state}`)).toEqual([
+      "post-commit:not_installed",
+      "pre-push:managed",
+    ]);
+    expect(fake.calls.some((c) => c.method === "git.hooks.install")).toBe(false);
+    expect(text("[data-hook=pre-push]")).toContain("Husky manages this hook");
+    expect(text("[data-hook=pre-push] [data-snippet]")).toContain("--event pre-push");
+    await click("[data-hook=pre-push] [data-action=copy-snippet]");
+    expect(writeText).toHaveBeenCalledWith(snippet);
+
+    await click("[data-action=install-hooks]");
+    expect(fake.calls.filter((c) => c.method === "git.hooks.install").map((c) => c.input)).toEqual([{ events: ["post-commit"] }]);
+    expect($("[data-hook=post-commit]")!.dataset.state).toBe("installed");
+    expect($("[data-action=install-hooks]")).toBeNull();
+
+    const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
+    expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+
+    await click("[data-action=remove-hooks]");
+    expect(fake.calls.filter((c) => c.method === "git.hooks.remove").map((c) => c.input)).toEqual([{ events: ["post-commit"] }]);
+    expect($("[data-hook=post-commit]")!.dataset.state).toBe("not_installed");
+  });
+
+  it("can't install hooks in an untrusted repository", async () => {
+    fake.answers["pipeline.get"] = () => present({ pipeline: { ...PIPELINE, triggers: [{ type: "git_hook", events: ["post-merge"] }] } });
+    fake.answers["git.hooks.status"] = () => hooks({}, false);
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await click("[data-action=open-settings]");
+    expect($("[data-untrusted]")).not.toBeNull();
+    expect($<HTMLButtonElement>("[data-action=install-hooks]")!.disabled).toBe(true);
   });
 
   it("says when the vault can't be checked", async () => {

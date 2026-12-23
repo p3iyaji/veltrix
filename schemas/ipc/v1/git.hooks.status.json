@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/git.hooks.status.json",
+  "title": "git.hooks.status",
+  "description": "The Git hooks for triggers in the repository of the project in meta.project_id (required) (Engine Spec §13; E23-02, owner decisions 2026-12-23): each hook event's state (installed, not_installed, managed by a hook manager, or disabled: present but not executable), with the line to add to the manager's configuration when managed.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hooks_dir": {
+          "type": "string"
+        },
+        "launcher": {
+          "type": "string"
+        },
+        "trusted": {
+          "type": "boolean",
+          "description": "Installing needs a trusted repository (hooks run code)."
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "event": {
+                "enum": [
+                  "post-commit",
+                  "post-merge",
+                  "pre-push"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "installed",
+                  "not_installed",
+                  "managed",
+                  "disabled"
+                ]
+              },
+              "manager": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "husky",
+                      "lefthook",
+                      "pre-commit",
+                      "hooks_path"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hooks_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "snippet": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "other_content": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "event",
+              "state",
+              "manager",
+              "hooks_path",
+              "snippet",
+              "other_content"
+            ]
+          }
+        }
+      },
+      "required": [
+        "hooks_dir",
+        "launcher",
+        "trusted",
+        "events"
+      ]
+    }
+  }
+}

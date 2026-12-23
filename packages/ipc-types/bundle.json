@@ -2538,6 +2538,335 @@
       ],
       "description": "git.commit: result."
     },
+    "GitHooksInstallInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "post-commit",
+              "post-merge",
+              "pre-push"
+            ]
+          },
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "description": "git.hooks.install: input."
+    },
+    "GitHooksInstallResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hooks_dir": {
+          "type": "string"
+        },
+        "launcher": {
+          "type": "string"
+        },
+        "trusted": {
+          "type": "boolean",
+          "description": "Installing needs a trusted repository (hooks run code)."
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "event": {
+                "enum": [
+                  "post-commit",
+                  "post-merge",
+                  "pre-push"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "installed",
+                  "not_installed",
+                  "managed",
+                  "disabled"
+                ]
+              },
+              "manager": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "husky",
+                      "lefthook",
+                      "pre-commit",
+                      "hooks_path"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hooks_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "snippet": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "other_content": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "event",
+              "state",
+              "manager",
+              "hooks_path",
+              "snippet",
+              "other_content"
+            ]
+          }
+        }
+      },
+      "required": [
+        "hooks_dir",
+        "launcher",
+        "trusted",
+        "events"
+      ],
+      "description": "git.hooks.install: result."
+    },
+    "GitHooksRemoveInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "post-commit",
+              "post-merge",
+              "pre-push"
+            ]
+          },
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "description": "git.hooks.remove: input."
+    },
+    "GitHooksRemoveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hooks_dir": {
+          "type": "string"
+        },
+        "launcher": {
+          "type": "string"
+        },
+        "trusted": {
+          "type": "boolean",
+          "description": "Installing needs a trusted repository (hooks run code)."
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "event": {
+                "enum": [
+                  "post-commit",
+                  "post-merge",
+                  "pre-push"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "installed",
+                  "not_installed",
+                  "managed",
+                  "disabled"
+                ]
+              },
+              "manager": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "husky",
+                      "lefthook",
+                      "pre-commit",
+                      "hooks_path"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hooks_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "snippet": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "other_content": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "event",
+              "state",
+              "manager",
+              "hooks_path",
+              "snippet",
+              "other_content"
+            ]
+          }
+        }
+      },
+      "required": [
+        "hooks_dir",
+        "launcher",
+        "trusted",
+        "events"
+      ],
+      "description": "git.hooks.remove: result."
+    },
+    "GitHooksStatusInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "git.hooks.status: input."
+    },
+    "GitHooksStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hooks_dir": {
+          "type": "string"
+        },
+        "launcher": {
+          "type": "string"
+        },
+        "trusted": {
+          "type": "boolean",
+          "description": "Installing needs a trusted repository (hooks run code)."
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "event": {
+                "enum": [
+                  "post-commit",
+                  "post-merge",
+                  "pre-push"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "installed",
+                  "not_installed",
+                  "managed",
+                  "disabled"
+                ]
+              },
+              "manager": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "husky",
+                      "lefthook",
+                      "pre-commit",
+                      "hooks_path"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hooks_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "snippet": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "other_content": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "event",
+              "state",
+              "manager",
+              "hooks_path",
+              "snippet",
+              "other_content"
+            ]
+          }
+        }
+      },
+      "required": [
+        "hooks_dir",
+        "launcher",
+        "trusted",
+        "events"
+      ],
+      "description": "git.hooks.status: result."
+    },
     "GitStatus": {
       "type": "object",
       "additionalProperties": false,
@@ -6822,6 +7151,79 @@
       "type": "string",
       "maxLength": 64,
       "description": "engine, or job/<id>, run/<id>, deployment/<id>, project/<id> (UUIDs)."
+    },
+    "TriggerFireInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "event": {
+          "enum": [
+            "post-commit",
+            "post-merge",
+            "pre-push"
+          ]
+        }
+      },
+      "required": [
+        "repo",
+        "event"
+      ],
+      "description": "trigger.fire: input."
+    },
+    "TriggerFireResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "started": {
+          "type": "boolean"
+        },
+        "reason": {
+          "enum": [
+            "started",
+            "skipped",
+            "not_a_project",
+            "no_matching_trigger",
+            "generated_commit",
+            "detached_head",
+            "invalid_config"
+          ]
+        },
+        "runs": {
+          "type": "array",
+          "description": "The runs started (one per project in the repository whose trigger matched).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "project_id": {
+                "type": "string"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "project_id",
+              "run_id",
+              "number"
+            ]
+          }
+        }
+      },
+      "required": [
+        "started",
+        "reason",
+        "runs"
+      ],
+      "description": "trigger.fire: result."
     },
     "Uuid": {
       "type": "string",

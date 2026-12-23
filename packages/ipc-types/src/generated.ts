@@ -1342,6 +1342,119 @@ export interface GitCommitResult {
   sha: string | null;
 }
 /**
+ * git.hooks.install: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GitHooksInstallInput".
+ */
+export interface GitHooksInstallInput {
+  /**
+   * @minItems 1
+   * @maxItems 3
+   */
+  events:
+    | ["post-commit" | "post-merge" | "pre-push"]
+    | ["post-commit" | "post-merge" | "pre-push", "post-commit" | "post-merge" | "pre-push"]
+    | [
+        "post-commit" | "post-merge" | "pre-push",
+        "post-commit" | "post-merge" | "pre-push",
+        "post-commit" | "post-merge" | "pre-push"
+      ];
+}
+/**
+ * git.hooks.install: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GitHooksInstallResult".
+ */
+export interface GitHooksInstallResult {
+  hooks_dir: string;
+  launcher: string;
+  /**
+   * Installing needs a trusted repository (hooks run code).
+   */
+  trusted: boolean;
+  events: {
+    event: "post-commit" | "post-merge" | "pre-push";
+    state: "installed" | "not_installed" | "managed" | "disabled";
+    manager: ("husky" | "lefthook" | "pre-commit" | "hooks_path") | null;
+    hooks_path: string | null;
+    snippet: string | null;
+    other_content: boolean;
+  }[];
+}
+/**
+ * git.hooks.remove: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GitHooksRemoveInput".
+ */
+export interface GitHooksRemoveInput {
+  /**
+   * @minItems 1
+   * @maxItems 3
+   */
+  events:
+    | ["post-commit" | "post-merge" | "pre-push"]
+    | ["post-commit" | "post-merge" | "pre-push", "post-commit" | "post-merge" | "pre-push"]
+    | [
+        "post-commit" | "post-merge" | "pre-push",
+        "post-commit" | "post-merge" | "pre-push",
+        "post-commit" | "post-merge" | "pre-push"
+      ];
+}
+/**
+ * git.hooks.remove: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GitHooksRemoveResult".
+ */
+export interface GitHooksRemoveResult {
+  hooks_dir: string;
+  launcher: string;
+  /**
+   * Installing needs a trusted repository (hooks run code).
+   */
+  trusted: boolean;
+  events: {
+    event: "post-commit" | "post-merge" | "pre-push";
+    state: "installed" | "not_installed" | "managed" | "disabled";
+    manager: ("husky" | "lefthook" | "pre-commit" | "hooks_path") | null;
+    hooks_path: string | null;
+    snippet: string | null;
+    other_content: boolean;
+  }[];
+}
+/**
+ * git.hooks.status: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GitHooksStatusInput".
+ */
+export interface GitHooksStatusInput {}
+/**
+ * git.hooks.status: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "GitHooksStatusResult".
+ */
+export interface GitHooksStatusResult {
+  hooks_dir: string;
+  launcher: string;
+  /**
+   * Installing needs a trusted repository (hooks run code).
+   */
+  trusted: boolean;
+  events: {
+    event: "post-commit" | "post-merge" | "pre-push";
+    state: "installed" | "not_installed" | "managed" | "disabled";
+    manager: ("husky" | "lefthook" | "pre-commit" | "hooks_path") | null;
+    hooks_path: string | null;
+    snippet: string | null;
+    other_content: boolean;
+  }[];
+}
+/**
  * A job record (Engine Spec §6.1).
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -3710,6 +3823,41 @@ export interface SettingsSetInput {
  */
 export interface SettingsSetResult {
   settings: Settings;
+}
+/**
+ * trigger.fire: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "TriggerFireInput".
+ */
+export interface TriggerFireInput {
+  repo: string;
+  event: "post-commit" | "post-merge" | "pre-push";
+}
+/**
+ * trigger.fire: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "TriggerFireResult".
+ */
+export interface TriggerFireResult {
+  started: boolean;
+  reason:
+    | "started"
+    | "skipped"
+    | "not_a_project"
+    | "no_matching_trigger"
+    | "generated_commit"
+    | "detached_head"
+    | "invalid_config";
+  /**
+   * The runs started (one per project in the repository whose trigger matched).
+   */
+  runs: {
+    project_id: string;
+    run_id: string;
+    number: number;
+  }[];
 }
 /**
  * A workspace (FR-01; E11-01): a named group of projects.

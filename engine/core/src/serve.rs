@@ -337,6 +337,18 @@ async fn serve(
     // `engine.status` says "checking" until it's done; a `git` event on the `engine` topic
     // announces the result. Then run worktrees no run needs are swept now and every hour
     // (§6.4, E07-07); the task lives until shutdown.
+    // The launcher Git hooks call (§13, E23-02), pointed at this binary at every start, so
+    // moving or updating the app never breaks installed hooks.
+    match std::env::current_exe() {
+        Ok(exe) => {
+            if let Err(e) = crate::git::hooks::write_launcher(&started.paths.data, &exe) {
+                tracing::warn!(error = %e, "can't write the Git hook launcher");
+            }
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "can't find the engine binary for the Git hook launcher")
+        }
+    }
     let git_detection = {
         let (git, bus, db) = (Arc::clone(&git), Arc::clone(&bus), Arc::clone(&database));
         let worktrees = crate::git::worktree::Worktrees::new(&started.paths.data);

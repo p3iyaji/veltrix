@@ -810,6 +810,102 @@ impl EngineOps {
     /// commits only `paths` (relative to the project's folder) in the project's repository,
     /// with the user's message and the `Veltrix-Generated: true` trailer. The repository's
     /// hooks run; an untrusted repository is refused.
+    /// `git.hooks.status`, `git.hooks.install` (`change: Some(true)`) and `git.hooks.remove`
+    /// (`Some(false)`) (Engine Spec §13; E23-02).
+    async fn git_hooks(&self, call: &Call, change: Option<bool>) -> Result<Value, RpcError> {
+        use crate::git::hooks;
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let project = project_row(db, id).await?;
+        let data = self.data.as_ref().ok_or_else(|| {
+            RpcError::veltrix("ENGINE_INTERNAL", "the data folder isn't known", json!({}))
+        })?;
+        let launcher = hooks::launcher_path(data);
+        let home = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(std::path::PathBuf::from);
+        let cli = self.git_cli()?;
+        let top = std::path::PathBuf::from(project["repository"].as_str().unwrap_or_default());
+        let (repo, _) = trust::open(&cli, db, &top).await?;
+        let trusted = *repo.trust() == crate::git::cli::Trust::Full;
+        let layout = hooks::layout(&cli, &repo, &top, true).await?;
+        let events: Vec<String> = match change {
+            None => hooks::EVENTS.iter().map(|e| (*e).to_owned()).collect(),
+            Some(_) => call
+                .input
+                .get("events")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter(|e| hooks::EVENTS.contains(e))
+                .map(str::to_owned)
+                .collect(),
+        };
+        if change == Some(true) && !trusted {
+            return Err(crate::git::cli::GitError::Untrusted(
+                "Git hooks run code, so they can only be installed in a trusted repository".into(),
+            )
+            .into());
+        }
+        let io = |e: std::io::Error| {
+            RpcError::veltrix(
+                "ENGINE_INTERNAL",
+                format!("can't change the Git hook: {e}"),
+                json!({}),
+            )
+        };
+        if let Some(install) = change {
+            let mut changed = Vec::new();
+            for e in &events {
+                let st = if install {
+                    hooks::install(&layout, &launcher, home.as_deref(), e).map_err(io)?
+                } else {
+                    hooks::remove(&layout, &launcher, home.as_deref(), e).map_err(io)?
+                };
+                changed.push(json!({ "event": e, "state": st["state"] }));
+            }
+            let mut event = AuditEvent::new(
+                if install {
+                    "git.hooks.install"
+                } else {
+                    "git.hooks.remove"
+                },
+                json!({ "hooks": changed }),
+            );
+            event.project_id = Some(id);
+            db.write(move |tx| audit::record(tx, &event))
+                .await
+                .map_err(db_error)?;
+        }
+        let statuses: Vec<Value> = hooks::EVENTS
+            .iter()
+            .map(|e| hooks::event_status(&layout, &launcher, home.as_deref(), e))
+            .collect();
+        Ok(json!({
+            "hooks_dir": layout.dir.to_string_lossy(),
+            "launcher": launcher.to_string_lossy(),
+            "trusted": trusted,
+            "events": statuses,
+        }))
+    }
+
+    /// `trigger.fire {repo, event}` (Engine Spec §13; E23-02): from `veltrix-engine trigger`.
+    async fn trigger_fire(&self, call: &Call) -> Result<Value, RpcError> {
+        let repo = call
+            .input
+            .get("repo")
+            .and_then(Value::as_str)
+            .ok_or_else(|| invalid_params("repo is required"))?;
+        let event = call
+            .input
+            .get("event")
+            .and_then(Value::as_str)
+            .filter(|e| crate::git::hooks::EVENTS.contains(e))
+            .ok_or_else(|| invalid_params("event must be a Git hook trigger event"))?;
+        crate::pipeline::triggers::fire(self.pipelines()?, repo, event).await
+    }
+
     async fn git_commit(&self, call: &Call) -> Result<Value, RpcError> {
         use crate::git::cli::RepoPath;
         use crate::git::commit::{self, CommitError};
@@ -2429,6 +2525,7 @@ impl EngineOps {
                 plan_trigger: Some(plan_trigger),
                 branch: run_row["branch"].as_str().map(str::to_owned),
                 stages: stages.clone(),
+                detail: None,
             },
         )
         .await?;
@@ -2819,6 +2916,10 @@ impl EngineOps {
             "pipeline.gate.list" => self.pipeline_gate_list(call).await,
             "pipeline.get" => self.pipeline_get(call).await,
             "secret.list" => self.secret_list(call).await,
+            "git.hooks.status" => self.git_hooks(call, None).await,
+            "git.hooks.install" => self.git_hooks(call, Some(true)).await,
+            "git.hooks.remove" => self.git_hooks(call, Some(false)).await,
+            "trigger.fire" => self.trigger_fire(call).await,
             "pipeline.validate" => self.pipeline_validate(call).await,
             "pipeline.save" => self.pipeline_save(call).await,
             "pipeline.gate.approve" => self.pipeline_gate_approve(call).await,
@@ -3654,6 +3755,157 @@ mod tests {
         assert_eq!(got["head"]["sequence"], 3);
         assert_eq!(got["head"]["expired"], true);
         assert_eq!(got["head"]["source"], "baseline");
+    }
+
+    /// `git.hooks.*` (E23-02): status, install and remove through the operations, audited;
+    /// installing is refused in an untrusted repository.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn git_hooks_install_and_remove_through_the_operations() {
+        use crate::git::cli::{Repo, Trust};
+        let t = crate::test_support::TempDir::new("ops-hooks");
+        let git = match crate::git::detect(&crate::git::Search::system()).await {
+            crate::git::Detection::Ready(g) => g,
+            other => panic!("tests need Git 2.34+: {other:?}"),
+        };
+        let cli = GitCli::new(git.path.clone(), t.path().join("no-hooks")).unwrap();
+        let state = Arc::new(GitState::new());
+        state.set(crate::git::Detection::Ready(git));
+        state.set_cli(cli.clone());
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::workspaces::ensure_default(&db).await.unwrap();
+        let data = t.path().join("data");
+        let ops = EngineOps::new(Lifecycle::new())
+            .with_database(db.clone())
+            .with_git(state)
+            .with_data(data.clone());
+        let s = session();
+        let ws = ops
+            .dispatch(&s, &req("workspace.list", json!({})))
+            .await
+            .unwrap()["workspaces"][0]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        #[cfg(unix)]
+        let base = t.path().canonicalize().unwrap();
+        #[cfg(not(unix))]
+        let base = t.path().to_path_buf();
+        let repo = base.join("app");
+        std::fs::create_dir_all(&repo).unwrap();
+        cli.command(&Repo::new(&repo, Trust::Full), "init")
+            .flag("-q")
+            .writes()
+            .run(&crate::cancel::CancelToken::new())
+            .await
+            .unwrap();
+        let added = ops
+            .dispatch(
+                &s,
+                &req(
+                    "project.add",
+                    json!({ "path": repo.to_string_lossy(), "workspace_id": ws }),
+                ),
+            )
+            .await
+            .unwrap();
+        let id = added["project"]["project_id"].as_str().unwrap().to_owned();
+        let in_project = |method: &str, input: Value| Call {
+            meta: crate::registry::Meta {
+                project_id: Some(id.clone()),
+                ..Default::default()
+            },
+            ..req(method, input)
+        };
+        let valid = |v: &Value| {
+            let errors = crate::validate::validate_ipc("GitHooksStatusResult", v);
+            assert!(errors.is_empty(), "{errors:?}");
+        };
+        let state_of = |v: &Value, e: &str| {
+            v["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["event"] == e)
+                .unwrap()["state"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let st = ops
+            .dispatch(&s, &in_project("git.hooks.status", json!({})))
+            .await
+            .unwrap();
+        valid(&st);
+        assert_eq!(st["trusted"], true);
+        assert_eq!(state_of(&st, "post-commit"), "not_installed");
+        assert_eq!(
+            st["launcher"],
+            crate::git::hooks::launcher_path(&data)
+                .to_string_lossy()
+                .as_ref()
+        );
+
+        let st = ops
+            .dispatch(
+                &s,
+                &in_project(
+                    "git.hooks.install",
+                    json!({ "events": ["post-commit", "pre-push"] }),
+                ),
+            )
+            .await
+            .unwrap();
+        valid(&st);
+        assert_eq!(state_of(&st, "post-commit"), "installed");
+        assert_eq!(state_of(&st, "pre-push"), "installed");
+        assert_eq!(state_of(&st, "post-merge"), "not_installed");
+        let hook = std::fs::read_to_string(repo.join(".git/hooks/post-commit")).unwrap();
+        assert!(hook.contains("--event post-commit"));
+
+        let st = ops
+            .dispatch(
+                &s,
+                &in_project("git.hooks.remove", json!({ "events": ["pre-push"] })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(state_of(&st, "pre-push"), "not_installed");
+        assert!(!repo.join(".git/hooks/pre-push").exists());
+        let actions: Vec<String> = db
+            .read(|c| {
+                let mut st = c.prepare("SELECT action FROM audit_logs ORDER BY seq")?;
+                let rows = st
+                    .query_map([], |r| r.get::<_, String>(0))?
+                    .filter_map(Result::ok)
+                    .filter(|a| a.starts_with("git.hooks."))
+                    .collect();
+                Ok(rows)
+            })
+            .await
+            .unwrap();
+        assert_eq!(actions, ["git.hooks.install", "git.hooks.remove"]);
+
+        // An untrusted repository: status works, installing is refused.
+        let ok = std::process::Command::new("git")
+            .current_dir(&repo)
+            .args(["config", "core.fsmonitor", "touch FSMONITOR-RAN"])
+            .status()
+            .unwrap();
+        assert!(ok.success());
+        let st = ops
+            .dispatch(&s, &in_project("git.hooks.status", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(st["trusted"], false);
+        let err = ops
+            .dispatch(
+                &s,
+                &in_project("git.hooks.install", json!({ "events": ["post-merge"] })),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.data["code"], "GIT_REPO_UNTRUSTED");
+        assert!(!repo.join(".git/hooks/post-merge").exists());
     }
 
     #[tokio::test(flavor = "multi_thread")]

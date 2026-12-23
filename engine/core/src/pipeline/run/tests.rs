@@ -1539,6 +1539,7 @@ async fn a_real_rerun_runs_only_what_failed() {
             plan_trigger: Some("manual".into()),
             branch: Some("main".into()),
             stages: Some(picked),
+            detail: None,
         },
     )
     .await
@@ -1576,4 +1577,130 @@ async fn a_real_rerun_runs_only_what_failed() {
     assert_eq!(again["rerun_of"]["only"], json!(["prepare", "flaky"]));
     let shown = detail::stages(&f.db, &again, &pipeline).await.unwrap();
     assert_eq!(shown[2]["reason"], "passed in run #1");
+}
+
+/// Git hook triggers (E23-02, E23-05): a run starts only for a matching event and branch, and
+/// never for a commit VELTRIX made, a detached HEAD or a folder that isn't a project's.
+#[tokio::test(flavor = "multi_thread")]
+async fn git_hooks_start_runs_only_when_a_trigger_matches() {
+    use crate::pipeline::triggers::fire;
+    let f = fixture(
+        "run-git-hooks",
+        &bundle(),
+        Arc::new(RuntimeState::new()),
+        |r| {
+            std::fs::create_dir_all(r).unwrap();
+            std::fs::write(
+                r.join("package.json"),
+                r#"{ "engines": { "node": ">=20 <25" } }"#,
+            )
+            .unwrap();
+        },
+    )
+    .await;
+    let repo = f.repo.to_string_lossy().into_owned();
+    let valid = |v: &Value| {
+        let errors = crate::validate::validate_ipc("TriggerFireResult", v);
+        assert!(errors.is_empty(), "{errors:?}");
+    };
+
+    // No triggers in the pipeline yet.
+    let r = fire(&f.shared, &repo, "post-commit").await.unwrap();
+    valid(&r);
+    assert_eq!(
+        (r["started"].as_bool(), r["reason"].as_str()),
+        (Some(false), Some("no_matching_trigger"))
+    );
+
+    // A post-commit trigger on main.
+    let mut p = pipeline(0);
+    p["triggers"] =
+        json!([{ "type": "git_hook", "events": ["post-commit"], "branches": ["main"] }]);
+    std::fs::write(
+        f.repo.join(".veltrix/pipeline.json"),
+        serde_json::to_string_pretty(&p).unwrap(),
+    )
+    .unwrap();
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(&f.cli, &f.repo, &["commit", "-q", "-m", "hooks"]).await;
+    let r = fire(&f.shared, &repo, "post-commit").await.unwrap();
+    valid(&r);
+    assert_eq!(
+        (r["started"].as_bool(), r["reason"].as_str()),
+        (Some(true), Some("started"))
+    );
+    let run = &r["runs"][0];
+    assert_eq!(run["project_id"], crate::ipc::secret::uuid_string(&PROJECT));
+    let id = crate::ipc::secret::parse_uuid(run["run_id"].as_str().unwrap()).unwrap();
+    let (kind, detail, branch): (String, Option<String>, Option<String>) =
+        f.db.read(move |c| {
+            c.query_row(
+                "SELECT trigger_type, trigger_detail, ref_name FROM pipeline_runs WHERE id = ?1",
+                [id.as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(kind, "git_hook");
+    assert_eq!(
+        serde_json::from_str::<Value>(&detail.unwrap()).unwrap(),
+        json!({ "event": "post-commit" })
+    );
+    assert_eq!(branch.as_deref(), Some("main"));
+    // Held for its first configuration review, as any run is.
+    wait_run(&f.db, id, "waiting_approval").await;
+
+    // Another event, or another branch: nothing.
+    let r = fire(&f.shared, &repo, "post-merge").await.unwrap();
+    assert_eq!(r["reason"], "no_matching_trigger");
+    git(&f.cli, &f.repo, &["checkout", "-q", "-b", "feature/x"]).await;
+    let r = fire(&f.shared, &repo, "post-commit").await.unwrap();
+    assert_eq!(r["reason"], "no_matching_trigger");
+    git(&f.cli, &f.repo, &["checkout", "-q", "main"]).await;
+
+    // A commit VELTRIX made (E23-05).
+    std::fs::write(f.repo.join("generated.txt"), "x\n").unwrap();
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(
+        &f.cli,
+        &f.repo,
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "Add VELTRIX configuration",
+            "-m",
+            "Veltrix-Generated: true",
+        ],
+    )
+    .await;
+    let r = fire(&f.shared, &repo, "post-commit").await.unwrap();
+    valid(&r);
+    assert_eq!(
+        (r["started"].as_bool(), r["reason"].as_str()),
+        (Some(false), Some("generated_commit"))
+    );
+
+    // A detached HEAD (a rebase replaying commits).
+    git(&f.cli, &f.repo, &["checkout", "-q", "--detach"]).await;
+    let r = fire(&f.shared, &repo, "post-commit").await.unwrap();
+    assert_eq!(r["reason"], "detached_head");
+    git(&f.cli, &f.repo, &["checkout", "-q", "main"]).await;
+
+    // Not a project's repository.
+    let elsewhere = f.t.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let r = fire(&f.shared, &elsewhere.to_string_lossy(), "post-commit")
+        .await
+        .unwrap();
+    valid(&r);
+    assert_eq!(r["reason"], "not_a_project");
+    let r = fire(&f.shared, "/no/such/folder", "post-commit")
+        .await
+        .unwrap();
+    assert_eq!(r["reason"], "not_a_project");
+
+    f.jobs.cancel(id, id).await.unwrap();
+    wait_run(&f.db, id, "cancelled").await;
 }

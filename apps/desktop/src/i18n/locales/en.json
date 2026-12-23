@@ -1472,7 +1472,7 @@
       "defaultsHelp": "Used by every stage that doesn't set its own.",
       "triggers": {
         "title": "Triggers",
-        "help": "What starts a run besides starting it by hand. Automatic triggers start runs from a later version.",
+        "help": "What starts a run besides starting it by hand. Git hooks start runs once their hooks are installed; new commits on a branch and schedules start runs from a later version.",
         "types": {
           "manual": "By hand",
           "git_poll": "New commits on a branch",
@@ -1530,6 +1530,31 @@
       "committed": "Committed {sha}.",
       "nothingToCommit": "Nothing to commit: the files match the last commit.",
       "commitFailed": "The files couldn't be committed"
+    },
+    "hooks": {
+      "title": "Hooks on this computer",
+      "help": "Installed in this computer's copy of the repository (not committed). They start a run in the background and never slow down or stop Git.",
+      "state": {
+        "installed": "Installed",
+        "not_installed": "Not installed",
+        "managed": "Managed by another tool",
+        "disabled": "Switched off"
+      },
+      "manager": {
+        "husky": "Husky",
+        "lefthook": "lefthook",
+        "preCommit": "pre-commit",
+        "hooksPath": "a hooks folder"
+      },
+      "managedBy": "{manager} manages this hook, so VELTRIX doesn't change it. Add this to its configuration:",
+      "managedByPath": "Git uses the hooks in {path}, so VELTRIX doesn't change them. Add this to the hook there:",
+      "disabledHelp": "A hook is there but isn't executable, so it's switched off. VELTRIX leaves it alone; make it executable first, then install.",
+      "keptHelp": "Your own hook is kept; VELTRIX added its lines at the top.",
+      "untrusted": "This repository's own Git settings aren't trusted, and hooks run programs, so VELTRIX can't install them until you trust the repository.",
+      "install": "Install hooks",
+      "remove": "Remove hooks",
+      "installed": "Git hooks installed",
+      "removed": "Git hooks removed"
     }
   },
   "runs": {

@@ -592,6 +592,9 @@ pub struct Rerun {
     pub plan_trigger: Option<String>,
     pub branch: Option<String>,
     pub stages: Option<Vec<String>>,
+    /// What started a triggered run (`{event}` for a Git hook; E23-02), kept as its
+    /// `trigger_detail`.
+    pub detail: Option<Value>,
 }
 
 /// [`start`], or a re-run of an earlier run's commit with `rerun`.
@@ -692,14 +695,19 @@ pub async fn start_with(
     } else {
         reference.map(str::to_owned).or(branch.clone())
     };
+    // A triggered run records what started it (E23-02); its plan's trigger is its type.
     let trigger_type = if rerun.of.is_some() {
-        "rerun"
+        "rerun".to_owned()
     } else {
-        "manual"
+        plan_trigger.clone()
     };
-    let detail = rerun.of.map(|(of, number)| {
-        json!({ "rerun_of": uuid_string(&of), "number": number, "only": rerun.stages }).to_string()
-    });
+    let detail = match rerun.of {
+        Some((of, number)) => Some(
+            json!({ "rerun_of": uuid_string(&of), "number": number, "only": rerun.stages })
+                .to_string(),
+        ),
+        None => rerun.detail.as_ref().map(Value::to_string),
+    };
     shared
         .machines
         .create(Entity::PipelineRun, id, "queued", id, move |tx| {

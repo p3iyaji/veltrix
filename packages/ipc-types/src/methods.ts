@@ -50,6 +50,12 @@ import type {
   GeneratePreviewResult,
   GitCommitInput,
   GitCommitResult,
+  GitHooksInstallInput,
+  GitHooksInstallResult,
+  GitHooksRemoveInput,
+  GitHooksRemoveResult,
+  GitHooksStatusInput,
+  GitHooksStatusResult,
   JobCancelInput,
   JobCancelResult,
   JobGetInput,
@@ -128,6 +134,8 @@ import type {
   SettingsSecuritySetResult,
   SettingsSetInput,
   SettingsSetResult,
+  TriggerFireInput,
+  TriggerFireResult,
   WorkspaceArchiveInput,
   WorkspaceArchiveResult,
   WorkspaceCreateInput,
@@ -171,6 +179,9 @@ export const METHODS = {
   "generate.apply": {"since":"1.0","class":"repo-write","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
   "generate.preview": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "git.commit": {"since":"1.0","class":"repo-write","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
+  "git.hooks.install": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "git.hooks.remove": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "git.hooks.status": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.cancel": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "job.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -210,6 +221,7 @@ export const METHODS = {
   "settings.project.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.security.set": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "trigger.fire": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["trigger"],"envelope":true},
   "workspace.archive": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "workspace.create": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "workspace.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -246,6 +258,9 @@ export interface MethodTypes {
   "generate.apply": { input: GenerateApplyInput; result: GenerateApplyResult };
   "generate.preview": { input: GeneratePreviewInput; result: GeneratePreviewResult };
   "git.commit": { input: GitCommitInput; result: GitCommitResult };
+  "git.hooks.install": { input: GitHooksInstallInput; result: GitHooksInstallResult };
+  "git.hooks.remove": { input: GitHooksRemoveInput; result: GitHooksRemoveResult };
+  "git.hooks.status": { input: GitHooksStatusInput; result: GitHooksStatusResult };
   "job.cancel": { input: JobCancelInput; result: JobCancelResult };
   "job.get": { input: JobGetInput; result: JobGetResult };
   "job.list": { input: JobListInput; result: JobListResult };
@@ -285,6 +300,7 @@ export interface MethodTypes {
   "settings.project.set": { input: SettingsProjectSetInput; result: SettingsProjectSetResult };
   "settings.security.set": { input: SettingsSecuritySetInput; result: SettingsSecuritySetResult };
   "settings.set": { input: SettingsSetInput; result: SettingsSetResult };
+  "trigger.fire": { input: TriggerFireInput; result: TriggerFireResult };
   "workspace.archive": { input: WorkspaceArchiveInput; result: WorkspaceArchiveResult };
   "workspace.create": { input: WorkspaceCreateInput; result: WorkspaceCreateResult };
   "workspace.list": { input: WorkspaceListInput; result: WorkspaceListResult };

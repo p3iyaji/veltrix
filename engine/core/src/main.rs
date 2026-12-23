@@ -18,9 +18,9 @@ fn main() -> std::process::ExitCode {
             ExitCode::Ok.into()
         }
         Subcommand::Serve => serve::run().into(),
-        // Implemented by backlog stories E07-05 (git-credential), E23-02 (trigger) and
-        // E03-08 (doctor).
-        Subcommand::GitCredential(_) | Subcommand::Trigger(_) | Subcommand::Doctor => {
+        Subcommand::Trigger(args) => veltrix_core::trigger::run(&args).into(),
+        // Implemented by backlog stories E07-05 (git-credential) and E03-08 (doctor).
+        Subcommand::GitCredential(_) | Subcommand::Doctor => {
             eprintln!("veltrix-engine: not implemented in this build");
             ExitCode::NotImplemented.into()
         }
