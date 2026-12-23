@@ -4836,6 +4836,14 @@ pub enum KnownErrorCode {
     ProtocolParseError,
     #[serde(rename = "PROTOCOL_UNKNOWN_METHOD")]
     ProtocolUnknownMethod,
+    #[serde(rename = "REMOTE_ACTION_FAILED")]
+    RemoteActionFailed,
+    #[serde(rename = "REMOTE_ACTION_INVALID")]
+    RemoteActionInvalid,
+    #[serde(rename = "REMOTE_ACTION_NOT_APPROVED")]
+    RemoteActionNotApproved,
+    #[serde(rename = "REMOTE_ACTION_UNKNOWN")]
+    RemoteActionUnknown,
     #[serde(rename = "RUNTIME_API_TOO_OLD")]
     RuntimeApiTooOld,
     #[serde(rename = "RUNTIME_BUILD_FAILED")]
@@ -5025,6 +5033,10 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::ProtocolInvalidRequest => f.write_str("PROTOCOL_INVALID_REQUEST"),
             Self::ProtocolParseError => f.write_str("PROTOCOL_PARSE_ERROR"),
             Self::ProtocolUnknownMethod => f.write_str("PROTOCOL_UNKNOWN_METHOD"),
+            Self::RemoteActionFailed => f.write_str("REMOTE_ACTION_FAILED"),
+            Self::RemoteActionInvalid => f.write_str("REMOTE_ACTION_INVALID"),
+            Self::RemoteActionNotApproved => f.write_str("REMOTE_ACTION_NOT_APPROVED"),
+            Self::RemoteActionUnknown => f.write_str("REMOTE_ACTION_UNKNOWN"),
             Self::RuntimeApiTooOld => f.write_str("RUNTIME_API_TOO_OLD"),
             Self::RuntimeBuildFailed => f.write_str("RUNTIME_BUILD_FAILED"),
             Self::RuntimeCapabilityMissing => f.write_str("RUNTIME_CAPABILITY_MISSING"),
@@ -5173,6 +5185,10 @@ impl ::std::str::FromStr for KnownErrorCode {
             "PROTOCOL_INVALID_REQUEST" => Ok(Self::ProtocolInvalidRequest),
             "PROTOCOL_PARSE_ERROR" => Ok(Self::ProtocolParseError),
             "PROTOCOL_UNKNOWN_METHOD" => Ok(Self::ProtocolUnknownMethod),
+            "REMOTE_ACTION_FAILED" => Ok(Self::RemoteActionFailed),
+            "REMOTE_ACTION_INVALID" => Ok(Self::RemoteActionInvalid),
+            "REMOTE_ACTION_NOT_APPROVED" => Ok(Self::RemoteActionNotApproved),
+            "REMOTE_ACTION_UNKNOWN" => Ok(Self::RemoteActionUnknown),
             "RUNTIME_API_TOO_OLD" => Ok(Self::RuntimeApiTooOld),
             "RUNTIME_BUILD_FAILED" => Ok(Self::RuntimeBuildFailed),
             "RUNTIME_CAPABILITY_MISSING" => Ok(Self::RuntimeCapabilityMissing),

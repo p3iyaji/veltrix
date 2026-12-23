@@ -531,6 +531,28 @@
         "fix": "Update VELTRIX so the app and engine are the same version."
       }
     },
+    "remote": {
+      "action_failed": {
+        "title": "A step failed on the server",
+        "why": "The command exited with an error. Its error output is in the log, with secrets hidden.",
+        "fix": "Read the log for the step, fix the cause on the server or in the configuration, then try again."
+      },
+      "action_invalid": {
+        "title": "A step's settings were refused",
+        "why": "A path, name or number isn't allowed: for example a path outside the app's folders.",
+        "fix": "Correct the setting it names."
+      },
+      "action_not_approved": {
+        "title": "That step needs an approved plan",
+        "why": "Steps that change a server only run as part of an approved change plan or deployment.",
+        "fix": "Review and approve the plan or deployment first."
+      },
+      "action_unknown": {
+        "title": "Unknown server step",
+        "why": "VELTRIX has no remote action with that name.",
+        "fix": "Update VELTRIX, or check the step's name."
+      }
+    },
     "runtime": {
       "api_too_old": {
         "title": "The container runtime is too old",
