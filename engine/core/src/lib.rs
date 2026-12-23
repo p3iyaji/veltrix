@@ -39,6 +39,7 @@ pub mod pipeline;
 pub mod projects;
 pub mod reconcile;
 pub mod registry;
+pub mod remote;
 pub mod runtime;
 pub mod sbom;
 pub mod secrets;

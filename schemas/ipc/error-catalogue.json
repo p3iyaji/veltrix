@@ -793,6 +793,38 @@
       "why": "This build of the engine has no such operation, or this kind of client may not use it.",
       "fix": "Update VELTRIX so the app and engine are the same version."
     },
+    "REMOTE_ACTION_FAILED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "remote.action_failed",
+      "title": "A step failed on the server",
+      "why": "The command exited with an error. Its error output is in the log, with secrets hidden.",
+      "fix": "Read the log for the step, fix the cause on the server or in the configuration, then try again."
+    },
+    "REMOTE_ACTION_INVALID": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "remote.action_invalid",
+      "title": "A step's settings were refused",
+      "why": "A path, name or number isn't allowed: for example a path outside the app's folders.",
+      "fix": "Correct the setting it names."
+    },
+    "REMOTE_ACTION_NOT_APPROVED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "remote.action_not_approved",
+      "title": "That step needs an approved plan",
+      "why": "Steps that change a server only run as part of an approved change plan or deployment.",
+      "fix": "Review and approve the plan or deployment first."
+    },
+    "REMOTE_ACTION_UNKNOWN": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "remote.action_unknown",
+      "title": "Unknown server step",
+      "why": "VELTRIX has no remote action with that name.",
+      "fix": "Update VELTRIX, or check the step's name."
+    },
     "RUNTIME_API_TOO_OLD": {
       "rpc_code": -32000,
       "retryable": false,
