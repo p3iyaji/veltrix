@@ -1906,3 +1906,149 @@ async fn polling_records_a_baseline_then_runs_new_commits() {
     f.jobs.cancel(id, id).await.unwrap();
     wait_run(&f.db, id, "cancelled").await;
 }
+
+/// Local schedules (E23-04): the first look records the next moment; an on-time moment runs;
+/// moments passed while off are counted and notified, and `catch_up: once` runs once.
+#[tokio::test(flavor = "multi_thread")]
+async fn schedules_run_on_time_and_count_missed_runs() {
+    use crate::pipeline::poll::Poller;
+    use jiff::Timestamp;
+    let f = fixture(
+        "run-schedules",
+        &bundle(),
+        Arc::new(RuntimeState::new()),
+        |r| {
+            std::fs::create_dir_all(r).unwrap();
+            std::fs::write(
+                r.join("package.json"),
+                r#"{ "engines": { "node": ">=20 <25" } }"#,
+            )
+            .unwrap();
+        },
+    )
+    .await;
+    let mut p = pipeline(0);
+    p["triggers"] = json!([
+        { "type": "schedule", "cron": "0 3 * * *" },
+        { "type": "schedule", "cron": "30 4 * * *", "catch_up": "once" }
+    ]);
+    std::fs::write(
+        f.repo.join(".veltrix/pipeline.json"),
+        serde_json::to_string_pretty(&p).unwrap(),
+    )
+    .unwrap();
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(&f.cli, &f.repo, &["commit", "-q", "-m", "schedules"]).await;
+    // New York: 03:00 EST is 08:00Z, 04:30 is 09:30Z.
+    let tz = jiff::tz::TimeZone::posix("EST5EDT,M3.2.0,M11.1.0").unwrap();
+    let at = |s: &str| s.parse::<Timestamp>().unwrap();
+    let poller = Poller::new(Arc::clone(&f.shared));
+    let runs = |db: Arc<Database>| async move {
+        db.read(|c| {
+            let mut st = c.prepare(
+                "SELECT id, trigger_type, trigger_detail FROM pipeline_runs ORDER BY number",
+            )?;
+            let rows: Vec<(Vec<u8>, String, Option<String>)> = st
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .filter_map(Result::ok)
+                .collect();
+            Ok(rows)
+        })
+        .await
+        .unwrap()
+    };
+    let status = |poller: Arc<Poller>, repo: PathBuf| async move {
+        poller
+            .status(PROJECT, &repo.to_string_lossy(), ".")
+            .await
+            .unwrap()
+    };
+
+    // First look: the next moments, no run.
+    poller
+        .tick_at(Some(PROJECT), at("2026-12-23T07:00:00Z"), &tz)
+        .await
+        .unwrap();
+    assert!(runs(Arc::clone(&f.db)).await.is_empty());
+    let st = status(Arc::clone(&poller), f.repo.clone()).await;
+    let errors = crate::validate::validate_ipc("TriggerStatusResult", &st);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(st["schedules"][0]["next_run_at"], "2026-12-23T08:00:00Z");
+    assert_eq!(st["schedules"][1]["next_run_at"], "2026-12-23T09:30:00Z");
+    assert_eq!(
+        (
+            st["schedules"][0]["missed"].as_i64(),
+            st["schedules"][1]["catch_up"].as_bool()
+        ),
+        (Some(0), Some(true))
+    );
+
+    // Not yet due: nothing.
+    poller
+        .tick_at(Some(PROJECT), at("2026-12-23T07:59:50Z"), &tz)
+        .await
+        .unwrap();
+    assert!(runs(Arc::clone(&f.db)).await.is_empty());
+
+    // On time (30 s late): a run, for that moment.
+    poller
+        .tick_at(Some(PROJECT), at("2026-12-23T08:00:30Z"), &tz)
+        .await
+        .unwrap();
+    let rows = runs(Arc::clone(&f.db)).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].1, "schedule");
+    assert_eq!(
+        serde_json::from_str::<Value>(rows[0].2.as_deref().unwrap()).unwrap(),
+        json!({ "cron": "0 3 * * *", "scheduled_for": "2026-12-23T08:00:00Z", "catch_up": false })
+    );
+    let st = status(Arc::clone(&poller), f.repo.clone()).await;
+    assert_eq!(st["schedules"][0]["next_run_at"], "2026-12-24T08:00:00Z");
+    assert!(st["schedules"][0]["last_run_at"].is_string());
+
+    // Off from before 09:30Z on the 23rd until noon on the 26th.
+    poller
+        .tick_at(Some(PROJECT), at("2026-12-26T12:00:00Z"), &tz)
+        .await
+        .unwrap();
+    let rows = runs(Arc::clone(&f.db)).await;
+    // The 03:00 schedule missed the 24th, 25th and 26th and doesn't catch up; the 04:30 one
+    // missed the 23rd to the 26th and runs once.
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    let detail: Value = serde_json::from_str(rows[1].2.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        (detail["cron"].as_str(), detail["catch_up"].as_bool()),
+        (Some("30 4 * * *"), Some(true))
+    );
+    assert_eq!(detail["scheduled_for"], "2026-12-26T09:30:00Z");
+    let st = status(Arc::clone(&poller), f.repo.clone()).await;
+    assert_eq!(st["schedules"][0]["missed"], 3);
+    assert_eq!(st["schedules"][1]["missed"], 4);
+    assert_eq!(st["schedules"][0]["next_run_at"], "2026-12-27T08:00:00Z");
+    let notices: Vec<(String, String)> =
+        f.db.read(|c| {
+            let mut st = c.prepare("SELECT kind, title FROM notifications ORDER BY created_at")?;
+            let rows = st
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .filter_map(Result::ok)
+                .collect();
+            Ok(rows)
+        })
+        .await
+        .unwrap();
+    assert_eq!(notices.len(), 2, "{notices:?}");
+    assert!(notices.iter().all(|(k, _)| k == "schedule_missed"));
+    assert!(notices[0].1.contains("missed 3 run(s)"), "{notices:?}");
+
+    let ids: Vec<[u8; 16]> = runs(Arc::clone(&f.db))
+        .await
+        .iter()
+        .map(|(id, _, _)| id.as_slice().try_into().unwrap())
+        .collect();
+    for id in &ids {
+        f.jobs.cancel(*id, *id).await.unwrap();
+    }
+    for id in ids {
+        assert_eq!(finished(&f.jobs, id).await["state"], "cancelled");
+    }
+}

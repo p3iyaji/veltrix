@@ -5208,6 +5208,7 @@ dependencies = [
  "futures-util",
  "globset",
  "ignore",
+ "jiff 1.0.3",
  "keyring-core",
  "libc",
  "md-5",

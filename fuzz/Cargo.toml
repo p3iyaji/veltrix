@@ -4,7 +4,7 @@
 #   cargo +nightly fuzz run strict_json corpus/strict_json seeds/strict_json
 # The discovery parsers (E14-03) the same way: composer_lock, npm_lock, pnpm_lock, yarn_lock,
 # env_file, compose_file, dockerfile, yaml. The test report parsers (E20-05): junit_report,
-# coverage_report.
+# coverage_report. Schedules' cron expressions (E23-04): cron.
 [package]
 name = "veltrix-fuzz"
 version = "0.0.0"
@@ -20,6 +20,7 @@ libfuzzer-sys = "0.4"
 tokio = { version = "1", features = ["rt", "io-util", "time", "test-util"] }
 serde_json = "1"
 veltrix-core = { path = "../engine/core" }
+jiff = "1.0.3"
 
 [workspace]
 members = ["."]
@@ -104,6 +105,13 @@ bench = false
 [[bin]]
 name = "coverage_report"
 path = "fuzz_targets/coverage_report.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cron"
+path = "fuzz_targets/cron.rs"
 test = false
 doc = false
 bench = false

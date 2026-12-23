@@ -350,6 +350,12 @@ const NEAR_MISSES: &[(&str, &str, Edit)] = &[
         c.file("pipeline.json")["triggers"][1]["branches"] = json!(["release/*"]);
         c.branches = vec!["release/1.0".into()];
     }),
+    ("P023", "laravel", |c| {
+        // Lists, ranges, steps, names and 7 for Sunday are all valid.
+        let triggers = c.file("pipeline.json")["triggers"].as_array_mut().unwrap();
+        triggers.push(json!({ "type": "schedule", "cron": "*/15 9-17,22 1,15 jan-jun 1-5" }));
+        triggers.push(json!({ "type": "schedule", "cron": "0 3 * * 7" }));
+    }),
     ("P022", "laravel", |c| {
         c.file("pipeline.json")["stages"].as_array_mut().unwrap().push(json!({ "id": "compat", "type": "compatibility_check", "level": 2, "targets": { "php": "8.3" } }));
     }),
@@ -476,8 +482,8 @@ fn every_rule_has_a_negative_case_and_a_near_miss() {
     assert_eq!(ids.len(), RULES.len(), "rule ids are unique");
     assert_eq!(
         RULES.len(),
-        5 + 7 + 8 + 14 + 22,
-        "Config Spec §6 has 56 rules"
+        5 + 7 + 8 + 14 + 23,
+        "Config Spec §6 has 57 rules"
     );
 }
 

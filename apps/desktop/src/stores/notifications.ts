@@ -25,8 +25,9 @@ export interface Notice {
 }
 
 /**
- * The notification centre (UX §4): finished, failed and interrupted jobs, and what restart
- * recovery did (the `recovered` event; E06-04). Interrupted jobs come from
+ * The notification centre (UX §4): finished, failed and interrupted jobs, what restart
+ * recovery did (the `recovered` event; E06-04), and schedules' missed runs (`schedule_missed`;
+ * E23-04). Interrupted jobs come from
  * `job.list {states: ["interrupted"]}` each time the engine connects, so none is missed when
  * the app wasn't open (Engine Spec §8.3). Kept for this session of the app.
  */
@@ -105,8 +106,20 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
   }
 
+  /** A schedule's runs were missed while VELTRIX or the computer was off (E23-04). */
+  function scheduleMissed(d: { project_id: string; pipeline_name: string; cron: string; missed: number; caught_up: boolean }): void {
+    add({
+      id: `schedule-missed:${d.project_id}:${d.cron}:${Date.now()}`,
+      tone: "warning",
+      title: t("notifications.scheduleMissed.title", { pipeline: d.pipeline_name, count: d.missed }),
+      body: d.caught_up ? t("notifications.scheduleMissed.caughtUp", { cron: d.cron }) : t("notifications.scheduleMissed.body", { cron: d.cron }),
+      to: `/projects/${d.project_id}/runs`,
+    });
+  }
+
   function onEvent(e: Event): void {
     if (e.type === "recovered") recovered(e.data as unknown as RecoveredData);
+    if (e.type === "schedule_missed") scheduleMissed(e.data as unknown as Parameters<typeof scheduleMissed>[0]);
   }
 
   /** Follows notifications from now on; later calls do nothing. */

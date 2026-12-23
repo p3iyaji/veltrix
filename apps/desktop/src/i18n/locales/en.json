@@ -130,6 +130,11 @@
       "changePlans": "{count, plural, one {# server change plan stopped part-way} other {# server change plans stopped part-way}}",
       "requeued": "{count, plural, one {# waiting job will start again} other {# waiting jobs will start again}}",
       "unscheduled": "{count, plural, one {# job can't run in this version and stays waiting} other {# jobs can't run in this version and stay waiting}}"
+    },
+    "scheduleMissed": {
+      "title": "{pipeline}: {count, plural, one {a scheduled run was missed} other {# scheduled runs were missed}}",
+      "body": "The schedule {cron} was due while VELTRIX or the computer was off.",
+      "caughtUp": "The schedule {cron} was due while VELTRIX or the computer was off; one run was started now."
     }
   },
   "engine": {
@@ -1472,7 +1477,7 @@
       "defaultsHelp": "Used by every stage that doesn't set its own.",
       "triggers": {
         "title": "Triggers",
-        "help": "What starts a run besides starting it by hand. New commits on a branch are checked while VELTRIX runs, and Git hooks start runs once their hooks are installed; schedules start runs from a later version.",
+        "help": "What starts a run besides starting it by hand. New commits on a branch are checked and schedules run while VELTRIX runs; Git hooks start runs once their hooks are installed.",
         "types": {
           "manual": "By hand",
           "git_poll": "New commits on a branch",
@@ -1566,6 +1571,14 @@
       "checkNow": "Check now",
       "checking": "Checking…",
       "checkFailed": "Couldn't check for new commits"
+    },
+    "schedule": {
+      "notYet": "VELTRIX reads the pipeline in your last commit, so this schedule starts once it's saved and committed.",
+      "next": "Next run",
+      "never": "Never: no date matches this schedule",
+      "last": "Last run",
+      "missedLabel": "Missed",
+      "missed": "{count, plural, one {# run while VELTRIX or the computer was off} other {# runs while VELTRIX or the computer was off}}"
     }
   },
   "runs": {

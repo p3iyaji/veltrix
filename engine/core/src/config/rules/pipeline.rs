@@ -1,4 +1,4 @@
-//! Pipeline rules (Config Spec §6.5): P001 to P022, on `pipeline.json`.
+//! Pipeline rules (Config Spec §6.5): P001 to P023, on `pipeline.json`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -424,6 +424,21 @@ pub(super) fn check(cx: &mut Cx<'_>) {
                 pointer,
                 "P020",
                 format!("Image `{img}` isn't from the catalogue and isn't pinned by digest, so it can change under you. Production deployments block on this by default."),
+            );
+        }
+    }
+
+    // P023: schedules' cron expressions are valid (E23-04).
+    for (i, t) in items(pl, "triggers").iter().enumerate() {
+        if t["type"] == "schedule"
+            && let Some(cron) = t["cron"].as_str()
+            && let Err(why) = crate::pipeline::cron::Cron::parse(cron)
+        {
+            cx.hit(
+                PIPELINE,
+                format!("/triggers/{i}/cron"),
+                "P023",
+                format!("The schedule `{cron}` isn't valid: {why}."),
             );
         }
     }

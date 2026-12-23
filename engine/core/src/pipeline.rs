@@ -663,6 +663,7 @@ pub fn layout(path: &std::path::Path) -> (Option<Value>, Option<&'static str>) {
     (Some(json!({ "nodes": out })), None)
 }
 
+pub mod cron;
 pub mod poll;
 pub mod reports;
 pub mod run;

@@ -466,6 +466,14 @@ impl Shared {
     }
 
     /// Tells the run's project topic (`project/<id>`, kind `run`) that it is now `state`.
+    /// Publishes `kind` with `data` on `topic`, when there's an event bus (schedules' missed
+    /// runs, E23-04).
+    pub fn publish(&self, topic: &str, kind: &str, data: Value) {
+        if let Some(bus) = &self.bus {
+            bus.publish(topic, kind, data);
+        }
+    }
+
     async fn announce(&self, run: [u8; 16], state: &str) {
         let Some(bus) = &self.bus else {
             return;
