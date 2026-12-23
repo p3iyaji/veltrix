@@ -544,6 +544,13 @@ async fn a_real_openssh_server() {
         }
         other => panic!("{other:?}"),
     }
+    // A probe sees the same key and the algorithm, with no credential (E25-02).
+    let p = probe("127.0.0.1", main).await.unwrap();
+    assert_eq!(
+        (p.key.fingerprint.as_str(), p.negotiated.host_key.as_str()),
+        (fingerprint.as_str(), "ssh-ed25519")
+    );
+    assert!(p.openssh.starts_with("ssh-ed25519 "));
     // Pinned: hybrid post-quantum key exchange with OpenSSH 10, then exact commands.
     let c = connect(
         &target,

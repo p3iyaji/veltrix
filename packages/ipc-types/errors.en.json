@@ -588,6 +588,13 @@
         "fix": "Read the service's log lines; check its image and env in the pipeline, then run again."
       }
     },
+    "server": {
+      "not_found": {
+        "title": "That server doesn't exist",
+        "why": "No server has that ID, or it was removed.",
+        "fix": "Refresh the list of servers."
+      }
+    },
     "ssh": {
       "auth_failed": {
         "title": "The server refused the key",
@@ -598,6 +605,11 @@
         "title": "The server's identity changed",
         "why": "It doesn't match the one you trusted. This can mean the server was rebuilt, or that something is intercepting the connection.",
         "fix": "Don't connect until you've confirmed with your hosting provider why it changed."
+      },
+      "hostkey_mismatch": {
+        "title": "The server's key isn't the one you expected",
+        "why": "The fingerprint you entered when adding the server doesn't match the key the server presents. Someone could be intercepting the connection, or the fingerprint was copied wrongly.",
+        "fix": "Check the fingerprint in your hosting provider's console and correct it on the server's settings; VELTRIX won't connect until they match."
       },
       "hostkey_unknown": {
         "title": "VELTRIX doesn't know this server's identity yet",

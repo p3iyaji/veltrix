@@ -4858,10 +4858,14 @@ pub enum KnownErrorCode {
     RuntimeProfileRefused,
     #[serde(rename = "RUNTIME_SERVICE_UNHEALTHY")]
     RuntimeServiceUnhealthy,
+    #[serde(rename = "SERVER_NOT_FOUND")]
+    ServerNotFound,
     #[serde(rename = "SSH_AUTH_FAILED")]
     SshAuthFailed,
     #[serde(rename = "SSH_HOSTKEY_CHANGED")]
     SshHostkeyChanged,
+    #[serde(rename = "SSH_HOSTKEY_MISMATCH")]
+    SshHostkeyMismatch,
     #[serde(rename = "SSH_HOSTKEY_UNKNOWN")]
     SshHostkeyUnknown,
     #[serde(rename = "SSH_PERMISSION_DENIED")]
@@ -5022,8 +5026,10 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::RuntimeNotFound => f.write_str("RUNTIME_NOT_FOUND"),
             Self::RuntimeProfileRefused => f.write_str("RUNTIME_PROFILE_REFUSED"),
             Self::RuntimeServiceUnhealthy => f.write_str("RUNTIME_SERVICE_UNHEALTHY"),
+            Self::ServerNotFound => f.write_str("SERVER_NOT_FOUND"),
             Self::SshAuthFailed => f.write_str("SSH_AUTH_FAILED"),
             Self::SshHostkeyChanged => f.write_str("SSH_HOSTKEY_CHANGED"),
+            Self::SshHostkeyMismatch => f.write_str("SSH_HOSTKEY_MISMATCH"),
             Self::SshHostkeyUnknown => f.write_str("SSH_HOSTKEY_UNKNOWN"),
             Self::SshPermissionDenied => f.write_str("SSH_PERMISSION_DENIED"),
             Self::SshUnreachable => f.write_str("SSH_UNREACHABLE"),
@@ -5163,8 +5169,10 @@ impl ::std::str::FromStr for KnownErrorCode {
             "RUNTIME_NOT_FOUND" => Ok(Self::RuntimeNotFound),
             "RUNTIME_PROFILE_REFUSED" => Ok(Self::RuntimeProfileRefused),
             "RUNTIME_SERVICE_UNHEALTHY" => Ok(Self::RuntimeServiceUnhealthy),
+            "SERVER_NOT_FOUND" => Ok(Self::ServerNotFound),
             "SSH_AUTH_FAILED" => Ok(Self::SshAuthFailed),
             "SSH_HOSTKEY_CHANGED" => Ok(Self::SshHostkeyChanged),
+            "SSH_HOSTKEY_MISMATCH" => Ok(Self::SshHostkeyMismatch),
             "SSH_HOSTKEY_UNKNOWN" => Ok(Self::SshHostkeyUnknown),
             "SSH_PERMISSION_DENIED" => Ok(Self::SshPermissionDenied),
             "SSH_UNREACHABLE" => Ok(Self::SshUnreachable),
@@ -10673,6 +10681,366 @@ impl ::std::convert::TryFrom<::std::string::String> for SensitiveChangeKind {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[doc = "server.hostkey.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHostkeyListInput {
+    pub server_id: ServerHostkeyListInputServerId,
+}
+#[doc = "`ServerHostkeyListInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServerHostkeyListInputServerId(::std::string::String);
+impl ::std::ops::Deref for ServerHostkeyListInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServerHostkeyListInputServerId> for ::std::string::String {
+    fn from(value: ServerHostkeyListInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServerHostkeyListInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerHostkeyListInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerHostkeyListInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServerHostkeyListInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "server.hostkey.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHostkeyListResult {
+    pub keys: ::std::vec::Vec<ServerHostkeyListResultKeysItem>,
+}
+#[doc = "`ServerHostkeyListResultKeysItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHostkeyListResultKeysItem {
+    pub current: bool,
+    pub fingerprint: ::std::string::String,
+    pub key_type: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub superseded_at: ::std::option::Option<::std::string::String>,
+    pub trusted_at: ::std::string::String,
+}
+#[doc = "server.hostkey.probe: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHostkeyProbeInput {
+    pub server_id: ServerHostkeyProbeInputServerId,
+}
+#[doc = "`ServerHostkeyProbeInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServerHostkeyProbeInputServerId(::std::string::String);
+impl ::std::ops::Deref for ServerHostkeyProbeInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServerHostkeyProbeInputServerId> for ::std::string::String {
+    fn from(value: ServerHostkeyProbeInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServerHostkeyProbeInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerHostkeyProbeInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerHostkeyProbeInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServerHostkeyProbeInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "server.hostkey.probe: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHostkeyProbeResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub expected_fingerprint: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pinned: ::std::option::Option<ServerHostkeyProbeResultPinned>,
+    pub presented: ServerHostkeyProbeResultPresented,
+    pub shared_with: ::std::vec::Vec<ServerHostkeyProbeResultSharedWithItem>,
+    pub state: ServerHostkeyProbeResultState,
+}
+#[doc = "`ServerHostkeyProbeResultPinned`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHostkeyProbeResultPinned {
+    pub current: bool,
+    pub fingerprint: ::std::string::String,
+    pub key_type: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub superseded_at: ::std::option::Option<::std::string::String>,
+    pub trusted_at: ::std::string::String,
+}
+#[doc = "`ServerHostkeyProbeResultPresented`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHostkeyProbeResultPresented {
+    pub algorithm: ::std::string::String,
+    pub fingerprint: ::std::string::String,
+    pub host_key_algorithm: ::std::string::String,
+    pub key_type: ::std::string::String,
+}
+#[doc = "`ServerHostkeyProbeResultSharedWithItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHostkeyProbeResultSharedWithItem {
+    pub label: ::std::string::String,
+    pub server_id: ::std::string::String,
+}
+#[doc = "`ServerHostkeyProbeResultState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ServerHostkeyProbeResultState {
+    #[serde(rename = "pinned")]
+    Pinned,
+    #[serde(rename = "unknown")]
+    Unknown,
+    #[serde(rename = "changed")]
+    Changed,
+    #[serde(rename = "pinned_from_expected")]
+    PinnedFromExpected,
+}
+impl ::std::fmt::Display for ServerHostkeyProbeResultState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pinned => f.write_str("pinned"),
+            Self::Unknown => f.write_str("unknown"),
+            Self::Changed => f.write_str("changed"),
+            Self::PinnedFromExpected => f.write_str("pinned_from_expected"),
+        }
+    }
+}
+impl ::std::str::FromStr for ServerHostkeyProbeResultState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pinned" => Ok(Self::Pinned),
+            "unknown" => Ok(Self::Unknown),
+            "changed" => Ok(Self::Changed),
+            "pinned_from_expected" => Ok(Self::PinnedFromExpected),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerHostkeyProbeResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerHostkeyProbeResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "server.hostkey.trust: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHostkeyTrustInput {
+    #[doc = "The fingerprint the user is trusting (from server.hostkey.probe); refused if the server now presents another."]
+    pub fingerprint: ServerHostkeyTrustInputFingerprint,
+    pub server_id: ServerHostkeyTrustInputServerId,
+}
+#[doc = "The fingerprint the user is trusting (from server.hostkey.probe); refused if the server now presents another."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServerHostkeyTrustInputFingerprint(::std::string::String);
+impl ::std::ops::Deref for ServerHostkeyTrustInputFingerprint {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServerHostkeyTrustInputFingerprint> for ::std::string::String {
+    fn from(value: ServerHostkeyTrustInputFingerprint) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServerHostkeyTrustInputFingerprint {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerHostkeyTrustInputFingerprint {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 100usize {
+            return Err("longer than 100 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerHostkeyTrustInputFingerprint {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServerHostkeyTrustInputFingerprint {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ServerHostkeyTrustInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServerHostkeyTrustInputServerId(::std::string::String);
+impl ::std::ops::Deref for ServerHostkeyTrustInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServerHostkeyTrustInputServerId> for ::std::string::String {
+    fn from(value: ServerHostkeyTrustInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServerHostkeyTrustInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServerHostkeyTrustInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServerHostkeyTrustInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServerHostkeyTrustInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "server.hostkey.trust: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHostkeyTrustResult {
+    pub key: ServerHostkeyTrustResultKey,
+}
+#[doc = "`ServerHostkeyTrustResultKey`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerHostkeyTrustResultKey {
+    pub current: bool,
+    pub fingerprint: ::std::string::String,
+    pub key_type: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub superseded_at: ::std::option::Option<::std::string::String>,
+    pub trusted_at: ::std::string::String,
 }
 #[doc = "App settings in the global scope (Engine Spec §4.12; E09-05, E09-06). settings.get returns every key, with its default when it was never set."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

@@ -128,6 +128,12 @@ import type {
   RuntimeSelectResult,
   SecretListInput,
   SecretListResult,
+  ServerHostkeyListInput,
+  ServerHostkeyListResult,
+  ServerHostkeyProbeInput,
+  ServerHostkeyProbeResult,
+  ServerHostkeyTrustInput,
+  ServerHostkeyTrustResult,
   SettingsGetInput,
   SettingsGetResult,
   SettingsProjectSetInput,
@@ -224,6 +230,9 @@ export const METHODS = {
   "runtime.guide": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.select": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "secret.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.hostkey.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.hostkey.probe": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.hostkey.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.project.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.security.set": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -306,6 +315,9 @@ export interface MethodTypes {
   "runtime.guide": { input: RuntimeGuideInput; result: RuntimeGuideResult };
   "runtime.select": { input: RuntimeSelectInput; result: RuntimeSelectResult };
   "secret.list": { input: SecretListInput; result: SecretListResult };
+  "server.hostkey.list": { input: ServerHostkeyListInput; result: ServerHostkeyListResult };
+  "server.hostkey.probe": { input: ServerHostkeyProbeInput; result: ServerHostkeyProbeResult };
+  "server.hostkey.trust": { input: ServerHostkeyTrustInput; result: ServerHostkeyTrustResult };
   "settings.get": { input: SettingsGetInput; result: SettingsGetResult };
   "settings.project.set": { input: SettingsProjectSetInput; result: SettingsProjectSetResult };
   "settings.security.set": { input: SettingsSecuritySetInput; result: SettingsSecuritySetResult };

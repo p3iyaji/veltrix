@@ -199,12 +199,16 @@ impl From<SshError> for RpcError {
 #[derive(Debug, Default)]
 struct Seen {
     key: Option<ServerKey>,
+    /// The presented key in OpenSSH's one-line form, for pinning (E25-02).
+    openssh: Option<String>,
     refused: Option<SshError>,
     negotiated: Option<Negotiated>,
 }
 
 struct Client {
-    pinned: HostKeys,
+    /// `None` when probing ([`probe`]): any key completes the key exchange, and nothing is
+    /// authenticated.
+    pinned: Option<HostKeys>,
     seen: Arc<Mutex<Seen>>,
 }
 
@@ -222,15 +226,19 @@ impl client::Handler for Client {
         let presented = ServerKey::of(key);
         let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
         seen.key = Some(presented.clone());
-        if self.pinned.0.contains(&presented.fingerprint) {
+        seen.openssh = key.to_openssh().ok();
+        let Some(pinned) = &self.pinned else {
+            return Ok(true);
+        };
+        if pinned.0.contains(&presented.fingerprint) {
             return Ok(true);
         }
-        seen.refused = Some(if self.pinned.0.is_empty() {
+        seen.refused = Some(if pinned.0.is_empty() {
             SshError::HostKeyUnknown(presented)
         } else {
             SshError::HostKeyChanged {
                 presented,
-                pinned: self.pinned.0.clone(),
+                pinned: pinned.0.clone(),
             }
         });
         Ok(false)
@@ -297,7 +305,7 @@ pub async fn connect(
 ) -> Result<Connection, SshError> {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let handler = Client {
-        pinned: pinned.clone(),
+        pinned: Some(pinned.clone()),
         seen: Arc::clone(&seen),
     };
     let refused = || {
@@ -349,6 +357,50 @@ pub async fn connect(
         server_key: server_key.ok_or_else(|| SshError::Unreachable("no host key".into()))?,
         negotiated,
     })
+}
+
+/// What [`probe`] learned: the presented key, in OpenSSH's one-line form too, and what was
+/// negotiated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Probe {
+    pub key: ServerKey,
+    pub openssh: String,
+    pub negotiated: Negotiated,
+}
+
+/// Connects to `host:port` far enough to see its host key and the negotiated algorithms (the
+/// key exchange completes, so the server has proved it holds the key), then disconnects. No
+/// credential is sent, so any key is safe to look at (E25-02).
+pub async fn probe(host: &str, port: u16) -> Result<Probe, SshError> {
+    let seen = Arc::new(Mutex::new(Seen::default()));
+    let handler = Client {
+        pinned: None,
+        seen: Arc::clone(&seen),
+    };
+    let handle = match tokio::time::timeout(
+        CONNECT_TIMEOUT,
+        client::connect(config(), (host.to_owned(), port), handler),
+    )
+    .await
+    {
+        Ok(Ok(h)) => h,
+        Ok(Err(e)) => return Err(SshError::Unreachable(e.to_string())),
+        Err(_) => return Err(SshError::Unreachable("it didn't answer in time".into())),
+    };
+    let _ = handle
+        .disconnect(russh::Disconnect::ByApplication, "", "en")
+        .await;
+    let mut s = seen.lock().unwrap_or_else(|e| e.into_inner());
+    match (s.key.take(), s.openssh.take()) {
+        (Some(key), Some(openssh)) => Ok(Probe {
+            key,
+            openssh,
+            negotiated: s.negotiated.take().unwrap_or_default(),
+        }),
+        _ => Err(SshError::Unreachable(
+            "the server presented no host key".into(),
+        )),
+    }
 }
 
 impl Connection {
@@ -584,6 +636,47 @@ impl Pool {
         {
             tracing::warn!(error = %e, "can't audit the SSH connection");
         }
+    }
+}
+
+/// Test SSH servers for other modules' tests.
+#[cfg(test)]
+pub(crate) mod testing {
+    use russh::server;
+
+    struct Any;
+
+    impl server::Handler for Any {
+        type Error = russh::Error;
+    }
+
+    /// Serves `host_key` on a local port until the test ends; it accepts no authentication,
+    /// which probes don't need. Returns the port.
+    pub async fn serve(host_key: russh::keys::PrivateKey) -> u16 {
+        let mut config = server::Config::default();
+        config.inactivity_timeout = None;
+        config.keys.push(host_key);
+        let config = std::sync::Arc::new(config);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let Ok((socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let config = std::sync::Arc::clone(&config);
+                tokio::spawn(async move {
+                    if let Ok(session) = server::run_stream(config, socket, Any).await {
+                        let _ = session.await;
+                    }
+                });
+            }
+        });
+        port
+    }
+
+    pub fn key() -> russh::keys::PrivateKey {
+        russh::keys::PrivateKey::random(&mut rand::rng(), russh::keys::Algorithm::Ed25519).unwrap()
     }
 }
 
