@@ -55,6 +55,7 @@ beforeEach(() => {
     secrets: [{ name: "API_TOKEN", description: null, version: 3, created_at: "t", updated_at: "t" }],
   });
   fake.answers["git.hooks.status"] = () => hooks({});
+  fake.answers["trigger.status"] = () => ({ project_id: "p", triggers: [] });
 });
 
 /** A git.hooks.* result: every event not installed unless `states` says otherwise. */
@@ -510,6 +511,50 @@ describe("the Pipeline tab", () => {
     await click("[data-action=remove-hooks]");
     expect(fake.calls.filter((c) => c.method === "git.hooks.remove").map((c) => c.input)).toEqual([{ events: ["post-commit"] }]);
     expect($("[data-hook=post-commit]")!.dataset.state).toBe("not_installed");
+  });
+
+  it("shows a polling trigger's last and next check, its error, and checks now", async () => {
+    fake.answers["pipeline.get"] = () =>
+      present({ pipeline: { ...PIPELINE, triggers: [{ type: "git_poll", branches: ["main"] }, { type: "git_poll", branches: ["dev"] }] } });
+    const soon = new Date(Date.now() + 4 * 60_000).toISOString();
+    const ago = new Date(Date.now() - 60_000).toISOString();
+    const polled = (failures: number) => ({
+      project_id: "p",
+      triggers: [
+        {
+          key: "git_poll:origin:main",
+          remote: "origin",
+          branches: ["main"],
+          interval_seconds: 300,
+          last_checked_at: ago,
+          next_check_at: soon,
+          failures,
+          last_error: failures ? "could not read from remote repository" : null,
+          seen: [{ branch: "main", commit: "0123456789abcdef0123456789abcdef01234567", last_run_at: null }],
+        },
+      ],
+    });
+    fake.answers["trigger.status"] = () => polled(2);
+    fake.answers["trigger.check"] = () => polled(0);
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await click("[data-action=open-settings]");
+
+    const [main, dev] = $$("[data-section=poll-status]");
+    expect(main!.querySelector("[data-last-checked]")!.textContent).toContain("1 min. ago");
+    expect(main!.querySelector("[data-next-check]")!.textContent).toContain("in 4 min.");
+    expect(main!.querySelector("[data-seen=main]")!.textContent!.trim()).toBe("0123456");
+    expect(main!.querySelector("[data-poll-error]")!.textContent).toContain("2 in a row");
+    // A trigger only in the draft isn't polled yet.
+    expect(dev!.querySelector("[data-not-polled]")).not.toBeNull();
+
+    const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
+    expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+
+    main!.querySelector<HTMLButtonElement>("[data-action=check-now]")!.click();
+    await settled();
+    expect(fake.calls.filter((c) => c.method === "trigger.check")).toHaveLength(1);
+    expect($$("[data-section=poll-status]")[0]!.querySelector("[data-poll-error]")).toBeNull();
   });
 
   it("can't install hooks in an untrusted repository", async () => {

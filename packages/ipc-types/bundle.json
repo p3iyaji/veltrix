@@ -7152,6 +7152,133 @@
       "maxLength": 64,
       "description": "engine, or job/<id>, run/<id>, deployment/<id>, project/<id> (UUIDs)."
     },
+    "TriggerCheckInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "trigger.check: input."
+    },
+    "TriggerCheckResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "type": "string"
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "remote": {
+                "type": "string"
+              },
+              "branches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "interval_seconds": {
+                "type": "integer",
+                "minimum": 60
+              },
+              "last_checked_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "next_check_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "failures": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "last_error": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "seen": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "branch": {
+                      "type": "string"
+                    },
+                    "commit": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last_run_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "branch",
+                    "commit",
+                    "last_run_at"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "key",
+              "remote",
+              "branches",
+              "interval_seconds",
+              "last_checked_at",
+              "next_check_at",
+              "failures",
+              "last_error",
+              "seen"
+            ]
+          }
+        }
+      },
+      "required": [
+        "project_id",
+        "triggers"
+      ],
+      "description": "trigger.check: result."
+    },
     "TriggerFireInput": {
       "type": "object",
       "additionalProperties": false,
@@ -7224,6 +7351,133 @@
         "runs"
       ],
       "description": "trigger.fire: result."
+    },
+    "TriggerStatusInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "trigger.status: input."
+    },
+    "TriggerStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "type": "string"
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "remote": {
+                "type": "string"
+              },
+              "branches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "interval_seconds": {
+                "type": "integer",
+                "minimum": 60
+              },
+              "last_checked_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "next_check_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "failures": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "last_error": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "seen": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "branch": {
+                      "type": "string"
+                    },
+                    "commit": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last_run_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "branch",
+                    "commit",
+                    "last_run_at"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "key",
+              "remote",
+              "branches",
+              "interval_seconds",
+              "last_checked_at",
+              "next_check_at",
+              "failures",
+              "last_error",
+              "seen"
+            ]
+          }
+        }
+      },
+      "required": [
+        "project_id",
+        "triggers"
+      ],
+      "description": "trigger.status: result."
     },
     "Uuid": {
       "type": "string",

@@ -510,6 +510,19 @@ pub async fn preview(
     reference: Option<&str>,
     trigger: &str,
 ) -> Result<Value, RpcError> {
+    preview_on(db, git, project_id, reference, trigger, None).await
+}
+
+/// [`preview`], with the branch the commit is planned for given (`on`) when `reference` is a
+/// commit ID that came from a branch: a polled remote branch (E23-03) or a re-run (E22-05).
+pub async fn preview_on(
+    db: &Database,
+    git: &GitState,
+    project_id: [u8; 16],
+    reference: Option<&str>,
+    trigger: &str,
+    on: Option<&str>,
+) -> Result<Value, RpcError> {
     if !TRIGGERS.contains(&trigger) {
         return Err(RpcError::veltrix(
             "VALIDATION_SCHEMA",
@@ -565,6 +578,7 @@ pub async fn preview(
         }
     };
 
+    let branch = branch.or_else(|| on.map(str::to_owned));
     let status = checked(db, &cli, &repo, &commit, &root, &local, &token)
         .await?
         .1;
@@ -649,6 +663,7 @@ pub fn layout(path: &std::path::Path) -> (Option<Value>, Option<&'static str>) {
     (Some(json!({ "nodes": out })), None)
 }
 
+pub mod poll;
 pub mod reports;
 pub mod run;
 pub mod triggers;

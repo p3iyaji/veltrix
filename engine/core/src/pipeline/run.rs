@@ -610,7 +610,15 @@ pub async fn start_with(
         .plan_trigger
         .clone()
         .unwrap_or_else(|| "manual".into());
-    let preview = super::preview(db, &shared.git, project, reference, &plan_trigger).await?;
+    let preview = super::preview_on(
+        db,
+        &shared.git,
+        project,
+        reference,
+        &plan_trigger,
+        rerun.branch.as_deref(),
+    )
+    .await?;
     if preview["valid"] != true {
         let errors = preview["findings"]
             .as_array()
@@ -690,7 +698,8 @@ pub async fn start_with(
     // The run's row, in the same state as its job; the runner waits for it. Its ref is the one
     // asked for, else the branch the commit was taken from (the runs list shows it); a
     // re-run's is its run's branch.
-    let reference = if rerun.of.is_some() {
+    // A polled commit (E23-03) is recorded on its branch too.
+    let reference = if rerun.of.is_some() || rerun.branch.is_some() {
         branch.clone()
     } else {
         reference.map(str::to_owned).or(branch.clone())

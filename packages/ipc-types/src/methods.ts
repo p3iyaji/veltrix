@@ -134,8 +134,12 @@ import type {
   SettingsSecuritySetResult,
   SettingsSetInput,
   SettingsSetResult,
+  TriggerCheckInput,
+  TriggerCheckResult,
   TriggerFireInput,
   TriggerFireResult,
+  TriggerStatusInput,
+  TriggerStatusResult,
   WorkspaceArchiveInput,
   WorkspaceArchiveResult,
   WorkspaceCreateInput,
@@ -221,7 +225,9 @@ export const METHODS = {
   "settings.project.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.security.set": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "trigger.check": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "trigger.fire": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["trigger"],"envelope":true},
+  "trigger.status": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "workspace.archive": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "workspace.create": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "workspace.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -300,7 +306,9 @@ export interface MethodTypes {
   "settings.project.set": { input: SettingsProjectSetInput; result: SettingsProjectSetResult };
   "settings.security.set": { input: SettingsSecuritySetInput; result: SettingsSecuritySetResult };
   "settings.set": { input: SettingsSetInput; result: SettingsSetResult };
+  "trigger.check": { input: TriggerCheckInput; result: TriggerCheckResult };
   "trigger.fire": { input: TriggerFireInput; result: TriggerFireResult };
+  "trigger.status": { input: TriggerStatusInput; result: TriggerStatusResult };
   "workspace.archive": { input: WorkspaceArchiveInput; result: WorkspaceArchiveResult };
   "workspace.create": { input: WorkspaceCreateInput; result: WorkspaceCreateResult };
   "workspace.list": { input: WorkspaceListInput; result: WorkspaceListResult };

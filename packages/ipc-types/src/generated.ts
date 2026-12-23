@@ -3825,6 +3825,37 @@ export interface SettingsSetResult {
   settings: Settings;
 }
 /**
+ * trigger.check: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "TriggerCheckInput".
+ */
+export interface TriggerCheckInput {}
+/**
+ * trigger.check: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "TriggerCheckResult".
+ */
+export interface TriggerCheckResult {
+  project_id: string;
+  triggers: {
+    key: string;
+    remote: string;
+    branches: string[];
+    interval_seconds: number;
+    last_checked_at: string | null;
+    next_check_at: string | null;
+    failures: number;
+    last_error: string | null;
+    seen: {
+      branch: string;
+      commit: string | null;
+      last_run_at: string | null;
+    }[];
+  }[];
+}
+/**
  * trigger.fire: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -3857,6 +3888,37 @@ export interface TriggerFireResult {
     project_id: string;
     run_id: string;
     number: number;
+  }[];
+}
+/**
+ * trigger.status: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "TriggerStatusInput".
+ */
+export interface TriggerStatusInput {}
+/**
+ * trigger.status: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "TriggerStatusResult".
+ */
+export interface TriggerStatusResult {
+  project_id: string;
+  triggers: {
+    key: string;
+    remote: string;
+    branches: string[];
+    interval_seconds: number;
+    last_checked_at: string | null;
+    next_check_at: string | null;
+    failures: number;
+    last_error: string | null;
+    seen: {
+      branch: string;
+      commit: string | null;
+      last_run_at: string | null;
+    }[];
   }[];
 }
 /**

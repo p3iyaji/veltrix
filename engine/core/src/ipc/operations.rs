@@ -677,6 +677,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "SettingsSetInput",
     },
     Operation {
+        method: "trigger.check",
+        since: "1.0",
+        class: OperationClass::LocalExec,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "TriggerCheckInput",
+    },
+    Operation {
         method: "trigger.fire",
         since: "1.0",
         class: OperationClass::LocalExec,
@@ -685,6 +695,16 @@ pub const OPERATIONS: &[Operation] = &[
         clients: &[ClientKind::Trigger],
         envelope: true,
         input: "TriggerFireInput",
+    },
+    Operation {
+        method: "trigger.status",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "TriggerStatusInput",
     },
     Operation {
         method: "workspace.archive",

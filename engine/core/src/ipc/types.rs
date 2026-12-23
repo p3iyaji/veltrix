@@ -11130,6 +11130,44 @@ impl<'de> ::serde::Deserialize<'de> for Topic {
             })
     }
 }
+#[doc = "trigger.check: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerCheckInput {}
+#[doc = "trigger.check: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerCheckResult {
+    pub project_id: ::std::string::String,
+    pub triggers: ::std::vec::Vec<TriggerCheckResultTriggersItem>,
+}
+#[doc = "`TriggerCheckResultTriggersItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerCheckResultTriggersItem {
+    pub branches: ::std::vec::Vec<::std::string::String>,
+    pub failures: u64,
+    pub interval_seconds: i64,
+    pub key: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub last_checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub last_error: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_check_at: ::std::option::Option<::std::string::String>,
+    pub remote: ::std::string::String,
+    pub seen: ::std::vec::Vec<TriggerCheckResultTriggersItemSeenItem>,
+}
+#[doc = "`TriggerCheckResultTriggersItemSeenItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerCheckResultTriggersItemSeenItem {
+    pub branch: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub commit: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub last_run_at: ::std::option::Option<::std::string::String>,
+}
 #[doc = "trigger.fire: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -11331,6 +11369,44 @@ pub struct TriggerFireResultRunsItem {
     pub number: i64,
     pub project_id: ::std::string::String,
     pub run_id: ::std::string::String,
+}
+#[doc = "trigger.status: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerStatusInput {}
+#[doc = "trigger.status: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerStatusResult {
+    pub project_id: ::std::string::String,
+    pub triggers: ::std::vec::Vec<TriggerStatusResultTriggersItem>,
+}
+#[doc = "`TriggerStatusResultTriggersItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerStatusResultTriggersItem {
+    pub branches: ::std::vec::Vec<::std::string::String>,
+    pub failures: u64,
+    pub interval_seconds: i64,
+    pub key: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub last_checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub last_error: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_check_at: ::std::option::Option<::std::string::String>,
+    pub remote: ::std::string::String,
+    pub seen: ::std::vec::Vec<TriggerStatusResultTriggersItemSeenItem>,
+}
+#[doc = "`TriggerStatusResultTriggersItemSeenItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerStatusResultTriggersItemSeenItem {
+    pub branch: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub commit: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub last_run_at: ::std::option::Option<::std::string::String>,
 }
 #[doc = "A UUID in lowercase hyphenated form (UUIDv7 for VELTRIX IDs)."]
 #[derive(

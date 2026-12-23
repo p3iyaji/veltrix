@@ -43,6 +43,8 @@ pub struct EngineOps {
     idempotency: Option<Arc<Idempotency>>,
     jobs: Option<Arc<Scheduler>>,
     pipelines: Option<Arc<crate::pipeline::run::Shared>>,
+    /// Remote-branch polling (E23-03).
+    poller: Option<Arc<crate::pipeline::poll::Poller>>,
     /// `<data>`, for paths the runtime guide names.
     data: Option<std::path::PathBuf>,
 }
@@ -91,6 +93,7 @@ impl EngineOps {
             vault: None,
             git: None,
             pipelines: None,
+            poller: None,
             runtime: None,
             reconciliation: None,
             events: None,
@@ -101,6 +104,12 @@ impl EngineOps {
     }
 
     /// Adds the data folder (`runtime.guide` names `<data>/worktrees`).
+    /// Remote-branch polling (E23-03), for `trigger.status` and `trigger.check`.
+    pub fn with_poller(mut self, poller: Arc<crate::pipeline::poll::Poller>) -> Self {
+        self.poller = Some(poller);
+        self
+    }
+
     pub fn with_data(mut self, data: std::path::PathBuf) -> Self {
         self.data = Some(data);
         self
@@ -904,6 +913,26 @@ impl EngineOps {
             .filter(|e| crate::git::hooks::EVENTS.contains(e))
             .ok_or_else(|| invalid_params("event must be a Git hook trigger event"))?;
         crate::pipeline::triggers::fire(self.pipelines()?, repo, event).await
+    }
+
+    /// `trigger.status`, and `trigger.check` (`check`: the project's polling triggers checked
+    /// now first) (Engine Spec §13; E23-03).
+    async fn trigger_status(&self, call: &Call, check: bool) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let project = project_row(self.database()?, id).await?;
+        let poller = self.poller.as_ref().ok_or_else(|| {
+            RpcError::veltrix("ENGINE_INTERNAL", "polling isn't available", json!({}))
+        })?;
+        if check {
+            poller.tick(Some(id)).await?;
+        }
+        poller
+            .status(
+                id,
+                project["repository"].as_str().unwrap_or_default(),
+                project["root"].as_str().unwrap_or("."),
+            )
+            .await
     }
 
     async fn git_commit(&self, call: &Call) -> Result<Value, RpcError> {
@@ -2920,6 +2949,8 @@ impl EngineOps {
             "git.hooks.install" => self.git_hooks(call, Some(true)).await,
             "git.hooks.remove" => self.git_hooks(call, Some(false)).await,
             "trigger.fire" => self.trigger_fire(call).await,
+            "trigger.status" => self.trigger_status(call, false).await,
+            "trigger.check" => self.trigger_status(call, true).await,
             "pipeline.validate" => self.pipeline_validate(call).await,
             "pipeline.save" => self.pipeline_save(call).await,
             "pipeline.gate.approve" => self.pipeline_gate_approve(call).await,

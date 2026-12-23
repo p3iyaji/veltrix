@@ -1704,3 +1704,205 @@ async fn git_hooks_start_runs_only_when_a_trigger_matches() {
     f.jobs.cancel(id, id).await.unwrap();
     wait_run(&f.db, id, "cancelled").await;
 }
+
+/// Plain Git for polling set-up (clones and pushes through local paths).
+fn plain_git(dir: &Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .current_dir(dir)
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+/// A run's id, trigger type, ref, commit and trigger detail.
+type RunRow = (Vec<u8>, String, Option<String>, String, Option<String>);
+
+/// Remote-branch polling (E23-03, E23-05): a baseline first, then a fetched run for each new
+/// commit (never for a commit VELTRIX made), local branches untouched, and failures counted.
+#[tokio::test(flavor = "multi_thread")]
+async fn polling_records_a_baseline_then_runs_new_commits() {
+    use crate::pipeline::poll::Poller;
+    let f = fixture(
+        "run-polling",
+        &bundle(),
+        Arc::new(RuntimeState::new()),
+        |r| {
+            std::fs::create_dir_all(r).unwrap();
+            std::fs::write(
+                r.join("package.json"),
+                r#"{ "engines": { "node": ">=20 <25" } }"#,
+            )
+            .unwrap();
+        },
+    )
+    .await;
+    let mut p = pipeline(0);
+    p["triggers"] = json!([{ "type": "git_poll", "branches": ["main"], "interval": "1m" }]);
+    std::fs::write(
+        f.repo.join(".veltrix/pipeline.json"),
+        serde_json::to_string_pretty(&p).unwrap(),
+    )
+    .unwrap();
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(&f.cli, &f.repo, &["commit", "-q", "-m", "poll"]).await;
+    let base = f.t.path().to_path_buf();
+    let origin = base.join("origin.git");
+    plain_git(
+        &base,
+        &[
+            "clone",
+            "-q",
+            "--bare",
+            &f.repo.to_string_lossy(),
+            &origin.to_string_lossy(),
+        ],
+    );
+    plain_git(
+        &f.repo,
+        &["remote", "add", "origin", &origin.to_string_lossy()],
+    );
+    let other = base.join("other");
+    plain_git(
+        &base,
+        &[
+            "clone",
+            "-q",
+            &origin.to_string_lossy(),
+            &other.to_string_lossy(),
+        ],
+    );
+    for (k, v) in [
+        ("user.name", "Other"),
+        ("user.email", "other@example.com"),
+        ("commit.gpgsign", "false"),
+    ] {
+        plain_git(&other, &["config", k, v]);
+    }
+    let local_main = plain_git(&f.repo, &["rev-parse", "main"]);
+    let runs = |db: Arc<Database>| async move {
+        db.read(|c| {
+            let mut st = c.prepare("SELECT id, trigger_type, ref_name, commit_sha, trigger_detail FROM pipeline_runs ORDER BY number")?;
+            let rows: Vec<RunRow> = st
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+                .filter_map(Result::ok)
+                .collect();
+            Ok(rows)
+        })
+        .await
+        .unwrap()
+    };
+    let poller = Poller::new(Arc::clone(&f.shared));
+
+    // The first check: a baseline, no run.
+    poller.tick(Some(PROJECT)).await.unwrap();
+    assert!(runs(Arc::clone(&f.db)).await.is_empty());
+    let status = poller
+        .status(PROJECT, &f.repo.to_string_lossy(), ".")
+        .await
+        .unwrap();
+    let errors = crate::validate::validate_ipc("TriggerStatusResult", &status);
+    assert!(errors.is_empty(), "{errors:?}");
+    let t = &status["triggers"][0];
+    assert_eq!(
+        (
+            t["remote"].as_str(),
+            t["interval_seconds"].as_u64(),
+            t["failures"].as_u64()
+        ),
+        (Some("origin"), Some(60), Some(0))
+    );
+    assert_eq!(t["seen"][0]["branch"], "main");
+    assert_eq!(t["seen"][0]["commit"], local_main.as_str());
+    assert!(t["next_check_at"].is_string() && t["last_checked_at"].is_string());
+
+    // Nothing new: nothing runs.
+    poller.tick(Some(PROJECT)).await.unwrap();
+    assert!(runs(Arc::clone(&f.db)).await.is_empty());
+
+    // A new commit pushed by someone else: fetched and run, planned for main.
+    std::fs::write(other.join("feature.txt"), "x\n").unwrap();
+    plain_git(&other, &["add", "-A"]);
+    plain_git(&other, &["commit", "-q", "-m", "feature"]);
+    plain_git(&other, &["push", "-q", "origin", "main"]);
+    let new = plain_git(&other, &["rev-parse", "HEAD"]);
+    poller.tick(Some(PROJECT)).await.unwrap();
+    let rows = runs(Arc::clone(&f.db)).await;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let (id, kind, reference, commit, detail) = &rows[0];
+    assert_eq!(
+        (kind.as_str(), reference.as_deref(), commit.as_str()),
+        ("git_poll", Some("main"), new.as_str())
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(detail.as_deref().unwrap()).unwrap(),
+        json!({ "remote": "origin", "branch": "main" })
+    );
+    // Only the remote-tracking ref moved; the local branch and the folder didn't.
+    assert_eq!(
+        plain_git(&f.repo, &["rev-parse", "refs/remotes/origin/main"]),
+        new
+    );
+    assert_eq!(plain_git(&f.repo, &["rev-parse", "main"]), local_main);
+    assert!(!f.repo.join("feature.txt").exists());
+    let id: [u8; 16] = id.as_slice().try_into().unwrap();
+    wait_run(&f.db, id, "waiting_approval").await;
+
+    // A commit VELTRIX made: seen, not run.
+    std::fs::write(other.join("generated.txt"), "x\n").unwrap();
+    plain_git(&other, &["add", "-A"]);
+    plain_git(
+        &other,
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "Update VELTRIX configuration",
+            "-m",
+            "Veltrix-Generated: true",
+        ],
+    );
+    plain_git(&other, &["push", "-q", "origin", "main"]);
+    let generated = plain_git(&other, &["rev-parse", "HEAD"]);
+    poller.tick(Some(PROJECT)).await.unwrap();
+    assert_eq!(runs(Arc::clone(&f.db)).await.len(), 1);
+    let status = poller
+        .status(PROJECT, &f.repo.to_string_lossy(), ".")
+        .await
+        .unwrap();
+    assert_eq!(
+        status["triggers"][0]["seen"][0]["commit"],
+        generated.as_str()
+    );
+    assert!(status["triggers"][0]["seen"][0]["last_run_at"].is_string());
+
+    // A remote that doesn't exist: the failure is counted and shown.
+    p["triggers"] = json!([{ "type": "git_poll", "remote": "nowhere", "branches": ["main"] }]);
+    std::fs::write(
+        f.repo.join(".veltrix/pipeline.json"),
+        serde_json::to_string_pretty(&p).unwrap(),
+    )
+    .unwrap();
+    git(&f.cli, &f.repo, &["add", "-A"]).await;
+    git(&f.cli, &f.repo, &["commit", "-q", "-m", "bad remote"]).await;
+    poller.tick(Some(PROJECT)).await.unwrap();
+    let status = poller
+        .status(PROJECT, &f.repo.to_string_lossy(), ".")
+        .await
+        .unwrap();
+    let t = &status["triggers"][0];
+    assert_eq!(
+        (t["remote"].as_str(), t["failures"].as_u64()),
+        (Some("nowhere"), Some(1))
+    );
+    assert!(t["last_error"].is_string(), "{t}");
+
+    f.jobs.cancel(id, id).await.unwrap();
+    wait_run(&f.db, id, "cancelled").await;
+}

@@ -49,6 +49,15 @@ async fn projects_at(
     let Ok(want) = std::fs::canonicalize(repo) else {
         return Ok(Vec::new());
     };
+    Ok(active_projects(shared)
+        .await?
+        .into_iter()
+        .filter(|(_, path, _)| std::fs::canonicalize(path).is_ok_and(|p| p == want))
+        .collect())
+}
+
+/// Every active project: `(id, repository path, root)`, oldest first.
+pub async fn active_projects(shared: &Shared) -> Result<Vec<([u8; 16], String, String)>, RpcError> {
     let rows: Vec<([u8; 16], String, String)> = shared
         .database
         .read(|c| {
@@ -69,10 +78,7 @@ async fn projects_at(
         })
         .await
         .map_err(|e| RpcError::veltrix(e.code(), e.to_string(), json!({})))?;
-    Ok(rows
-        .into_iter()
-        .filter(|(_, path, _)| std::fs::canonicalize(path).is_ok_and(|p| p == want))
-        .collect())
+    Ok(rows)
 }
 
 /// `trigger.fire {repo, event}`.

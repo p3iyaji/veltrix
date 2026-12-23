@@ -309,6 +309,24 @@ impl Repo {
     }
 }
 
+/// A remote's name as `pipeline.json` allows it (Config Spec §5.5): letters, digits, `.`, `_`
+/// and `-`, not starting with `-`.
+fn remote_name(remote: &str) -> Result<String, GitError> {
+    let ok = !remote.is_empty()
+        && remote.len() <= 100
+        && !remote.starts_with('-')
+        && remote
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c));
+    if ok {
+        Ok(remote.to_owned())
+    } else {
+        Err(GitError::InvalidRef(format!(
+            "{remote:?} isn't a remote's name"
+        )))
+    }
+}
+
 /// Runs Git for the engine. Cheap to clone.
 #[derive(Debug, Clone)]
 pub struct GitCli {
@@ -402,6 +420,62 @@ impl GitCli {
         Ok(String::from_utf8_lossy(&out)
             .lines()
             .any(|l| l.trim().eq_ignore_ascii_case("true")))
+    }
+
+    /// The branches of `remote` and their commits (`git ls-remote --heads`), as `(name without
+    /// refs/heads/, commit)`. `remote` is a remote's name, never a URL or an option.
+    pub async fn ls_remote_heads(
+        &self,
+        repo: &Repo,
+        remote: &str,
+        token: &CancelToken,
+    ) -> Result<Vec<(String, String)>, GitError> {
+        let remote = remote_name(remote)?;
+        let mut cmd = self.command(repo, "ls-remote").flag("--heads");
+        cmd.mark_end_of_options();
+        cmd.args.push(remote.into());
+        let out = cmd.run(token).await?;
+        let mut heads = Vec::new();
+        for line in String::from_utf8_lossy(&out).lines() {
+            let Some((sha, name)) = line.split_once('\t') else {
+                continue;
+            };
+            if let Some(b) = name.strip_prefix("refs/heads/")
+                && Oid::new(sha).is_ok()
+            {
+                heads.push((b.to_owned(), sha.to_owned()));
+            }
+        }
+        Ok(heads)
+    }
+
+    /// Fetches only `branch` of `remote` into its remote-tracking ref
+    /// (`refs/remotes/<remote>/<branch>`), without tags or submodules. Local branches and the
+    /// working tree aren't touched.
+    pub async fn fetch_branch(
+        &self,
+        repo: &Repo,
+        remote: &str,
+        branch: &RefName,
+        token: &CancelToken,
+    ) -> Result<(), GitError> {
+        let remote = remote_name(remote)?;
+        let mut cmd = self
+            .command(repo, "fetch")
+            .flag("--no-tags")
+            .flag("--no-recurse-submodules")
+            .flag("--quiet")
+            .writes();
+        cmd.mark_end_of_options();
+        cmd.args.push(remote.clone().into());
+        cmd.args.push(
+            format!(
+                "+refs/heads/{b}:refs/remotes/{remote}/{b}",
+                b = branch.as_str()
+            )
+            .into(),
+        );
+        cmd.run(token).await.map(drop)
     }
 
     /// Local and remote-tracking branches.
