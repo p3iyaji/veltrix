@@ -24,6 +24,7 @@ pub mod git;
 pub mod hardening;
 pub mod hostkeys;
 pub mod idempotency;
+pub mod inspect;
 pub mod instance;
 pub mod ipc;
 pub mod joblogs;

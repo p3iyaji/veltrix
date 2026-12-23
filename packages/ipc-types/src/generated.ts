@@ -3858,6 +3858,54 @@ export interface ServerHostkeyTrustResult {
   };
 }
 /**
+ * server.inspect: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerInspectInput".
+ */
+export interface ServerInspectInput {
+  server_id: string;
+}
+/**
+ * server.inspection.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerInspectionGetInput".
+ */
+export interface ServerInspectionGetInput {
+  server_id: string;
+}
+/**
+ * server.inspection.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerInspectionGetResult".
+ */
+export interface ServerInspectionGetResult {
+  report: {
+    report_id: string;
+    inspection_hash: string;
+    facts: {};
+    verdicts: {
+      id: string;
+      verdict: "passed" | "failed" | "warning" | "unknown";
+      detail: string;
+    }[];
+    created_at: string;
+  } | null;
+}
+/**
+ * server.inspect: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerInspectResult".
+ */
+export interface ServerInspectResult {
+  job_id: Uuid;
+  state: JobState;
+  stream: string;
+}
+/**
  * server.key.generate: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
