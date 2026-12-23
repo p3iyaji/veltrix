@@ -32,6 +32,8 @@ md-5 = { version = "0.11", default-features = false }
 # Test reports (JUnit, Clover and Cobertura coverage) are XML (E20-05, owner decision
 # 2026-12-18). Reads only: no entity expansion, no DTD fetching.
 quick-xml = { version = "0.42", default-features = false }
+# Local time zones for schedules (E23-04, owner decision 2026-12-23).
+jiff = "1.0.3"
 # The vault (§10.4, decision E13; E05-04). XChaCha20-Poly1305 without its getrandom feature: the
 # engine draws nonces from the OS itself (ipc::secret::os_random). Secrets in memory are
 # zeroised and never printed.

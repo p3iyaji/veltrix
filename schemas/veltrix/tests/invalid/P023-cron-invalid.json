@@ -1,0 +1,14 @@
+{
+  "rule": "P023",
+  "description": "A schedule whose cron expression isn't valid (an hour of 25).",
+  "base": "laravel",
+  "patch": {
+    ".veltrix/pipeline.json": [
+      {
+        "op": "add",
+        "path": "/triggers/-",
+        "value": { "type": "schedule", "cron": "0 25 * * *" }
+      }
+    ]
+  }
+}

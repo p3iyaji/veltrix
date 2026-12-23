@@ -138,6 +138,23 @@ describe("notifications store", () => {
     });
   });
 
+  it("says when a schedule missed runs, and when one was caught up", async () => {
+    const { notifications } = await started();
+    const p = "0190f6a0-0000-7000-8000-0000000000p1";
+    fake.emit("engine", "schedule_missed", { project_id: p, pipeline_name: "Shop", cron: "0 3 * * *", missed: 3, caught_up: false });
+    expect(notifications.notices[0]).toMatchObject({
+      tone: "warning",
+      title: "Shop: 3 scheduled runs were missed",
+      body: "The schedule 0 3 * * * was due while VELTRIX or the computer was off.",
+      to: `/projects/${p}/runs`,
+    });
+    fake.emit("engine", "schedule_missed", { project_id: p, pipeline_name: "Shop", cron: "30 4 * * *", missed: 1, caught_up: true });
+    expect(notifications.notices[0]).toMatchObject({
+      title: "Shop: a scheduled run was missed",
+      body: "The schedule 30 4 * * * was due while VELTRIX or the computer was off; one run was started now.",
+    });
+  });
+
   it("counts unread until read", async () => {
     const { notifications } = await started();
     notifications.add({ id: "a", tone: "info", title: "A" });

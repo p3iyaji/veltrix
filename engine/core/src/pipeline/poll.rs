@@ -24,7 +24,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+
 use super::branch_matches;
+use super::cron::Cron;
 use super::run::{Rerun, Shared, start_with};
 use crate::cancel::CancelToken;
 use crate::git::cli::{GitCli, RefName, Repo, RepoPath, Rev};
@@ -86,6 +90,55 @@ pub fn poll_triggers(pipeline: &Value) -> Vec<PollTrigger> {
     }
     out
 }
+
+/// One `schedule` trigger (E23-04).
+#[derive(Debug, Clone)]
+pub struct ScheduleTrigger {
+    /// `schedule:<cron>`, with ` @<ref>` when it doesn't run HEAD.
+    pub key: String,
+    pub cron_text: String,
+    pub cron: Cron,
+    pub reference: String,
+    /// `catch_up: once`.
+    pub catch_up: bool,
+}
+
+/// The `schedule` triggers of `pipeline` whose cron is valid (P023 reports the others).
+pub fn schedule_triggers(pipeline: &Value) -> Vec<ScheduleTrigger> {
+    let mut out: Vec<ScheduleTrigger> = Vec::new();
+    for t in pipeline["triggers"].as_array().into_iter().flatten() {
+        if t["type"] != "schedule" {
+            continue;
+        }
+        let Some(text) = t["cron"].as_str() else {
+            continue;
+        };
+        let Ok(cron) = Cron::parse(text) else {
+            continue;
+        };
+        let cron_text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let reference = t["ref"].as_str().unwrap_or("HEAD").to_owned();
+        let key = if reference == "HEAD" {
+            format!("schedule:{cron_text}")
+        } else {
+            format!("schedule:{cron_text} @{reference}")
+        };
+        if !out.iter().any(|s| s.key == key) {
+            out.push(ScheduleTrigger {
+                key,
+                cron_text,
+                cron,
+                reference,
+                catch_up: t["catch_up"] == "once",
+            });
+        }
+    }
+    out
+}
+
+/// How late a scheduled moment may be handled and still count as on time (the poller looks
+/// every 15 s); later than this it was missed (the computer or VELTRIX was off or asleep).
+pub const ON_TIME: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// The wait before the next check after `failures` failures in a row.
 pub fn backoff(interval: Duration, failures: u32) -> Duration {
@@ -150,13 +203,13 @@ impl Poller {
         })
     }
 
-    /// The pipeline's `git_poll` triggers for `project`, read at the repository's HEAD.
-    async fn triggers(
+    /// The pipeline of a project, read at the repository's HEAD.
+    async fn pipeline(
         &self,
         cli: &GitCli,
         path: &str,
         root: &str,
-    ) -> Result<(Repo, Vec<PollTrigger>), RpcError> {
+    ) -> Result<(Repo, Option<Value>), RpcError> {
         let (repo, _) =
             crate::git::trust::open(cli, &self.shared.database, Path::new(path)).await?;
         let token = CancelToken::new();
@@ -173,14 +226,23 @@ impl Poller {
                 .and_then(|b| serde_json::from_slice::<Value>(&b).ok()),
             Err(_) => None,
         };
-        Ok((
-            repo,
-            pipeline.as_ref().map(poll_triggers).unwrap_or_default(),
-        ))
+        Ok((repo, pipeline))
     }
 
-    /// Checks every due trigger, or every trigger of `force` now ("Check now").
+    /// Checks every due trigger, or every polling trigger of `force` now ("Check now"), with
+    /// the clock and the system time zone.
     pub async fn tick(&self, force: Option<[u8; 16]>) -> Result<(), RpcError> {
+        self.tick_at(force, Timestamp::now(), &TimeZone::system())
+            .await
+    }
+
+    /// [`Poller::tick`] at `now` in `tz` (schedules; tests pass their own).
+    pub async fn tick_at(
+        &self,
+        force: Option<[u8; 16]>,
+        now_ts: Timestamp,
+        tz: &TimeZone,
+    ) -> Result<(), RpcError> {
         let cli = self.shared.git.cli()?;
         let _one = self.busy.lock().await;
         let projects = super::triggers::active_projects(&self.shared).await?;
@@ -188,15 +250,23 @@ impl Poller {
             if force.is_some_and(|f| f != project) {
                 continue;
             }
-            let (repo, triggers) = match self.triggers(&cli, &path, &root).await {
+            let (repo, pipeline) = match self.pipeline(&cli, &path, &root).await {
                 Ok(t) => t,
                 Err(e) => {
                     tracing::debug!(error = %e.message, "can't read the pipeline for polling");
                     continue;
                 }
             };
+            let Some(pipeline) = pipeline else {
+                continue;
+            };
+            for s in schedule_triggers(&pipeline) {
+                if let Err(e) = self.schedule(project, &pipeline, &s, now_ts, tz).await {
+                    tracing::info!(trigger = s.key, error = %e, "schedule check failed");
+                }
+            }
             let now = tokio::time::Instant::now();
-            for t in triggers {
+            for t in poll_triggers(&pipeline) {
                 let due = self
                     .status
                     .lock()
@@ -226,6 +296,190 @@ impl Poller {
             }
         }
         Ok(())
+    }
+
+    /// One schedule at `now`: a first look records the next moment; a moment due on time
+    /// starts a run; moments that passed while VELTRIX or the computer was off are counted as
+    /// missed and notified, and with `catch_up: once` start a single run.
+    async fn schedule(
+        &self,
+        project: [u8; 16],
+        pipeline: &Value,
+        s: &ScheduleTrigger,
+        now: Timestamp,
+        tz: &TimeZone,
+    ) -> Result<(), String> {
+        let db = &self.shared.database;
+        let k = s.key.clone();
+        let row: Option<(Option<String>, i64)> = db
+            .read(move |c| {
+                c.query_row(
+                    "SELECT next_due_at, missed_count FROM trigger_state WHERE project_id = ?1 AND trigger_key = ?2",
+                    rusqlite::params![project.as_slice(), k],
+                    |r| Ok(Some((r.get(0)?, r.get(1)?))),
+                )
+                .or_else(|e| match e {
+                    rusqlite::Error::QueryReturnedNoRows => Ok(None),
+                    e => Err(e),
+                })
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+        let due = row
+            .as_ref()
+            .and_then(|r| r.0.as_deref())
+            .and_then(|d| d.parse::<Timestamp>().ok());
+        let next = s.cron.next_after(now, tz).map(|t| t.to_string());
+        let save = |fired: bool, missed: i64| {
+            let (k, next) = (s.key.clone(), next.clone());
+            let at = now.to_string();
+            async move {
+                db.write(move |tx| {
+                    tx.execute(
+                        "INSERT INTO trigger_state (project_id, trigger_key, next_due_at, last_fired_at, missed_count, updated_at)
+                         VALUES (?1, ?2, ?3, CASE WHEN ?4 THEN ?5 END, ?6, ?5)
+                         ON CONFLICT (project_id, trigger_key) DO UPDATE SET
+                           next_due_at = excluded.next_due_at,
+                           last_fired_at = COALESCE(excluded.last_fired_at, trigger_state.last_fired_at),
+                           missed_count = trigger_state.missed_count + excluded.missed_count,
+                           updated_at = excluded.updated_at",
+                        rusqlite::params![project.as_slice(), k, next, fired, at, missed],
+                    )
+                    .map(drop)
+                })
+                .await
+                .map_err(|e| e.to_string())
+            }
+        };
+        let Some(due) = due else {
+            // First seen (or never due): only the next moment is recorded.
+            return save(false, 0).await;
+        };
+        if due > now {
+            return Ok(());
+        }
+        // Every moment from `due` up to now (at most 1000).
+        let mut moments = vec![due];
+        while moments.len() < 1000
+            && let Some(n) = moments.last().and_then(|t| s.cron.next_after(*t, tz))
+            && n <= now
+        {
+            moments.push(n);
+        }
+        let last = moments.last().copied().unwrap_or(due);
+        let late = now.duration_since(last).unsigned_abs();
+        let on_time = late <= ON_TIME;
+        let missed = moments.len() - usize::from(on_time);
+        let catch_up = !on_time && missed > 0 && s.catch_up;
+        let mut fired = false;
+        if on_time || catch_up {
+            fired = self.scheduled_run(project, s, last, catch_up).await?;
+        }
+        if missed > 0 {
+            tracing::info!(
+                trigger = s.key,
+                missed,
+                caught_up = catch_up,
+                "schedule missed runs"
+            );
+            self.missed(project, pipeline, s, missed, catch_up).await;
+        }
+        save(fired, i64::try_from(missed).unwrap_or(i64::MAX)).await
+    }
+
+    /// Starts a scheduled run for the moment `at`. Whether it started.
+    async fn scheduled_run(
+        &self,
+        project: [u8; 16],
+        s: &ScheduleTrigger,
+        at: Timestamp,
+        catch_up: bool,
+    ) -> Result<bool, String> {
+        let reference = (s.reference != "HEAD").then_some(s.reference.as_str());
+        let started = start_with(
+            &self.shared,
+            project,
+            reference,
+            None,
+            Rerun {
+                plan_trigger: Some("schedule".into()),
+                detail: Some(json!({
+                    "cron": s.cron_text,
+                    "scheduled_for": at.to_string(),
+                    "catch_up": catch_up,
+                })),
+                ..Rerun::default()
+            },
+        )
+        .await;
+        match started {
+            Ok(v) => {
+                tracing::info!(trigger = s.key, number = %v["number"], skipped = %v["skipped"], "schedule started a run");
+                Ok(v["skipped"] != true)
+            }
+            Err(e) if e.data["code"] == "VALIDATION_CONFIG_INVALID" => {
+                tracing::info!(trigger = s.key, "schedule: the configuration isn't valid");
+                Ok(false)
+            }
+            Err(e) => Err(e.message),
+        }
+    }
+
+    /// Notifies that `s` missed `missed` runs: a `schedule_missed` event on the `engine` topic
+    /// and a row in `notifications`.
+    async fn missed(
+        &self,
+        project: [u8; 16],
+        pipeline: &Value,
+        s: &ScheduleTrigger,
+        missed: usize,
+        caught_up: bool,
+    ) {
+        let name = pipeline["name"].as_str().unwrap_or("Pipeline").to_owned();
+        let data = json!({
+            "project_id": uuid_string(&project),
+            "pipeline_name": name,
+            "cron": s.cron_text,
+            "missed": missed,
+            "caught_up": caught_up,
+        });
+        self.shared
+            .publish("engine", "schedule_missed", data.clone());
+        let title = format!(
+            "{name}: the schedule {} missed {missed} run(s)",
+            s.cron_text
+        );
+        let body = if caught_up {
+            "VELTRIX or the computer was off at the scheduled time; one run was started now (catch_up: once)."
+        } else {
+            "VELTRIX or the computer was off at the scheduled time."
+        };
+        let Ok(id) = crate::ipc::secret::uuid_v7_bytes() else {
+            return;
+        };
+        let link = json!({ "project_id": uuid_string(&project) }).to_string();
+        let r = self
+            .shared
+            .database
+            .write(move |tx| {
+                tx.execute(
+                    "INSERT INTO notifications (id, project_id, kind, severity, title, body, link, created_at)
+                     VALUES (?1, ?2, 'schedule_missed', 'warning', ?3, ?4, ?5, ?6)",
+                    rusqlite::params![
+                        id.as_slice(),
+                        project.as_slice(),
+                        title,
+                        body,
+                        link,
+                        crate::instance::now_utc_millis()
+                    ],
+                )
+                .map(drop)
+            })
+            .await;
+        if let Err(e) = r {
+            tracing::warn!(error = %e, "can't record the missed-schedule notification");
+        }
     }
 
     /// One trigger: the remote's branches, a baseline or a run for each new commit.
@@ -369,7 +623,9 @@ impl Poller {
         root: &str,
     ) -> Result<Value, RpcError> {
         let cli = self.shared.git.cli()?;
-        let (_, triggers) = self.triggers(&cli, path, root).await?;
+        let (_, pipeline) = self.pipeline(&cli, path, root).await?;
+        let triggers = pipeline.as_ref().map(poll_triggers).unwrap_or_default();
+        let schedules = pipeline.as_ref().map(schedule_triggers).unwrap_or_default();
         let rows: Vec<(String, Option<String>, Option<String>)> = self
             .shared
             .database
@@ -381,6 +637,24 @@ impl Poller {
                 let rows = st
                     .query_map([project.as_slice()], |r| {
                         Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                    })?
+                    .filter_map(Result::ok)
+                    .collect();
+                Ok(rows)
+            })
+            .await
+            .map_err(|e| RpcError::veltrix(e.code(), e.to_string(), json!({})))?;
+        let rows_s: Vec<(String, Option<String>, Option<String>, i64)> = self
+            .shared
+            .database
+            .read(move |c| {
+                let mut st = c.prepare(
+                    "SELECT trigger_key, next_due_at, last_fired_at, missed_count FROM trigger_state
+                      WHERE project_id = ?1 AND trigger_key LIKE 'schedule:%'",
+                )?;
+                let rows = st
+                    .query_map([project.as_slice()], |r| {
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
                     })?
                     .filter_map(Result::ok)
                     .collect();
@@ -419,7 +693,22 @@ impl Poller {
                 })
             })
             .collect();
-        Ok(json!({ "project_id": uuid_string(&project), "triggers": out }))
+        let scheduled: Vec<Value> = schedules
+            .iter()
+            .map(|t| {
+                let row = rows_s.iter().find(|r| r.0 == t.key);
+                json!({
+                    "key": t.key,
+                    "cron": t.cron_text,
+                    "ref": t.reference,
+                    "catch_up": t.catch_up,
+                    "next_run_at": row.and_then(|r| r.1.clone()),
+                    "last_run_at": row.and_then(|r| r.2.clone()),
+                    "missed": row.map_or(0, |r| r.3),
+                })
+            })
+            .collect();
+        Ok(json!({ "project_id": uuid_string(&project), "triggers": out, "schedules": scheduled }))
     }
 }
 

@@ -151,6 +151,7 @@ pub const RULES: &[Rule] = &[
         Branches,
     ),
     rule("P022", W, "config.pipeline.target_not_in_catalogue", Cat),
+    rule("P023", E, "config.pipeline.cron_invalid", Files),
 ];
 
 /// The rule `id`.

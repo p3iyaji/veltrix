@@ -1166,7 +1166,7 @@ export interface Event {
    */
   epoch: string;
   /**
-   * state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01).
+   * state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On the engine topic also schedule_missed (data: project_id, pipeline_name, cron, missed, caught_up) when a schedule's moments passed while VELTRIX or the computer was off (E23-04). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01).
    */
   type: string;
   data: {};
@@ -3854,6 +3854,18 @@ export interface TriggerCheckResult {
       last_run_at: string | null;
     }[];
   }[];
+  /**
+   * The project's schedules (E23-04): the next moment, the last run started, and the runs missed in all while VELTRIX or the computer was off.
+   */
+  schedules: {
+    key: string;
+    cron: string;
+    ref: string;
+    catch_up: boolean;
+    next_run_at: string | null;
+    last_run_at: string | null;
+    missed: number;
+  }[];
 }
 /**
  * trigger.fire: input.
@@ -3919,6 +3931,18 @@ export interface TriggerStatusResult {
       commit: string | null;
       last_run_at: string | null;
     }[];
+  }[];
+  /**
+   * The project's schedules (E23-04): the next moment, the last run started, and the runs missed in all while VELTRIX or the computer was off.
+   */
+  schedules: {
+    key: string;
+    cron: string;
+    ref: string;
+    catch_up: boolean;
+    next_run_at: string | null;
+    last_run_at: string | null;
+    missed: number;
   }[];
 }
 /**

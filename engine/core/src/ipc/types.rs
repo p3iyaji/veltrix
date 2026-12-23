@@ -2843,7 +2843,7 @@ pub struct Event {
     pub seq: ::std::num::NonZeroU64,
     pub topic: Topic,
     pub ts: Timestamp,
-    #[doc = "state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01)."]
+    #[doc = "state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On the engine topic also schedule_missed (data: project_id, pipeline_name, cron, missed, caught_up) when a schedule's moments passed while VELTRIX or the computer was off (E23-04). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01)."]
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
 }
@@ -11139,7 +11139,24 @@ pub struct TriggerCheckInput {}
 #[serde(deny_unknown_fields)]
 pub struct TriggerCheckResult {
     pub project_id: ::std::string::String,
+    #[doc = "The project's schedules (E23-04): the next moment, the last run started, and the runs missed in all while VELTRIX or the computer was off."]
+    pub schedules: ::std::vec::Vec<TriggerCheckResultSchedulesItem>,
     pub triggers: ::std::vec::Vec<TriggerCheckResultTriggersItem>,
+}
+#[doc = "`TriggerCheckResultSchedulesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerCheckResultSchedulesItem {
+    pub catch_up: bool,
+    pub cron: ::std::string::String,
+    pub key: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub last_run_at: ::std::option::Option<::std::string::String>,
+    pub missed: u64,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_run_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ref")]
+    pub ref_: ::std::string::String,
 }
 #[doc = "`TriggerCheckResultTriggersItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -11379,7 +11396,24 @@ pub struct TriggerStatusInput {}
 #[serde(deny_unknown_fields)]
 pub struct TriggerStatusResult {
     pub project_id: ::std::string::String,
+    #[doc = "The project's schedules (E23-04): the next moment, the last run started, and the runs missed in all while VELTRIX or the computer was off."]
+    pub schedules: ::std::vec::Vec<TriggerStatusResultSchedulesItem>,
     pub triggers: ::std::vec::Vec<TriggerStatusResultTriggersItem>,
+}
+#[doc = "`TriggerStatusResultSchedulesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerStatusResultSchedulesItem {
+    pub catch_up: bool,
+    pub cron: ::std::string::String,
+    pub key: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub last_run_at: ::std::option::Option<::std::string::String>,
+    pub missed: u64,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next_run_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ref")]
+    pub ref_: ::std::string::String,
 }
 #[doc = "`TriggerStatusResultTriggersItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

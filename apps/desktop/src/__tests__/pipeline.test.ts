@@ -55,7 +55,7 @@ beforeEach(() => {
     secrets: [{ name: "API_TOKEN", description: null, version: 3, created_at: "t", updated_at: "t" }],
   });
   fake.answers["git.hooks.status"] = () => hooks({});
-  fake.answers["trigger.status"] = () => ({ project_id: "p", triggers: [] });
+  fake.answers["trigger.status"] = () => ({ project_id: "p", triggers: [], schedules: [] });
 });
 
 /** A git.hooks.* result: every event not installed unless `states` says otherwise. */
@@ -520,6 +520,7 @@ describe("the Pipeline tab", () => {
     const ago = new Date(Date.now() - 60_000).toISOString();
     const polled = (failures: number) => ({
       project_id: "p",
+      schedules: [],
       triggers: [
         {
           key: "git_poll:origin:main",
@@ -555,6 +556,48 @@ describe("the Pipeline tab", () => {
     await settled();
     expect(fake.calls.filter((c) => c.method === "trigger.check")).toHaveLength(1);
     expect($$("[data-section=poll-status]")[0]!.querySelector("[data-poll-error]")).toBeNull();
+  });
+
+  it("shows a schedule's next and last run and its missed runs", async () => {
+    fake.answers["pipeline.get"] = () =>
+      present({
+        pipeline: {
+          ...PIPELINE,
+          triggers: [
+            { type: "schedule", cron: "0  3 * * *" },
+            { type: "schedule", cron: "0 4 * * 1", ref: "release" },
+          ],
+        },
+      });
+    fake.answers["trigger.status"] = () => ({
+      project_id: "p",
+      triggers: [],
+      schedules: [
+        {
+          key: "schedule:0 3 * * *",
+          cron: "0 3 * * *",
+          ref: "HEAD",
+          catch_up: false,
+          next_run_at: "2026-12-24T08:00:00Z",
+          last_run_at: new Date(Date.now() - 3_600_000).toISOString(),
+          missed: 2,
+        },
+      ],
+    });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await click("[data-action=open-settings]");
+
+    const [daily, weekly] = $$("[data-section=schedule-status]");
+    // The same schedule however its spaces are written.
+    expect(daily!.querySelector("[data-next-run] time")!.getAttribute("datetime")).toBe("2026-12-24T08:00:00Z");
+    expect(daily!.querySelector("[data-last-run]")!.textContent).toContain("1 hr. ago");
+    expect(daily!.querySelector("[data-missed]")!.textContent!.trim()).toBe("2 runs while VELTRIX or the computer was off");
+    // Not in the last commit yet (another ref is another schedule).
+    expect(weekly!.querySelector("[data-not-scheduled]")).not.toBeNull();
+
+    const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
+    expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
   });
 
   it("can't install hooks in an untrusted repository", async () => {

@@ -2189,7 +2189,7 @@
         },
         "type": {
           "type": "string",
-          "description": "state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01)."
+          "description": "state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On the engine topic also schedule_missed (data: project_id, pipeline_name, cron, missed, caught_up) when a schedule's moments passed while VELTRIX or the computer was off (E23-04). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01)."
         },
         "data": {
           "type": "object"
@@ -7271,11 +7271,67 @@
               "seen"
             ]
           }
+        },
+        "schedules": {
+          "type": "array",
+          "description": "The project's schedules (E23-04): the next moment, the last run started, and the runs missed in all while VELTRIX or the computer was off.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "cron": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              },
+              "catch_up": {
+                "type": "boolean"
+              },
+              "next_run_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_run_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "missed": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "key",
+              "cron",
+              "ref",
+              "catch_up",
+              "next_run_at",
+              "last_run_at",
+              "missed"
+            ]
+          }
         }
       },
       "required": [
         "project_id",
-        "triggers"
+        "triggers",
+        "schedules"
       ],
       "description": "trigger.check: result."
     },
@@ -7471,11 +7527,67 @@
               "seen"
             ]
           }
+        },
+        "schedules": {
+          "type": "array",
+          "description": "The project's schedules (E23-04): the next moment, the last run started, and the runs missed in all while VELTRIX or the computer was off.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "cron": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              },
+              "catch_up": {
+                "type": "boolean"
+              },
+              "next_run_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_run_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "missed": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "key",
+              "cron",
+              "ref",
+              "catch_up",
+              "next_run_at",
+              "last_run_at",
+              "missed"
+            ]
+          }
         }
       },
       "required": [
         "project_id",
-        "triggers"
+        "triggers",
+        "schedules"
       ],
       "description": "trigger.status: result."
     },

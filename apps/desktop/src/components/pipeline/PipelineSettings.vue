@@ -5,14 +5,15 @@
 // Secrets (the declarations, with whether each has a value in the vault: names only, from
 // secret.list). Each change is one undo step and the draft is checked as for stages. A Git hook
 // trigger shows its hooks with Install / Remove (E23-02), a polling trigger its last and next
-// check with Check now (E23-03); schedules fire from a later E23 story; secret values are set
-// with E27-02.
+// check with Check now (E23-03), a schedule its next and last run and missed runs (E23-04);
+// secret values are set with E27-02.
 import type { PipelineValidateResult, SecretListResult } from "@veltrix/ipc-types";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import GitHooks from "./GitHooks.vue";
 import PollStatus from "./PollStatus.vue";
+import ScheduleStatus from "./ScheduleStatus.vue";
 import FieldProblems from "./fields/FieldProblems.vue";
 import ListField from "./fields/ListField.vue";
 import SelectField from "./fields/SelectField.vue";
@@ -403,6 +404,12 @@ function stored(name: string | undefined) {
             :empty="t('pipeline.settings.triggers.catchUp.none')"
             :problems="at(`/triggers/${i}/catch_up`)"
             @change="(v) => setTrigger(i, 'catch_up', v)"
+          />
+          <ScheduleStatus
+            v-if="projectId && typeof tr.cron === 'string'"
+            :project-id="projectId"
+            :cron="tr.cron"
+            :reference="typeof tr.ref === 'string' ? tr.ref : undefined"
           />
         </template>
         <Button
