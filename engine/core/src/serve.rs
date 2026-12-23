@@ -279,6 +279,11 @@ async fn serve(
             data: started.paths.data.clone(),
             install: install.clone(),
         }),
+        // Server inspection (E26-01).
+        Arc::new(crate::inspect::InspectRunner {
+            database: Arc::clone(&database),
+            vault: Arc::clone(&vault),
+        }),
         // Discovery (E14-05).
         Arc::new(crate::discovery::run::DiscoveryRunner {
             database: Arc::clone(&database),

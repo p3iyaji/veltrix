@@ -7717,6 +7717,127 @@
       ],
       "description": "server.hostkey.trust: result."
     },
+    "ServerInspectInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ],
+      "description": "server.inspect: input."
+    },
+    "ServerInspectionGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ],
+      "description": "server.inspection.get: input."
+    },
+    "ServerInspectionGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "report": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "report_id": {
+                  "type": "string"
+                },
+                "inspection_hash": {
+                  "type": "string"
+                },
+                "facts": {
+                  "type": "object"
+                },
+                "verdicts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "verdict": {
+                        "enum": [
+                          "passed",
+                          "failed",
+                          "warning",
+                          "unknown"
+                        ]
+                      },
+                      "detail": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "verdict",
+                      "detail"
+                    ]
+                  }
+                },
+                "created_at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "report_id",
+                "inspection_hash",
+                "facts",
+                "verdicts",
+                "created_at"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "report"
+      ],
+      "description": "server.inspection.get: result."
+    },
+    "ServerInspectResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "server.inspect: result.",
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "state",
+        "stream"
+      ]
+    },
     "ServerKeyGenerateInput": {
       "type": "object",
       "additionalProperties": false,

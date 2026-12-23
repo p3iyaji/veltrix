@@ -138,6 +138,10 @@ import type {
   ServerHostkeyProbeResult,
   ServerHostkeyTrustInput,
   ServerHostkeyTrustResult,
+  ServerInspectInput,
+  ServerInspectResult,
+  ServerInspectionGetInput,
+  ServerInspectionGetResult,
   ServerKeyGenerateInput,
   ServerKeyGenerateResult,
   ServerKeyGetInput,
@@ -251,6 +255,8 @@ export const METHODS = {
   "server.hostkey.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.hostkey.probe": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.hostkey.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.inspect": {"since":"1.0","class":"remote-read","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.inspection.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.key.generate": {"since":"1.0","class":"secret-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.key.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.key.import": {"since":"1.0","class":"secret-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -344,6 +350,8 @@ export interface MethodTypes {
   "server.hostkey.list": { input: ServerHostkeyListInput; result: ServerHostkeyListResult };
   "server.hostkey.probe": { input: ServerHostkeyProbeInput; result: ServerHostkeyProbeResult };
   "server.hostkey.trust": { input: ServerHostkeyTrustInput; result: ServerHostkeyTrustResult };
+  "server.inspect": { input: ServerInspectInput; result: ServerInspectResult };
+  "server.inspection.get": { input: ServerInspectionGetInput; result: ServerInspectionGetResult };
   "server.key.generate": { input: ServerKeyGenerateInput; result: ServerKeyGenerateResult };
   "server.key.get": { input: ServerKeyGetInput; result: ServerKeyGetResult };
   "server.key.import": { input: ServerKeyImportInput; result: ServerKeyImportResult };

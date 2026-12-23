@@ -3150,6 +3150,23 @@ impl EngineOps {
                 let server = self.server_of(call).await?;
                 crate::servers::remove(self.database()?, server.id).await
             }
+            "server.inspect" => {
+                let server = self.server_of(call).await?;
+                let id = Self::operation_id(
+                    call,
+                    crate::ipc::secret::uuid_v7_bytes().map_err(|e| {
+                        RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({}))
+                    })?,
+                );
+                let mut s = crate::inspect::submission(server.id, id);
+                s.correlation_id = id;
+                let (job_id, state) = self.jobs()?.submit(s).await?;
+                Ok(json!({ "job_id": job_id, "state": state, "stream": format!("job/{job_id}") }))
+            }
+            "server.inspection.get" => {
+                let server = self.server_of(call).await?;
+                crate::inspect::latest(self.database()?, server.id).await
+            }
             "server.key.get" => self.server_key_get(call).await,
             "server.key.generate" => self.server_key_new(call, None).await,
             "server.key.import" => {
