@@ -195,8 +195,10 @@ export type KnownErrorCode =
   | "RUNTIME_NOT_FOUND"
   | "RUNTIME_PROFILE_REFUSED"
   | "RUNTIME_SERVICE_UNHEALTHY"
+  | "SERVER_IN_USE"
   | "SERVER_KEY_EXISTS"
   | "SERVER_KEY_MISSING"
+  | "SERVER_LABEL_TAKEN"
   | "SERVER_NOT_FOUND"
   | "SERVER_NO_LOGIN_USER"
   | "SSH_AUTH_FAILED"
@@ -3682,6 +3684,92 @@ export interface SecretListResult {
   }[];
 }
 /**
+ * server.add: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerAddInput".
+ */
+export interface ServerAddInput {
+  label: string;
+  host: string;
+  port?: number;
+  login_user: string;
+  expected_fingerprint?: string;
+}
+/**
+ * server.add: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerAddResult".
+ */
+export interface ServerAddResult {
+  server_id: string;
+  label: string;
+  host: string;
+  port: number;
+  login_user: string | null;
+  expected_fingerprint: string | null;
+  os_id: string | null;
+  os_version: string | null;
+  arch: ("x86_64" | "arm64") | null;
+  created_at: string;
+  host_key: {
+    fingerprint: string;
+    key_type: string;
+    trusted_at: string;
+  } | null;
+  key: {
+    fingerprint: string;
+    key_type: string;
+    public_key: string | null;
+  } | null;
+}
+/**
+ * server.check: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerCheckInput".
+ */
+export interface ServerCheckInput {
+  server_id: string;
+}
+/**
+ * server.check: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerCheckResult".
+ */
+export interface ServerCheckResult {
+  os_id: string | null;
+  os_version: string | null;
+  os_name: string | null;
+  arch: ("x86_64" | "arm64") | null;
+  machine: string;
+  kex: string;
+  server: {
+    server_id: string;
+    label: string;
+    host: string;
+    port: number;
+    login_user: string | null;
+    expected_fingerprint: string | null;
+    os_id: string | null;
+    os_version: string | null;
+    arch: ("x86_64" | "arm64") | null;
+    created_at: string;
+    host_key: {
+      fingerprint: string;
+      key_type: string;
+      trusted_at: string;
+    } | null;
+    key: {
+      fingerprint: string;
+      key_type: string;
+      public_key: string | null;
+    } | null;
+  };
+}
+/**
  * server.hostkey.list: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -3864,6 +3952,61 @@ export interface ServerKeyInstallResult {
   already_present: boolean;
   verified: boolean;
   user: string;
+}
+/**
+ * server.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerListInput".
+ */
+export interface ServerListInput {}
+/**
+ * server.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerListResult".
+ */
+export interface ServerListResult {
+  servers: {
+    server_id: string;
+    label: string;
+    host: string;
+    port: number;
+    login_user: string | null;
+    expected_fingerprint: string | null;
+    os_id: string | null;
+    os_version: string | null;
+    arch: ("x86_64" | "arm64") | null;
+    created_at: string;
+    host_key: {
+      fingerprint: string;
+      key_type: string;
+      trusted_at: string;
+    } | null;
+    key: {
+      fingerprint: string;
+      key_type: string;
+      public_key: string | null;
+    } | null;
+  }[];
+}
+/**
+ * server.remove: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerRemoveInput".
+ */
+export interface ServerRemoveInput {
+  server_id: string;
+}
+/**
+ * server.remove: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ServerRemoveResult".
+ */
+export interface ServerRemoveResult {
+  removed: boolean;
 }
 /**
  * App settings in the global scope (Engine Spec §4.12; E09-05, E09-06). settings.get returns every key, with its default when it was never set.

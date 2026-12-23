@@ -611,6 +611,11 @@
       }
     },
     "server": {
+      "in_use": {
+        "title": "The server is still in use",
+        "why": "A project's environment deploys to it, so removing it would leave that environment without a server.",
+        "fix": "Point those environments at another server first."
+      },
       "key_exists": {
         "title": "The server already has a key",
         "why": "Replacing a key that's already installed can lock VELTRIX out of the server.",
@@ -620,6 +625,11 @@
         "title": "The server has no key yet",
         "why": "VELTRIX connects with a key from its vault, and this server has none.",
         "fix": "Generate a key, or import one you already use."
+      },
+      "label_taken": {
+        "title": "That name is taken",
+        "why": "Another server already has this label, and environment files name servers by label.",
+        "fix": "Choose another label, such as web-2."
       },
       "not_found": {
         "title": "That server doesn't exist",
