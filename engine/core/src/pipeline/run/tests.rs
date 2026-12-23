@@ -297,6 +297,20 @@ async fn runs_are_held_for_review_and_released_by_approval() {
         f.jobs.get(id).await.unwrap().unwrap()["state"],
         "waiting_approval"
     );
+    // The approvals queue lists the review (E24-02), with the run it holds.
+    let q = gate::queue(&f.shared).await.unwrap();
+    let errors = crate::validate::validate_ipc("ApprovalListResult", &q);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(q["count"], 1);
+    let item = &q["items"][0];
+    assert_eq!(
+        (item["kind"].as_str(), item["project_name"].as_str()),
+        (Some("config_review"), Some("Tiny"))
+    );
+    assert_eq!(
+        item["runs"],
+        json!([{ "run_id": r["run_id"], "number": 1 }])
+    );
     approve_current(&f).await;
     let job = finished(&f.jobs, id).await;
     assert_eq!(job["state"], "failed", "{job}");
@@ -1133,6 +1147,25 @@ async fn a_real_run_waits_at_gates() {
     assert_eq!(g["stage_name"], "Ship it");
     assert_eq!(g["instructions"], "Check staging first.");
     assert_eq!(g["run_number"], 1);
+    // The approvals queue lists the gate (E24-02).
+    let q = gate::queue(&f.shared).await.unwrap();
+    let errors = crate::validate::validate_ipc("ApprovalListResult", &q);
+    assert!(errors.is_empty(), "{errors:?}");
+    let item = q["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["kind"] == "pipeline_gate")
+        .unwrap();
+    assert_eq!(item["approval_id"], g["approval_id"]);
+    assert_eq!(
+        (
+            item["stage_name"].as_str(),
+            item["instructions"].as_str(),
+            item["run_number"].as_i64()
+        ),
+        (Some("Ship it"), Some("Check staging first."), Some(1))
+    );
     wait_run(&f.db, one, "waiting_approval").await;
     // The run's row moves first, then its job.
     let mut job_waits = false;

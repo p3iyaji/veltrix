@@ -11,6 +11,7 @@ import { Toaster } from "./components/ui/sonner";
 import { currentTheme } from "./lib/theme";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { useMode } from "./composables/useMode";
+import { useApprovalsStore } from "./stores/approvals";
 import { useEngineStore } from "./stores/engine";
 import { useAttentionStore } from "./stores/attention";
 import { useJobsStore } from "./stores/jobs";
@@ -28,6 +29,7 @@ const attention = useAttentionStore();
 const updates = useUpdatesStore();
 const workspaces = useWorkspacesStore();
 const projects = useProjectsStore();
+const approvals = useApprovalsStore();
 const route = useRoute();
 const router = useRouter();
 onMounted(() => {
@@ -38,6 +40,7 @@ onMounted(() => {
   updates.start();
   workspaces.start();
   projects.start();
+  approvals.start();
   void engineStore.start();
 });
 watch(

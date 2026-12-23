@@ -2968,6 +2968,7 @@ impl EngineOps {
             "settings.set" => self.settings_set(call).await,
             "settings.security.set" => self.settings_security_set(call).await,
             "repository.trust" => self.repository_trust(call).await,
+            "approval.list" => crate::pipeline::run::gate::queue(self.pipelines()?).await,
             "approval.confirm" => confirm::confirm(self.database()?, call).await,
             "approval.reject" => confirm::reject(self.database()?, call).await,
             // Registered (it has a schema) but its story hasn't implemented it yet.

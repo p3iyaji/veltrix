@@ -2,10 +2,15 @@ import type { Method, MethodTypes, RequestMeta, RpcError } from "@veltrix/ipc-ty
 import { COMMANDS, EVENTS, type Transport } from "./transport";
 
 /**
- * Methods the page may call. The core answers confirmations itself and does the handshake,
+ * Methods the page may call. The core answers confirmations itself (`approval.confirm`,
+ * `approval.reject`) and does the handshake,
  * and events go through {@link EventsClient}, whose connection reads them.
  */
-export type PageMethod = Exclude<Method, `approval.${string}` | "engine.hello" | `events.${string}`>;
+export type PageMethod = Exclude<
+  Method,
+  // The read-only queue is the one `approval.*` method the page calls (E24-02).
+  Exclude<Extract<Method, `approval.${string}`>, "approval.list"> | "engine.hello" | `events.${string}`
+>;
 
 /** What the page may put in `meta`. A confirmation token never comes from the page. */
 export type PageMeta = Omit<RequestMeta, "confirmation_token">;

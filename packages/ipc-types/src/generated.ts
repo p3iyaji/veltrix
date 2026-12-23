@@ -250,6 +250,43 @@ export interface ApprovalConfirmResult {
   expires_at: Timestamp;
 }
 /**
+ * approval.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ApprovalListInput".
+ */
+export interface ApprovalListInput {}
+/**
+ * approval.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ApprovalListResult".
+ */
+export interface ApprovalListResult {
+  count: number;
+  items: {
+    kind: "pipeline_gate" | "config_review";
+    project_id: string;
+    project_name: string;
+    requested_at: string;
+    expires_at: string | null;
+    approval_id: string | null;
+    run_id: string | null;
+    run_number: number | null;
+    stage_id: string | null;
+    stage_name: string | null;
+    instructions: string | null;
+    self_approval: string | null;
+    commit: string;
+    ref: string | null;
+    config_hash: string | null;
+    runs: {
+      run_id: string;
+      number: number;
+    }[];
+  }[];
+}
+/**
  * approval.reject: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -1171,7 +1208,7 @@ export interface Event {
    */
   epoch: string;
   /**
-   * state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On the engine topic also schedule_missed (data: project_id, pipeline_name, cron, missed, caught_up) when a schedule's moments passed while VELTRIX or the computer was off (E23-04). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01).
+   * state, progress, log, log_gap, … On the engine topic also job (data: JobData), recovered, git (data: common.json#/$defs/GitStatus) and runtime (data: common.json#/$defs/RuntimeStatus). On the engine topic also approval (data: approval_id, subject_type, state) when an approval is requested, decided or ends (E24-02). On the engine topic also schedule_missed (data: project_id, pipeline_name, cron, missed, caught_up) when a schedule's moments passed while VELTRIX or the computer was off (E23-04). On a project topic (project/<id>), run (data: run_id, number, state) when one of its runs changes state (E22-01).
    */
   type: string;
   data: {};

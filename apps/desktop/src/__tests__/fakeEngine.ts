@@ -149,6 +149,7 @@ export function createFakeEngine() {
   const cacheClearFails: Record<string, string> = {};
   const answers: Record<string, (input: never, meta?: { project_id?: string }) => unknown> = {
     "logs.read": () => ({ lines: [], next_seq: null, truncated: false }),
+    "approval.list": () => ({ count: 0, items: [] }),
     "engine.status": () => ({
       state: "ready",
       active_jobs: 0,

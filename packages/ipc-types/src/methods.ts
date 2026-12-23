@@ -2,6 +2,8 @@
 import type {
   ApprovalConfirmInput,
   ApprovalConfirmResult,
+  ApprovalListInput,
+  ApprovalListResult,
   ApprovalRejectInput,
   ApprovalRejectResult,
   AuditExportInput,
@@ -159,6 +161,7 @@ import type {
  */
 export const METHODS = {
   "approval.confirm": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "approval.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "approval.reject": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "audit.export": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "audit.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -240,6 +243,7 @@ export type Method = keyof typeof METHODS;
 /** Input and result types per method. */
 export interface MethodTypes {
   "approval.confirm": { input: ApprovalConfirmInput; result: ApprovalConfirmResult };
+  "approval.list": { input: ApprovalListInput; result: ApprovalListResult };
   "approval.reject": { input: ApprovalRejectInput; result: ApprovalRejectResult };
   "audit.export": { input: AuditExportInput; result: AuditExportResult };
   "audit.list": { input: AuditListInput; result: AuditListResult };
