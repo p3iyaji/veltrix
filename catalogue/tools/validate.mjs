@@ -148,8 +148,11 @@ const negative = [
   ["revocation of nothing", (b) => { b["revocations.json"].push({ reason: "x", severity: "high" }); }],
   ["revocation with a low severity", (b) => { b["revocations.json"][0].severity = "low"; }],
 ];
-console.log("Negative cases (must be rejected):");
-for (const [name, mutate] of negative) {
+// The negative cases are written against the example bundle's shape; another bundle (a real
+// catalogue) gets the positive checks above and the changed-file check below.
+const example = process.argv[3] === undefined;
+console.log(example ? "Negative cases (must be rejected):" : "Negative cases: run on the example bundle only");
+for (const [name, mutate] of example ? negative : []) {
   const bundle = structuredClone(parsed);
   mutate(bundle);
   const rejected = problemsWith(bundle).length > 0;

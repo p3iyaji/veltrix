@@ -1,0 +1,196 @@
+[
+  {
+    "name": "bcmath",
+    "kind": "core_installable"
+  },
+  {
+    "name": "calendar",
+    "kind": "core_installable"
+  },
+  {
+    "name": "exif",
+    "kind": "core_installable"
+  },
+  {
+    "name": "gd",
+    "kind": "core_installable",
+    "implied_by": [
+      {
+        "package": "intervention/image"
+      },
+      {
+        "package": "maatwebsite/excel"
+      }
+    ],
+    "system_packages": [
+      "libfreetype6-dev",
+      "libjpeg62-turbo-dev",
+      "libpng-dev",
+      "libwebp-dev"
+    ]
+  },
+  {
+    "name": "gmp",
+    "kind": "core_installable",
+    "system_packages": [
+      "libgmp-dev"
+    ]
+  },
+  {
+    "name": "intl",
+    "kind": "core_installable",
+    "implied_by": [
+      {
+        "package": "filament/filament"
+      }
+    ],
+    "system_packages": [
+      "libicu-dev"
+    ]
+  },
+  {
+    "name": "ldap",
+    "kind": "core_installable",
+    "system_packages": [
+      "libldap2-dev"
+    ]
+  },
+  {
+    "name": "mbstring",
+    "kind": "core_installable",
+    "system_packages": [
+      "libonig-dev"
+    ]
+  },
+  {
+    "name": "mysqli",
+    "kind": "core_installable"
+  },
+  {
+    "name": "opcache",
+    "kind": "core_installable",
+    "php": "<8.5"
+  },
+  {
+    "name": "pcntl",
+    "kind": "core_installable",
+    "implied_by": [
+      {
+        "package": "laravel/horizon"
+      },
+      {
+        "package": "laravel/octane"
+      },
+      {
+        "package": "laravel/reverb"
+      }
+    ]
+  },
+  {
+    "name": "pdo_mysql",
+    "kind": "core_installable",
+    "implied_by": [
+      {
+        "service": "mysql"
+      },
+      {
+        "service": "mariadb"
+      }
+    ]
+  },
+  {
+    "name": "pdo_pgsql",
+    "kind": "core_installable",
+    "implied_by": [
+      {
+        "service": "postgresql"
+      }
+    ],
+    "system_packages": [
+      "libpq-dev"
+    ]
+  },
+  {
+    "name": "pgsql",
+    "kind": "core_installable",
+    "system_packages": [
+      "libpq-dev"
+    ]
+  },
+  {
+    "name": "soap",
+    "kind": "core_installable",
+    "system_packages": [
+      "libxml2-dev"
+    ]
+  },
+  {
+    "name": "sockets",
+    "kind": "core_installable"
+  },
+  {
+    "name": "xsl",
+    "kind": "core_installable",
+    "system_packages": [
+      "libxslt1-dev"
+    ]
+  },
+  {
+    "name": "zip",
+    "kind": "core_installable",
+    "implied_by": [
+      {
+        "package": "maatwebsite/excel"
+      },
+      {
+        "package": "phpoffice/phpspreadsheet"
+      }
+    ],
+    "system_packages": [
+      "libzip-dev"
+    ]
+  },
+  {
+    "name": "apcu",
+    "kind": "pecl",
+    "php": "<8.6"
+  },
+  {
+    "name": "igbinary",
+    "kind": "pecl",
+    "php": "<8.6"
+  },
+  {
+    "name": "imagick",
+    "kind": "pecl",
+    "php": "<8.6",
+    "implied_by": [
+      {
+        "package": "spatie/pdf-to-image"
+      }
+    ],
+    "system_packages": [
+      "libmagickwand-dev"
+    ]
+  },
+  {
+    "name": "mongodb",
+    "kind": "pecl",
+    "php": ">=8.2 <8.6",
+    "implied_by": [
+      {
+        "package": "mongodb/laravel-mongodb"
+      }
+    ]
+  },
+  {
+    "name": "redis",
+    "kind": "pecl",
+    "php": "<8.6",
+    "implied_by": [
+      {
+        "service": "redis"
+      }
+    ]
+  }
+]

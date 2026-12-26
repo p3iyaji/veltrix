@@ -1,0 +1,180 @@
+{
+  "id": "mariadb",
+  "granularity": "minor",
+  "engine_family": "mysql",
+  "versions": [
+    {
+      "version": "10.6",
+      "status": "eol",
+      "eol": "2026-07-06",
+      "recommended": false,
+      "image": "catalogue:mariadb-10.6",
+      "client_in_image": true,
+      "backup": {
+        "tool": "mariadb-dump",
+        "flags": [
+          "--single-transaction",
+          "--routines",
+          "--triggers",
+          "--events"
+        ]
+      },
+      "health": {
+        "command": [
+          "healthcheck.sh",
+          "--connect",
+          "--innodb_initialized"
+        ]
+      },
+      "env": {
+        "database": "MARIADB_DATABASE",
+        "user": "MARIADB_USER",
+        "password": "MARIADB_PASSWORD",
+        "root_password": "MARIADB_ROOT_PASSWORD"
+      },
+      "upgrade_from": [],
+      "licence_note": null
+    },
+    {
+      "version": "10.11",
+      "status": "lts",
+      "eol": "2028-02-16",
+      "recommended": false,
+      "image": "catalogue:mariadb-10.11",
+      "client_in_image": true,
+      "backup": {
+        "tool": "mariadb-dump",
+        "flags": [
+          "--single-transaction",
+          "--routines",
+          "--triggers",
+          "--events"
+        ]
+      },
+      "health": {
+        "command": [
+          "healthcheck.sh",
+          "--connect",
+          "--innodb_initialized"
+        ]
+      },
+      "env": {
+        "database": "MARIADB_DATABASE",
+        "user": "MARIADB_USER",
+        "password": "MARIADB_PASSWORD",
+        "root_password": "MARIADB_ROOT_PASSWORD"
+      },
+      "upgrade_from": [
+        "10.6"
+      ],
+      "licence_note": null
+    },
+    {
+      "version": "11.4",
+      "status": "lts",
+      "eol": "2029-05-29",
+      "recommended": false,
+      "image": "catalogue:mariadb-11.4",
+      "client_in_image": true,
+      "backup": {
+        "tool": "mariadb-dump",
+        "flags": [
+          "--single-transaction",
+          "--routines",
+          "--triggers",
+          "--events"
+        ]
+      },
+      "health": {
+        "command": [
+          "healthcheck.sh",
+          "--connect",
+          "--innodb_initialized"
+        ]
+      },
+      "env": {
+        "database": "MARIADB_DATABASE",
+        "user": "MARIADB_USER",
+        "password": "MARIADB_PASSWORD",
+        "root_password": "MARIADB_ROOT_PASSWORD"
+      },
+      "upgrade_from": [
+        "10.6",
+        "10.11"
+      ],
+      "licence_note": null
+    },
+    {
+      "version": "11.8",
+      "status": "lts",
+      "eol": "2028-06-04",
+      "recommended": true,
+      "image": "catalogue:mariadb-11.8",
+      "client_in_image": true,
+      "backup": {
+        "tool": "mariadb-dump",
+        "flags": [
+          "--single-transaction",
+          "--routines",
+          "--triggers",
+          "--events"
+        ]
+      },
+      "health": {
+        "command": [
+          "healthcheck.sh",
+          "--connect",
+          "--innodb_initialized"
+        ]
+      },
+      "env": {
+        "database": "MARIADB_DATABASE",
+        "user": "MARIADB_USER",
+        "password": "MARIADB_PASSWORD",
+        "root_password": "MARIADB_ROOT_PASSWORD"
+      },
+      "upgrade_from": [
+        "10.6",
+        "10.11",
+        "11.4"
+      ],
+      "licence_note": null
+    },
+    {
+      "version": "12.3",
+      "status": "lts",
+      "eol": "2029-06-12",
+      "recommended": false,
+      "image": "catalogue:mariadb-12.3",
+      "client_in_image": true,
+      "backup": {
+        "tool": "mariadb-dump",
+        "flags": [
+          "--single-transaction",
+          "--routines",
+          "--triggers",
+          "--events"
+        ]
+      },
+      "health": {
+        "command": [
+          "healthcheck.sh",
+          "--connect",
+          "--innodb_initialized"
+        ]
+      },
+      "env": {
+        "database": "MARIADB_DATABASE",
+        "user": "MARIADB_USER",
+        "password": "MARIADB_PASSWORD",
+        "root_password": "MARIADB_ROOT_PASSWORD"
+      },
+      "upgrade_from": [
+        "10.11",
+        "11.4",
+        "11.8"
+      ],
+      "licence_note": null
+    }
+  ]
+}

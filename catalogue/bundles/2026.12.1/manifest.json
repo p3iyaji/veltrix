@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "version": "2026.12.1",
+  "sequence": 1,
+  "published_at": "2026-12-24T01:00:00Z",
+  "expires_at": "2027-03-24T01:00:00Z",
+  "min_engine": "0.1.0",
+  "key_id": "veltrix-catalogue-2026a",
+  "files": {
+    "images.json": "sha256:b49604e904561bf4db444915f1d96d891310c211967e9ab798ca6145a47bc9e4",
+    "runtimes/php.json": "sha256:20c8596c1cd24adad3d00ad6324a217662bc01cb4f147c6f6d1007d46414c859",
+    "runtimes/node.json": "sha256:8d57438d08bee1a30712e2a0cbe673de3cc1a280091e9f768d10babfce7be926",
+    "services/mysql.json": "sha256:28101515f1861cac102e114a2d145aab978f107726b22d432cd192081e9188fb",
+    "services/mariadb.json": "sha256:57c71d3b8c801f7acf159d6909987913093bb2ce832aea6272e0a55a69e4d782",
+    "services/postgresql.json": "sha256:4cdf4f7dbd7ebcd53fd897c2ebb9878c4368490b50a0f9cd2ce2491eef006afc",
+    "services/redis.json": "sha256:9f3ae5be50afd72fffbaf96f672205f9df90a16a9a7db2698b38509d816d1a56",
+    "services/sqlite.json": "sha256:77207217725ab5e79199fdf4a28f5fd3d933ef633724dc775eef437bd31ab583",
+    "php-extensions.json": "sha256:d44b0ffde8e98be0029a224034e08220b896b253f49f314895452e3e80957696",
+    "package-managers.json": "sha256:5d2901fd166e7025e320f6337439f51a306ae4690474787acb93389a05166694",
+    "known-issues.json": "sha256:36fea65f2948cd9835d311b6ec2991c9ca2663c05298d7c60490fd9ec4680332",
+    "revocations.json": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "NOTICE": "sha256:4e738043633c560208c7befb73821fb050e11a66bf0cf65da2a84564d5aba596"
+  }
+}
