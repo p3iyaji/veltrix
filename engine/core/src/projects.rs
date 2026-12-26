@@ -253,11 +253,14 @@ pub async fn get_one(database: &Database, id: [u8; 16]) -> Result<Option<Value>,
 /// `(id, available)`. `available` is false when the story that does it isn't built yet, so
 /// the page says what's next without offering a button. `discovery` is the latest discovery
 /// result's questions left and whether it's confirmed, `None` if discovery has never run
-/// (E17-01, E17-03).
+/// (E17-01, E17-03). `files_missing` is whether `.veltrix/` lacks a file the files step writes
+/// (`dependencies.json`, `pipeline.json`): files written before a catalogue was installed
+/// leave those out, so a confirmed project offers the files step again.
 pub fn next_action(
     undecided_trust: bool,
     project: &Value,
     discovery: Option<(usize, bool)>,
+    files_missing: bool,
 ) -> Option<(&'static str, bool)> {
     // An archived project has nothing to do until it's restored.
     if project["status"] == "archived" {
@@ -272,6 +275,7 @@ pub fn next_action(
         None => Some(("analyse", true)),
         Some((n, _)) if n > 0 => Some(("review_discovery", true)),
         Some((_, false)) => Some(("write_files", true)),
+        Some((_, true)) if files_missing => Some(("write_files", true)),
         Some((_, true)) => None,
     }
 }
@@ -677,15 +681,31 @@ mod tests {
         let bare = json!({ "stack": { "language": null, "framework": null, "app_type": null } });
         let known =
             json!({ "stack": { "language": "php", "framework": "laravel", "app_type": "server" } });
-        assert_eq!(next_action(true, &bare, None), Some(("review_trust", true)));
-        assert_eq!(next_action(false, &bare, None), Some(("analyse", true)));
         assert_eq!(
-            next_action(false, &known, Some((0, false))),
+            next_action(true, &bare, None, false),
+            Some(("review_trust", true))
+        );
+        assert_eq!(
+            next_action(false, &bare, None, false),
+            Some(("analyse", true))
+        );
+        assert_eq!(
+            next_action(false, &known, Some((0, false)), false),
             Some(("write_files", true))
         );
-        assert_eq!(next_action(false, &known, Some((0, true))), None);
+        assert_eq!(next_action(false, &known, Some((0, true)), false), None);
+        // Files written before a catalogue existed: the files step is offered again.
         assert_eq!(
-            next_action(false, &known, Some((3, false))),
+            next_action(false, &known, Some((0, true)), true),
+            Some(("write_files", true))
+        );
+        // Missing files don't skip questions still to answer.
+        assert_eq!(
+            next_action(false, &known, Some((3, true)), true),
+            Some(("review_discovery", true))
+        );
+        assert_eq!(
+            next_action(false, &known, Some((3, false)), false),
             Some(("review_discovery", true))
         );
     }
@@ -950,7 +970,7 @@ mod tests {
         );
         assert!(list(&d, Some(o), false).await.unwrap().is_empty());
         assert_eq!(list(&d, Some(o), true).await.unwrap().len(), 1);
-        assert_eq!(next_action(true, &archived, None), None);
+        assert_eq!(next_action(true, &archived, None, false), None);
         for c in [Change::Rename("X".into()), Change::Move(w)] {
             assert_eq!(
                 change(&d, id, c, None).await.unwrap(),
