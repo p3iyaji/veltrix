@@ -402,6 +402,25 @@ async fn serve(
     // A runtime (or version) without a cached capability report is checked (E08-02). Then
     // this install's orphaned containers, networks and volumes are swept now and every hour
     // (§8.4, E06-05); the task lives until shutdown.
+    // The built-in catalogue (Catalogue Spec §8), installed as the head unless a newer one is.
+    if let Some(bundle) = crate::catalogue::BASELINE {
+        let db = Arc::clone(&database);
+        let dir = started.paths.data.join("catalogue");
+        tokio::spawn(async move {
+            match crate::catalogue::install_baseline(
+                &db,
+                &dir,
+                bundle,
+                crate::catalogue::TRUSTED_KEYS,
+            )
+            .await
+            {
+                Ok(Some(v)) => tracing::info!(version = %v.version, "built-in catalogue in use"),
+                Ok(None) => tracing::info!("a newer catalogue than the built-in one is installed"),
+                Err(e) => tracing::warn!(code = e.code(), error = %e, "built-in catalogue refused"),
+            }
+        });
+    }
     let runtime_detection = {
         let (runtime, bus, db) = (
             Arc::clone(&runtime),

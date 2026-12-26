@@ -1,0 +1,12 @@
+VELTRIX catalogue bundle 2026.12.1
+
+Versions, statuses and end-of-life dates as of 2027-01-01, from:
+- endoflife.date (https://endoflife.date), data under the MIT licence, cross-checked with
+  php.net's supported versions (https://www.php.net/supported-versions.php) and the Node.js
+  release schedule (https://github.com/nodejs/Release);
+- MySQL, MariaDB, PostgreSQL and Redis lifecycle pages as published by endoflife.date.
+
+Images are pinned by digest from Docker Hub: Docker Official Images (php, node, mysql,
+mariadb, postgres, redis, composer, caddy, busybox, alpine), and reviewed upstream images
+(dunglas/frankenphp, mlocati/php-extension-installer, rclone/rclone). Each image keeps its
+own licence. Package manager versions and integrity values come from the npm registry.
