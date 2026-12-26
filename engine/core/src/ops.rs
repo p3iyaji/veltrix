@@ -1468,7 +1468,12 @@ impl EngineOps {
             .await
             .map_err(db_error)?
             .map(|(_, n, confirmed)| (n, confirmed));
-        let next = crate::projects::next_action(undecided, &project, questions)
+        let veltrix = path.join(".veltrix");
+        let files_missing = veltrix.is_dir()
+            && ["dependencies.json", "pipeline.json"]
+                .iter()
+                .any(|f| !veltrix.join(f).exists());
+        let next = crate::projects::next_action(undecided, &project, questions, files_missing)
             .map(|(id, available)| json!({ "id": id, "available": available }));
         Ok(json!({
             "project": project,
