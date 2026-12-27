@@ -114,6 +114,8 @@ import type {
   ProjectConfigApproveResult,
   ProjectConfigReviewInput,
   ProjectConfigReviewResult,
+  ProjectDeleteInput,
+  ProjectDeleteResult,
   ProjectGetInput,
   ProjectGetResult,
   ProjectListInput,
@@ -255,6 +257,7 @@ export const METHODS = {
   "project.caches.clear": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.config.approve": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.config.review": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "project.delete": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.move": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -356,6 +359,7 @@ export interface MethodTypes {
   "project.caches.clear": { input: ProjectCachesClearInput; result: ProjectCachesClearResult };
   "project.config.approve": { input: ProjectConfigApproveInput; result: ProjectConfigApproveResult };
   "project.config.review": { input: ProjectConfigReviewInput; result: ProjectConfigReviewResult };
+  "project.delete": { input: ProjectDeleteInput; result: ProjectDeleteResult };
   "project.get": { input: ProjectGetInput; result: ProjectGetResult };
   "project.list": { input: ProjectListInput; result: ProjectListResult };
   "project.move": { input: ProjectMoveInput; result: ProjectMoveResult };

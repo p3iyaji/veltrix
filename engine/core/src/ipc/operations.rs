@@ -577,6 +577,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "ProjectConfigReviewInput",
     },
     Operation {
+        method: "project.delete",
+        since: "1.0",
+        class: OperationClass::RepoWrite,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "ProjectDeleteInput",
+    },
+    Operation {
         method: "project.get",
         since: "1.0",
         class: OperationClass::Read,

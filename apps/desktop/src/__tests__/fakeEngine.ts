@@ -371,6 +371,14 @@ export function createFakeEngine() {
       }
       return { project: { ...p } };
     },
+    "project.delete": (input: { confirm_name: string }, meta?: { project_id?: string }) => {
+      const i = projectList.findIndex((x) => x.project_id === meta?.project_id);
+      const p = projectList[i] ?? fail("PROJECT_NOT_FOUND");
+      if (p.status !== "archived") fail("PROJECT_NOT_ARCHIVED");
+      if (input.confirm_name !== p.name) fail("PROJECT_NAME_MISMATCH");
+      projectList.splice(i, 1);
+      return { project_id: p.project_id, name: p.name, repository_forgotten: true, removed: { jobs: 2 }, caches_cleared: false };
+    },
     "repository.inspect": (input: { path: string }) => inspection(input.path),
     "repository.trust": (input: { path: string; decision: "trust" | "decline" }) => {
       if (input.decision === "trust" && !trustConfirmed) fail("CONFIRM_DECLINED");

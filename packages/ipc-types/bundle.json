@@ -4521,8 +4521,12 @@
         "PIPELINE_RUN_NOT_FOUND",
         "PIPELINE_STEP_FAILED",
         "PROJECT_ARCHIVED",
+        "PROJECT_BUSY",
         "PROJECT_EXISTS",
         "PROJECT_FOLDER_NOT_FOUND",
+        "PROJECT_HAS_HISTORY",
+        "PROJECT_NAME_MISMATCH",
+        "PROJECT_NOT_ARCHIVED",
         "PROJECT_NOT_FOUND",
         "PROJECT_NOT_IN_REPOSITORY",
         "PROJECT_WORKSPACE_ARCHIVED",
@@ -6624,6 +6628,60 @@
         "changes"
       ],
       "description": "project.config.review: result."
+    },
+    "ProjectDeleteInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "confirm_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The project's name, typed by the user to confirm."
+        }
+      },
+      "required": [
+        "confirm_name"
+      ],
+      "description": "project.delete: input."
+    },
+    "ProjectDeleteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "name": {
+          "type": "string"
+        },
+        "repository_forgotten": {
+          "type": "boolean",
+          "description": "The repository's record and trust decision were forgotten too: no other project uses it."
+        },
+        "removed": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Rows removed, by kind (runs, jobs, discovery_results, ...); kinds with none are left out."
+        },
+        "caches_cleared": {
+          "type": "boolean",
+          "description": "Build caches were cleared (false when no container runtime was running)."
+        }
+      },
+      "required": [
+        "project_id",
+        "name",
+        "repository_forgotten",
+        "removed",
+        "caches_cleared"
+      ],
+      "description": "project.delete: result."
     },
     "ProjectGetInput": {
       "type": "object",

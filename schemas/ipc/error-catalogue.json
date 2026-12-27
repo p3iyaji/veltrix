@@ -737,6 +737,14 @@
       "why": "Archived projects keep their history but can't be changed.",
       "fix": "Restore the project first, or choose another one."
     },
+    "PROJECT_BUSY": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "project.busy",
+      "title": "That project is still working",
+      "why": "Some of its jobs are still queued or running, and deleting it would cut them off.",
+      "fix": "Wait for them to finish or cancel them in Activity, then try again."
+    },
     "PROJECT_EXISTS": {
       "rpc_code": -32000,
       "retryable": false,
@@ -752,6 +760,30 @@
       "title": "That folder can't be used",
       "why": "It may have been moved, renamed or deleted since you chose it, or its name can't be read.",
       "fix": "Choose the folder again."
+    },
+    "PROJECT_HAS_HISTORY": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "project.has_history",
+      "title": "That project's history must be kept",
+      "why": "It has releases, deployments or servers assigned to its environments. Those records stay so you can always see what ran where.",
+      "fix": "Keep the project archived. It stays out of your projects list."
+    },
+    "PROJECT_NAME_MISMATCH": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "project.name_mismatch",
+      "title": "The name doesn't match",
+      "why": "Deleting a project can't be undone, so it asks you to type the project's exact name.",
+      "fix": "Type the name exactly as shown, including capitals and spaces."
+    },
+    "PROJECT_NOT_ARCHIVED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "project.not_archived",
+      "title": "Archive the project first",
+      "why": "Only an archived project can be deleted, so a project is never deleted by one click.",
+      "fix": "Archive it, then delete it from the archived projects."
     },
     "PROJECT_NOT_FOUND": {
       "rpc_code": -32000,

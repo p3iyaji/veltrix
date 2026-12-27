@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/project.delete.json",
+  "title": "project.delete",
+  "description": "Deletes the archived project in meta.project_id, which is required (owner decisions 2026-12-26), so its folder can be added again as a new project. confirm_name must be the project's exact name (PROJECT_NAME_MISMATCH). Removes everything VELTRIX keeps only for the project: jobs and their logs, runs, test and compatibility reports, discovery results, configuration checks and approvals, triggers, gate approvals, notifications, its secrets (vault values included), environments without servers, settings and build caches (when a container runtime is running). The repository's record and trust decision are forgotten when no other project uses it. The project's folder is never changed. Refused unless archived (PROJECT_NOT_ARCHIVED), while jobs are queued or running (PROJECT_BUSY), or when it has releases, deployments or servers assigned to its environments (PROJECT_HAS_HISTORY). The audit log keeps the deletion, as project.delete.",
+  "since": "1.0",
+  "class": "repo-write",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "confirm_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The project's name, typed by the user to confirm."
+        }
+      },
+      "required": [
+        "confirm_name"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "name": {
+          "type": "string"
+        },
+        "repository_forgotten": {
+          "type": "boolean",
+          "description": "The repository's record and trust decision were forgotten too: no other project uses it."
+        },
+        "removed": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Rows removed, by kind (runs, jobs, discovery_results, ...); kinds with none are left out."
+        },
+        "caches_cleared": {
+          "type": "boolean",
+          "description": "Build caches were cleared (false when no container runtime was running)."
+        }
+      },
+      "required": [
+        "project_id",
+        "name",
+        "repository_forgotten",
+        "removed",
+        "caches_cleared"
+      ]
+    }
+  }
+}

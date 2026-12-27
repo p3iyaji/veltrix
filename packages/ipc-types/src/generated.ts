@@ -173,8 +173,12 @@ export type KnownErrorCode =
   | "PIPELINE_RUN_NOT_FOUND"
   | "PIPELINE_STEP_FAILED"
   | "PROJECT_ARCHIVED"
+  | "PROJECT_BUSY"
   | "PROJECT_EXISTS"
   | "PROJECT_FOLDER_NOT_FOUND"
+  | "PROJECT_HAS_HISTORY"
+  | "PROJECT_NAME_MISMATCH"
+  | "PROJECT_NOT_ARCHIVED"
   | "PROJECT_NOT_FOUND"
   | "PROJECT_NOT_IN_REPOSITORY"
   | "PROJECT_WORKSPACE_ARCHIVED"
@@ -3341,6 +3345,42 @@ export interface ProjectConfigReviewResult {
    */
   first: boolean;
   changes: SensitiveChange[];
+}
+/**
+ * project.delete: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectDeleteInput".
+ */
+export interface ProjectDeleteInput {
+  /**
+   * The project's name, typed by the user to confirm.
+   */
+  confirm_name: string;
+}
+/**
+ * project.delete: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ProjectDeleteResult".
+ */
+export interface ProjectDeleteResult {
+  project_id: string;
+  name: string;
+  /**
+   * The repository's record and trust decision were forgotten too: no other project uses it.
+   */
+  repository_forgotten: boolean;
+  /**
+   * Rows removed, by kind (runs, jobs, discovery_results, ...); kinds with none are left out.
+   */
+  removed: {
+    [k: string]: number | undefined;
+  };
+  /**
+   * Build caches were cleared (false when no container runtime was running).
+   */
+  caches_cleared: boolean;
 }
 /**
  * project.get: input.
