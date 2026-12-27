@@ -682,10 +682,21 @@ pub async fn answers(
                 .into_iter()
                 .flatten()
                 .filter(|(_, f)| f["provenance"] == "user")
+                // A blank runtime version was no choice: it's what a result made without a
+                // catalogue could only record. The re-run picks from the catalogue instead.
+                .filter(|(k, f)| !(is_runtime_selection(k) && f["value"].is_null()))
                 .map(|(k, f)| (k.clone(), f["value"].clone()))
                 .collect())
         })
         .await
+}
+
+/// `runtime.<language>.selected`: the version chosen from the catalogue.
+fn is_runtime_selection(field: &str) -> bool {
+    field
+        .strip_prefix("runtime.")
+        .and_then(|r| r.strip_suffix(".selected"))
+        .is_some_and(|lang| !lang.is_empty() && !lang.contains('.'))
 }
 
 /// The project's latest profile version: its ID, how many fields it still asks about, and

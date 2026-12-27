@@ -331,6 +331,24 @@ describe("the files review (E17-03)", () => {
     expect(router.currentRoute.value.name).toBe("project");
     expect(text("[data-section=next]")).not.toContain("Write your project's files");
   });
+
+  it("offers to analyse again when something must be fixed first", async () => {
+    const id = answeredProject();
+    fake.previewFindings[id] = ["choose the php version (runtime.php.selected)"];
+    await open(`/projects/${id}/files`);
+    expect(text("[data-section=findings]")).toContain("choose the php version");
+    expect(text("[data-section=findings]")).toContain("uses the installed catalogue");
+    $<HTMLButtonElement>("[data-action=reanalyse]")!.click();
+    await settled();
+    expect(fake.analysed).toEqual([id]);
+    expect(router.currentRoute.value.name).toBe("discovery-review");
+  });
+
+  it("doesn't offer to analyse again when nothing needs fixing", async () => {
+    const id = answeredProject();
+    await open(`/projects/${id}/files`);
+    expect($("[data-action=reanalyse]")).toBeNull();
+  });
 });
 
 describe("the commit offer (E17-04)", () => {

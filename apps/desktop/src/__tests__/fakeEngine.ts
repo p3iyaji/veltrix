@@ -147,6 +147,10 @@ export function createFakeEngine() {
   /** project.caches.clear calls by project, and the error code a project's clear fails with (E18-03). */
   const cachesCleared: Record<string, number> = {};
   const cacheClearFails: Record<string, string> = {};
+  /** Findings generate.preview reports per project (what must be fixed first). */
+  const previewFindings: Record<string, string[]> = {};
+  /** Projects discovery.run was called for, in order. */
+  const analysed: string[] = [];
   const answers: Record<string, (input: never, meta?: { project_id?: string }) => unknown> = {
     "logs.read": () => ({ lines: [], next_seq: null, truncated: false }),
     "approval.list": () => ({ count: 0, items: [] }),
@@ -284,6 +288,7 @@ export function createFakeEngine() {
     "discovery.run": (_input: never, meta?: { project_id?: string }) => {
       const p = projectList.find((x) => x.project_id === meta?.project_id) ?? fail("PROJECT_NOT_FOUND");
       profiles[p.project_id] = sampleProfile();
+      analysed.push(p.project_id);
       return { job_id: "0190f6a0-0000-7000-8000-0000000disc1", state: "queued", stream: "job/0190f6a0-0000-7000-8000-0000000disc1" };
     },
     "discovery.profile.get": (_input: never, meta?: { project_id?: string }) =>
@@ -306,7 +311,13 @@ export function createFakeEngine() {
     "generate.preview": (_input: never, meta?: { project_id?: string }) => {
       const profile = profiles[meta?.project_id ?? ""] ?? fail("DISCOVERY_NOT_RUN");
       if (profile.requires_confirmation.length) fail("DISCOVERY_ANSWERS_INCOMPLETE");
-      return samplePreview(profile.run_id);
+      const preview = samplePreview(profile.run_id);
+      const findings = previewFindings[meta?.project_id ?? ""];
+      if (findings) {
+        preview.findings = findings;
+        preview.ready = false;
+      }
+      return preview;
     },
     "generate.apply": (input: { run_id: string; skip_changes?: string[] }, meta?: { project_id?: string; idempotency_key?: string }) => {
       const id = meta?.project_id ?? "";
@@ -491,6 +502,8 @@ export function createFakeEngine() {
     /** project.caches.clear calls and failures by project (E18-03). */
     cachesCleared,
     cacheClearFails,
+    previewFindings,
+    analysed,
     /** What settings.get answers (changed by settings.set). */
     settings,
     projects,

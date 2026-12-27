@@ -699,8 +699,13 @@ async fn answers_are_saved_as_a_new_version_and_kept_by_re_runs() {
     );
 
     // A re-run keeps the answers.
+    // Blank runtime versions (no catalogue in this test) aren't answers a re-run keeps.
     let previous = answers(&db, project).await.unwrap();
-    assert_eq!(previous.len(), asked.len());
+    let kept: Vec<&String> = asked
+        .iter()
+        .filter(|k| !(is_runtime_selection(k) && given[k.as_str()].is_null()))
+        .collect();
+    assert_eq!(previous.keys().collect::<Vec<_>>(), kept);
     let again = discover(
         &r,
         &r,
@@ -792,5 +797,52 @@ async fn a_version_is_confirmed_once_with_its_files_hash() {
         !confirm(&db, [9; 16], [1; 16], "x".into(), "t".into())
             .await
             .unwrap()
+    );
+}
+
+#[test]
+fn only_runtime_version_choices_count_as_selections() {
+    assert!(is_runtime_selection("runtime.php.selected"));
+    assert!(is_runtime_selection("runtime.node.selected"));
+    assert!(!is_runtime_selection("runtime.php.constraint"));
+    assert!(!is_runtime_selection("runtime..selected"));
+    assert!(!is_runtime_selection("runtime.a.b.selected"));
+    assert!(!is_runtime_selection("services.database.selected"));
+}
+
+#[tokio::test]
+async fn a_blank_runtime_version_answer_isnt_kept_by_re_runs() {
+    let t = TempDir::new("run-blank-version");
+    let r = app(&t);
+    let db = database(&t, &r).await;
+    let project = [3; 16];
+    // What a result made without a catalogue, answered, looks like: no PHP version to choose,
+    // recorded as the user's (blank) answer, next to an answer that does count.
+    let run = json!({
+        "run_id": "0190f6a0-0000-7000-8000-000000000002",
+        "versions": { "catalogue": null },
+        "requires_confirmation": [],
+        "fields": {
+            "runtime.php.selected": { "value": null, "provenance": "user" },
+            "runtime.node.selected": { "value": "24", "provenance": "user" },
+            "services.database": { "value": null, "provenance": "user" },
+            "app.framework": { "value": "laravel", "provenance": "detected" },
+        },
+    });
+    store(
+        &db,
+        project,
+        [1; 16],
+        &run,
+        json!([]),
+        "2026-12-25T21:37:50.000Z".into(),
+    )
+    .await
+    .unwrap();
+    let previous = answers(&db, project).await.unwrap();
+    assert_eq!(
+        previous.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["runtime.node.selected", "services.database"],
+        "a blank PHP version is dropped; a chosen version and a deliberate \"none\" stay"
     );
 }
