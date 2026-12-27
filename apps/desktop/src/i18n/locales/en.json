@@ -720,6 +720,16 @@
     "archived": "Archived",
     "showArchived": "Show archived projects",
     "restore": "Restore",
+    "delete": {
+      "action": "Delete…",
+      "title": "Delete \"{name}\" permanently?",
+      "body": "VELTRIX forgets this project and everything it kept for it: runs, logs, test results, discovery results, configuration approvals, its secrets and build caches. This can't be undone.",
+      "folder": "Your folder isn't changed: its files, .veltrix/ and Git history stay as they are. You can add the folder again afterwards as a new project.",
+      "label": "Type the project's name to confirm",
+      "confirm": "Delete permanently",
+      "deleted": "Project \"{name}\" deleted",
+      "failed": "The project couldn't be deleted"
+    },
     "stack": "Stack",
     "notAnalysed": "Not analysed yet",
     "environments": "Environments",

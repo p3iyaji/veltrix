@@ -4,7 +4,8 @@
 // which the core shows. A folder in no Git repository can have Git initialised; a repository
 // whose Git configuration can run programs asks for trust (TrustPrompt). Stack and
 // environments are filled in by discovery (E14); until then they say so. Archived projects are
-// listed on request, with Restore (E11-04).
+// listed on request, with Restore (E11-04) and Delete (owner decisions 2026-12-26): deleting asks
+// for the project's name, and never changes its folder.
 import type { Project } from "@veltrix/ipc-types";
 import { EngineError } from "@veltrix/ipc-client";
 import { FolderOpen, ShieldAlert } from "@lucide/vue";
@@ -14,6 +15,7 @@ import { useI18n } from "vue-i18n";
 import { toast } from "vue-sonner";
 import TrustPrompt from "@/components/projects/TrustPrompt.vue";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { engine } from "@/ipc";
@@ -31,6 +33,9 @@ const busy = ref(false);
 const notInRepo = ref<string>();
 /** The repository whose trust the user is asked about. */
 const asking = ref<TrustInspection>();
+/** The archived project the user is deleting, and the name they've typed to confirm. */
+const deleting = ref<Project>();
+const typed = ref("");
 
 async function add(path: string, initGit = false) {
   busy.value = true;
@@ -76,6 +81,26 @@ async function restore(p: Project) {
     toast.success(t("projectSettings.restored"));
   } catch (e) {
     toastError(e, t("projectSettings.restoreFailed"));
+  } finally {
+    busy.value = false;
+  }
+}
+
+function askDelete(p: Project) {
+  typed.value = "";
+  deleting.value = p;
+}
+
+async function remove() {
+  const p = deleting.value;
+  if (!p || typed.value !== p.name) return;
+  busy.value = true;
+  try {
+    await store.remove(p.project_id, typed.value);
+    deleting.value = undefined;
+    toast.success(t("projects.delete.deleted", { name: p.name }));
+  } catch (e) {
+    toastError(e, t("projects.delete.failed"));
   } finally {
     busy.value = false;
   }
@@ -182,16 +207,29 @@ function trustDone(decision: "trust" | "decline" | undefined) {
                 data-badge="archived"
               >{{ t("projects.archived") }}</span>
             </div>
-            <Button
+            <div
               v-if="p.status === 'archived'"
-              size="sm"
-              variant="outline"
-              :disabled="busy"
-              data-action="restore"
-              @click="restore(p)"
+              class="flex gap-2"
             >
-              {{ t("projects.restore") }}
-            </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                :disabled="busy"
+                data-action="restore"
+                @click="restore(p)"
+              >
+                {{ t("projects.restore") }}
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                :disabled="busy"
+                data-action="delete"
+                @click="askDelete(p)"
+              >
+                {{ t("projects.delete.action") }}
+              </Button>
+            </div>
             <Button
               v-else-if="p.git_trust === 'untrusted'"
               size="sm"
@@ -261,6 +299,58 @@ function trustDone(decision: "trust" | "decline" | undefined) {
             {{ t("projects.notInRepo.init") }}
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog
+      :open="deleting !== undefined"
+      @update:open="(v: boolean) => { if (!v && !busy) deleting = undefined; }"
+    >
+      <DialogContent data-delete-project>
+        <DialogHeader>
+          <DialogTitle>{{ t("projects.delete.title", { name: deleting?.name ?? "" }) }}</DialogTitle>
+          <DialogDescription>{{ t("projects.delete.body") }}</DialogDescription>
+        </DialogHeader>
+        <p class="text-sm text-fg-secondary">
+          {{ t("projects.delete.folder") }}
+        </p>
+        <p class="truncate font-mono text-sm">
+          {{ deleting?.path }}
+        </p>
+        <form
+          class="flex flex-col gap-2"
+          @submit.prevent="remove"
+        >
+          <label
+            for="delete-confirm-name"
+            class="text-sm"
+          >{{ t("projects.delete.label") }}</label>
+          <Input
+            id="delete-confirm-name"
+            v-model="typed"
+            autocomplete="off"
+            spellcheck="false"
+            data-delete-name
+          />
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              :disabled="busy"
+              @click="deleting = undefined"
+            >
+              {{ t("confirm.cancel") }}
+            </Button>
+            <Button
+              type="submit"
+              variant="destructive"
+              :disabled="busy || typed !== deleting?.name"
+              data-action="confirm-delete"
+            >
+              {{ t("projects.delete.confirm") }}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
 

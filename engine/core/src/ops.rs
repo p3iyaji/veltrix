@@ -1398,6 +1398,90 @@ impl EngineOps {
         Ok(json!({ "project": project }))
     }
 
+    /// `project.delete {confirm_name}` (owner decisions 2026-12-26): deletes the archived
+    /// project in `meta.project_id` ([`crate::projects::delete`]), then removes what lives
+    /// outside `engine.db`: its vault values, its job log files and, when a runtime is running,
+    /// its build caches. Clean-up failures after the deletion are logged, not returned: the
+    /// project is gone either way.
+    async fn project_delete(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let confirm = call
+            .input
+            .get("confirm_name")
+            .and_then(Value::as_str)
+            .ok_or_else(|| invalid_params("confirm_name is required"))?
+            .to_owned();
+        let corr = crate::ipc::secret::parse_uuid(&call.correlation_id);
+        let db = self.database()?;
+        let deleted = crate::projects::delete(db, id, confirm, corr)
+            .await
+            .map_err(db_error)?
+            .map_err(project_problem)?;
+        let pid = crate::ipc::secret::uuid_string(&id);
+        if !deleted.secrets.is_empty() {
+            match self.vault() {
+                Ok(vault) => {
+                    for secret in &deleted.secrets {
+                        if let Err(e) = vault.delete(*secret) {
+                            tracing::warn!(project = %pid, error = %e, "a deleted project's secret stayed in the vault");
+                        }
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!(project = %pid, error = %e.message, "the vault isn't open, so a deleted project's secrets stayed in it")
+                }
+            }
+        }
+        if let Some(data) = &self.data {
+            let logs = data.join("logs");
+            for rel in &deleted.logs {
+                let path = std::path::Path::new(rel);
+                if path.is_absolute()
+                    || path
+                        .components()
+                        .any(|c| !matches!(c, std::path::Component::Normal(_)))
+                {
+                    continue;
+                }
+                let file = logs.join(path);
+                if let Err(e) = std::fs::remove_file(&file)
+                    && e.kind() != std::io::ErrorKind::NotFound
+                {
+                    tracing::warn!(project = %pid, error = %e, "a deleted project's log file stayed");
+                }
+                // The run's folder goes once it's empty.
+                if let Some(parent) = file.parent()
+                    && parent != logs
+                {
+                    let _ = std::fs::remove_dir(parent);
+                }
+            }
+        }
+        let mut caches_cleared = false;
+        if let Ok(runtime) = self.runtime()
+            && let Some((docker, _, _)) = runtime.selected()
+        {
+            match crate::runtime::sweep::install_label(db).await {
+                Ok(install) => match crate::runtime::cache::clear(&docker, &install, &id).await {
+                    Ok(_) => caches_cleared = true,
+                    Err(e) => {
+                        tracing::warn!(project = %pid, error = %e.message, "a deleted project's build caches stayed")
+                    }
+                },
+                Err(e) => {
+                    tracing::warn!(project = %pid, error = %e, "a deleted project's build caches stayed")
+                }
+            }
+        }
+        Ok(json!({
+            "project_id": pid,
+            "name": deleted.project["name"],
+            "repository_forgotten": deleted.repository_forgotten,
+            "removed": deleted.counts,
+            "caches_cleared": caches_cleared,
+        }))
+    }
+
     /// `project.root.set {root}` (Discovery Spec §8.4; E14-06, owner decision 2026-12-10): the
     /// project becomes the app at `root` in its repository (a monorepo candidate), and
     /// discovery runs there.
@@ -3138,6 +3222,7 @@ impl EngineOps {
                 self.project_change(call).await
             }
             "project.add" => self.project_add(call).await,
+            "project.delete" => self.project_delete(call).await,
             "discovery.run" => self.discovery_run(call).await,
             "discovery.change.dismiss" => self.discovery_change_dismiss(call).await,
             "discovery.answers.save" => self.discovery_answers_save(call).await,
@@ -5889,6 +5974,51 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(r["project"]["status"], "active");
+
+        // Deleting (owner decisions 2026-12-26): archived first, then the exact name.
+        let e = ops
+            .dispatch(
+                &s,
+                &with("project.delete", json!({ "confirm_name": "Store" })),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(code(e), "PROJECT_NOT_ARCHIVED");
+        ops.dispatch(&s, &with("project.archive", json!({})))
+            .await
+            .unwrap();
+        let e = ops
+            .dispatch(
+                &s,
+                &with("project.delete", json!({ "confirm_name": "store" })),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(code(e), "PROJECT_NAME_MISMATCH");
+        let gone = ops
+            .dispatch(
+                &s,
+                &with("project.delete", json!({ "confirm_name": "Store" })),
+            )
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("ProjectDeleteResult", &gone).is_empty(),
+            "{:?}",
+            crate::validate::validate_ipc("ProjectDeleteResult", &gone)
+        );
+        assert_eq!(gone["name"], "Store");
+        // apps/web in the same repository is still a project, so the repository's record stays.
+        assert_eq!(gone["repository_forgotten"], false);
+        assert_eq!(gone["caches_cleared"], false);
+        let e = ops.dispatch(&s, &get(&shop_id)).await.unwrap_err();
+        assert_eq!(code(e), "PROJECT_NOT_FOUND");
+        // The folder can be added again.
+        let again = ops
+            .dispatch(&s, &add(json!({ "path": repo.to_string_lossy() })))
+            .await
+            .unwrap();
+        assert_ne!(again["project"]["project_id"], json!(shop_id));
     }
 
     #[tokio::test]

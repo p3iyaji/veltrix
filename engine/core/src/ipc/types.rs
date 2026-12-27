@@ -6482,10 +6482,18 @@ pub enum KnownErrorCode {
     PipelineStepFailed,
     #[serde(rename = "PROJECT_ARCHIVED")]
     ProjectArchived,
+    #[serde(rename = "PROJECT_BUSY")]
+    ProjectBusy,
     #[serde(rename = "PROJECT_EXISTS")]
     ProjectExists,
     #[serde(rename = "PROJECT_FOLDER_NOT_FOUND")]
     ProjectFolderNotFound,
+    #[serde(rename = "PROJECT_HAS_HISTORY")]
+    ProjectHasHistory,
+    #[serde(rename = "PROJECT_NAME_MISMATCH")]
+    ProjectNameMismatch,
+    #[serde(rename = "PROJECT_NOT_ARCHIVED")]
+    ProjectNotArchived,
     #[serde(rename = "PROJECT_NOT_FOUND")]
     ProjectNotFound,
     #[serde(rename = "PROJECT_NOT_IN_REPOSITORY")]
@@ -6702,8 +6710,12 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::PipelineRunNotFound => f.write_str("PIPELINE_RUN_NOT_FOUND"),
             Self::PipelineStepFailed => f.write_str("PIPELINE_STEP_FAILED"),
             Self::ProjectArchived => f.write_str("PROJECT_ARCHIVED"),
+            Self::ProjectBusy => f.write_str("PROJECT_BUSY"),
             Self::ProjectExists => f.write_str("PROJECT_EXISTS"),
             Self::ProjectFolderNotFound => f.write_str("PROJECT_FOLDER_NOT_FOUND"),
+            Self::ProjectHasHistory => f.write_str("PROJECT_HAS_HISTORY"),
+            Self::ProjectNameMismatch => f.write_str("PROJECT_NAME_MISMATCH"),
+            Self::ProjectNotArchived => f.write_str("PROJECT_NOT_ARCHIVED"),
             Self::ProjectNotFound => f.write_str("PROJECT_NOT_FOUND"),
             Self::ProjectNotInRepository => f.write_str("PROJECT_NOT_IN_REPOSITORY"),
             Self::ProjectWorkspaceArchived => f.write_str("PROJECT_WORKSPACE_ARCHIVED"),
@@ -6862,8 +6874,12 @@ impl ::std::str::FromStr for KnownErrorCode {
             "PIPELINE_RUN_NOT_FOUND" => Ok(Self::PipelineRunNotFound),
             "PIPELINE_STEP_FAILED" => Ok(Self::PipelineStepFailed),
             "PROJECT_ARCHIVED" => Ok(Self::ProjectArchived),
+            "PROJECT_BUSY" => Ok(Self::ProjectBusy),
             "PROJECT_EXISTS" => Ok(Self::ProjectExists),
             "PROJECT_FOLDER_NOT_FOUND" => Ok(Self::ProjectFolderNotFound),
+            "PROJECT_HAS_HISTORY" => Ok(Self::ProjectHasHistory),
+            "PROJECT_NAME_MISMATCH" => Ok(Self::ProjectNameMismatch),
+            "PROJECT_NOT_ARCHIVED" => Ok(Self::ProjectNotArchived),
             "PROJECT_NOT_FOUND" => Ok(Self::ProjectNotFound),
             "PROJECT_NOT_IN_REPOSITORY" => Ok(Self::ProjectNotInRepository),
             "PROJECT_WORKSPACE_ARCHIVED" => Ok(Self::ProjectWorkspaceArchived),
@@ -9721,6 +9737,130 @@ pub struct ProjectConfigReviewResult {
     pub config_hash: ::std::string::String,
     #[doc = "No approval yet: compared with an empty configuration, so every sensitive part is listed."]
     pub first: bool,
+}
+#[doc = "project.delete: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectDeleteInput {
+    #[doc = "The project's name, typed by the user to confirm."]
+    pub confirm_name: ProjectDeleteInputConfirmName,
+}
+#[doc = "The project's name, typed by the user to confirm."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProjectDeleteInputConfirmName(::std::string::String);
+impl ::std::ops::Deref for ProjectDeleteInputConfirmName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProjectDeleteInputConfirmName> for ::std::string::String {
+    fn from(value: ProjectDeleteInputConfirmName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProjectDeleteInputConfirmName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectDeleteInputConfirmName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 100usize {
+            return Err("longer than 100 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectDeleteInputConfirmName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProjectDeleteInputConfirmName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "project.delete: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectDeleteResult {
+    #[doc = "Build caches were cleared (false when no container runtime was running)."]
+    pub caches_cleared: bool,
+    pub name: ::std::string::String,
+    pub project_id: ProjectDeleteResultProjectId,
+    #[doc = "Rows removed, by kind (runs, jobs, discovery_results, ...); kinds with none are left out."]
+    pub removed: ::std::collections::HashMap<::std::string::String, u64>,
+    #[doc = "The repository's record and trust decision were forgotten too: no other project uses it."]
+    pub repository_forgotten: bool,
+}
+#[doc = "`ProjectDeleteResultProjectId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProjectDeleteResultProjectId(::std::string::String);
+impl ::std::ops::Deref for ProjectDeleteResultProjectId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProjectDeleteResultProjectId> for ::std::string::String {
+    fn from(value: ProjectDeleteResultProjectId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProjectDeleteResultProjectId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProjectDeleteResultProjectId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProjectDeleteResultProjectId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProjectDeleteResultProjectId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 #[doc = "`ProjectEnvironmentsItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

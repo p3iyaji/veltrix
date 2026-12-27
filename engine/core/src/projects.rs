@@ -25,6 +25,9 @@ use crate::idempotency::now_millis;
 use crate::instance::rfc3339_utc_millis;
 use crate::ipc::secret::{uuid_string, uuid_v7_bytes};
 
+mod delete;
+pub use delete::{Deleted, delete};
+
 /// Why a project couldn't be added.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Problem {
@@ -43,6 +46,15 @@ pub enum Problem {
     Archived,
     /// Restoring needs the project's workspace to be active (`PROJECT_WORKSPACE_ARCHIVED`).
     WorkspaceArchived,
+    /// Only an archived project can be deleted (`PROJECT_NOT_ARCHIVED`).
+    NotArchived,
+    /// The name typed to confirm a deletion isn't the project's (`PROJECT_NAME_MISMATCH`).
+    NameMismatch,
+    /// The project has jobs still queued or running (`PROJECT_BUSY`).
+    Busy { jobs: i64 },
+    /// The project has history that must stay: releases, deployments, servers assigned to its
+    /// environments (`PROJECT_HAS_HISTORY`); the kinds found.
+    HasHistory(Vec<&'static str>),
 }
 
 impl Problem {
@@ -56,6 +68,10 @@ impl Problem {
             Self::NotFound => "PROJECT_NOT_FOUND",
             Self::Archived => "PROJECT_ARCHIVED",
             Self::WorkspaceArchived => "PROJECT_WORKSPACE_ARCHIVED",
+            Self::NotArchived => "PROJECT_NOT_ARCHIVED",
+            Self::NameMismatch => "PROJECT_NAME_MISMATCH",
+            Self::Busy { .. } => "PROJECT_BUSY",
+            Self::HasHistory(_) => "PROJECT_HAS_HISTORY",
         }
     }
 
@@ -71,6 +87,12 @@ impl Problem {
             Self::NotFound => "no project has that ID".into(),
             Self::Archived => "the project is archived".into(),
             Self::WorkspaceArchived => "the project's workspace is archived".into(),
+            Self::NotArchived => "only an archived project can be deleted".into(),
+            Self::NameMismatch => "the name typed isn't the project's name".into(),
+            Self::Busy { jobs } => format!("the project has {jobs} job(s) still queued or running"),
+            Self::HasHistory(kinds) => {
+                format!("the project has {} that must be kept", kinds.join(", "))
+            }
         }
     }
 
@@ -81,6 +103,8 @@ impl Problem {
                 project_id,
                 archived,
             } => json!({ "project_id": project_id, "archived": archived }),
+            Self::Busy { jobs } => json!({ "jobs": jobs }),
+            Self::HasHistory(kinds) => json!({ "kinds": kinds }),
             _ => json!({}),
         }
     }

@@ -60,6 +60,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "run_pins",
         sql: include_str!("../../../schemas/sqlite/engine/V4__run_pins.sql"),
     },
+    Migration {
+        version: 5,
+        name: "project_erasure",
+        sql: include_str!("../../../schemas/sqlite/engine/V5__project_erasure.sql"),
+    },
 ];
 
 /// One forward-only schema migration.
@@ -670,7 +675,8 @@ mod tests {
             }));
         }
         for t in tasks {
-            assert_eq!(t.await.unwrap().unwrap(), 1);
+            // 'retention' and (since migration 5) 'erasure'.
+            assert_eq!(t.await.unwrap().unwrap(), 2);
         }
     }
 
