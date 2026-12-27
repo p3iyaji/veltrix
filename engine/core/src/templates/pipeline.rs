@@ -18,8 +18,9 @@
 //!   MySQL, MariaDB or PostgreSQL database runs as a service container, reachable only from the
 //!   stage, with a password the engine generates for the run and gives the stage as
 //!   `DB_PASSWORD` (E18-05); the stage waits for it; SQLite uses an in-memory database.
-//! - **build** (`image_build`), **staging** (on the main branch, when known), **approval**,
-//!   **production**.
+//! - **build** (`image_build`): the last stage. Deployments (staging, approval, production)
+//!   aren't generated: they need environment files, which come with the first server (owner
+//!   decision 2026-12-26), or are added in the pipeline editor.
 
 use serde_json::{Value, json};
 
@@ -63,7 +64,7 @@ pub struct PipelineInputs {
     pub frontend: Option<Frontend>,
     pub tools: Tools,
     pub database: Option<TestDatabase>,
-    /// Staging deploys only from this branch, when known.
+    /// The main branch, when known (checked; used again once deployments are generated).
     pub main_branch: Option<String>,
 }
 
@@ -299,28 +300,6 @@ pub fn laravel_pipeline(i: &PipelineInputs) -> Result<Value, Error> {
     checks.push("tests");
 
     stages.push(json!({"id": "build", "type": "image_build", "depends_on": checks}));
-    let mut staging = json!({
-        "id": "staging",
-        "type": "deployment",
-        "depends_on": ["build"],
-        "environment": "staging",
-    });
-    if let Some(b) = &i.main_branch {
-        staging["when"] = json!({"branches": [b]});
-    }
-    stages.push(staging);
-    stages.push(json!({
-        "id": "approval",
-        "type": "manual_approval",
-        "depends_on": ["staging"],
-        "approval": {"required": 1, "self_approval": "allowed_when_solo"},
-    }));
-    stages.push(json!({
-        "id": "production",
-        "type": "deployment",
-        "depends_on": ["approval"],
-        "environment": "production",
-    }));
 
     let pipeline = json!({
         "schema_version": 1,
@@ -429,7 +408,8 @@ fn node_database(db: &TestDatabase) -> Result<(Option<Value>, Value, Option<Stri
 /// `install` (the frozen install, caching `node_modules`); `lint` when there's a lint script or
 /// a type check; `audit` (the production audit, allowed to fail); `tests` when §10.7 found any,
 /// with a throwaway database and `DATABASE_URL`; then `build`: `image_build` for servers and SSR
-/// apps, `static_build` with its output for static sites; then staging, approval, production.
+/// apps, `static_build` with its output for static sites. No deployments: they come with the
+/// environment files (owner decision 2026-12-26).
 pub fn node_pipeline(i: &NodePipelineInputs) -> Result<Value, Error> {
     check(
         (1..=999).contains(&i.node_major),
@@ -575,28 +555,6 @@ pub fn node_pipeline(i: &NodePipelineInputs) -> Result<Value, Error> {
         json!({"id": "build", "type": "image_build", "depends_on": checks})
     };
     stages.push(build_stage);
-    let mut staging = json!({
-        "id": "staging",
-        "type": "deployment",
-        "depends_on": ["build"],
-        "environment": "staging",
-    });
-    if let Some(b) = &i.main_branch {
-        staging["when"] = json!({"branches": [b]});
-    }
-    stages.push(staging);
-    stages.push(json!({
-        "id": "approval",
-        "type": "manual_approval",
-        "depends_on": ["staging"],
-        "approval": {"required": 1, "self_approval": "allowed_when_solo"},
-    }));
-    stages.push(json!({
-        "id": "production",
-        "type": "deployment",
-        "depends_on": ["approval"],
-        "environment": "production",
-    }));
 
     let pipeline = json!({
         "schema_version": 1,

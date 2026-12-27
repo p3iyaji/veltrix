@@ -60,30 +60,17 @@ fn passes_the_rules(pipeline: &Value) {
     passes_the_rules_in("laravel", pipeline);
 }
 
-/// An example project's other files with `pipeline`, through every rule. An example without a
-/// staging environment gets one made from its production environment.
+/// An example project's other files with `pipeline`, through every rule, as a newly analysed
+/// project has them: `project.json` and `dependencies.json`, and no environment files (they
+/// come with the first server), so a generated pipeline can't name an environment.
 fn passes_the_rules_in(example: &str, pipeline: &Value) {
     let root = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../schemas/veltrix/v1/examples"
     );
     let mut files = BTreeMap::new();
-    for name in [
-        "project.json",
-        "dependencies.json",
-        "environments/staging.json",
-        "environments/production.json",
-    ] {
-        let bytes = std::fs::read(format!("{root}/{example}/{name}")).unwrap_or_else(|_| {
-            let mut env: Value = serde_json::from_slice(
-                &std::fs::read(format!("{root}/{example}/environments/production.json")).unwrap(),
-            )
-            .unwrap();
-            env["name"] = json!("staging");
-            env["kind"] = json!("staging");
-            env["domains"] = json!([{ "host": "staging.example.org", "primary": true }]);
-            serde_json::to_vec(&env).unwrap()
-        });
+    for name in ["project.json", "dependencies.json"] {
+        let bytes = std::fs::read(format!("{root}/{example}/{name}")).unwrap();
         files.insert(format!(".veltrix/{name}"), bytes);
     }
     files.insert(
@@ -113,10 +100,7 @@ fn a_modern_app_gets_every_default_stage() {
             "audit",
             "audit-frontend",
             "tests",
-            "build",
-            "staging",
-            "approval",
-            "production"
+            "build"
         ]
     );
     assert_eq!(
@@ -221,26 +205,13 @@ fn a_modern_app_gets_every_default_stage() {
         stage(&p, "build")["depends_on"],
         json!(["static-analysis", "audit", "audit-frontend", "tests"])
     );
-    assert_eq!(stage(&p, "staging")["when"], json!({"branches": ["main"]}));
-    assert_eq!(stage(&p, "production")["depends_on"], json!(["approval"]));
     passes_the_rules(&p);
 }
 
 #[test]
 fn an_api_on_sqlite_has_no_frontend_or_analysis_stages() {
     let p = laravel_pipeline(&minimal()).unwrap();
-    assert_eq!(
-        ids(&p),
-        [
-            "install",
-            "audit",
-            "tests",
-            "build",
-            "staging",
-            "approval",
-            "production"
-        ]
-    );
+    assert_eq!(ids(&p), ["install", "audit", "tests", "build"]);
     let tests = stage(&p, "tests");
     assert!(tests.get("services").is_none());
     assert_eq!(
@@ -253,7 +224,6 @@ fn an_api_on_sqlite_has_no_frontend_or_analysis_stages() {
         "nothing to wait for"
     );
     assert_eq!(tests["depends_on"], json!(["install"]));
-    assert!(stage(&p, "staging").get("when").is_none());
     assert_eq!(p["defaults"]["image"], "catalogue:php-8.3-cli");
     passes_the_rules(&p);
 
@@ -469,19 +439,7 @@ fn node() -> NodePipelineInputs {
 #[test]
 fn a_node_app_gets_its_package_managers_commands() {
     let p = node_pipeline(&node()).unwrap();
-    assert_eq!(
-        ids(&p),
-        [
-            "install",
-            "lint",
-            "audit",
-            "tests",
-            "build",
-            "staging",
-            "approval",
-            "production"
-        ]
-    );
+    assert_eq!(ids(&p), ["install", "lint", "audit", "tests", "build"]);
     assert_eq!(p["name"], "Node.js CI/CD");
     assert_eq!(p["defaults"]["image"], "catalogue:node-24");
     assert_eq!(
@@ -535,18 +493,7 @@ fn a_static_site_builds_its_output() {
         ..node()
     };
     let p = node_pipeline(&i).unwrap();
-    assert_eq!(
-        ids(&p),
-        [
-            "install",
-            "audit",
-            "tests",
-            "build",
-            "staging",
-            "approval",
-            "production"
-        ]
-    );
+    assert_eq!(ids(&p), ["install", "audit", "tests", "build"]);
     assert_eq!(stage(&p, "install")["commands"], json!(["npm ci"]));
     assert_eq!(
         stage(&p, "tests")["commands"],
@@ -609,17 +556,7 @@ fn each_node_database_and_runner() {
         ..node()
     })
     .unwrap();
-    assert_eq!(
-        ids(&p),
-        [
-            "install",
-            "audit",
-            "build",
-            "staging",
-            "approval",
-            "production"
-        ]
-    );
+    assert_eq!(ids(&p), ["install", "audit", "build"]);
 }
 
 #[test]
