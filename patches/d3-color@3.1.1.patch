@@ -1,0 +1,54 @@
+diff --git a/dist/d3-color.js b/dist/d3-color.js
+index 016b9617622fb679c9f76405482677e3d9b7ee4e..7ed3afa8859eec6fe50d621b0e64cb764a34c79b 100644
+--- a/dist/d3-color.js
++++ b/dist/d3-color.js
+@@ -5,14 +5,21 @@ typeof define === 'function' && define.amd ? define(['exports'], factory) :
+ (global = typeof globalThis !== 'undefined' ? globalThis : global || self, factory(global.d3 = global.d3 || {}));
+ })(this, (function (exports) { 'use strict';
+ 
++// VELTRIX patch: set these with Object.defineProperty, so loading works when Object.prototype
++// is frozen (Tauri's freezePrototype makes its `constructor` and `toString` read-only, and
++// assigning a read-only inherited property throws). Same properties as plain assignment.
++function own(object, key, value) {
++  Object.defineProperty(object, key, {value: value, writable: true, enumerable: true, configurable: true});
++}
++
+ function define(constructor, factory, prototype) {
+   constructor.prototype = factory.prototype = prototype;
+-  prototype.constructor = constructor;
++  own(prototype, "constructor", constructor);
+ }
+ 
+ function extend(parent, definition) {
+   var prototype = Object.create(parent.prototype);
+-  for (var key in definition) prototype[key] = definition[key];
++  for (var key in definition) own(prototype, key, definition[key]);
+   return prototype;
+ }
+ 
+diff --git a/dist/d3-color.mjs b/dist/d3-color.mjs
+index d522a086e2ac2c23eb097b166f43f37f4db99eee..6add8d991c89f2e2609334b1584aad1cd930f602 100644
+--- a/dist/d3-color.mjs
++++ b/dist/d3-color.mjs
+@@ -1,12 +1,19 @@
+ // https://d3js.org/d3-color/ v3.1.1 Copyright 2010-2026 Mike Bostock
++// VELTRIX patch: set these with Object.defineProperty, so loading works when Object.prototype
++// is frozen (Tauri's freezePrototype makes its `constructor` and `toString` read-only, and
++// assigning a read-only inherited property throws). Same properties as plain assignment.
++function own(object, key, value) {
++  Object.defineProperty(object, key, {value: value, writable: true, enumerable: true, configurable: true});
++}
++
+ function define(constructor, factory, prototype) {
+   constructor.prototype = factory.prototype = prototype;
+-  prototype.constructor = constructor;
++  own(prototype, "constructor", constructor);
+ }
+ 
+ function extend(parent, definition) {
+   var prototype = Object.create(parent.prototype);
+-  for (var key in definition) prototype[key] = definition[key];
++  for (var key in definition) own(prototype, key, definition[key]);
+   return prototype;
+ }
+ 

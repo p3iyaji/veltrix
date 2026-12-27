@@ -24,3 +24,9 @@ overrides:
 # bad surrogate pairs. The plugin still asks for ^7; it works with 8 (the desktop's i18n lint
 # passes, and still fails on raw text). Remove when the plugin allows 8.1.1+ itself.
   "parse5@>=7.0.0 <8.1.1": "8.1.1"           # GHSA-wp8c-jm64-5g84
+# d3-color (via Vue Flow's d3-zoom) assigns `constructor` and `toString` onto objects while it
+# loads, which throws under Tauri's freezePrototype, so the pipeline graph never loaded in the
+# desktop window. The patch sets them with Object.defineProperty instead (owner decision
+# 2026-12-27). Redo it if d3-color is upgraded; the desktop's frozen-prototype test catches it.
+patchedDependencies:
+  d3-color@3.1.1: patches/d3-color@3.1.1.patch

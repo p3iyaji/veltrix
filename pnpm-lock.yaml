@@ -187,6 +187,9 @@ overrides:
   cross-spawn@>=7.0.0 <7.1.1: 7.1.2
   parse5@>=7.0.0 <8.1.1: 8.1.1
 
+patchedDependencies:
+  d3-color@3.1.1: 69012833bc22a42fd582f0d884112faf3b522115def371d5ec3d70c6096cb3e9
+
 importers:
 
   .:
@@ -3191,7 +3194,7 @@ snapshots:
 
   csstype@3.2.4: {}
 
-  d3-color@3.1.1: {}
+  d3-color@3.1.1(patch_hash=69012833bc22a42fd582f0d884112faf3b522115def371d5ec3d70c6096cb3e9): {}
 
   d3-dispatch@3.0.2: {}
 
@@ -3204,7 +3207,7 @@ snapshots:
 
   d3-interpolate@3.0.2:
     dependencies:
-      d3-color: 3.1.1
+      d3-color: 3.1.1(patch_hash=69012833bc22a42fd582f0d884112faf3b522115def371d5ec3d70c6096cb3e9)
 
   d3-selection@3.0.1: {}
 
@@ -3212,7 +3215,7 @@ snapshots:
 
   d3-transition@3.0.2(d3-selection@3.0.1):
     dependencies:
-      d3-color: 3.1.1
+      d3-color: 3.1.1(patch_hash=69012833bc22a42fd582f0d884112faf3b522115def371d5ec3d70c6096cb3e9)
       d3-dispatch: 3.0.2
       d3-ease: 3.0.2
       d3-interpolate: 3.0.2
