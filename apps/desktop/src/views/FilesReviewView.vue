@@ -52,6 +52,20 @@ watch(
   { immediate: true },
 );
 
+/** Analyse the project again (with the installed catalogue), then answer what it asks. */
+const reanalysing = ref(false);
+async function reanalyse() {
+  reanalysing.value = true;
+  try {
+    await engine.call("discovery.run", {}, { project_id: id.value });
+    await router.push({ name: "discovery-review", params: { projectId: id.value } });
+  } catch (e) {
+    toastError(e, t("discovery.analyseFailed"));
+  } finally {
+    reanalysing.value = false;
+  }
+}
+
 const files = computed(() => preview.value?.files ?? []);
 const writes = computed(() => files.value.filter((f) => f.status === "new" || f.status === "changed"));
 const waiting = computed(() => files.value.filter((f) => f.status === "waiting"));
@@ -244,6 +258,19 @@ async function commit() {
             {{ f }}
           </li>
         </ul>
+        <p class="mt-2 text-fg-secondary">
+          {{ t("files.reanalyseHint") }}
+        </p>
+        <div class="mt-2">
+          <Button
+            variant="outline"
+            data-action="reanalyse"
+            :disabled="reanalysing"
+            @click="reanalyse"
+          >
+            {{ t("files.reanalyse") }}
+          </Button>
+        </div>
       </div>
 
       <section

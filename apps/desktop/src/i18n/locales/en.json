@@ -1001,6 +1001,8 @@
   "files": {
     "title": "The files VELTRIX will write",
     "findings": "These need fixing before the files can be written:",
+    "reanalyseHint": "Analysing again uses the installed catalogue and keeps your other answers; then answer what it asks.",
+    "reanalyse": "Analyse again",
     "writes": "Will be written",
     "nothingToWrite": "Nothing to write: the files are already up to date.",
     "applyChange": "Apply this change to {path}",
