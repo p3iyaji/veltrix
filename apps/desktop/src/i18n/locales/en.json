@@ -1159,6 +1159,8 @@
       "manual_approval": "Approval"
     },
     "edit": {
+      "edit": "Edit stage…",
+      "hint": "Double-click a stage, or select it and press Enter, to edit it.",
       "label": "Edit the pipeline",
       "add": "Add stage",
       "delete": "Delete stage",
