@@ -54,6 +54,8 @@ pub const RECIPE_VERSION: u32 = 1;
 pub const PHP_REPOSITORY: &str = "veltrix.local/derived/php";
 /// Where derived Node.js images are tagged.
 pub const NODE_REPOSITORY: &str = "veltrix.local/derived/node";
+/// Where derived PHP + Node.js images are tagged.
+pub const PHP_NODE_REPOSITORY: &str = "veltrix.local/derived/php-node";
 /// Every derived image's repository starts with this.
 const REPOSITORIES: &str = "veltrix.local/derived/";
 /// The toolchain native Node.js modules compile with (as the production Dockerfile's).
@@ -252,6 +254,82 @@ impl NodeRecipe {
     }
 }
 
+/// Node.js copied from the catalogue's Node.js image into another (Debian-based) image: the
+/// binary, its bundled packages (npm, and Corepack where that Node.js still ships it) and their
+/// commands. Shared with the Laravel Dockerfile's `assets` stage.
+pub fn node_copy(node_reference: &str) -> String {
+    format!(
+        "COPY --from={node_reference} /usr/local/bin/node /usr/local/bin/node\n\
+         COPY --from={node_reference} /usr/local/lib/node_modules /usr/local/lib/node_modules\n\
+         RUN cd /usr/local/bin \\\n \
+         && ln -s ../lib/node_modules/npm/bin/npm-cli.js npm \\\n \
+         && ln -s ../lib/node_modules/npm/bin/npx-cli.js npx \\\n \
+         && if [ -e ../lib/node_modules/corepack/dist/corepack.js ]; then ln -s ../lib/node_modules/corepack/dist/corepack.js corepack; fi \\\n \
+         && node --version && npm --version\n"
+    )
+}
+
+/// The inputs of a derived PHP + Node.js job image (owner decision 2026-12-27): the PHP job
+/// image with Node.js added, for a Laravel app's frontend build, whose Vite plugins may run
+/// `php artisan` (Wayfinder does).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhpNodeRecipe {
+    pub php: PhpRecipe,
+    /// `26`: the catalogue's Node.js major version, for the tag.
+    pub node_version: String,
+    /// `catalogue:node-<major>`.
+    pub node: Image,
+}
+
+impl PhpNodeRecipe {
+    pub fn validate(&self) -> Result<(), RpcError> {
+        self.php.validate()?;
+        NodeRecipe {
+            node_version: self.node_version.clone(),
+            base: self.node.clone(),
+        }
+        .validate()
+    }
+
+    /// SHA-256 over the recipe's inputs for `platform`, as lowercase hex.
+    pub fn hash(&self, platform: &str) -> String {
+        let inputs = json!({
+            "recipe": RECIPE_VERSION,
+            "kind": "php-node",
+            "php": self.php.hash(platform),
+            "node": self.node.reference,
+        });
+        let digest = Sha256::digest(inputs.to_string().as_bytes());
+        digest.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// `veltrix.local/derived/php-node:<php>-<node major>-<first 16 hex of the hash>`.
+    pub fn tag(&self, platform: &str) -> String {
+        format!(
+            "{PHP_NODE_REPOSITORY}:{}-{}-{}",
+            self.php.php_version,
+            self.node_version,
+            &self.hash(platform)[..16]
+        )
+    }
+
+    pub fn dockerfile(&self, platform: &str) -> String {
+        let php = self.php.dockerfile(platform);
+        // The PHP recipe without its label line, then Node.js, then this recipe's label.
+        let body: String = php
+            .lines()
+            .filter(|l| !l.starts_with("LABEL "))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        format!(
+            "{body}# {node_id}\n{copy}LABEL {LABEL_DERIVED}=\"{hash}\"\n",
+            node_id = self.node.id,
+            copy = node_copy(&self.node.reference),
+            hash = self.hash(platform),
+        )
+    }
+}
+
 /// A derived image's recipe, PHP or Node.js.
 pub trait Recipe {
     fn validate(&self) -> Result<(), RpcError>;
@@ -280,6 +358,24 @@ impl Recipe for PhpRecipe {
             "PHP extensions: {}",
             self.installed().into_iter().collect::<Vec<_>>().join(", ")
         )
+    }
+}
+
+impl Recipe for PhpNodeRecipe {
+    fn validate(&self) -> Result<(), RpcError> {
+        PhpNodeRecipe::validate(self)
+    }
+    fn hash(&self, platform: &str) -> String {
+        PhpNodeRecipe::hash(self, platform)
+    }
+    fn tag(&self, platform: &str) -> String {
+        PhpNodeRecipe::tag(self, platform)
+    }
+    fn dockerfile(&self, platform: &str) -> String {
+        PhpNodeRecipe::dockerfile(self, platform)
+    }
+    fn describe(&self) -> String {
+        format!("{} and Node.js {}", self.php.describe(), self.node_version)
     }
 }
 
