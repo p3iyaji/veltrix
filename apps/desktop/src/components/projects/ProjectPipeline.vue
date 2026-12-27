@@ -16,7 +16,7 @@
 import type { PipelineGetResult, PipelineValidateResult, SecretListResult } from "@veltrix/ipc-types";
 import { EngineError } from "@veltrix/ipc-client";
 import { toast } from "vue-sonner";
-import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,6 +26,7 @@ import { useAnnouncer } from "@/lib/announcer";
 import { toastError } from "@/lib/errors";
 import { useRunPipeline } from "@/composables/useRunPipeline";
 import { useRouter } from "vue-router";
+import { lazyGraphView } from "@/components/pipeline/lazyGraph";
 import { handleKey } from "@/components/pipeline/keyboard";
 import { autoLayout } from "@/components/pipeline/layout";
 import { draftFor, LIST_FIRST, segments, STAGE_TYPES, type Fix, type Message, type Positions } from "@/components/pipeline/model";
@@ -35,7 +36,7 @@ import StageInspector from "@/components/pipeline/StageInspector.vue";
 import ValidationPanel from "@/components/pipeline/ValidationPanel.vue";
 
 // The graph library loads only when the graph is shown.
-const GraphView = defineAsyncComponent(() => import("@/components/pipeline/GraphView.vue"));
+const GraphView = lazyGraphView();
 
 const props = defineProps<{ projectId: string }>();
 const { t } = useI18n();

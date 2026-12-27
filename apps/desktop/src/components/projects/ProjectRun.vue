@@ -9,7 +9,7 @@
 // a finished one can be re-run, all of it or only what failed (E22-05).
 import type { PipelineGateListResult, PipelineRunGetResult } from "@veltrix/ipc-types";
 import { EngineError } from "@veltrix/ipc-client";
-import { computed, defineAsyncComponent, onScopeDispose, ref, watch } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink, useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import LogViewer from "@/components/veltrix/LogViewer.vue";
 import TestResults from "@/components/projects/TestResults.vue";
 import StatusBadge from "@/components/veltrix/StatusBadge.vue";
 import type { CheckStatus } from "@/components/veltrix/status";
+import { lazyGraphView } from "@/components/pipeline/lazyGraph";
 import { autoLayout } from "@/components/pipeline/layout";
 import { usePipelineModel } from "@/components/pipeline/model";
 import { useTopic } from "@/composables/useTopic";
@@ -28,7 +29,7 @@ import { toastError } from "@/lib/errors";
 import { STATE_LABELS } from "@/lib/jobs";
 import { fullTime, timeAgo } from "@/lib/time";
 
-const GraphView = defineAsyncComponent(() => import("@/components/pipeline/GraphView.vue"));
+const GraphView = lazyGraphView();
 
 const props = defineProps<{ projectId: string; number: number }>();
 const { t } = useI18n();
@@ -114,6 +115,14 @@ const TRIGGERS: Record<string, string> = {
 };
 const states = computed(() =>
   Object.fromEntries((detail.value?.stages ?? []).map((s) => [s.id, { label: label(s.state), status: look(s.state) }])),
+);
+/** The stages running now, by name, while the run is going. */
+const runningNow = computed(() =>
+  active.value
+    ? (detail.value?.stages ?? [])
+        .filter((s) => ["preparing", "running", "waiting_approval"].includes(s.state))
+        .map((s) => s.name || s.id)
+    : [],
 );
 /** The graph shows each stage's state; its type isn't shown here. */
 const typeLabel = (type: string) => type;
@@ -338,6 +347,14 @@ async function decide(g: Gate, approve: boolean) {
           </template>
         </dl>
         <p
+          v-if="runningNow.length"
+          class="text-sm"
+          aria-live="polite"
+          data-running-now
+        >
+          {{ t("run.runningNow", { stages: runningNow.join(", ") }) }}
+        </p>
+        <p
           v-if="detail.run.message && detail.run.state === 'failed'"
           class="text-sm text-danger"
           data-run-message
@@ -448,9 +465,12 @@ async function decide(g: Gate, approve: boolean) {
         >
           {{ t("run.noPipeline") }}
         </p>
+        <!-- A fixed height: the graph fills its box, and a box with only a minimum height has
+             none to fill. -->
         <div
           v-else-if="view === 'graph'"
-          class="min-h-80 rounded-lg border border-border p-2"
+          class="h-96 rounded-lg border border-border p-2"
+          data-section="run-graph"
         >
           <GraphView
             :model="model"
