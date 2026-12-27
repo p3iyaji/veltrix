@@ -546,6 +546,14 @@ function tidy() {
         </Button>
         <Button
           variant="outline"
+          :disabled="!model.selected.value"
+          data-action="edit-stage"
+          @click="model.selected.value && inspect(model.selected.value)"
+        >
+          {{ t("pipeline.edit.edit") }}
+        </Button>
+        <Button
+          variant="outline"
           data-action="add-stage"
           @click="startAdd"
         >
@@ -693,6 +701,13 @@ function tidy() {
         @apply="applyFix"
       />
 
+      <p
+        v-if="result.state === 'present' && model.stages.value.length"
+        class="text-sm text-fg-secondary"
+        data-hint="edit-stage"
+      >
+        {{ t("pipeline.edit.hint") }}
+      </p>
       <div
         v-if="result.state === 'present'"
         class="flex min-h-96 gap-4"

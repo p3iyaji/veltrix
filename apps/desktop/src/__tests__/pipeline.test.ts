@@ -137,6 +137,23 @@ describe("the Pipeline tab", () => {
     expect($$("[data-node]")).toHaveLength(4);
   });
 
+  it("says how to edit a stage, and opens it from Edit stage once one is selected", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    expect(text("[data-hint=edit-stage]")).toBe("Double-click a stage, or select it and press Enter, to edit it.");
+    const edit = $<HTMLButtonElement>("[data-action=edit-stage]")!;
+    expect(edit.textContent!.trim()).toBe("Edit stage…");
+    expect(edit.disabled).toBe(true);
+    await press("ArrowRight");
+    await press("ArrowRight");
+    await press("ArrowDown");
+    expect($("[data-node=tests]")!.dataset.selected).toBe("true");
+    expect(edit.disabled).toBe(false);
+    await click("[data-action=edit-stage]");
+    expect(text("[data-section=inspector] h2")).toBe("Unit tests");
+    expect($("#stage-field-allow_failure")).not.toBeNull();
+  });
+
   it("moves between stages with the keyboard in both views, and shows a stage's details", async () => {
     const id = project("/work/shop");
     await open(`/projects/${id}/pipeline`);
