@@ -595,6 +595,15 @@ export function usePipelineModel() {
 export type PipelineModel = ReturnType<typeof usePipelineModel>;
 
 /** Each project's draft, kept while the app runs (owner decision 2026-12-18). */
+/**
+ * Whether the graph may draw `c`. Vue Flow asks this of a connection being dragged, and also of
+ * every edge it's given, which already exists and would count as a duplicate: those carry an
+ * `id`, a dragged connection doesn't.
+ */
+export function mayConnect(model: PipelineModel, c: { source: string; target: string; id?: string }): boolean {
+  return Boolean(c.id) || !model.cannotConnect(c.source, c.target);
+}
+
 const drafts = new Map<string, PipelineModel>();
 
 export function draftFor(projectId: string): PipelineModel {

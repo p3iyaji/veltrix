@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleKey } from "@/components/pipeline/keyboard";
 import { autoLayout, NODE_WIDTH } from "@/components/pipeline/layout";
-import { applyTo, layersOf, segments, stagesOf, usePipelineModel } from "@/components/pipeline/model";
+import { applyTo, layersOf, mayConnect, segments, stagesOf, usePipelineModel } from "@/components/pipeline/model";
 
 const PIPELINE = {
   stages: [
@@ -287,5 +287,21 @@ describe("editing", () => {
     expect(a.sameBase(structuredClone(PIPELINE))).toBe(true);
     expect(a.sameBase({ ...PIPELINE, name: "x" })).toBe(false);
     forgetDrafts();
+  });
+});
+
+describe("what the graph may draw", () => {
+  it("draws every existing edge, and checks only connections being dragged", () => {
+    const m = model();
+    // Each existing edge, as Vue Flow passes it back: with its id. Without the id they'd all be
+    // refused as duplicates and the graph would draw no connections at all.
+    expect(m.edges.value.length).toBeGreaterThan(0);
+    for (const e of m.edges.value) {
+      expect(mayConnect(m, e)).toBe(true);
+      expect(mayConnect(m, { source: e.source, target: e.target })).toBe(false);
+    }
+    // A dragged connection that would loop back is refused.
+    const [first] = m.edges.value;
+    expect(mayConnect(m, { source: first!.target, target: first!.source })).toBe(false);
   });
 });

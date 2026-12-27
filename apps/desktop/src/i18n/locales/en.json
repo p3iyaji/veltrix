@@ -1111,6 +1111,7 @@
     }
   },
   "pipeline": {
+    "graphUnavailable": "The graph couldn't be loaded. Use List to see the stages, or reload the window.",
     "loading": "Reading the pipeline…",
     "missing": "This project has no pipeline yet.",
     "valid": "The pipeline is valid.",
@@ -1657,6 +1658,7 @@
     "reviewConfig": "Review the configuration",
     "stages": "Stages",
     "noPipeline": "The pipeline this run used can't be read any more.",
+    "runningNow": "Running: {stages}",
     "stage": {
       "pending": "Waiting to start",
       "notRun": "Not run",
