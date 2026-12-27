@@ -214,11 +214,16 @@ fn retarget_id(id: &str, changes: &[Change]) -> String {
             }
             "node" => {
                 let base = format!("catalogue:node-{}", c.from);
+                let php_node = format!("-node-{}", c.from);
                 match out.strip_prefix(&base) {
                     Some(rest) if rest.is_empty() || rest.starts_with('-') => {
                         Some(format!("catalogue:node-{}{rest}", c.to))
                     }
-                    _ => None,
+                    // PHP + Node.js: catalogue:php-<v>-node-<major>.
+                    _ => out
+                        .strip_suffix(&php_node)
+                        .filter(|head| head.starts_with("catalogue:php-"))
+                        .map(|head| format!("{head}-node-{}", c.to)),
                 }
             }
             engine => (out == format!("catalogue:{engine}-{}", c.from))
@@ -459,13 +464,13 @@ fn fallback_static(installs: &[&Stage], root: &Path) -> Option<(Stage, &'static 
     };
     if let Some(s) = installs
         .iter()
-        .find(|s| s.image.starts_with("catalogue:php-"))
+        .find(|s| s.image.starts_with("catalogue:php-") && php_node(&s.image).is_none())
     {
         return Some((like(s, "php-lint"), PHP_LINT));
     }
     installs
         .iter()
-        .find(|s| s.image.starts_with("catalogue:node-"))
+        .find(|s| has_node(&s.image))
         .filter(|_| root.join("tsconfig.json").exists())
         .map(|s| (like(s, "tsc"), TSC))
 }
@@ -512,6 +517,21 @@ impl Lines {
     }
 }
 
+/// `catalogue:php-<version>-node-<major>` → (`<version>`, `<major>`): the derived PHP + Node.js
+/// job image a Laravel app's frontend builds in (owner decision 2026-12-27).
+pub(crate) fn php_node(image: &str) -> Option<(&str, &str)> {
+    let (version, major) = image.strip_prefix("catalogue:php-")?.split_once("-node-")?;
+    let version_ok =
+        !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    let major_ok = !major.is_empty() && major.bytes().all(|b| b.is_ascii_digit());
+    (version_ok && major_ok).then_some((version, major))
+}
+
+/// Whether a job image has Node.js: the catalogue's Node.js images and PHP + Node.js.
+fn has_node(image: &str) -> bool {
+    image.starts_with("catalogue:node-") || php_node(image).is_some()
+}
+
 /// The image a stage runs in: the derived job image for the catalogue's PHP CLI images, else
 /// the catalogue image (pulled and verified) or a pinned reference.
 async fn stage_image(
@@ -538,6 +558,38 @@ pub(crate) async fn job_image(
     extensions: &[String],
     image: &str,
 ) -> Result<String, RpcError> {
+    let need = |id: &str| {
+        Image::from_catalogue(images, id)
+            .ok_or_else(|| invalid(format!("the catalogue has no {id}")))
+    };
+    // PHP + Node.js (a Laravel app's frontend build): derived from the PHP CLI image and the
+    // Node.js image, neither of which is a catalogue entry under this name.
+    if let Some((version, major)) = php_node(image) {
+        let recipe = derived::PhpNodeRecipe {
+            php: derived::PhpRecipe {
+                php_version: version.to_owned(),
+                base: need(&format!("catalogue:php-{version}-cli"))?,
+                installer: need("catalogue:php-extension-installer-2")?,
+                composer: need("catalogue:composer-2")?,
+                extensions: extensions.to_vec(),
+            },
+            node_version: major.to_owned(),
+            node: need(&format!("catalogue:node-{major}"))?,
+        };
+        let ensured = derived::ensure(
+            env.docker,
+            env.tool,
+            env.endpoint,
+            env.derived,
+            &recipe,
+            env.platform,
+            env.labels,
+            env.token,
+            env.out,
+        )
+        .await?;
+        return Ok(ensured.tag);
+    }
     if let Some(rest) = image.strip_prefix("catalogue:php-")
         && let Some(version) = rest.strip_suffix("-cli")
     {

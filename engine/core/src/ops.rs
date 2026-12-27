@@ -70,6 +70,56 @@ fn invalid_params(message: &str) -> RpcError {
     RpcError::protocol(code::INVALID_PARAMS, "PROTOCOL_INVALID_PARAMS", message)
 }
 
+/// Whether `.veltrix/templates.lock` records a template at another version than this engine's,
+/// so regenerating would change the Dockerfile (Laravel 1.1.0 builds the frontend with PHP).
+fn template_outdated(veltrix: &std::path::Path) -> bool {
+    let Ok(bytes) = std::fs::read(veltrix.join("templates.lock")) else {
+        return false;
+    };
+    let Ok(lock) = serde_json::from_slice::<Value>(&bytes) else {
+        return false;
+    };
+    let current = |id: &str| match id {
+        crate::templates::laravel::TEMPLATE => Some(crate::templates::laravel::VERSION),
+        crate::templates::node::TEMPLATE => Some(crate::templates::node::VERSION),
+        _ => None,
+    };
+    lock["templates"].as_array().into_iter().flatten().any(|t| {
+        match (t["id"].as_str().and_then(current), t["version"].as_str()) {
+            // Only if its files are as VELTRIX wrote them: hand-edited ones are left alone, so
+            // offering the files step again would change nothing.
+            (Some(now), Some(was)) => now != was && unedited(veltrix, &t["files"]),
+            _ => false,
+        }
+    })
+}
+
+/// Whether each `{path, sha256}` in a templates.lock entry still has that hash on disk.
+fn unedited(veltrix: &std::path::Path, files: &Value) -> bool {
+    use sha2::{Digest, Sha256};
+    let Some(root) = veltrix.parent() else {
+        return false;
+    };
+    files.as_array().into_iter().flatten().all(|f| {
+        let (Some(path), Some(want)) = (f["path"].as_str(), f["sha256"].as_str()) else {
+            return false;
+        };
+        if path
+            .split('/')
+            .any(|c| c.is_empty() || c == "." || c == "..")
+        {
+            return false;
+        }
+        std::fs::read(root.join(path)).is_ok_and(|b| {
+            let hex: String = Sha256::digest(&b)
+                .iter()
+                .map(|x| format!("{x:02x}"))
+                .collect();
+            want == format!("sha256:{hex}")
+        })
+    })
+}
+
 /// Whether `.veltrix/pipeline.json` has a deployment stage whose environment has no file in
 /// `.veltrix/environments/` (rule P012).
 fn deploys_to_missing_environment(veltrix: &std::path::Path) -> bool {
@@ -1577,13 +1627,15 @@ impl EngineOps {
             .map_err(db_error)?
             .map(|(_, n, confirmed)| (n, confirmed));
         let veltrix = path.join(".veltrix");
-        // The files step is offered again when a file is missing, or when the pipeline deploys
-        // to an environment that has no file: what pipelines generated before 2026-12-26 do.
+        // The files step is offered again when a file is missing, when the pipeline deploys to
+        // an environment that has no file (pipelines generated before 2026-12-26), or when a
+        // generated Dockerfile comes from an older version of its template.
         let files_missing = veltrix.is_dir()
             && (["dependencies.json", "pipeline.json"]
                 .iter()
                 .any(|f| !veltrix.join(f).exists())
-                || deploys_to_missing_environment(&veltrix));
+                || deploys_to_missing_environment(&veltrix)
+                || template_outdated(&veltrix));
         let next = crate::projects::next_action(undecided, &project, questions, files_missing)
             .map(|(id, available)| json!({ "id": id, "available": available }));
         Ok(json!({
@@ -3533,6 +3585,52 @@ mod tests {
         // Not JSON: left to the configuration checks.
         std::fs::write(veltrix.join("pipeline.json"), b"{").unwrap();
         assert!(!deploys_to_missing_environment(&veltrix));
+    }
+
+    #[test]
+    fn a_dockerfile_from_an_older_template_offers_the_files_step_again() {
+        let t = crate::test_support::TempDir::new("ops-old-template");
+        let veltrix = t.path().join(".veltrix");
+        std::fs::create_dir_all(&veltrix).unwrap();
+        assert!(!template_outdated(&veltrix), "no lock");
+        std::fs::write(t.path().join("Dockerfile"), b"FROM scratch\n").unwrap();
+        let lock = |id: &str, version: &str| {
+            let hash: String = {
+                use sha2::{Digest, Sha256};
+                Sha256::digest(b"FROM scratch\n")
+                    .iter()
+                    .map(|x| format!("{x:02x}"))
+                    .collect()
+            };
+            std::fs::write(
+                veltrix.join("templates.lock"),
+                serde_json::to_vec(&json!({
+                    "schema_version": 1,
+                    "templates": [{ "id": id, "version": version,
+                        "files": [{ "path": "Dockerfile", "sha256": format!("sha256:{hash}") }] }],
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        };
+        lock(crate::templates::laravel::TEMPLATE, "1.0.2");
+        assert!(template_outdated(&veltrix));
+        // Edited by hand: the files step would leave it, so it isn't offered for it.
+        std::fs::write(t.path().join("Dockerfile"), b"FROM scratch\nRUN true\n").unwrap();
+        assert!(!template_outdated(&veltrix));
+        std::fs::write(t.path().join("Dockerfile"), b"FROM scratch\n").unwrap();
+        lock(
+            crate::templates::laravel::TEMPLATE,
+            crate::templates::laravel::VERSION,
+        );
+        assert!(!template_outdated(&veltrix));
+        lock(
+            crate::templates::node::TEMPLATE,
+            crate::templates::node::VERSION,
+        );
+        assert!(!template_outdated(&veltrix));
+        lock("someone/else", "0.1");
+        assert!(!template_outdated(&veltrix), "not one of ours");
     }
 
     fn session() -> Session {

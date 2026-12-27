@@ -101,6 +101,8 @@ fn catalogue_images_move_to_the_targets() {
         // Not these.
         ("catalogue:php-8.44-cli", "catalogue:php-8.44-cli"),
         ("catalogue:node-240", "catalogue:node-240"),
+        // PHP + Node.js job images move with either version.
+        ("catalogue:php-8.4-node-24", "catalogue:php-8.3-node-22"),
         ("catalogue:mariadb-8.4", "catalogue:mariadb-8.4"),
         ("catalogue:composer-2", "catalogue:composer-2"),
         (

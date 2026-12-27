@@ -331,3 +331,200 @@ async fn a_real_derived_image_is_built_once_and_rebuilt_on_change() {
     remove(a.tag).await;
     remove(b.tag).await;
 }
+
+#[test]
+fn php_node_images_add_node_to_the_php_recipe() {
+    let node = image(
+        "catalogue:node-24",
+        "docker.io/library/node:24-bookworm-slim",
+        D1,
+    );
+    let r = PhpNodeRecipe {
+        php: recipe(&["intl"]),
+        node_version: "24".into(),
+        node: node.clone(),
+    };
+    r.validate().unwrap();
+    let file = r.dockerfile("linux/amd64");
+    // The PHP recipe, then Node.js copied in, then one label: this recipe's.
+    assert!(
+        file.contains("RUN install-php-extensions intl zip\n"),
+        "{file}"
+    );
+    assert!(
+        file.contains(&format!(
+            "COPY --from={} /usr/local/bin/node /usr/local/bin/node\n",
+            node.reference
+        )),
+        "{file}"
+    );
+    assert!(
+        file.contains("ln -s ../lib/node_modules/npm/bin/npm-cli.js npm"),
+        "{file}"
+    );
+    assert!(
+        file.contains("&& node --version && npm --version\n"),
+        "{file}"
+    );
+    assert_eq!(file.matches("LABEL ").count(), 1, "{file}");
+    assert!(
+        file.ends_with(&format!(
+            "LABEL dev.veltrix.derived=\"{}\"\n",
+            r.hash("linux/amd64")
+        )),
+        "{file}"
+    );
+    let tag = r.tag("linux/amd64");
+    assert!(
+        tag.starts_with("veltrix.local/derived/php-node:8.4-24-"),
+        "{tag}"
+    );
+    assert_ne!(r.hash("linux/amd64"), recipe(&["intl"]).hash("linux/amd64"));
+    // Any input moves the tag: the extensions, the Node.js image.
+    let mut other = r.clone();
+    other.php.extensions.push("bcmath".into());
+    assert_ne!(other.tag("linux/amd64"), tag);
+    let mut other = r.clone();
+    other.node.reference = format!("docker.io/library/node:24-bookworm-slim@{D2}");
+    assert_ne!(other.tag("linux/amd64"), tag);
+    // Refused like either recipe.
+    let mut bad = r.clone();
+    bad.node_version = "24\nRUN".into();
+    assert!(bad.validate().is_err());
+    let mut bad = r.clone();
+    bad.node.reference = "node:24".into();
+    assert!(bad.validate().is_err());
+}
+
+/// The PHP + Node.js image a Laravel app's frontend builds in: both run, and so does artisan's
+/// kind of call from Node (a Vite plugin running `php`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_real_php_node_image_runs_php_from_node() {
+    let detected = crate::test_support::test_runtime().await;
+    let Some((i, docker)) = detected.selected.clone() else {
+        eprintln!("no container runtime: skipped");
+        return;
+    };
+    let report = &detected.reports[i];
+    let Some(info) = report.info.clone() else {
+        eprintln!("no runtime info: skipped");
+        return;
+    };
+    if info.os != "linux" {
+        eprintln!("{} runs {} containers: skipped", info.product, info.os);
+        return;
+    }
+    let Some(tool) = Tool::find(&info.product, &report.candidate.url).await else {
+        eprintln!("no build CLI: skipped");
+        return;
+    };
+    let endpoint = report.candidate.url.clone();
+    let platform = platform(&info.os, &info.arch);
+    let dir = TempDir::new("derived-php-node");
+    let derived = dir.path().join("derived");
+    std::fs::create_dir_all(&derived).unwrap();
+    let labels = Labels {
+        install: "test-install".into(),
+        job: [0x42; 16],
+        run: None,
+        project: None,
+    };
+    let token = CancelToken::new();
+    // The catalogue's (2026.12.1) PHP 8.5 CLI and Node.js 26 images.
+    let r = PhpNodeRecipe {
+        php: PhpRecipe {
+            php_version: "8.5".into(),
+            base: image(
+                "catalogue:php-8.5-cli",
+                "docker.io/library/php:8.5.14-cli-bookworm",
+                "sha256:a46a30aa1caf32c10565e24aba8c311842c48befea929bfe8881f4aaa6dd056d",
+            ),
+            installer: image(
+                "catalogue:php-extension-installer-2",
+                "docker.io/mlocati/php-extension-installer:2.13.4",
+                "sha256:584fcc217b94a10187367552f6571cd8680ee4bf22bd752f1087a7d55e35e7de",
+            ),
+            composer: image(
+                "catalogue:composer-2",
+                "docker.io/library/composer:2.11.4",
+                "sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e",
+            ),
+            extensions: vec![],
+        },
+        node_version: "26".into(),
+        node: image(
+            "catalogue:node-26",
+            "docker.io/library/node:26.15.1-bookworm-slim",
+            "sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214",
+        ),
+    };
+    let tag = r.tag(&platform);
+    let remove = || {
+        let docker = docker.clone();
+        let tag = tag.clone();
+        async move {
+            let _ = docker
+                .remove_image(
+                    &tag,
+                    Some(bollard::query_parameters::RemoveImageOptions {
+                        force: true,
+                        ..Default::default()
+                    }),
+                    None,
+                )
+                .await;
+        }
+    };
+    remove().await;
+    let out = Captured::default();
+    let built = ensure(
+        &docker, &tool, &endpoint, &derived, &r, &platform, &labels, &token, &out,
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e:?}\n{}", out.text()));
+    assert!(built.built);
+
+    let dir2 = TempDir::new("derived-php-node-run");
+    let worktrees = dir2.path().join("worktrees");
+    std::fs::create_dir_all(&worktrees).unwrap();
+    let host = crate::runtime::container::Host::of(&docker, &info.product)
+        .await
+        .unwrap();
+    let spec = crate::runtime::container::Spec {
+        image: built.tag.clone(),
+        cmd: vec![
+            "sh".into(),
+            "-c".into(),
+            "php --version | head -1; node --version; npm --version; composer --version; \
+             node -e \"console.log(require('child_process').execSync('php -r \\\"echo PHP_VERSION;\\\"').toString())\""
+                .into(),
+        ],
+        env: vec![],
+        workdir: None,
+        mounts: vec![],
+        network: crate::runtime::container::Network::None,
+        extra_caps: vec![],
+        memory: None,
+        nano_cpus: None,
+        labels: labels.clone(),
+        dns: None,
+    };
+    let lines = Mutex::new(Vec::<String>::new());
+    let exit = crate::runtime::container::run(
+        &docker,
+        &spec,
+        &host,
+        &worktrees,
+        "veltrix-test-php-node-check",
+        &token,
+        &|_, l| lines.lock().unwrap().push(l.to_owned()),
+    )
+    .await
+    .unwrap();
+    let text = lines.into_inner().unwrap().join("\n");
+    remove().await;
+    assert_eq!(exit, crate::runtime::container::Exit::Code(0), "{text}");
+    for want in ["PHP 8.5.14", "v26.15.1", "Composer version 2.", "8.5.14"] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+}

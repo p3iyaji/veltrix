@@ -117,9 +117,9 @@ fn a_modern_app_gets_every_default_stage() {
     );
     assert_eq!(install["artifacts"]["produces"], json!(["workspace"]));
 
-    // The frontend on the Node image, on the same workspace.
+    // The frontend on the PHP + Node.js image (Vite plugins may run artisan), same workspace.
     let assets = stage(&p, "assets");
-    assert_eq!(assets["image"], "catalogue:node-24");
+    assert_eq!(assets["image"], "catalogue:php-8.4-node-24");
     assert_eq!(assets["depends_on"], json!(["install"]));
     assert_eq!(
         assets["commands"],
