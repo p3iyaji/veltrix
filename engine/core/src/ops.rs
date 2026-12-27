@@ -70,6 +70,30 @@ fn invalid_params(message: &str) -> RpcError {
     RpcError::protocol(code::INVALID_PARAMS, "PROTOCOL_INVALID_PARAMS", message)
 }
 
+/// Whether `.veltrix/pipeline.json` has a deployment stage whose environment has no file in
+/// `.veltrix/environments/` (rule P012).
+fn deploys_to_missing_environment(veltrix: &std::path::Path) -> bool {
+    let Ok(bytes) = std::fs::read(veltrix.join("pipeline.json")) else {
+        return false;
+    };
+    let Ok(pipeline) = serde_json::from_slice::<Value>(&bytes) else {
+        return false;
+    };
+    pipeline["stages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["type"] == "deployment")
+        .filter_map(|s| s["environment"].as_str())
+        .any(|env| {
+            !env.contains(['/', '\\', '.'])
+                && !veltrix
+                    .join("environments")
+                    .join(format!("{env}.json"))
+                    .is_file()
+        })
+}
+
 fn db_error(e: crate::db::DbError) -> RpcError {
     RpcError::veltrix(e.code(), e.to_string(), json!({}))
 }
@@ -1553,10 +1577,13 @@ impl EngineOps {
             .map_err(db_error)?
             .map(|(_, n, confirmed)| (n, confirmed));
         let veltrix = path.join(".veltrix");
+        // The files step is offered again when a file is missing, or when the pipeline deploys
+        // to an environment that has no file: what pipelines generated before 2026-12-26 do.
         let files_missing = veltrix.is_dir()
-            && ["dependencies.json", "pipeline.json"]
+            && (["dependencies.json", "pipeline.json"]
                 .iter()
-                .any(|f| !veltrix.join(f).exists());
+                .any(|f| !veltrix.join(f).exists())
+                || deploys_to_missing_environment(&veltrix));
         let next = crate::projects::next_action(undecided, &project, questions, files_missing)
             .map(|(id, available)| json!({ "id": id, "available": available }));
         Ok(json!({
@@ -3477,6 +3504,36 @@ mod tests {
     use super::*;
     use crate::ipc::handshake::{ClientKind, ProtocolVersion};
     use serde_json::Map;
+
+    #[test]
+    fn a_pipeline_deploying_to_a_missing_environment_offers_the_files_step_again() {
+        let t = crate::test_support::TempDir::new("ops-missing-env");
+        let veltrix = t.path().join(".veltrix");
+        std::fs::create_dir_all(veltrix.join("environments")).unwrap();
+        // No pipeline, or one without deployments: nothing to offer.
+        assert!(!deploys_to_missing_environment(&veltrix));
+        let write = |stages: Value| {
+            std::fs::write(
+                veltrix.join("pipeline.json"),
+                serde_json::to_vec(&json!({ "stages": stages })).unwrap(),
+            )
+            .unwrap();
+        };
+        write(json!([{ "id": "build", "type": "image_build" }]));
+        assert!(!deploys_to_missing_environment(&veltrix));
+        // What pipelines generated before 2026-12-26 have.
+        write(json!([
+            { "id": "build", "type": "image_build" },
+            { "id": "staging", "type": "deployment", "environment": "staging" },
+        ]));
+        assert!(deploys_to_missing_environment(&veltrix));
+        // Once the environment has a file, the pipeline is fine.
+        std::fs::write(veltrix.join("environments/staging.json"), b"{}").unwrap();
+        assert!(!deploys_to_missing_environment(&veltrix));
+        // Not JSON: left to the configuration checks.
+        std::fs::write(veltrix.join("pipeline.json"), b"{").unwrap();
+        assert!(!deploys_to_missing_environment(&veltrix));
+    }
 
     fn session() -> Session {
         Session {
