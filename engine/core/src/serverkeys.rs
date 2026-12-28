@@ -145,14 +145,50 @@ pub fn key_type(key: &PrivateKey) -> String {
     crate::ssh::ServerKey::of(key.public_key()).key_type
 }
 
+/// Which of a server's keys: the admin user's (change plans) or the deploy user's (E26-03,
+/// owner decision 2026-12-27: separate keys, so either can be replaced alone and deployments
+/// never hold the admin user's).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Admin,
+    Deploy,
+}
+
+impl Role {
+    fn column(self) -> &'static str {
+        match self {
+            Role::Admin => "admin_credential_id",
+            Role::Deploy => "deploy_credential_id",
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Role::Admin => "key",
+            Role::Deploy => "deploy key",
+        }
+    }
+}
+
 /// `server`'s current key, if it has one.
 pub async fn current(db: &Database, server: [u8; 16]) -> Result<Option<Stored>, RpcError> {
+    current_for(db, server, Role::Admin).await
+}
+
+/// `server`'s current key for `role`, if it has one.
+pub async fn current_for(
+    db: &Database,
+    server: [u8; 16],
+    role: Role,
+) -> Result<Option<Stored>, RpcError> {
     db.read(move |c| {
         use rusqlite::OptionalExtension;
         c.query_row(
-            "SELECT c.id, c.vault_id, c.public_part, c.fingerprint FROM servers s
-               JOIN credentials c ON c.id = s.admin_credential_id
-              WHERE s.id = ?1 AND c.revoked_at IS NULL",
+            &format!(
+                "SELECT c.id, c.vault_id, c.public_part, c.fingerprint FROM servers s
+                   JOIN credentials c ON c.id = s.{}
+                  WHERE s.id = ?1 AND c.revoked_at IS NULL",
+                role.column()
+            ),
             [server.as_slice()],
             |r| {
                 let (id, vault): (Vec<u8>, Vec<u8>) = (r.get(0)?, r.get(1)?);
@@ -187,7 +223,32 @@ pub async fn store(
     replace: bool,
     operation: [u8; 16],
 ) -> Result<Stored, RpcError> {
-    if !replace && current(db, server.id).await?.is_some() {
+    store_for(
+        db,
+        vault,
+        server,
+        key,
+        action,
+        replace,
+        operation,
+        Role::Admin,
+    )
+    .await
+}
+
+/// [`store`] for `role`'s key.
+#[allow(clippy::too_many_arguments)]
+pub async fn store_for(
+    db: &Database,
+    vault: &Vault,
+    server: &crate::hostkeys::Server,
+    key: &PrivateKey,
+    action: &'static str,
+    replace: bool,
+    operation: [u8; 16],
+    role: Role,
+) -> Result<Stored, RpcError> {
+    if !replace && current_for(db, server.id, role).await?.is_some() {
         return Err(RpcError::veltrix(
             "SERVER_KEY_EXISTS",
             format!("{} already has a key; replace it explicitly", server.label),
@@ -215,13 +276,19 @@ pub async fn store(
             operation,
         )
         .map_err(|e| RpcError::veltrix(e.code(), e.to_string(), json!({})))?;
-    let (sid, label) = (server.id, format!("{} key · {kind}", server.label));
+    let (sid, label) = (
+        server.id,
+        format!("{} {} · {kind}", server.label, role.label()),
+    );
+    let column = role.column();
     let (public2, fp2, kind2) = (public.clone(), fingerprint.clone(), kind.clone());
     db.write(move |tx| {
         let now = crate::approvals::now();
         tx.execute(
-            "UPDATE credentials SET revoked_at = ?1 WHERE revoked_at IS NULL
-               AND id = (SELECT admin_credential_id FROM servers WHERE id = ?2)",
+            &format!(
+                "UPDATE credentials SET revoked_at = ?1 WHERE revoked_at IS NULL
+                   AND id = (SELECT {column} FROM servers WHERE id = ?2)"
+            ),
             rusqlite::params![now, sid.as_slice()],
         )?;
         tx.execute(
@@ -230,7 +297,7 @@ pub async fn store(
             rusqlite::params![credential.as_slice(), label, public2, fp2, vault_id.as_slice(), now],
         )?;
         tx.execute(
-            "UPDATE servers SET admin_credential_id = ?1 WHERE id = ?2",
+            &format!("UPDATE servers SET {column} = ?1 WHERE id = ?2"),
             rusqlite::params![credential.as_slice(), sid.as_slice()],
         )?;
         let mut event = AuditEvent::new(
@@ -259,7 +326,18 @@ pub async fn load(
     server: [u8; 16],
     purpose: &str,
 ) -> Result<Arc<PrivateKey>, RpcError> {
-    let stored = current(db, server).await?.ok_or_else(|| {
+    load_for(db, vault, server, purpose, Role::Admin).await
+}
+
+/// [`load`] for `role`'s key.
+pub async fn load_for(
+    db: &Database,
+    vault: &Vault,
+    server: [u8; 16],
+    purpose: &str,
+    role: Role,
+) -> Result<Arc<PrivateKey>, RpcError> {
+    let stored = current_for(db, server, role).await?.ok_or_else(|| {
         RpcError::veltrix(
             "SERVER_KEY_MISSING",
             "this server has no key yet; generate or import one",
@@ -282,7 +360,7 @@ pub async fn load(
     db.write(move |tx| {
         let mut event = AuditEvent::new(
             "secret.access",
-            json!({ "secret": "server key", "fingerprint": fp, "purpose": purpose }),
+            json!({ "secret": format!("server {}", role.label()), "fingerprint": fp, "purpose": purpose }),
         );
         event.subject_type = Some("server".into());
         event.subject_id = Some(server);

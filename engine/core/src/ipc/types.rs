@@ -6336,6 +6336,8 @@ pub enum KnownErrorCode {
     ChangePlanNotFound,
     #[serde(rename = "CHANGE_PLAN_NOT_PROPOSED")]
     ChangePlanNotProposed,
+    #[serde(rename = "CHANGE_PLAN_PARAM_INVALID")]
+    ChangePlanParamInvalid,
     #[serde(rename = "CHANGE_PLAN_TEMPLATE_UNKNOWN")]
     ChangePlanTemplateUnknown,
     #[serde(rename = "COMPAT_NOT_CONFIGURED")]
@@ -6635,6 +6637,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::ChangePlanNotApproved => f.write_str("CHANGE_PLAN_NOT_APPROVED"),
             Self::ChangePlanNotFound => f.write_str("CHANGE_PLAN_NOT_FOUND"),
             Self::ChangePlanNotProposed => f.write_str("CHANGE_PLAN_NOT_PROPOSED"),
+            Self::ChangePlanParamInvalid => f.write_str("CHANGE_PLAN_PARAM_INVALID"),
             Self::ChangePlanTemplateUnknown => f.write_str("CHANGE_PLAN_TEMPLATE_UNKNOWN"),
             Self::CompatNotConfigured => f.write_str("COMPAT_NOT_CONFIGURED"),
             Self::CompatNoCatalogue => f.write_str("COMPAT_NO_CATALOGUE"),
@@ -6801,6 +6804,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "CHANGE_PLAN_NOT_APPROVED" => Ok(Self::ChangePlanNotApproved),
             "CHANGE_PLAN_NOT_FOUND" => Ok(Self::ChangePlanNotFound),
             "CHANGE_PLAN_NOT_PROPOSED" => Ok(Self::ChangePlanNotProposed),
+            "CHANGE_PLAN_PARAM_INVALID" => Ok(Self::ChangePlanParamInvalid),
             "CHANGE_PLAN_TEMPLATE_UNKNOWN" => Ok(Self::ChangePlanTemplateUnknown),
             "COMPAT_NOT_CONFIGURED" => Ok(Self::CompatNotConfigured),
             "COMPAT_NO_CATALOGUE" => Ok(Self::CompatNoCatalogue),

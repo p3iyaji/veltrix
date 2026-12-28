@@ -3373,6 +3373,7 @@ impl EngineOps {
                 crate::plans::create(
                     self.pipelines()?.machines(),
                     self.database()?,
+                    self.vault().ok(),
                     server.id,
                     &template,
                     &params,
