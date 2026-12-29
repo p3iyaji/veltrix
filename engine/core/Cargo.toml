@@ -92,6 +92,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 tokio = { version = "1", features = ["test-util"] }
 # Keys made at run time for the SSH tests, so no private key is ever committed (E25-01).
 rand = { version = "0.10", features = ["thread_rng"] }
+# OpenPGP v4 fingerprints of the built-in Docker signing keys, checked in a test (E26-03).
+sha1 = "0.11"
 
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
 # OS keychain access on macOS and Windows: the core crate, with one store per OS below.

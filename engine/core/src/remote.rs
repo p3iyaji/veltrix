@@ -85,6 +85,64 @@ pub enum Command {
     Script(&'static str),
 }
 
+/// Content built into VELTRIX that an action sends on stdin itself, such as a signing key.
+/// It's never a parameter, and a step's preview names it by its label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Input {
+    pub label: &'static str,
+    pub bytes: &'static [u8],
+}
+
+/// Docker's apt repository signing key (E26-03, owner decision 2026-12-28), built in so a
+/// server never downloads one. `remote::tests` checks its OpenPGP fingerprint is
+/// [`DOCKER_APT_FINGERPRINT`], the one Docker publishes.
+pub const DOCKER_APT_KEY: Input = Input {
+    label: "Docker's apt signing key, built into VELTRIX (fingerprint 9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88)",
+    bytes: include_bytes!("remote/docker-ce-deb.asc"),
+};
+pub const DOCKER_APT_FINGERPRINT: &str = "9DC858229FC7DD38854AE2D88D81803C0EBFCD88";
+
+/// Docker's rpm repository signing key, as [`DOCKER_APT_KEY`].
+pub const DOCKER_RPM_KEY: Input = Input {
+    label: "Docker's rpm signing key, built into VELTRIX (fingerprint 060A 61C5 1B55 8A7F 742B 77AA C52F EB6B 621E 9F35)",
+    bytes: include_bytes!("remote/docker-ce-rpm.asc"),
+};
+pub const DOCKER_RPM_FINGERPRINT: &str = "060A61C51B558A7F742B77AAC52FEB6B621E9F35";
+
+/// Sets up Docker's apt repository with the built-in key (stdin). Refuses when another
+/// Docker repository is configured, so apt never sees two `Signed-By` for one source.
+const DOCKER_REPO_APT: &str = r#"set -e
+. /etc/os-release
+case "$ID" in ubuntu|debian) ;; *) echo "this isn't Ubuntu or Debian" >&2; exit 1;; esac
+suite=${UBUNTU_CODENAME:-$VERSION_CODENAME}
+[ -n "$suite" ] || { echo "the release's codename couldn't be read" >&2; exit 1; }
+if grep -rqs download.docker.com /etc/apt/sources.list /etc/apt/sources.list.d --exclude=docker.sources; then
+  echo "another Docker repository is already set up in /etc/apt; remove it first" >&2; exit 1
+fi
+export DEBIAN_FRONTEND=noninteractive
+if [ ! -s /etc/ssl/certs/ca-certificates.crt ]; then apt-get update -q && apt-get install -y -q ca-certificates; fi
+install -d -m 0755 /etc/apt/keyrings
+t=$(mktemp /etc/apt/keyrings/.veltrix-tmp.XXXXXX); trap 'rm -f -- "$t"' EXIT
+cat > "$t"; chmod 0644 "$t"; mv -f -- "$t" /etc/apt/keyrings/docker.asc; trap - EXIT
+printf 'Types: deb\nURIs: https://download.docker.com/linux/%s\nSuites: %s\nComponents: stable\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/docker.asc\n' "$ID" "$suite" "$(dpkg --print-architecture)" > /etc/apt/sources.list.d/docker.sources"#;
+
+/// Sets up Docker's rpm repository with the built-in key (stdin), as [`DOCKER_REPO_APT`].
+const DOCKER_REPO_DNF: &str = r#"set -e
+. /etc/os-release
+case " $ID $ID_LIKE " in *" rhel "*|*" almalinux "*) ;; *) echo "this isn't AlmaLinux or another RHEL-compatible system" >&2; exit 1;; esac
+if grep -rqs download.docker.com /etc/yum.repos.d --exclude=veltrix-docker-ce.repo; then
+  echo "another Docker repository is already set up in /etc/yum.repos.d; remove it first" >&2; exit 1
+fi
+install -d -m 0755 /etc/pki/rpm-gpg
+t=$(mktemp /etc/pki/rpm-gpg/.veltrix-tmp.XXXXXX); trap 'rm -f -- "$t"' EXIT
+cat > "$t"; chmod 0644 "$t"; mv -f -- "$t" /etc/pki/rpm-gpg/veltrix-docker-ce.asc; trap - EXIT
+rpm --import /etc/pki/rpm-gpg/veltrix-docker-ce.asc
+printf '[veltrix-docker-ce]\nname=Docker CE (set up by VELTRIX)\nbaseurl=https://download.docker.com/linux/rhel/$releasever/$basearch/stable\nenabled=1\ngpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/veltrix-docker-ce.asc\n' > /etc/yum.repos.d/veltrix-docker-ce.repo"#;
+
+/// Docker 24 or newer with the Compose plugin (the client: the daemon may not be running).
+const DOCKER_INSTALLED: &str = r#"v=$(docker --version 2>/dev/null | sed -n 's/^Docker version \([0-9][0-9]*\)\..*/\1/p')
+[ -n "$v" ] && [ "$v" -ge 24 ] && docker compose version >/dev/null 2>&1"#;
+
 /// A remote action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Action {
@@ -95,6 +153,8 @@ pub struct Action {
     pub command: Command,
     /// Whether it takes content on stdin.
     pub stdin: bool,
+    /// Content built into VELTRIX that the action sends on stdin itself (never a parameter).
+    pub input: Option<Input>,
     /// Whether running it twice leaves the same result.
     pub idempotent: bool,
     /// The read action that checks it worked, when there is one.
@@ -141,6 +201,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Argv(&[Part::Lit("cat"), Part::Lit("/etc/os-release")]),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -151,6 +212,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Argv(&[Part::Lit("uname"), Part::Lit("-m")]),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -161,6 +223,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Script(crate::inspect::SYSTEM),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -171,6 +234,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Script(crate::inspect::TIME),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -181,6 +245,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Script(crate::inspect::USERS),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -191,6 +256,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Script(crate::inspect::DOCKER),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -201,6 +267,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Script(crate::inspect::PORTS),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -211,6 +278,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Script(crate::inspect::SERVICES),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -221,6 +289,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Script(crate::inspect::FIREWALL),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -231,6 +300,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Script(crate::inspect::SECURITY),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -241,6 +311,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Script(crate::inspect::PHP),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -251,6 +322,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[],
         command: Command::Script(crate::inspect::VELTRIX),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -266,6 +338,7 @@ pub const ACTIONS: &[Action] = &[
             Part::Param("path"),
         ]),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -276,6 +349,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[PATH],
         command: Command::Argv(&[Part::Lit("test"), Part::Lit("-e"), Part::Param("path")]),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -293,6 +367,7 @@ pub const ACTIONS: &[Action] = &[
             Part::Param("path"),
         ]),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -309,6 +384,7 @@ pub const ACTIONS: &[Action] = &[
         ],
         command: Command::Script("mkdir -p -- \"$1\" && chmod \"$2\" \"$1\""),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -325,6 +401,7 @@ pub const ACTIONS: &[Action] = &[
         ],
         command: Command::Script(WRITE_FILE),
         stdin: true,
+        input: None,
         idempotent: true,
         verify: Some("fs.read_file"),
     },
@@ -341,6 +418,7 @@ pub const ACTIONS: &[Action] = &[
             Part::Param("user"),
         ]),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -359,6 +437,7 @@ pub const ACTIONS: &[Action] = &[
             Part::Param("user"),
         ]),
         stdin: false,
+        input: None,
         idempotent: false,
         verify: Some("user.exists"),
     },
@@ -371,6 +450,7 @@ pub const ACTIONS: &[Action] = &[
             "h=$(getent passwd \"$1\" | cut -d: -f6); [ -n \"$h\" ] && grep -qxF -- \"$2\" \"$h/.ssh/authorized_keys\"",
         ),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -381,6 +461,7 @@ pub const ACTIONS: &[Action] = &[
         params: &[USER, KEY],
         command: Command::Script(AUTHORIZE_KEY),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: Some("user.has_key"),
     },
@@ -397,6 +478,7 @@ pub const ACTIONS: &[Action] = &[
         ],
         command: Command::Script("id -nG -- \"$1\" | tr ' ' '\\n' | grep -qx -- \"$2\""),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -413,6 +495,7 @@ pub const ACTIONS: &[Action] = &[
         ],
         command: Command::Script("usermod -aG \"$2\" -- \"$1\""),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: Some("user.in_group"),
     },
@@ -424,6 +507,7 @@ pub const ACTIONS: &[Action] = &[
         // Owner and group are the user (useradd --user-group), and the mode as `stat` prints it.
         command: Command::Script("[ \"$(stat -c '%U:%G %a' -- \"$1\")\" = \"$2:$2 $3\" ]"),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     },
@@ -436,8 +520,154 @@ pub const ACTIONS: &[Action] = &[
             "mkdir -p -- \"$1\" && [ ! -L \"$1\" ] && chown -- \"$2:$2\" \"$1\" && chmod \"$3\" \"$1\"",
         ),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: Some("fs.owned"),
+    },
+    Action {
+        name: "docker.repo_apt",
+        class: Class::Change,
+        sudo: Sudo::Required,
+        params: &[],
+        command: Command::Script(DOCKER_REPO_APT),
+        stdin: false,
+        input: Some(DOCKER_APT_KEY),
+        idempotent: true,
+        verify: Some("docker.repo_apt_present"),
+    },
+    Action {
+        name: "docker.repo_apt_present",
+        class: Class::Read,
+        sudo: Sudo::Allowed,
+        params: &[],
+        command: Command::Script(
+            "[ \"$(cat)\" = \"$(cat /etc/apt/keyrings/docker.asc 2>/dev/null)\" ] && grep -qs '^URIs: https://download.docker.com/' /etc/apt/sources.list.d/docker.sources",
+        ),
+        stdin: false,
+        input: Some(DOCKER_APT_KEY),
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "docker.repo_dnf",
+        class: Class::Change,
+        sudo: Sudo::Required,
+        params: &[],
+        command: Command::Script(DOCKER_REPO_DNF),
+        stdin: false,
+        input: Some(DOCKER_RPM_KEY),
+        idempotent: true,
+        verify: Some("docker.repo_dnf_present"),
+    },
+    Action {
+        name: "docker.repo_dnf_present",
+        class: Class::Read,
+        sudo: Sudo::Allowed,
+        params: &[],
+        command: Command::Script(
+            "[ \"$(cat)\" = \"$(cat /etc/pki/rpm-gpg/veltrix-docker-ce.asc 2>/dev/null)\" ] && [ -f /etc/yum.repos.d/veltrix-docker-ce.repo ]",
+        ),
+        stdin: false,
+        input: Some(DOCKER_RPM_KEY),
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "docker.install_apt",
+        class: Class::Change,
+        sudo: Sudo::Required,
+        params: &[],
+        command: Command::Script(concat!(
+            "export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q ",
+            "docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin"
+        )),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: Some("docker.installed"),
+    },
+    Action {
+        name: "docker.install_dnf",
+        class: Class::Change,
+        sudo: Sudo::Required,
+        params: &[],
+        command: Command::Argv(&[
+            Part::Lit("dnf"),
+            Part::Lit("install"),
+            Part::Lit("-y"),
+            Part::Lit("-q"),
+            Part::Lit("docker-ce"),
+            Part::Lit("docker-ce-cli"),
+            Part::Lit("containerd.io"),
+            Part::Lit("docker-buildx-plugin"),
+            Part::Lit("docker-compose-plugin"),
+        ]),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: Some("docker.installed"),
+    },
+    Action {
+        name: "docker.installed",
+        class: Class::Read,
+        sudo: Sudo::Allowed,
+        params: &[],
+        command: Command::Script(DOCKER_INSTALLED),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "docker.enable",
+        class: Class::Change,
+        sudo: Sudo::Required,
+        params: &[],
+        command: Command::Argv(&[
+            Part::Lit("systemctl"),
+            Part::Lit("enable"),
+            Part::Lit("--now"),
+            Part::Lit("docker"),
+        ]),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: Some("docker.active"),
+    },
+    Action {
+        name: "docker.active",
+        class: Class::Read,
+        sudo: Sudo::Allowed,
+        params: &[],
+        command: Command::Argv(&[
+            Part::Lit("systemctl"),
+            Part::Lit("is-active"),
+            Part::Lit("--quiet"),
+            Part::Lit("docker"),
+        ]),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "docker.smoke",
+        class: Class::Change,
+        sudo: Sudo::Required,
+        params: &[],
+        // The pinned busybox probe, by digest: Docker pulls and runs a container.
+        command: Command::Argv(&[
+            Part::Lit("docker"),
+            Part::Lit("run"),
+            Part::Lit("--rm"),
+            Part::Lit("--pull=missing"),
+            Part::Lit(crate::runtime::check::PROBE_IMAGE),
+            Part::Lit("true"),
+        ]),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
     },
 ];
 
@@ -736,7 +966,8 @@ pub async fn run(
     use_sudo: bool,
     stdin: Option<&[u8]>,
 ) -> Result<Outcome, RpcError> {
-    let (_, mut argv, sudo) = prepare(ctx, name, params, use_sudo, stdin.is_some())?;
+    let (action, mut argv, sudo) = prepare(ctx, name, params, use_sudo, stdin.is_some())?;
+    let stdin = stdin.or(action.input.map(|i| i.bytes));
     let mut input: Vec<u8> = Vec::new();
     if sudo {
         let passwordless = match ctx.passwordless_sudo {

@@ -91,6 +91,11 @@
         "why": "Before changing a server, VELTRIX inspects it again; what the plan was based on is different now, so the plan and its approval no longer apply.",
         "fix": "Inspect the server and make the plan again."
       },
+      "plan_not_applicable": {
+        "title": "This plan doesn't fit this server",
+        "why": "The plan can't be used on what's installed on the server, such as an operating system it doesn't support.",
+        "fix": "Check the server's inspection report, or set this up on the server yourself."
+      },
       "plan_not_approved": {
         "title": "The plan isn't approved",
         "why": "Only an approved plan can be applied.",

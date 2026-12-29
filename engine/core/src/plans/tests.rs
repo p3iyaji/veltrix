@@ -508,6 +508,98 @@ fn bootstrap_params() -> Map<String, Value> {
     p
 }
 
+fn docker_params() -> Map<String, Value> {
+    let mut p = Map::new();
+    p.insert("deploy_user".into(), json!("veltrix"));
+    p
+}
+
+fn host(os: &str, docker: Value, veltrix_user: bool) -> Value {
+    json!({ "system": { "os_id": os }, "docker": docker, "users": { "veltrix_user": veltrix_user } })
+}
+
+#[test]
+fn docker_host_installs_from_dockers_repo_per_distro() {
+    let t = template("docker-host").unwrap();
+    assert!(!t.deploy_key);
+    let missing = json!({ "installed": false });
+    for (os, repo, install) in [
+        ("ubuntu", "docker.repo_apt", "docker.install_apt"),
+        ("debian", "docker.repo_apt", "docker.install_apt"),
+        ("almalinux", "docker.repo_dnf", "docker.install_dnf"),
+    ] {
+        let steps = (t.steps)(&host(os, missing.clone(), false), &docker_params()).unwrap();
+        let keys: Vec<_> = steps.iter().map(|s| s.key).collect();
+        assert_eq!(
+            keys,
+            [
+                "docker.repo",
+                "docker.install",
+                "docker.enable",
+                "docker.smoke"
+            ],
+            "{os}"
+        );
+        assert_eq!(steps[0].action, repo, "{os}");
+        assert_eq!(steps[1].action, install, "{os}");
+        assert!(steps.iter().all(|s| s.privileged), "{os}");
+        assert!(steps[..3].iter().all(|s| s.verify.is_some()), "{os}");
+        // The key goes on stdin, named in the preview with its fingerprint; never a parameter.
+        let p = preview(&steps[0]).unwrap();
+        assert!(p.starts_with("sudo 'sh' '-c' 'set -e"), "{p}");
+        let fpr = if repo == "docker.repo_apt" {
+            "9DC8 5822"
+        } else {
+            "060A 61C5"
+        };
+        assert!(p.contains("< Docker's") && p.contains(fpr), "{p}");
+        assert!(!p.contains("BEGIN PGP"), "{p}");
+        let p = preview(&steps[3]).unwrap();
+        assert!(p.contains(crate::runtime::check::PROBE_IMAGE), "{p}");
+    }
+}
+
+#[test]
+fn docker_host_skips_what_is_already_there() {
+    let t = template("docker-host").unwrap();
+    // Docker 24+ with Compose: no repository or install, just start and check it.
+    let ready = json!({ "installed": true, "version": "27.3.1", "compose": "2.29.7" });
+    let steps = (t.steps)(&host("ubuntu", ready, false), &docker_params()).unwrap();
+    let keys: Vec<_> = steps.iter().map(|s| s.key).collect();
+    assert_eq!(keys, ["docker.enable", "docker.smoke"]);
+    // Too old, or no Compose: installed from Docker's repository.
+    for d in [
+        json!({ "installed": true, "version": "20.10.24", "compose": "2.20.0" }),
+        json!({ "installed": true, "version": "26.1.5", "compose": null }),
+    ] {
+        let steps = (t.steps)(&host("debian", d, false), &docker_params()).unwrap();
+        assert_eq!(steps[0].key, "docker.repo");
+    }
+    // Once bootstrap has made the deploy user: it joins the docker group, disclosed.
+    let steps = (t.steps)(
+        &host("ubuntu", json!({ "installed": false }), true),
+        &docker_params(),
+    )
+    .unwrap();
+    let last = steps.last().unwrap();
+    assert_eq!(last.key, "user.docker");
+    assert_eq!(last.risk, "high");
+    assert!(last.description.contains("effectively root"));
+}
+
+#[test]
+fn docker_host_refuses_other_systems() {
+    let t = template("docker-host").unwrap();
+    for os in ["fedora", ""] {
+        let e = (t.steps)(
+            &host(os, json!({ "installed": false }), false),
+            &docker_params(),
+        )
+        .unwrap_err();
+        assert_eq!(e.data["code"], "CHANGE_PLAN_NOT_APPLICABLE", "{os:?}");
+    }
+}
+
 #[test]
 fn bootstrap_creates_the_deploy_user_and_proves_it() {
     let t = template("bootstrap").unwrap();
@@ -628,6 +720,19 @@ async fn a_bootstrap_plan_makes_and_keeps_one_deploy_key() {
     let e = create(&s.machines, &s.db, Some(&vault), [1; 16], "bootstrap", &bad)
         .await
         .unwrap_err();
+    assert_eq!(e.data["code"], "CHANGE_PLAN_PARAM_INVALID");
+    let mut bad = Map::new();
+    bad.insert("deploy_user".into(), json!("root"));
+    let e = create(
+        &s.machines,
+        &s.db,
+        Some(&vault),
+        [1; 16],
+        "docker-host",
+        &bad,
+    )
+    .await
+    .unwrap_err();
     assert_eq!(e.data["code"], "CHANGE_PLAN_PARAM_INVALID");
     // Without the vault: refused, since the key lives there.
     let e = create(&s.machines, &s.db, None, [1; 16], "bootstrap", &Map::new())
@@ -903,6 +1008,224 @@ async fn a_real_bootstrap_on_ubuntu_debian_and_alma() {
             .unwrap(),
             "1",
             "{id}: the key isn't added twice"
+        );
+    }
+}
+
+/// E26-03 part 2: `docker-host` on real servers that run systemd and sshd, in privileged
+/// containers (Docker inside Docker, its data on a volume). Downloads Docker's packages, so it
+/// runs only for the distros named in `VELTRIX_TEST_DOCKER_HOST` (`ubuntu,debian,almalinux`;
+/// CI names `ubuntu`). Bootstrap first, so the deploy user exists and joins the docker group;
+/// then Docker is installed from Docker's repository with the built-in key, enabled and
+/// proven with a container; applied again, it's all already there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_real_docker_host_on_systemd_servers() {
+    let wanted = std::env::var("VELTRIX_TEST_DOCKER_HOST").unwrap_or_default();
+    if wanted.is_empty() {
+        eprintln!("skipped: set VELTRIX_TEST_DOCKER_HOST=ubuntu,debian,almalinux to run it");
+        return;
+    }
+    assert_eq!(
+        docker(&["info", "--format", "{{.OSType}}"], None).as_deref(),
+        Some("linux"),
+        "VELTRIX_TEST_DOCKER_HOST needs Docker running Linux containers"
+    );
+    let distros: &[(&str, &str, &str, &str)] = &[
+        (
+            "ubuntu",
+            "ubuntu:24.04",
+            "apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv openssh-server sudo && rm -rf /var/lib/apt/lists/* && systemctl enable ssh",
+            "/sbin/init",
+        ),
+        (
+            "debian",
+            "debian:trixie",
+            "apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv openssh-server sudo && rm -rf /var/lib/apt/lists/* && systemctl enable ssh",
+            "/sbin/init",
+        ),
+        (
+            "almalinux",
+            "almalinux:9",
+            "dnf -y install systemd openssh-server sudo && dnf clean all && systemctl enable sshd",
+            "/usr/sbin/init",
+        ),
+    ];
+    for (id, image, install, init) in distros {
+        if !wanted.split(',').any(|w| w.trim() == *id) {
+            continue;
+        }
+        let dockerfile = format!(
+            "FROM {image}\nRUN {install} && useradd -m -s /bin/sh admin \
+             && echo 'admin ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/admin && chmod 440 /etc/sudoers.d/admin\n\
+             STOPSIGNAL SIGRTMIN+3\n"
+        );
+        let tag = format!("veltrix-test-dockerhost-{id}:{}", std::process::id());
+        docker(&["build", "-q", "-t", &tag, "-"], Some(&dockerfile))
+            .unwrap_or_else(|| panic!("{id} image builds"));
+        let container = docker(
+            &[
+                "run",
+                "-d",
+                "--privileged",
+                "--tmpfs",
+                "/run",
+                "--tmpfs",
+                "/run/lock",
+                "-v",
+                "/var/lib/docker",
+                "-v",
+                "/var/lib/containerd",
+                "-p",
+                "127.0.0.1::22",
+                &tag,
+                init,
+            ],
+            None,
+        )
+        .unwrap_or_else(|| panic!("{id} container starts"));
+        let _cleanup = Cleanup {
+            container: container.clone(),
+            image: tag,
+        };
+        let key = crate::ssh::testing::key();
+        let public = key.public_key().to_openssh().unwrap();
+        docker(
+            &[
+                "exec", &container, "sh", "-c",
+                "mkdir -p /home/admin/.ssh && printf '%s\\n' \"$1\" > /home/admin/.ssh/authorized_keys && chown -R admin /home/admin/.ssh && chmod 700 /home/admin/.ssh",
+                "sh", &public,
+            ],
+            None,
+        )
+        .unwrap_or_else(|| panic!("{id}: admin key"));
+        let out = docker(&["port", &container, "22/tcp"], None).unwrap();
+        let port: u16 = out
+            .lines()
+            .next()
+            .unwrap()
+            .rsplit(':')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let mut up = false;
+        for _ in 0..150 {
+            if crate::ssh::probe("127.0.0.1", port).await.is_ok() {
+                up = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        assert!(up, "{id}: sshd under systemd answers");
+
+        let t = TempDir::new(&format!("plans-dockerhost-{id}"));
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        let machines = StateMachines::new(Arc::clone(&db), None);
+        let keys = crate::vault::FileKeyStore::new(t.path().join("test-vault.key"));
+        let vault =
+            crate::vault::VaultState::Ready(crate::vault::Vault::open(t.path(), &keys).unwrap());
+        let crate::vault::VaultState::Ready(v) = &vault else {
+            unreachable!()
+        };
+        let p0 = port;
+        db.write(move |tx| {
+            tx.execute(
+                "INSERT INTO servers (id, label, host, port, admin_user, created_at) VALUES (?1, 'web-1', '127.0.0.1', ?2, 'admin', 't')",
+                rusqlite::params![[1u8; 16].as_slice(), p0],
+            )?;
+            for n in 3u8..=5 {
+                tx.execute(
+                    "INSERT INTO jobs (id, kind, state, input_hash, input, correlation_id, created_at) VALUES (?1, 'changeplan.apply', 'running', 'h', '{}', ?1, 't')",
+                    [[n; 16].as_slice()],
+                )?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let server = crate::hostkeys::server(&db, [1; 16]).await.unwrap();
+        crate::serverkeys::store(&db, v, &server, &key, "server.key.import", false, [9; 16])
+            .await
+            .unwrap();
+        let probe = crate::ssh::probe("127.0.0.1", port).await.unwrap();
+        crate::hostkeys::pin(
+            &db,
+            [1; 16],
+            &probe,
+            [9; 16],
+            crate::hostkeys::How::Confirmed,
+        )
+        .await
+        .unwrap();
+        let token = crate::cancel::CancelToken::new();
+        let log = |_: Stream, line: &str| eprintln!("  {line}");
+        let id_of =
+            |v: &Value| crate::ipc::secret::parse_uuid(v["plan_id"].as_str().unwrap()).unwrap();
+        let run = |name: &'static str, job: u8| {
+            let (machines, db, vault, token) = (&machines, &db, &vault, &token);
+            async move {
+                crate::inspect::inspect(db, vault, [1; 16], None, &log, |_, _| {}, token)
+                    .await
+                    .unwrap();
+                let crate::vault::VaultState::Ready(v) = vault else {
+                    unreachable!()
+                };
+                let p = create(machines, db, Some(v), [1; 16], name, &Map::new())
+                    .await
+                    .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+                decide(machines, db, id_of(&p), true, None).await.unwrap();
+                apply(machines, db, vault, id_of(&p), [job; 16], None, &log, token)
+                    .await
+                    .unwrap_or_else(|e| panic!("{name}: {e:?}"))
+            }
+        };
+
+        let r = run("bootstrap", 3).await;
+        assert_eq!(r["state"], "applied", "{id}: {r}");
+        let r = run("docker-host", 4).await;
+        assert_eq!(r["state"], "applied", "{id}: {r}");
+        // Whether installing the package already started Docker depends on the distro.
+        let enable = r["steps"][2]["outcome"].clone();
+        assert!(
+            enable == "succeeded" || enable == "already_satisfied",
+            "{id}: {r}"
+        );
+        assert_eq!(
+            r["steps"],
+            json!([
+                { "key": "docker.repo", "outcome": "succeeded" },
+                { "key": "docker.install", "outcome": "succeeded" },
+                { "key": "docker.enable", "outcome": enable },
+                { "key": "docker.smoke", "outcome": "succeeded" },
+                { "key": "user.docker", "outcome": "succeeded" },
+            ]),
+            "{id}"
+        );
+        let compose = docker(
+            &[
+                "exec", &container, "docker", "compose", "version", "--short",
+            ],
+            None,
+        );
+        assert!(compose.is_some(), "{id}: docker compose works");
+        assert!(
+            docker(&["exec", &container, "id", "-nG", "veltrix"], None)
+                .unwrap()
+                .split_whitespace()
+                .any(|g| g == "docker"),
+            "{id}: the deploy user is in the docker group"
+        );
+
+        // Again: Docker is there, so only start-and-check remains, and both are satisfied.
+        let r = run("docker-host", 5).await;
+        assert_eq!(
+            r["steps"],
+            json!([
+                { "key": "docker.enable", "outcome": "already_satisfied" },
+                { "key": "docker.smoke", "outcome": "succeeded" },
+                { "key": "user.docker", "outcome": "already_satisfied" },
+            ]),
+            "{id}"
         );
     }
 }

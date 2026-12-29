@@ -129,6 +129,14 @@
       "why": "Before changing a server, VELTRIX inspects it again; what the plan was based on is different now, so the plan and its approval no longer apply.",
       "fix": "Inspect the server and make the plan again."
     },
+    "CHANGE_PLAN_NOT_APPLICABLE": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "change.plan_not_applicable",
+      "title": "This plan doesn't fit this server",
+      "why": "The plan can't be used on what's installed on the server, such as an operating system it doesn't support.",
+      "fix": "Check the server's inspection report, or set this up on the server yourself."
+    },
     "CHANGE_PLAN_NOT_APPROVED": {
       "rpc_code": -32000,
       "retryable": false,

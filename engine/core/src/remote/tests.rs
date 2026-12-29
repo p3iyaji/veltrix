@@ -211,6 +211,7 @@ fn other_parameter_kinds() {
             Part::Param("signal"),
         ]),
         stdin: false,
+        input: None,
         idempotent: true,
         verify: None,
     };
@@ -528,4 +529,95 @@ async fn a_real_server_runs_the_actions() {
     let all = logged.lock().unwrap().join("\n");
     assert!(!all.contains(&pw), "{all}");
     assert!(!all.contains("wrong-password"), "{all}");
+}
+
+/// The OpenPGP v4 fingerprint of an armoured key's primary key: SHA-1 over 0x99, the
+/// two-byte length and the public-key packet body (RFC 4880 §12.2).
+fn openpgp_fingerprint(armoured: &[u8]) -> String {
+    use sha1::Digest;
+    let text = std::str::from_utf8(armoured).unwrap();
+    let body: String = text
+        .lines()
+        .skip_while(|l| !l.is_empty())
+        .skip(1)
+        .take_while(|l| !l.starts_with('=') && !l.starts_with("-----"))
+        .collect();
+    let bytes = crate::runtime::build::base64_decode(&body).unwrap();
+    let (tag, header, len) = match bytes[0] {
+        // Old format: tag in bits 5..2, length type in bits 1..0.
+        b if b & 0xC0 == 0x80 => match b & 0x03 {
+            0 => ((b >> 2) & 0x0F, 2, bytes[1] as usize),
+            1 => (
+                (b >> 2) & 0x0F,
+                3,
+                u16::from_be_bytes([bytes[1], bytes[2]]) as usize,
+            ),
+            _ => panic!("unexpected length type"),
+        },
+        // New format with a two-octet length.
+        b if b & 0xC0 == 0xC0 && (192..224).contains(&bytes[1]) => (
+            b & 0x3F,
+            3,
+            ((bytes[1] as usize - 192) << 8) + bytes[2] as usize + 192,
+        ),
+        b => panic!("unexpected packet header {b:#x}"),
+    };
+    assert_eq!(tag, 6, "the first packet is the public key");
+    let packet = &bytes[header..header + len];
+    assert_eq!(packet[0], 4, "a version 4 key");
+    let mut h = sha1::Sha1::new();
+    h.update([0x99]);
+    h.update((len as u16).to_be_bytes());
+    h.update(packet);
+    h.finalize().iter().map(|b| format!("{b:02X}")).collect()
+}
+
+#[test]
+fn the_built_in_docker_keys_have_the_fingerprints_docker_publishes() {
+    assert_eq!(
+        openpgp_fingerprint(DOCKER_APT_KEY.bytes),
+        DOCKER_APT_FINGERPRINT
+    );
+    assert_eq!(
+        openpgp_fingerprint(DOCKER_RPM_KEY.bytes),
+        DOCKER_RPM_FINGERPRINT
+    );
+    // And each label shows the fingerprint it pins.
+    for (key, fpr) in [
+        (DOCKER_APT_KEY, DOCKER_APT_FINGERPRINT),
+        (DOCKER_RPM_KEY, DOCKER_RPM_FINGERPRINT),
+    ] {
+        assert!(key.label.replace(' ', "").contains(fpr), "{}", key.label);
+    }
+}
+
+#[test]
+fn built_in_content_is_never_given_by_the_caller() {
+    let mut ctx = Context::new(roots());
+    ctx.authority = Some(Authority::ChangePlan([0; 16]));
+    for name in [
+        "docker.repo_apt",
+        "docker.repo_dnf",
+        "docker.repo_apt_present",
+    ] {
+        let a = find(name).unwrap();
+        assert!(a.input.is_some() && !a.stdin, "{name}");
+        let sudo = true;
+        assert!(
+            prepare(&ctx, name, &Map::new(), sudo, true).is_err(),
+            "{name}"
+        );
+        assert!(
+            prepare(&ctx, name, &Map::new(), sudo, false).is_ok(),
+            "{name}"
+        );
+    }
+    // Every change action's verify is a read action that a privileged step can run.
+    for a in ACTIONS.iter().filter(|a| a.name.starts_with("docker.")) {
+        if let Some(v) = a.verify {
+            let v = find(v).unwrap();
+            assert_eq!(v.class, Class::Read, "{}", a.name);
+            assert_ne!(v.sudo, Sudo::Never, "{}", a.name);
+        }
+    }
 }

@@ -753,7 +753,7 @@ pub(crate) mod testing {
 
     impl Drop for Cleanup {
         fn drop(&mut self) {
-            let _ = docker(&["rm", "-f", &self.container], None);
+            let _ = docker(&["rm", "-f", "-v", &self.container], None);
             let _ = docker(&["rmi", &self.image], None);
         }
     }
