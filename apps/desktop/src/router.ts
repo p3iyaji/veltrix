@@ -125,6 +125,19 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       component: () => import("./views/ProjectView.vue"),
       meta: { get title() { return t("nav.projectRun"); } },
     },
+    // Environments (UX S-11, S-12; E27-01).
+    {
+      path: "/projects/:projectId/environments",
+      name: "project-environments",
+      component: () => import("./views/ProjectView.vue"),
+      meta: { get title() { return t("nav.projectEnvironments"); } },
+    },
+    {
+      path: "/projects/:projectId/environments/:name",
+      name: "project-environment",
+      component: () => import("./views/ProjectView.vue"),
+      meta: { get title() { return t("nav.projectEnvironment"); } },
+    },
     {
       path: "/projects/:projectId/dependencies",
       name: "project-dependencies",

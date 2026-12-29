@@ -18,6 +18,7 @@ pub mod config;
 pub mod confirm;
 pub mod db;
 pub mod discovery;
+pub mod environments;
 pub mod events;
 pub mod generate;
 pub mod git;

@@ -41,7 +41,9 @@
     "projectRun": "Run",
     "serverNew": "Add a server",
     "server": "Server",
-    "changePlan": "Change plan"
+    "changePlan": "Change plan",
+    "projectEnvironments": "Environments",
+    "projectEnvironment": "Environment"
   },
   "shell": {
     "skip": "Skip to content",
@@ -762,7 +764,8 @@
       "pipeline": "Pipeline",
       "runs": "Runs",
       "settings": "Settings",
-      "dependencies": "Dependencies"
+      "dependencies": "Dependencies",
+      "environments": "Environments"
     },
     "mode": {
       "label": "Mode",
@@ -1945,5 +1948,161 @@
     "failed": "The plan stopped at a failed step.",
     "nextOnServer": "Back to the server for the next step",
     "backToServer": "Back to the server"
+  },
+  "environments": {
+    "title": "Environments",
+    "empty": "No environments yet. Add one to say where this app is deployed: staging, production, or another.",
+    "thisComputer": "Runs on this computer.",
+    "noServer": "No server called “{target}” on this computer.",
+    "onServer": "Deploys to {label} ({host}).",
+    "notPrepared": "server not prepared yet",
+    "notDeployed": "Not deployed yet.",
+    "unreadable": "This file can't be read: it {reason}.",
+    "errorsOne": "1 problem in the file",
+    "errorsMany": "{count} problems in the file",
+    "committed": "Committed {sha}.",
+    "nothingToCommit": "Nothing to commit: the file is already committed.",
+    "commitFailed": "The commit didn't work",
+    "kinds": {
+      "production": "Production",
+      "staging": "Staging",
+      "testing": "Testing",
+      "development": "Development",
+      "local": "Local"
+    },
+    "methods": {
+      "compose": "Containers (Docker Compose)",
+      "release_directory": "Release folder (PHP without containers)",
+      "static": "Static files"
+    },
+    "policies": {
+      "require_approval": "Deployments need approval",
+      "tests_not_run": "Tests didn't run",
+      "tests_failed": "Tests failed",
+      "vulnerabilities": "Vulnerabilities block at",
+      "audit_not_run": "Dependency audit didn't run",
+      "missing_secrets": "Secrets without a value",
+      "key_drift": "Variable and secret names differ from the environment it's promoted from",
+      "destructive_migrations": "Destructive database migrations",
+      "unknown_risk_migrations": "Migrations whose risk isn't known",
+      "unpinned_images": "Images not pinned by digest",
+      "downtime_restart": "A short restart is needed"
+    },
+    "values": {
+      "yes": "Yes",
+      "no": "No",
+      "block": "Block",
+      "warn": "Warn",
+      "ignore": "Ignore",
+      "critical": "Critical",
+      "high": "High",
+      "moderate": "Moderate",
+      "low": "Low",
+      "never": "Never",
+      "require_approval": "Require approval",
+      "require_approval_and_backup": "Require approval and a backup"
+    },
+    "add": {
+      "button": "Add environment",
+      "title": "Add an environment",
+      "kind": "Kind",
+      "name": "Name",
+      "nameHelp": "Lower-case, like staging or eu-production. It becomes the file name in .veltrix/environments/.",
+      "target": "Server",
+      "targetHelp": "The file stores only the server's name; its address stays on this computer.",
+      "otherTarget": "Another name (add the server later)",
+      "targetName": "Server name",
+      "save": "Add",
+      "added": "Environment {name} added.",
+      "declined": "Not added: nothing was written.",
+      "next": "{name} is added. Next:",
+      "stages": "Add its deployment stage to the pipeline",
+      "stagesProduction": "Add an approval and its deployment stage to the pipeline",
+      "noStages": "The pipeline already deploys it, or has no build stage to deploy from.",
+      "stagesFailed": "The pipeline couldn't be changed",
+      "commit": "Commit the new file",
+      "commitMessage": "Add the {name} environment"
+    }
+  },
+  "environment": {
+    "back": "All environments",
+    "missing": "There's no environment called {name} in this project.",
+    "unreadable": "{name}.json can't be read. Fix it in the file, then come back.",
+    "findings": "Problems in this environment",
+    "tabs": {
+      "label": "Environment",
+      "status": "Status",
+      "server": "Server & domains",
+      "processes": "Processes",
+      "policies": "Policies"
+    },
+    "status": {
+      "valid": "The file is valid.",
+      "invalid": "The file has {count} problem(s) to fix before deploying.",
+      "prepared": "server prepared",
+      "notInspected": "inspect the server"
+    },
+    "server": {
+      "target": "Server name (target)",
+      "targetHelp": "The name the file stores. On each computer it means the server with that name, or one you bind it to below.",
+      "boundTo": "On this computer, it deploys to {label} ({host}), as bound here.",
+      "byLabel": "On this computer, it deploys to {label} ({host}), the server with that name.",
+      "addServer": "Add a server",
+      "bindTo": "Deploy it to another server on this computer",
+      "choose": "Choose a server…",
+      "bind": "Bind",
+      "unbind": "Use the server with its name instead",
+      "bindHelp": "Binding is kept on this computer only, never in the repository, and is confirmed in a system dialog.",
+      "bound": "Bound to {label}.",
+      "unbound": "The binding was removed.",
+      "declined": "Not changed.",
+      "bindFailed": "The server couldn't be bound",
+      "saveFirst": "Save the new server name first; then choose which server it means here.",
+      "method": "How it's deployed"
+    },
+    "domains": {
+      "title": "Domains",
+      "none": "No domains: the app isn't reachable by name yet.",
+      "primary": "Primary",
+      "remove": "Remove {host}",
+      "removeShort": "Remove",
+      "add": "Add a domain",
+      "placeholder": "app.example.com",
+      "addButton": "Add"
+    },
+    "tls": {
+      "title": "HTTPS",
+      "acme": "Automatic certificates (Let's Encrypt)",
+      "none": "None (only for local or internal environments)"
+    },
+    "processes": {
+      "help": "Override how many of each worker run here, and whether the scheduler runs. Others follow project.json.",
+      "count": "{name} workers",
+      "reset": "Use project.json",
+      "worker": "Worker name",
+      "add": "Override",
+      "scheduler": "Scheduler",
+      "asProject": "As in project.json",
+      "on": "On",
+      "off": "Off"
+    },
+    "policies": {
+      "help": "Unset policies use the defaults for {kind} environments.",
+      "default": "Default ({value})"
+    },
+    "save": {
+      "button": "Save",
+      "overwrite": "Save mine over it",
+      "discard": "Discard changes",
+      "saved": "Saved.",
+      "nothing": "Nothing changed in the file.",
+      "declined": "Not saved.",
+      "failed": "The environment couldn't be saved",
+      "invalid": "Fix the problems first: an invalid file is never saved.",
+      "conflict": "The file changed on disk since you opened it. Discard your changes, or save yours over it.",
+      "commitOffer": "Saved to the repository folder.",
+      "commit": "Commit",
+      "commitMessage": "Update the {name} environment"
+    }
   }
 }
