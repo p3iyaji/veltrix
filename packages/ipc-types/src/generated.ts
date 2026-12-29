@@ -744,6 +744,33 @@ export interface ChangeplanRejectResult {
   }[];
 }
 /**
+ * changeplan.templates: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanTemplatesInput".
+ */
+export interface ChangeplanTemplatesInput {
+  server_id: string;
+}
+/**
+ * changeplan.templates: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanTemplatesResult".
+ */
+export interface ChangeplanTemplatesResult {
+  inspected: boolean;
+  next: string | null;
+  templates: {
+    name: string;
+    version: string;
+    purpose: string;
+    applicable: boolean;
+    reason: string | null;
+    done: boolean;
+  }[];
+}
+/**
  * One compatibility check (Catalogue Spec §15): L1-001…013, a known issue L1-1xx, or a Level 2 step L2-*.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema

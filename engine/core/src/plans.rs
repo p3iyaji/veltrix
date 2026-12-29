@@ -196,6 +196,16 @@ fn bootstrap(facts: &Value, params: &Map<String, Value>) -> Result<Vec<StepSpec>
     Ok(steps)
 }
 
+/// Docker 24 or newer with the Compose plugin, from inspection facts.
+fn docker_ready(facts: &Value) -> bool {
+    facts["docker"]["installed"] == true
+        && facts["docker"]["compose"].is_string()
+        && facts["docker"]["version"]
+            .as_str()
+            .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
+            .is_some_and(|m| m >= 24)
+}
+
 /// `docker-host` (Deployment Spec §5.2; E26-03, owner decisions 2026-12-28): Docker from
 /// Docker's own repository, with its signing key built into VELTRIX (never downloaded), then
 /// the service enabled and a run of the pinned busybox image. The repository and install
@@ -223,12 +233,7 @@ fn docker_host(facts: &Value, params: &Map<String, Value>) -> Result<Vec<StepSpe
         }
     };
     let none = Map::new;
-    let ready = facts["docker"]["installed"] == true
-        && facts["docker"]["compose"].is_string()
-        && facts["docker"]["version"]
-            .as_str()
-            .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
-            .is_some_and(|m| m >= 24);
+    let ready = docker_ready(facts);
     let mut steps = Vec::new();
     if !ready {
         let (repo, verify, install, how) = if apt {
@@ -329,13 +334,7 @@ fn not_applicable(template: &str, why: String) -> RpcError {
 fn edge_proxy(facts: &Value, params: &Map<String, Value>) -> Result<Vec<StepSpec>, RpcError> {
     let user = text(params, "deploy_user")?.to_owned();
     let image = text(params, "image")?.to_owned();
-    let docker_ok = facts["docker"]["installed"] == true
-        && facts["docker"]["compose"].is_string()
-        && facts["docker"]["version"]
-            .as_str()
-            .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
-            .is_some_and(|m| m >= 24);
-    if !docker_ok {
+    if !docker_ready(facts) {
         return Err(not_applicable(
             "edge-proxy",
             "the edge proxy runs on Docker: apply the Docker host plan first".into(),
@@ -497,6 +496,68 @@ fn edge_proxy(facts: &Value, params: &Map<String, Value>) -> Result<Vec<StepSpec
         });
     }
     Ok(steps)
+}
+
+/// The core plans, in the order a new server needs them (E26-06).
+pub const CORE: &[&str] = &["bootstrap", "docker-host", "edge-proxy"];
+
+/// Whether what core template `name` sets up is already on the server.
+fn done(name: &str, facts: &Value) -> bool {
+    match name {
+        "bootstrap" => facts["users"]["veltrix_user"] == true,
+        "docker-host" => docker_ready(facts),
+        "edge-proxy" => {
+            facts["docker"]["edge_network"] == true
+                && ["80", "443"].iter().all(|p| {
+                    facts["ports"][*p]["in_use"] == true
+                        && facts["ports"][*p]["process"] == "docker-proxy"
+                })
+        }
+        _ => false,
+    }
+}
+
+/// `changeplan.templates {server_id}` (E26-06, owner decisions 2026-12-29): the core plans
+/// judged from the latest inspection, and the first one not done yet (`next`).
+pub async fn templates(db: &Database, server: [u8; 16]) -> Result<Value, RpcError> {
+    let srv = crate::hostkeys::server(db, server).await?;
+    let report = crate::inspect::latest(db, server).await?;
+    let facts = report["report"]["facts"].clone();
+    let inspected = report["report"].is_object();
+    // Stand-ins for what creating a plan fills in, so the template can say whether it applies.
+    let mut params = Map::new();
+    params.insert("deploy_user".into(), json!(srv.deploy_user));
+    params.insert("user".into(), json!(srv.deploy_user));
+    params.insert("key".into(), json!("ssh-ed25519 AAAA"));
+    params.insert(
+        "image".into(),
+        json!(format!("docker.io/library/caddy@sha256:{}", "0".repeat(64))),
+    );
+    let mut next = None;
+    let mut out = Vec::new();
+    for t in CORE.iter().filter_map(|n| template(n)) {
+        let name = &t.name;
+        let (applicable, reason) = if !inspected {
+            (
+                false,
+                Some("Inspect the server first: a plan is based on what's on it.".to_owned()),
+            )
+        } else {
+            match (t.steps)(&facts, &params) {
+                Ok(_) => (true, None),
+                Err(e) => (false, Some(e.message)),
+            }
+        };
+        let done = inspected && done(name, &facts);
+        if inspected && !done && next.is_none() {
+            next = Some(*name);
+        }
+        out.push(json!({
+            "name": t.name, "version": t.version, "purpose": t.purpose,
+            "applicable": applicable, "reason": reason, "done": done,
+        }));
+    }
+    Ok(json!({ "inspected": inspected, "next": next, "templates": out }))
 }
 
 /// The templates (Deployment Spec §5.2).

@@ -26,6 +26,8 @@ import type {
   ChangeplanListResult,
   ChangeplanRejectInput,
   ChangeplanRejectResult,
+  ChangeplanTemplatesInput,
+  ChangeplanTemplatesResult,
   CompatCheckInput,
   CompatCheckResult,
   CompatReportGetInput,
@@ -213,6 +215,7 @@ export const METHODS = {
   "changeplan.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "changeplan.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "changeplan.reject": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.templates": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "compat.check": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "compat.report.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "compat.report.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -315,6 +318,7 @@ export interface MethodTypes {
   "changeplan.get": { input: ChangeplanGetInput; result: ChangeplanGetResult };
   "changeplan.list": { input: ChangeplanListInput; result: ChangeplanListResult };
   "changeplan.reject": { input: ChangeplanRejectInput; result: ChangeplanRejectResult };
+  "changeplan.templates": { input: ChangeplanTemplatesInput; result: ChangeplanTemplatesResult };
   "compat.check": { input: CompatCheckInput; result: CompatCheckResult };
   "compat.report.get": { input: CompatReportGetInput; result: CompatReportGetResult };
   "compat.report.list": { input: CompatReportListInput; result: CompatReportListResult };

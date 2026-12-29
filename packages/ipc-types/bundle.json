@@ -1633,6 +1633,88 @@
       ],
       "description": "changeplan.reject: result."
     },
+    "ChangeplanTemplatesInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ],
+      "description": "changeplan.templates: input."
+    },
+    "ChangeplanTemplatesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inspected": {
+          "type": "boolean"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "templates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "applicable": {
+                "type": "boolean"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "done": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "version",
+              "purpose",
+              "applicable",
+              "reason",
+              "done"
+            ]
+          }
+        }
+      },
+      "required": [
+        "inspected",
+        "next",
+        "templates"
+      ],
+      "description": "changeplan.templates: result."
+    },
     "ClientKind": {
       "type": "string",
       "enum": [
