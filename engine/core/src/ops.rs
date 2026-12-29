@@ -2364,6 +2364,7 @@ impl EngineOps {
             ),
             "pipeline.save" => self.pipeline_save_requirement(call).await?,
             "environment.save" => self.environment_save_requirement(call).await?,
+            "secret.set" | "secret.delete" => self.secret_requirement(call).await?,
             "environment.target.bind" => Some(self.environment_bind_requirement(call).await?),
             "settings.security.set" => Some(Self::security_requirement(call)),
             m => match call.operation.class {
@@ -2483,23 +2484,145 @@ impl EngineOps {
         }))
     }
 
+    /// The `scope` (and `environment`) of a secret operation.
+    fn secret_scope(call: &Call) -> Result<crate::secrets::Scope, RpcError> {
+        Ok(match call.input.get("scope").and_then(Value::as_str) {
+            Some("environment") => crate::secrets::Scope::Environment(
+                call.input
+                    .get("environment")
+                    .and_then(Value::as_str)
+                    .filter(|e| crate::environments::name_ok(e))
+                    .ok_or_else(|| {
+                        invalid_params("an environment scope needs an environment name")
+                    })?
+                    .to_owned(),
+            ),
+            _ => crate::secrets::Scope::Pipeline,
+        })
+    }
+
+    /// The checked `name` of a secret operation.
+    fn secret_name(call: &Call) -> Result<String, RpcError> {
+        call.input
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|n| crate::secrets::valid_name(n))
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                invalid_params("name must be an upper-case secret name like DB_PASSWORD")
+            })
+    }
+
+    /// Changing a production or staging environment's secret is confirmed natively (owner
+    /// decision 2026-12-29): the dialog names the project, environment and secret, never the
+    /// value. An environment whose file can't be read counts as production.
+    async fn secret_requirement(&self, call: &Call) -> Result<Option<Requirement>, RpcError> {
+        let crate::secrets::Scope::Environment(env) = Self::secret_scope(call)? else {
+            return Ok(None);
+        };
+        let name = Self::secret_name(call)?;
+        let id = required_project(call)?;
+        let (project, path) = self.project_folder(id).await?;
+        let kind = std::fs::read(path.join(crate::config::rules::environment_file(&env)))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| v["kind"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| "production".into());
+        if kind != "production" && kind != "staging" {
+            return Ok(None);
+        }
+        let pname = project["name"].as_str().unwrap_or("this project");
+        let text = if call.method() == "secret.delete" {
+            format!(
+                "Delete the value of {name} in {pname}'s {kind} environment \"{env}\"?\n\nDeployments there will be missing it until it's set again."
+            )
+        } else {
+            format!(
+                "Set a new value for {name} in {pname}'s {kind} environment \"{env}\"?\n\nThe next deployment there uses it."
+            )
+        };
+        Ok(Some(
+            Requirement::new(text)
+                .bind("project_id", json!(call.meta.project_id))
+                .bind("environment", json!(env))
+                .bind("name", json!(name)),
+        ))
+    }
+
+    /// `secret.set {scope, environment?, name, value}` (E27-02; owner decisions 2026-12-29):
+    /// stores a new version of the secret's value in the vault. The value is never returned,
+    /// logged, audited or kept anywhere else. Audited as `secret.write` (name and version).
+    async fn secret_set(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        project_row(db, id).await?;
+        let scope = Self::secret_scope(call)?;
+        let name = Self::secret_name(call)?;
+        let value = call
+            .input
+            .get("value")
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty() && v.len() <= crate::secrets::MAX_VALUE)
+            .ok_or_else(|| invalid_params("value must be 1 byte to 64 KiB of text"))?;
+        let value = secrecy::SecretString::from(value.to_owned());
+        let op = crate::ipc::secret::parse_uuid(&call.correlation_id).unwrap_or([0; 16]);
+        let changed = crate::secrets::set(db, self.vault()?, id, &scope, &name, &value, op).await?;
+        self.secret_audit(call, id, "secret.write", &scope, &name, changed.version)
+            .await?;
+        Ok(json!({ "name": name, "version": changed.version, "replaced": changed.existed }))
+    }
+
+    /// `secret.delete {scope, environment?, name}` (E27-02): removes the value, every version.
+    /// Audited as `secret.delete`.
+    async fn secret_delete(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        project_row(db, id).await?;
+        let scope = Self::secret_scope(call)?;
+        let name = Self::secret_name(call)?;
+        let changed = crate::secrets::delete(db, self.vault()?, id, &scope, &name).await?;
+        if changed.existed {
+            self.secret_audit(call, id, "secret.delete", &scope, &name, None)
+                .await?;
+        }
+        Ok(json!({ "name": name, "deleted": changed.existed }))
+    }
+
+    async fn secret_audit(
+        &self,
+        call: &Call,
+        project: [u8; 16],
+        action: &str,
+        scope: &crate::secrets::Scope,
+        name: &str,
+        version: Option<u32>,
+    ) -> Result<(), RpcError> {
+        let (kind, env) = match scope {
+            crate::secrets::Scope::Pipeline => ("pipeline", None),
+            crate::secrets::Scope::Environment(e) => ("environment", Some(e.clone())),
+        };
+        let mut event = AuditEvent::new(
+            action,
+            json!({ "scope": kind, "environment": env, "name": name, "version": version }),
+        );
+        event.subject_type = Some("project".into());
+        event.subject_id = Some(project);
+        event.project_id = Some(project);
+        event.correlation_id = crate::ipc::secret::parse_uuid(&call.correlation_id);
+        self.database()?
+            .write(move |tx| audit::record(tx, &event))
+            .await
+            .map(drop)
+            .map_err(db_error)
+    }
+
     /// `secret.list {scope, environment?}` (Engine Spec §12; E21-05): the project's secret names
     /// in a scope, never their values.
     async fn secret_list(&self, call: &Call) -> Result<Value, RpcError> {
         let id = required_project(call)?;
         let db = self.database()?;
         project_row(db, id).await?;
-        let scope = match call.input.get("scope").and_then(Value::as_str) {
-            Some("environment") => crate::secrets::Scope::Environment(
-                call.input
-                    .get("environment")
-                    .and_then(Value::as_str)
-                    .filter(|e| !e.is_empty())
-                    .ok_or_else(|| invalid_params("an environment scope needs environment"))?
-                    .to_owned(),
-            ),
-            _ => crate::secrets::Scope::Pipeline,
-        };
+        let scope = Self::secret_scope(call)?;
         let secrets = crate::secrets::list(db, id, &scope)
             .await
             .map_err(db_error)?;
@@ -3843,6 +3966,8 @@ impl EngineOps {
             "trigger.check" => self.trigger_status(call, true).await,
             "pipeline.validate" => self.pipeline_validate(call).await,
             "environment.validate" => self.environment_validate(call).await,
+            "secret.set" => self.secret_set(call).await,
+            "secret.delete" => self.secret_delete(call).await,
             "environment.save" => self.environment_save(call).await,
             "environment.target.bind" => self.environment_bind(call).await,
             "pipeline.save" => self.pipeline_save(call).await,
@@ -5518,7 +5643,14 @@ mod tests {
         crate::workspaces::ensure_default(&db).await.unwrap();
         let l = Lifecycle::new();
         l.mark_ready();
-        let ops = EngineOps::new(l).with_database(db.clone()).with_git(state);
+        let keys = crate::vault::FileKeyStore::new(t.path().join("test-vault.key"));
+        let vault = Arc::new(VaultState::Ready(
+            crate::vault::Vault::open(t.path(), &keys).unwrap(),
+        ));
+        let ops = EngineOps::new(l)
+            .with_database(db.clone())
+            .with_git(state)
+            .with_vault(vault);
         let s = session();
         let ws = ops
             .dispatch(&s, &req("workspace.list", json!({})))
@@ -5789,6 +5921,145 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(e.code, -32602, "{e:?}");
+
+        // Secrets (E27-02). Pipeline and testing environments: no dialog.
+        let set = |input: Value, token: Option<&str>| call("secret.set", input, token);
+        let r = ops
+            .handle(
+                &s,
+                &set(
+                    json!({ "scope": "pipeline", "name": "API_TOKEN", "value": "tok-1" }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("SecretSetResult", &r).is_empty(),
+            "{r:#}"
+        );
+        assert_eq!(
+            r,
+            json!({ "name": "API_TOKEN", "version": 1, "replaced": false })
+        );
+        let r = ops
+            .handle(
+                &s,
+                &set(
+                    json!({ "scope": "pipeline", "name": "API_TOKEN", "value": "tok-2" }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            (r["version"].clone(), r["replaced"].clone()),
+            (json!(2), json!(true))
+        );
+        ops.handle(
+            &s,
+            &set(json!({ "scope": "environment", "environment": "qa", "name": "MAIL_PASSWORD", "value": "m" }), None),
+        )
+        .await
+        .unwrap();
+        let listed = ops
+            .handle(
+                &s,
+                &call("secret.list", json!({ "scope": "pipeline" }), None),
+            )
+            .await
+            .unwrap();
+        assert_eq!(listed["secrets"][0]["name"], "API_TOKEN");
+        assert_eq!(listed["secrets"][0]["version"], 2);
+        assert!(!listed.to_string().contains("tok-"), "never a value");
+        // Bad names and empty values are refused before anything is stored.
+        for bad in [
+            json!({ "scope": "pipeline", "name": "lower", "value": "x" }),
+            json!({ "scope": "pipeline", "name": "OK", "value": "" }),
+            json!({ "scope": "environment", "name": "OK", "value": "x" }),
+        ] {
+            let e = ops.handle(&s, &set(bad.clone(), None)).await.unwrap_err();
+            assert_eq!(e.code, -32602, "{bad}: {e:?}");
+        }
+
+        // Staging: confirmed natively, naming the secret and environment, never the value.
+        let input = json!({ "scope": "environment", "environment": "staging", "name": "DB_PASSWORD", "value": "s3cr3t-value" });
+        let e = ops.handle(&s, &set(input.clone(), None)).await.unwrap_err();
+        assert_eq!(e.data["code"], "CONFIRM_REQUIRED", "{e:?}");
+        let summary = e.data["details"]["summary"].as_str().unwrap();
+        assert!(
+            summary.contains("DB_PASSWORD") && summary.contains("staging"),
+            "{summary}"
+        );
+        assert!(!format!("{e:?}").contains("s3cr3t-value"));
+        let challenge = e.data["details"]["challenge_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let token =
+            approve(&ops, "approval.confirm", &challenge).await.unwrap()["confirmation_token"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+        ops.handle(&s, &set(input, Some(&token))).await.unwrap();
+        // Deleting there asks too; deleting a pipeline secret doesn't.
+        let del =
+            json!({ "scope": "environment", "environment": "staging", "name": "DB_PASSWORD" });
+        let e = ops
+            .handle(&s, &call("secret.delete", del, None))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "CONFIRM_REQUIRED", "{e:?}");
+        let r = ops
+            .handle(
+                &s,
+                &call(
+                    "secret.delete",
+                    json!({ "scope": "pipeline", "name": "API_TOKEN" }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("SecretDeleteResult", &r).is_empty(),
+            "{r:#}"
+        );
+        assert_eq!(r["deleted"], true);
+        let listed = ops
+            .handle(
+                &s,
+                &call("secret.list", json!({ "scope": "pipeline" }), None),
+            )
+            .await
+            .unwrap();
+        assert_eq!(listed["secrets"], json!([]));
+        // Audited by name and version; no value anywhere in the audit log or the database.
+        let audit: Vec<String> = db
+            .read(|c| {
+                let mut st = c.prepare("SELECT action || ' ' || data FROM audit_logs WHERE action LIKE 'secret.%' ORDER BY seq")?;
+                st.query_map([], |r| r.get::<_, String>(0))?.collect()
+            })
+            .await
+            .unwrap();
+        assert_eq!(audit.len(), 5, "{audit:#?}");
+        assert!(audit[0].starts_with("secret.write"));
+        assert!(
+            audit
+                .iter()
+                .all(|a| !a.contains("tok-") && !a.contains("s3cr3t"))
+        );
+        // Nor in any file the engine wrote (the vault holds it encrypted).
+        for f in std::fs::read_dir(t.path()).unwrap().flatten() {
+            if f.file_type().unwrap().is_file() {
+                let bytes = std::fs::read(f.path()).unwrap();
+                assert!(
+                    !bytes.windows(12).any(|w| w == b"s3cr3t-value"),
+                    "{:?} holds the value",
+                    f.path()
+                );
+            }
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]

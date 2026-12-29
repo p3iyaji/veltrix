@@ -68,11 +68,22 @@ impl Requirement {
     }
 }
 
+/// Inputs that carry a secret, left out of the input hash: an unsalted hash of a weak secret
+/// stored with the challenge could be reversed (E27-02). The operation binds what the dialog
+/// names instead (project, environment, secret name).
+const SECRET_INPUTS: &[(&str, &str)] = &[("secret.set", "value")];
+
 /// The full bindings of a call, in canonical JSON.
 fn bindings(method: &str, input: &Map<String, Value>, req: &Requirement) -> String {
+    let mut hashed = input.clone();
+    for (m, field) in SECRET_INPUTS {
+        if *m == method {
+            hashed.remove(*field);
+        }
+    }
     canonical_json(&json!({
         "method": method,
-        "input_hash": input_hash(input),
+        "input_hash": input_hash(&hashed),
         "binds": req.binds,
     }))
 }
@@ -388,4 +399,33 @@ pub async fn prune(database: &Database) -> Result<usize, DbError> {
             )
         })
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A secret's value isn't part of what a confirmation stores (E27-02): two calls differing
+    /// only in the value have the same bindings, so no hash of the value is kept.
+    #[test]
+    fn a_secret_value_is_left_out_of_the_bindings() {
+        let req = Requirement::new("x").bind("name", json!("DB_PASSWORD"));
+        let input = |v: &str| {
+            json!({ "scope": "environment", "environment": "production", "name": "DB_PASSWORD", "value": v })
+                .as_object()
+                .cloned()
+                .unwrap()
+        };
+        let a = bindings("secret.set", &input("hunter2"), &req);
+        assert_eq!(a, bindings("secret.set", &input("correct horse"), &req));
+        assert!(!a.contains(&input_hash(&input("hunter2"))));
+        // Everything else still counts, and other methods hash their whole input.
+        let mut other = input("hunter2");
+        other.insert("name".into(), json!("MAIL_PASSWORD"));
+        assert_ne!(a, bindings("secret.set", &other, &req));
+        assert_ne!(
+            bindings("x.y", &input("a"), &req),
+            bindings("x.y", &input("b"), &req)
+        );
+    }
 }

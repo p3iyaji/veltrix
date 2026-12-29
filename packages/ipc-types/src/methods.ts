@@ -152,8 +152,12 @@ import type {
   RuntimeGuideResult,
   RuntimeSelectInput,
   RuntimeSelectResult,
+  SecretDeleteInput,
+  SecretDeleteResult,
   SecretListInput,
   SecretListResult,
+  SecretSetInput,
+  SecretSetResult,
   ServerAddInput,
   ServerAddResult,
   ServerCheckInput,
@@ -288,7 +292,9 @@ export const METHODS = {
   "runtime.detect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.guide": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.select": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "secret.delete": {"since":"1.0","class":"secret-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "secret.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "secret.set": {"since":"1.0","class":"secret-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.add": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.check": {"since":"1.0","class":"remote-read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "server.hostkey.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -396,7 +402,9 @@ export interface MethodTypes {
   "runtime.detect": { input: RuntimeDetectInput; result: RuntimeDetectResult };
   "runtime.guide": { input: RuntimeGuideInput; result: RuntimeGuideResult };
   "runtime.select": { input: RuntimeSelectInput; result: RuntimeSelectResult };
+  "secret.delete": { input: SecretDeleteInput; result: SecretDeleteResult };
   "secret.list": { input: SecretListInput; result: SecretListResult };
+  "secret.set": { input: SecretSetInput; result: SecretSetResult };
   "server.add": { input: ServerAddInput; result: ServerAddResult };
   "server.check": { input: ServerCheckInput; result: ServerCheckResult };
   "server.hostkey.list": { input: ServerHostkeyListInput; result: ServerHostkeyListResult };
