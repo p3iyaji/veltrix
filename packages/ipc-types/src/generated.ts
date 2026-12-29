@@ -1462,6 +1462,45 @@ export interface RuntimeStatus {
   message?: string;
 }
 /**
+ * environment.compare: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentCompareInput".
+ */
+export interface EnvironmentCompareInput {
+  a: string;
+  b: string;
+}
+/**
+ * environment.compare: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentCompareResult".
+ */
+export interface EnvironmentCompareResult {
+  a: string;
+  b: string;
+  variables: {
+    name: string;
+    a: string | null;
+    b: string | null;
+  }[];
+  secrets: {
+    name: string;
+    required: boolean;
+    a_declared: boolean;
+    b_declared: boolean;
+    a_set: boolean;
+    b_set: boolean;
+  }[];
+  settings: {
+    key: string;
+    a: string | null;
+    b: string | null;
+  }[];
+  missing: string[];
+}
+/**
  * environment.get: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -4160,7 +4199,8 @@ export interface SecretSetInput {
    */
   environment?: string;
   name: string;
-  value: string;
+  value?: string;
+  generate?: boolean;
 }
 /**
  * secret.set: result.
@@ -4172,6 +4212,7 @@ export interface SecretSetResult {
   name: string;
   version: number;
   replaced: boolean;
+  generated: boolean;
 }
 /**
  * server.add: input.

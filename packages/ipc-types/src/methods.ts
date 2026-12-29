@@ -56,6 +56,8 @@ import type {
   EngineShutdownResult,
   EngineStatusInput,
   EngineStatusResult,
+  EnvironmentCompareInput,
+  EnvironmentCompareResult,
   EnvironmentGetInput,
   EnvironmentGetResult,
   EnvironmentListInput,
@@ -244,6 +246,7 @@ export const METHODS = {
   "engine.hello": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop","git-credential","trigger"],"envelope":false},
   "engine.shutdown": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "engine.status": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.compare": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "environment.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "environment.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "environment.save": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -354,6 +357,7 @@ export interface MethodTypes {
   "engine.hello": { input: EngineHelloInput; result: EngineHelloResult };
   "engine.shutdown": { input: EngineShutdownInput; result: EngineShutdownResult };
   "engine.status": { input: EngineStatusInput; result: EngineStatusResult };
+  "environment.compare": { input: EnvironmentCompareInput; result: EnvironmentCompareResult };
   "environment.get": { input: EnvironmentGetInput; result: EnvironmentGetResult };
   "environment.list": { input: EnvironmentListInput; result: EnvironmentListResult };
   "environment.save": { input: EnvironmentSaveInput; result: EnvironmentSaveResult };

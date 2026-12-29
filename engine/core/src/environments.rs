@@ -192,5 +192,179 @@ pub async fn server_state(db: &Database, b: &Binding) -> Value {
     v
 }
 
+/// A setting's value as the comparison shows it: text, or null when absent.
+fn shown(v: &Value) -> Value {
+    match v {
+        Value::Null => Value::Null,
+        Value::String(s) => json!(s),
+        other => json!(other.to_string()),
+    }
+}
+
+/// What `environment.compare` returns for environments `a` and `b` (E27-04, owner decisions
+/// 2026-12-29): every variable side by side, every secret name with whether each declares it
+/// and has a value stored (`a_stored`, `b_stored`: names with a value), the settings that
+/// differ (policies as they apply, defaults included), and the secrets `b` is missing: required
+/// in `a` but not declared in `b`, or declared and required in `b` with no value.
+pub fn compare(
+    (a_name, a): (&str, &Value),
+    (b_name, b): (&str, &Value),
+    a_stored: &std::collections::BTreeSet<String>,
+    b_stored: &std::collections::BTreeSet<String>,
+) -> Value {
+    use std::collections::{BTreeMap, BTreeSet};
+    // Variables.
+    let vars = |e: &Value| e["variables"].as_object().cloned().unwrap_or_default();
+    let (av, bv) = (vars(a), vars(b));
+    let names: BTreeSet<&String> = av.keys().chain(bv.keys()).collect();
+    let variables: Vec<Value> = names
+        .into_iter()
+        .map(|n| json!({ "name": n, "a": shown(av.get(n).unwrap_or(&Value::Null)), "b": shown(bv.get(n).unwrap_or(&Value::Null)) }))
+        .collect();
+    // Secrets.
+    let decl = |e: &Value| -> BTreeMap<String, bool> {
+        e["secrets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| Some((s["name"].as_str()?.to_owned(), s["required"] != false)))
+            .collect()
+    };
+    let (ad, bd) = (decl(a), decl(b));
+    let names: BTreeSet<&String> = ad.keys().chain(bd.keys()).collect();
+    let mut missing = Vec::new();
+    let secrets: Vec<Value> = names
+        .into_iter()
+        .map(|n| {
+            let required =
+                ad.get(n).copied().unwrap_or(false) || bd.get(n).copied().unwrap_or(false);
+            let b_missing = (ad.get(n) == Some(&true) && !bd.contains_key(n))
+                || (bd.get(n) == Some(&true) && !b_stored.contains(n));
+            if b_missing {
+                missing.push(json!(n));
+            }
+            json!({
+                "name": n, "required": required,
+                "a_declared": ad.contains_key(n), "b_declared": bd.contains_key(n),
+                "a_set": a_stored.contains(n), "b_set": b_stored.contains(n),
+            })
+        })
+        .collect();
+    // Settings that differ.
+    let hosts = |e: &Value| -> Value {
+        let list: Vec<String> = e["domains"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|d| {
+                let h = d["host"].as_str()?;
+                Some(if d["primary"] == true {
+                    format!("{h} (primary)")
+                } else {
+                    h.to_owned()
+                })
+            })
+            .collect();
+        if list.is_empty() {
+            Value::Null
+        } else {
+            json!(list.join(", "))
+        }
+    };
+    let effective = |e: &Value, path: &[&str]| -> Value {
+        let mut v = &e["policies"];
+        for k in path {
+            v = &v[*k];
+        }
+        if v.is_null() {
+            let d = defaults(e["kind"].as_str().unwrap_or("production"));
+            let mut v = &d;
+            for k in path {
+                v = &v[*k];
+            }
+            v.clone()
+        } else {
+            v.clone()
+        }
+    };
+    let mut rows: Vec<(String, Value, Value)> = vec![
+        ("kind".into(), a["kind"].clone(), b["kind"].clone()),
+        ("target".into(), a["target"].clone(), b["target"].clone()),
+        (
+            "deploy.method".into(),
+            a["deploy"]["method"].clone(),
+            b["deploy"]["method"].clone(),
+        ),
+        (
+            "deploy.promote_from".into(),
+            a["deploy"]["promote_from"].clone(),
+            b["deploy"]["promote_from"].clone(),
+        ),
+        ("domains".into(), hosts(a), hosts(b)),
+        (
+            "proxy.tls".into(),
+            a["proxy"]["tls"]
+                .as_str()
+                .map_or(json!("acme_http01"), |t| json!(t)),
+            b["proxy"]["tls"]
+                .as_str()
+                .map_or(json!("acme_http01"), |t| json!(t)),
+        ),
+        (
+            "processes.scheduler.enabled".into(),
+            a["processes"]["scheduler"]["enabled"].clone(),
+            b["processes"]["scheduler"]["enabled"].clone(),
+        ),
+    ];
+    let workers: BTreeSet<String> = [a, b]
+        .iter()
+        .flat_map(|e| {
+            e["processes"]["workers"]
+                .as_object()
+                .map(|m| m.keys().cloned().collect::<Vec<_>>())
+                .unwrap_or_default()
+        })
+        .collect();
+    for w in workers {
+        rows.push((
+            format!("processes.workers.{w}.count"),
+            a["processes"]["workers"][&w]["count"].clone(),
+            b["processes"]["workers"][&w]["count"].clone(),
+        ));
+    }
+    for (key, path) in [
+        ("require_approval", vec!["require_approval"]),
+        ("approval_expires", vec!["approval_expires"]),
+        ("tests_not_run", vec!["tests_not_run"]),
+        ("tests_failed", vec!["tests_failed"]),
+        (
+            "vulnerabilities.block_at",
+            vec!["vulnerabilities", "block_at"],
+        ),
+        ("audit_not_run", vec!["audit_not_run"]),
+        ("missing_secrets", vec!["missing_secrets"]),
+        ("key_drift", vec!["key_drift"]),
+        ("destructive_migrations", vec!["destructive_migrations"]),
+        ("unknown_risk_migrations", vec!["unknown_risk_migrations"]),
+        ("unpinned_images", vec!["unpinned_images"]),
+        ("downtime_restart", vec!["downtime_restart"]),
+    ] {
+        rows.push((
+            format!("policies.{key}"),
+            effective(a, &path),
+            effective(b, &path),
+        ));
+    }
+    let settings: Vec<Value> = rows
+        .into_iter()
+        .filter(|(_, x, y)| x != y)
+        .map(|(k, x, y)| json!({ "key": k, "a": shown(&x), "b": shown(&y) }))
+        .collect();
+    json!({
+        "a": a_name, "b": b_name,
+        "variables": variables, "secrets": secrets, "settings": settings, "missing": missing,
+    })
+}
+
 #[cfg(test)]
 mod tests;

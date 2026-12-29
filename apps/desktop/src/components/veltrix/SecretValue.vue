@@ -2,7 +2,8 @@
 // One secret's value (UX SecretField; E27-02, owner decisions 2026-12-29): whether it's set
 // (version, when it changed), never the value. Set value / Replace opens a write-only field
 // (paste or type, never shown again): the value goes once to secret.set and the field is
-// cleared at once, whether it worked or not. Delete value asks inline. For production and
+// cleared at once, whether it worked or not. Generate (E27-06) has the engine make a strong
+// random value and store it, so it never reaches the page. Delete value asks inline. For production and
 // staging environments the engine also asks in the native dialog; declining changes nothing.
 import { EngineError } from "@veltrix/ipc-client";
 import { computed, nextTick, ref } from "vue";
@@ -53,6 +54,22 @@ async function save() {
     await engine.call("secret.set", { ...scope.value, name: props.name, value: v }, { project_id: props.projectId });
     editing.value = false;
     announce(props.stored ? t("secrets.replaced", { name: props.name }) : t("secrets.saved", { name: props.name }));
+    emit("changed");
+  } catch (e) {
+    if (e instanceof EngineError && e.code === "CONFIRM_DECLINED") announce(t("secrets.declined"));
+    else toastError(e, t("secrets.failed"));
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function generate() {
+  busy.value = true;
+  try {
+    await engine.call("secret.set", { ...scope.value, name: props.name, generate: true }, { project_id: props.projectId });
+    editing.value = false;
+    value.value = "";
+    announce(t("secrets.generated", { name: props.name }));
     emit("changed");
   } catch (e) {
     if (e instanceof EngineError && e.code === "CONFIRM_DECLINED") announce(t("secrets.declined"));
@@ -161,6 +178,15 @@ function cancel() {
         @click="open"
       >
         {{ stored ? t("secrets.replace") : t("secrets.set") }}
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        :disabled="busy"
+        data-action="generate-secret"
+        @click="generate"
+      >
+        {{ stored ? t("secrets.regenerate") : t("secrets.generate") }}
       </Button>
       <Button
         v-if="stored"

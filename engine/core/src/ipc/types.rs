@@ -4656,6 +4656,55 @@ impl ::std::convert::TryFrom<::std::string::String> for EngineStatusResultVaultS
         value.parse()
     }
 }
+#[doc = "environment.compare: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentCompareInput {
+    pub a: ::std::string::String,
+    pub b: ::std::string::String,
+}
+#[doc = "environment.compare: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentCompareResult {
+    pub a: ::std::string::String,
+    pub b: ::std::string::String,
+    pub missing: ::std::vec::Vec<::std::string::String>,
+    pub secrets: ::std::vec::Vec<EnvironmentCompareResultSecretsItem>,
+    pub settings: ::std::vec::Vec<EnvironmentCompareResultSettingsItem>,
+    pub variables: ::std::vec::Vec<EnvironmentCompareResultVariablesItem>,
+}
+#[doc = "`EnvironmentCompareResultSecretsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentCompareResultSecretsItem {
+    pub a_declared: bool,
+    pub a_set: bool,
+    pub b_declared: bool,
+    pub b_set: bool,
+    pub name: ::std::string::String,
+    pub required: bool,
+}
+#[doc = "`EnvironmentCompareResultSettingsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentCompareResultSettingsItem {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub a: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub b: ::std::option::Option<::std::string::String>,
+    pub key: ::std::string::String,
+}
+#[doc = "`EnvironmentCompareResultVariablesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentCompareResultVariablesItem {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub a: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub b: ::std::option::Option<::std::string::String>,
+    pub name: ::std::string::String,
+}
 #[doc = "environment.get: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -12833,9 +12882,12 @@ pub struct SecretSetInput {
     #[doc = "The environment, for scope environment."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub environment: ::std::option::Option<SecretSetInputEnvironment>,
+    #[serde(default)]
+    pub generate: bool,
     pub name: ::std::string::String,
     pub scope: SecretSetInputScope,
-    pub value: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<::std::string::String>,
 }
 #[doc = "The environment, for scope environment."]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -12949,6 +13001,7 @@ impl ::std::default::Default for SecretSetInputScope {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct SecretSetResult {
+    pub generated: bool,
     pub name: ::std::string::String,
     pub replaced: bool,
     pub version: u64,
