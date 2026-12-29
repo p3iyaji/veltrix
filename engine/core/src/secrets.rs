@@ -112,6 +112,30 @@ pub fn vault_scope(project: &[u8; 16], scope: &Scope) -> String {
     }
 }
 
+/// A strong random value for secret `name` (E27-06, owner decision 2026-12-29), made in the
+/// engine so it never reaches the page: 32 random bytes from the OS, as URL-safe base64
+/// without padding; Laravel's `APP_KEY` as `base64:` and standard base64, what
+/// `php artisan key:generate` writes.
+pub fn generate(name: &str) -> Result<SecretString, RpcError> {
+    let mut bytes = zeroize::Zeroizing::new([0u8; 32]);
+    crate::ipc::secret::os_random(bytes.as_mut()).map_err(|e| {
+        RpcError::veltrix(
+            "ENGINE_INTERNAL",
+            format!("no OS randomness: {e}"),
+            json!({}),
+        )
+    })?;
+    let value = if name == "APP_KEY" {
+        format!(
+            "base64:{}",
+            crate::masking::base64(bytes.as_ref(), crate::masking::STANDARD, true)
+        )
+    } else {
+        crate::masking::base64(bytes.as_ref(), crate::masking::URL_SAFE, false)
+    };
+    Ok(SecretString::from(value))
+}
+
 /// The largest value [`set`] stores (bytes): enough for keys and certificates.
 pub const MAX_VALUE: usize = 64 * 1024;
 

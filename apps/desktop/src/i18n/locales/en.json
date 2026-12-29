@@ -2020,7 +2020,8 @@
       "stagesFailed": "The pipeline couldn't be changed",
       "commit": "Commit the new file",
       "commitMessage": "Add the {name} environment"
-    }
+    },
+    "compare": "Compare"
   },
   "environment": {
     "back": "All environments",
@@ -2138,6 +2139,45 @@
     "failed": "The value couldn't be saved",
     "deleteFailed": "The value couldn't be deleted",
     "deleteConfirm": "Delete the value of {name}? Deployments that use it will be missing it until it's set again.",
-    "isSetNoTime": "Value set (version {version})."
+    "isSetNoTime": "Value set (version {version}).",
+    "generate": "Generate value",
+    "regenerate": "Generate new value",
+    "generated": "A strong value for {name} was generated and stored."
+  },
+  "compare": {
+    "title": "Compare environments",
+    "from": "Compare",
+    "to": "with",
+    "pickTwo": "Pick two different environments.",
+    "missingTitle": "{env} is missing secrets:",
+    "notDeclared": "not declared there",
+    "noValue": "declared, but no value set",
+    "declare": "Declare in {env}",
+    "declared": "{name} is declared in {env}. Set its value there.",
+    "declined": "Not changed.",
+    "declareFailed": "The secret couldn't be declared",
+    "complete": "{env} has every secret it needs.",
+    "written": "{env}'s file was changed.",
+    "variables": "Variables ({count} differ)",
+    "secrets": "Secrets (names only)",
+    "name": "Name",
+    "setting": "Setting",
+    "absent": "—",
+    "set": "Set",
+    "notSet": "No value",
+    "optional": "optional",
+    "sameSettings": "Their other settings are the same.",
+    "settings": {
+      "title": "Settings that differ",
+      "kind": "Kind",
+      "target": "Server name",
+      "method": "How it's deployed",
+      "promoteFrom": "Promoted from",
+      "domains": "Domains",
+      "tls": "HTTPS",
+      "scheduler": "Scheduler",
+      "workers": "{name} workers",
+      "approvalExpires": "Approvals expire after"
+    }
   }
 }

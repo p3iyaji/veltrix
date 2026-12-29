@@ -2558,18 +2558,25 @@ impl EngineOps {
         project_row(db, id).await?;
         let scope = Self::secret_scope(call)?;
         let name = Self::secret_name(call)?;
-        let value = call
-            .input
-            .get("value")
-            .and_then(Value::as_str)
-            .filter(|v| !v.is_empty() && v.len() <= crate::secrets::MAX_VALUE)
-            .ok_or_else(|| invalid_params("value must be 1 byte to 64 KiB of text"))?;
-        let value = secrecy::SecretString::from(value.to_owned());
+        let generate = call.input.get("generate").and_then(Value::as_bool) == Some(true);
+        let value = match (generate, call.input.get("value").and_then(Value::as_str)) {
+            (true, None) => crate::secrets::generate(&name)?,
+            (false, Some(v)) if !v.is_empty() && v.len() <= crate::secrets::MAX_VALUE => {
+                secrecy::SecretString::from(v.to_owned())
+            }
+            (true, Some(_)) => {
+                return Err(invalid_params("give either value or generate, not both"));
+            }
+            _ => return Err(invalid_params("value must be 1 byte to 64 KiB of text")),
+        };
         let op = crate::ipc::secret::parse_uuid(&call.correlation_id).unwrap_or([0; 16]);
         let changed = crate::secrets::set(db, self.vault()?, id, &scope, &name, &value, op).await?;
         self.secret_audit(call, id, "secret.write", &scope, &name, changed.version)
             .await?;
-        Ok(json!({ "name": name, "version": changed.version, "replaced": changed.existed }))
+        Ok(
+            json!({ "name": name, "version": changed.version, "replaced": changed.existed,
+                   "generated": generate }),
+        )
     }
 
     /// `secret.delete {scope, environment?, name}` (E27-02): removes the value, every version.
@@ -2915,6 +2922,51 @@ impl EngineOps {
             .collect();
         let errors = findings.iter().filter(|f| f["severity"] == "error").count();
         Ok(json!({ "valid": errors == 0, "findings": findings }))
+    }
+
+    /// `environment.compare {a, b}` (E27-04; owner decisions 2026-12-29): two environments
+    /// side by side: variables, secret names with whether each has a value, the settings that
+    /// differ, and the secrets `b` is missing.
+    async fn environment_compare(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let (_, path) = self.project_folder(id).await?;
+        let pick = |k: &str| -> Result<String, RpcError> {
+            call.input
+                .get(k)
+                .and_then(Value::as_str)
+                .filter(|n| crate::environments::name_ok(n))
+                .map(str::to_owned)
+                .ok_or_else(|| invalid_params("a and b must be environment names"))
+        };
+        let (a, b) = (pick("a")?, pick("b")?);
+        let read = |name: &str| -> Result<Value, RpcError> {
+            std::fs::read(path.join(crate::config::rules::environment_file(name)))
+                .ok()
+                .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                .filter(Value::is_object)
+                .ok_or_else(|| {
+                    invalid_params(&format!("there's no readable environment called {name}"))
+                })
+        };
+        let (av, bv) = (read(&a)?, read(&b)?);
+        let stored = |name: String| async move {
+            crate::secrets::list(db, id, &crate::secrets::Scope::Environment(name))
+                .await
+                .map(|l| {
+                    l.iter()
+                        .filter_map(|s| s["name"].as_str().map(str::to_owned))
+                        .collect::<std::collections::BTreeSet<String>>()
+                })
+                .map_err(db_error)
+        };
+        let (a_stored, b_stored) = (stored(a.clone()).await?, stored(b.clone()).await?);
+        Ok(crate::environments::compare(
+            (&a, &av),
+            (&b, &bv),
+            &a_stored,
+            &b_stored,
+        ))
     }
 
     /// The `name` input of an environment operation, checked as an identifier.
@@ -3828,6 +3880,7 @@ impl EngineOps {
             "pipeline.get" => self.pipeline_get(call).await,
             "environment.list" => self.environment_list(call).await,
             "environment.get" => self.environment_get(call).await,
+            "environment.compare" => self.environment_compare(call).await,
             "secret.list" => self.secret_list(call).await,
             "git.hooks.status" => self.git_hooks(call, None).await,
             "git.hooks.install" => self.git_hooks(call, Some(true)).await,
@@ -5940,7 +5993,7 @@ mod tests {
         );
         assert_eq!(
             r,
-            json!({ "name": "API_TOKEN", "version": 1, "replaced": false })
+            json!({ "name": "API_TOKEN", "version": 1, "replaced": false, "generated": false })
         );
         let r = ops
             .handle(
@@ -5972,6 +6025,36 @@ mod tests {
         assert_eq!(listed["secrets"][0]["name"], "API_TOKEN");
         assert_eq!(listed["secrets"][0]["version"], 2);
         assert!(!listed.to_string().contains("tok-"), "never a value");
+        // Generated in the engine (E27-06): never returned.
+        let r = ops
+            .handle(
+                &s,
+                &set(
+                    json!({ "scope": "pipeline", "name": "WEBHOOK_SECRET", "generate": true }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("SecretSetResult", &r).is_empty(),
+            "{r:#}"
+        );
+        assert_eq!(
+            r,
+            json!({ "name": "WEBHOOK_SECRET", "version": 1, "replaced": false, "generated": true })
+        );
+        let e = ops
+            .handle(
+                &s,
+                &set(
+                    json!({ "scope": "pipeline", "name": "X", "value": "v", "generate": true }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, -32602, "{e:?}");
         // Bad names and empty values are refused before anything is stored.
         for bad in [
             json!({ "scope": "pipeline", "name": "lower", "value": "x" }),
@@ -6033,7 +6116,13 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(listed["secrets"], json!([]));
+        let names: Vec<_> = listed["secrets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["name"].clone())
+            .collect();
+        assert_eq!(names, [json!("WEBHOOK_SECRET")]);
         // Audited by name and version; no value anywhere in the audit log or the database.
         let audit: Vec<String> = db
             .read(|c| {
@@ -6042,13 +6131,42 @@ mod tests {
             })
             .await
             .unwrap();
-        assert_eq!(audit.len(), 5, "{audit:#?}");
+        assert_eq!(audit.len(), 6, "{audit:#?}");
         assert!(audit[0].starts_with("secret.write"));
         assert!(
             audit
                 .iter()
                 .all(|a| !a.contains("tok-") && !a.contains("s3cr3t"))
         );
+        // Compared (E27-04): staging against production, names only.
+        let c = ops
+            .handle(
+                &s,
+                &call(
+                    "environment.compare",
+                    json!({ "a": "staging", "b": "production" }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("EnvironmentCompareResult", &c).is_empty(),
+            "{c:#}"
+        );
+        assert!(!c.to_string().contains("s3cr3t"));
+        let e = ops
+            .handle(
+                &s,
+                &call(
+                    "environment.compare",
+                    json!({ "a": "staging", "b": "nowhere" }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, -32602, "{e:?}");
         // Nor in any file the engine wrote (the vault holds it encrypted).
         for f in std::fs::read_dir(t.path()).unwrap().flatten() {
             if f.file_type().unwrap().is_file() {

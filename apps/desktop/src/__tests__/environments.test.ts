@@ -131,6 +131,7 @@ const type = async (sel: string, value: string) => {
   el.dispatchEvent(new Event("input"));
   await settled();
 };
+const cells = (sel: string) => [...document.querySelectorAll(`${sel} td`)].map((c) => c.textContent?.replace(/\s+/g, " ").trim());
 const axeClean = async () => {
   const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
   expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
@@ -342,5 +343,70 @@ describe("Environments", () => {
     await click("[data-undeclared=OLD_TOKEN] [data-action=confirm]");
     expect(calls("secret.delete").at(-1)!.input).toEqual({ scope: "environment", environment: "staging", name: "OLD_TOKEN" });
     expect($("[data-undeclared=OLD_TOKEN]")).toBeNull();
+  });
+
+  it("generates a secret's value in the engine, never in the page", async () => {
+    const id = project("/work/shop");
+    file = { ...structuredClone(STAGING), secrets: [{ name: "APP_KEY" }] };
+    let stored: Record<string, unknown>[] = [];
+    fake.answers["secret.list"] = () => ({ secrets: structuredClone(stored) });
+    fake.answers["secret.set"] = (input: { name: string }) => {
+      stored = [{ name: input.name, description: null, version: 1, created_at: "t", updated_at: "t" }];
+      return { name: input.name, version: 1, replaced: false, generated: true };
+    };
+    await open(`/projects/${id}/environments/staging`);
+    await click("[data-tab=variables]");
+    await click("[data-secret=APP_KEY] [data-action=generate-secret]");
+    expect(calls("secret.set").at(-1)!.input).toEqual({ scope: "environment", environment: "staging", name: "APP_KEY", generate: true });
+    expect(text("[data-secret=APP_KEY] [data-secret-value]")).toBe("Value set (version 1).");
+    expect(text("[data-secret=APP_KEY] [data-action=generate-secret]")).toBe("Generate new value");
+  });
+
+  it("compares two environments and declares a missing secret in the second", async () => {
+    const id = project("/work/shop");
+    let production: Record<string, unknown> = {
+      schema_version: 1, name: "production", kind: "production", target: "prod-box", deploy: { method: "compose" }, secrets: [{ name: "APP_KEY" }],
+    };
+    fake.answers["environment.get"] = (input: { name: string }) => ({
+      state: "present", environment: structuredClone(input.name === "production" ? production : file), findings: [], defaults: DEFAULTS, server: null,
+    });
+    fake.answers["environment.save"] = (input: { name: string; environment: Record<string, unknown> }) => {
+      if (input.name === "production") production = structuredClone(input.environment);
+      return { written: [`.veltrix/environments/${input.name}.json`], config_hash: "h", approved_changes: 0 };
+    };
+    let missing = ["MAIL_PASSWORD"];
+    fake.answers["environment.compare"] = (input: { a: string; b: string }) => ({
+      a: input.a, b: input.b,
+      variables: [
+        { name: "APP_ENV", a: "staging", b: "production" },
+        { name: "APP_DEBUG", a: "false", b: "false" },
+      ],
+      secrets: [
+        { name: "APP_KEY", required: true, a_declared: true, b_declared: true, a_set: true, b_set: true },
+        { name: "MAIL_PASSWORD", required: true, a_declared: true, b_declared: missing.length === 0, a_set: true, b_set: false },
+      ],
+      settings: [{ key: "policies.require_approval", a: "false", b: "true" }, { key: "processes.workers.queue.count", a: "1", b: "4" }],
+      missing,
+    });
+    await open(`/projects/${id}/environments`);
+    await click("[data-action=compare]");
+    expect(calls("environment.compare").at(-1)!.input).toEqual({ a: "staging", b: "production" });
+    expect(text("[data-missing]")).toContain("production is missing secrets:");
+    expect(text("[data-missing-secret=MAIL_PASSWORD]")).toContain("not declared there");
+    expect($("[data-variable=APP_ENV]")!.dataset.differs).toBe("true");
+    expect($("[data-variable=APP_DEBUG]")!.dataset.differs).toBe("false");
+    expect(cells("[data-compare=secrets] [data-secret=APP_KEY]")).toEqual(["APP_KEY", "Set", "Set"]);
+    expect(cells("[data-setting='policies.require_approval']")).toEqual(["Deployments need approval", "No", "Yes"]);
+    expect(cells("[data-setting='processes.workers.queue.count']")).toEqual(["queue workers", "1", "4"]);
+    await axeClean();
+
+    missing = [];
+    await click("[data-missing-secret=MAIL_PASSWORD] [data-action=declare]");
+    const saved = calls("environment.save").at(-1)!.input as { name: string; environment: { secrets: unknown[] } };
+    expect(saved.name).toBe("production");
+    expect(saved.environment.secrets).toEqual([{ name: "APP_KEY" }, { name: "MAIL_PASSWORD" }]);
+    expect(text("[data-complete]")).toBe("production has every secret it needs.");
+    await click("[data-action=commit-compare]");
+    expect(fake.commits[id]?.at(-1)).toMatchObject({ paths: [".veltrix/environments/production.json"] });
   });
 });

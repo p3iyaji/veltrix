@@ -14,6 +14,7 @@ import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
+import EnvironmentCompare from "@/components/projects/EnvironmentCompare.vue";
 import { autoLayout } from "@/components/pipeline/layout";
 import { draftFor, type Positions } from "@/components/pipeline/model";
 import { engine } from "@/ipc";
@@ -48,6 +49,10 @@ async function load() {
   }
 }
 watch(() => props.projectId, () => void load(), { immediate: true });
+
+// ---- Compare (E27-04) ----
+const comparing = ref(false);
+const readable = computed(() => (envs.value ?? []).filter((e) => e.state === "present").map((e) => e.name));
 
 // ---- Add ----
 const adding = ref(false);
@@ -150,15 +155,32 @@ function serverLine(e: Env): string {
       <h2 class="text-base font-semibold">
         {{ t("environments.title") }}
       </h2>
-      <Button
-        v-if="!adding"
-        size="sm"
-        data-action="add-environment"
-        @click="startAdding"
-      >
-        {{ t("environments.add.button") }}
-      </Button>
+      <div class="flex gap-2">
+        <Button
+          v-if="readable.length >= 2"
+          size="sm"
+          variant="outline"
+          :aria-expanded="comparing"
+          data-action="compare"
+          @click="comparing = !comparing"
+        >
+          {{ t("environments.compare") }}
+        </Button>
+        <Button
+          v-if="!adding"
+          size="sm"
+          data-action="add-environment"
+          @click="startAdding"
+        >
+          {{ t("environments.add.button") }}
+        </Button>
+      </div>
     </div>
+    <EnvironmentCompare
+      v-if="comparing && readable.length >= 2"
+      :project-id="projectId"
+      :names="readable"
+    />
 
     <ErrorExplanation
       v-if="error"

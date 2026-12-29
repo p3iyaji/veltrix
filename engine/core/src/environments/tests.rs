@@ -126,3 +126,80 @@ fn files_are_listed_by_kind_then_name() {
     assert_eq!(names, ["eu", "prod", "staging", "dev", "broken"]);
     assert_eq!(all[4].1.as_ref().unwrap_err(), "isn't valid JSON");
 }
+
+#[test]
+fn two_environments_side_by_side() {
+    use std::collections::BTreeSet;
+    let staging = serde_json::json!({
+        "name": "staging", "kind": "staging", "target": "web-1", "deploy": { "method": "compose" },
+        "domains": [{ "host": "staging.example.com", "primary": true }],
+        "variables": { "APP_ENV": "staging", "APP_DEBUG": false, "ONLY_STAGING": "x" },
+        "secrets": [{ "name": "APP_KEY" }, { "name": "MAIL_PASSWORD" }, { "name": "SENTRY_DSN", "required": false }],
+    });
+    let production = serde_json::json!({
+        "name": "production", "kind": "production", "target": "web-2",
+        "deploy": { "method": "compose", "promote_from": "staging" },
+        "variables": { "APP_ENV": "production", "APP_DEBUG": false },
+        "secrets": [{ "name": "APP_KEY" }, { "name": "DB_PASSWORD" }],
+        "policies": { "tests_failed": "block" },
+    });
+    let set = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
+    let r = compare(
+        ("staging", &staging),
+        ("production", &production),
+        &set(&["APP_KEY", "MAIL_PASSWORD"]),
+        &set(&["APP_KEY"]),
+    );
+    assert_eq!(
+        r["variables"],
+        serde_json::json!([
+            { "name": "APP_DEBUG", "a": "false", "b": "false" },
+            { "name": "APP_ENV", "a": "staging", "b": "production" },
+            { "name": "ONLY_STAGING", "a": "x", "b": null },
+        ])
+    );
+    // MAIL_PASSWORD is required in staging and absent in production; DB_PASSWORD is required
+    // in production with no value. SENTRY_DSN is optional.
+    assert_eq!(
+        r["missing"],
+        serde_json::json!(["DB_PASSWORD", "MAIL_PASSWORD"])
+    );
+    let sentry = r["secrets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "SENTRY_DSN")
+        .unwrap();
+    assert_eq!(sentry["required"], false);
+    let key = r["secrets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "APP_KEY")
+        .unwrap();
+    assert_eq!(
+        (key["a_set"].clone(), key["b_set"].clone()),
+        (serde_json::json!(true), serde_json::json!(true))
+    );
+    // Settings that differ, policies as they apply (tests_failed is block in both: not listed).
+    let keys: Vec<_> = r["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert!(keys.contains(&"kind") && keys.contains(&"target") && keys.contains(&"domains"));
+    assert!(keys.contains(&"deploy.promote_from"));
+    assert!(keys.contains(&"policies.require_approval"));
+    assert!(keys.contains(&"policies.tests_not_run"));
+    assert!(!keys.contains(&"policies.tests_failed"));
+    assert!(!keys.contains(&"deploy.method"));
+    let domains = r["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["key"] == "domains")
+        .unwrap();
+    assert_eq!(domains["a"], "staging.example.com (primary)");
+    assert_eq!(domains["b"], Value::Null);
+}

@@ -287,6 +287,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "EngineStatusInput",
     },
     Operation {
+        method: "environment.compare",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "EnvironmentCompareInput",
+    },
+    Operation {
         method: "environment.get",
         since: "1.0",
         class: OperationClass::Read,

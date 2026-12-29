@@ -3399,6 +3399,159 @@
       ],
       "description": "engine.status: result."
     },
+    "EnvironmentCompareInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "description": "environment.compare: input."
+    },
+    "EnvironmentCompareResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "a": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "b": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "a",
+              "b"
+            ]
+          }
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "a_declared": {
+                "type": "boolean"
+              },
+              "b_declared": {
+                "type": "boolean"
+              },
+              "a_set": {
+                "type": "boolean"
+              },
+              "b_set": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "required",
+              "a_declared",
+              "b_declared",
+              "a_set",
+              "b_set"
+            ]
+          }
+        },
+        "settings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "a": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "b": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "key",
+              "a",
+              "b"
+            ]
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "variables",
+        "secrets",
+        "settings",
+        "missing"
+      ],
+      "description": "environment.compare: result."
+    },
     "EnvironmentGetInput": {
       "type": "object",
       "additionalProperties": false,
@@ -8558,12 +8711,15 @@
         },
         "value": {
           "type": "string"
+        },
+        "generate": {
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
         "scope",
-        "name",
-        "value"
+        "name"
       ],
       "description": "secret.set: input."
     },
@@ -8580,12 +8736,16 @@
         },
         "replaced": {
           "type": "boolean"
+        },
+        "generated": {
+          "type": "boolean"
         }
       },
       "required": [
         "name",
         "version",
-        "replaced"
+        "replaced",
+        "generated"
       ],
       "description": "secret.set: result."
     },
