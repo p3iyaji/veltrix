@@ -3388,6 +3388,10 @@ impl EngineOps {
                 )
                 .await
             }
+            "changeplan.templates" => {
+                let server = self.server_of(call).await?;
+                crate::plans::templates(self.database()?, server.id).await
+            }
             "changeplan.list" => {
                 let server = self.server_of(call).await?;
                 crate::plans::list(self.pipelines()?.machines(), self.database()?, server.id).await

@@ -1443,3 +1443,63 @@ async fn a_real_docker_host_on_systemd_servers() {
         assert_eq!(r["steps"], done("already_satisfied"), "{id}");
     }
 }
+
+#[tokio::test]
+async fn the_core_plans_are_judged_from_the_latest_inspection() {
+    let s = setup("plans-templates").await;
+    // Not inspected: nothing applies, nothing is offered.
+    let r = templates(&s.db, [1; 16]).await.unwrap();
+    assert_eq!(r["inspected"], false);
+    assert_eq!(r["next"], Value::Null);
+    let names: Vec<_> = r["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, CORE);
+    assert!(
+        r["templates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["applicable"] == false)
+    );
+
+    // A new Debian server: bootstrap first; the edge proxy waits for Docker.
+    crate::inspect::store(&s.db, [1; 16], None, facts())
+        .await
+        .unwrap();
+    let r = templates(&s.db, [1; 16]).await.unwrap();
+    assert_eq!(r["next"], "bootstrap");
+    assert_eq!(r["templates"][0]["applicable"], true);
+    assert_eq!(r["templates"][1]["applicable"], true);
+    assert_eq!(r["templates"][2]["applicable"], false);
+    assert!(
+        r["templates"][2]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Docker host plan")
+    );
+
+    // Prepared: user, Docker and the edge proxy all there.
+    let mut f = facts();
+    f["users"]["veltrix_user"] = json!(true);
+    f["docker"] = json!({ "installed": true, "version": "29.1.3", "compose": "2.40.3", "edge_network": true });
+    f["ports"] = json!({
+        "80": { "in_use": true, "process": "docker-proxy" },
+        "443": { "in_use": true, "process": "docker-proxy" },
+    });
+    crate::inspect::store(&s.db, [1; 16], None, f)
+        .await
+        .unwrap();
+    let r = templates(&s.db, [1; 16]).await.unwrap();
+    assert_eq!(r["next"], Value::Null);
+    assert!(
+        r["templates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["done"] == true)
+    );
+}

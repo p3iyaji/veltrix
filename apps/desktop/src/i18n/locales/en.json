@@ -40,7 +40,8 @@
     "projectRuns": "Runs",
     "projectRun": "Run",
     "serverNew": "Add a server",
-    "server": "Server"
+    "server": "Server",
+    "changePlan": "Change plan"
   },
   "shell": {
     "skip": "Skip to content",
@@ -1849,7 +1850,100 @@
       "button": "Check connection",
       "result": "Connected with the key: {os}, {arch}.",
       "done": "Connected: {os}, {arch}.",
-      "next": "Inspecting the server and preparing it for deployments come next."
+      "next": "Once connected, inspect the server below and prepare it for deployments."
+    },
+    "detail": {
+      "setup": "Set up the connection",
+      "connection": "Connection",
+      "inspection": "Inspection",
+      "inspect": "Inspect",
+      "inspectAgain": "Inspect again",
+      "inspecting": "Inspecting…",
+      "inspected": "Inspection finished.",
+      "notInspected": "Not inspected yet. Inspecting reads what's on the server (system, Docker, ports, firewall) without changing anything.",
+      "inspectedAt": "Inspected {when}.",
+      "prepare": "Prepare this server",
+      "ready": "This server is ready for deployments: the deploy user, Docker and the edge proxy are in place.",
+      "nextIs": "Next: {plan}.",
+      "makePlan": "Make the {plan} plan",
+      "reviewPlan": "Review the {plan} plan",
+      "prepareHelp": "One plan at a time: you see every command before anything runs, and the server is inspected again after each.",
+      "createFailed": "The plan couldn't be made",
+      "hostKeys": "Host key history",
+      "hostKeyCurrent": "trusted {when}",
+      "hostKeyReplaced": "replaced {when}",
+      "later": "Apps on this server and deployment locks appear here once you deploy to it."
+    },
+    "plans": {
+      "title": "Change plans",
+      "create": "Plans you can make",
+      "make": "Make plan",
+      "creating": "Making…",
+      "done": "Done",
+      "none": "No plans for this server yet.",
+      "caption": "Change plans for {label}",
+      "columns": {
+        "plan": "Plan",
+        "state": "State",
+        "steps": "Steps"
+      },
+      "templates": {
+        "bootstrap": "Deploy user",
+        "docker-host": "Docker",
+        "edge-proxy": "Edge proxy"
+      },
+      "states": {
+        "draft": "Draft",
+        "proposed": "Waiting for your approval",
+        "approved": "Approved, not applied yet",
+        "applying": "Being applied",
+        "applied": "Applied",
+        "failed": "Failed",
+        "rejected": "Rejected",
+        "expired": "Expired: not approved within 24 hours",
+        "invalidated": "Out of date: the server changed"
+      }
     }
+  },
+  "plan": {
+    "back": "Back to {label}",
+    "privilegedOne": "1 step runs as root (sudo)",
+    "privilegedMany": "{count} steps run as root (sudo)",
+    "stepsOne": "1 step",
+    "stepsMany": "All {count} steps, in order",
+    "privilegedHelp": "These commands run with administrator rights on the server. Approving shows them again in a system dialog.",
+    "sudo": "sudo",
+    "risk": {
+      "low": "Low risk",
+      "medium": "Medium risk",
+      "high": "High risk"
+    },
+    "reversible": "Can be undone ({action}).",
+    "notReversible": "Not undone automatically: applying stops at the first failure and keeps what was done.",
+    "outcomes": {
+      "already_satisfied": "Already done",
+      "succeeded": "Done",
+      "failed": "Failed",
+      "reversed": "Undone"
+    },
+    "invalidated": "The server changed since this plan was made, so it can't be applied. Make it again from the latest inspection.",
+    "expired": "This plan wasn't approved within 24 hours. Make it again to review it fresh.",
+    "remake": "Make it again",
+    "password": "sudo password for {user}",
+    "passwordHelp": "Used only for this plan, never stored.",
+    "approveApply": "Approve & apply",
+    "apply": "Apply",
+    "applyHelp": "The server is inspected again first: if anything changed, the plan stops before running.",
+    "reject": "Reject",
+    "rejectConfirm": "Reject this plan? Nothing on the server changes.",
+    "rejected": "Plan rejected.",
+    "rejectFailed": "The plan couldn't be rejected",
+    "approved": "Plan approved.",
+    "declined": "Not approved: nothing was changed.",
+    "applying": "Applying the plan…",
+    "applied": "Plan applied.",
+    "failed": "The plan stopped at a failed step.",
+    "nextOnServer": "Back to the server for the next step",
+    "backToServer": "Back to the server"
   }
 }

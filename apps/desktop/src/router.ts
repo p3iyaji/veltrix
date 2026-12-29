@@ -81,6 +81,13 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       component: () => import("./views/ServerView.vue"),
       meta: { get title() { return t("nav.serverNew"); } },
     },
+    // A change plan: review and apply (UX S-21; E26-06).
+    {
+      path: "/servers/:serverId/plans/:planId",
+      name: "change-plan",
+      component: () => import("./views/ChangePlanView.vue"),
+      meta: { get title() { return t("nav.changePlan"); } },
+    },
     {
       path: "/servers/:serverId",
       name: "server",

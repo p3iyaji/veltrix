@@ -137,6 +137,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "ChangeplanRejectInput",
     },
     Operation {
+        method: "changeplan.templates",
+        since: "1.0",
+        class: OperationClass::Read,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "ChangeplanTemplatesInput",
+    },
+    Operation {
         method: "compat.check",
         since: "1.0",
         class: OperationClass::LocalExec,

@@ -2209,6 +2209,85 @@ impl ::std::convert::TryFrom<::std::string::String> for ChangeplanRejectResultSt
         value.parse()
     }
 }
+#[doc = "changeplan.templates: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanTemplatesInput {
+    pub server_id: ChangeplanTemplatesInputServerId,
+}
+#[doc = "`ChangeplanTemplatesInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChangeplanTemplatesInputServerId(::std::string::String);
+impl ::std::ops::Deref for ChangeplanTemplatesInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChangeplanTemplatesInputServerId> for ::std::string::String {
+    fn from(value: ChangeplanTemplatesInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChangeplanTemplatesInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanTemplatesInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanTemplatesInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChangeplanTemplatesInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "changeplan.templates: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanTemplatesResult {
+    pub inspected: bool,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next: ::std::option::Option<::std::string::String>,
+    pub templates: ::std::vec::Vec<ChangeplanTemplatesResultTemplatesItem>,
+}
+#[doc = "`ChangeplanTemplatesResultTemplatesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanTemplatesResultTemplatesItem {
+    pub applicable: bool,
+    pub done: bool,
+    pub name: ::std::string::String,
+    pub purpose: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    pub version: ::std::string::String,
+}
 #[doc = "Who is connecting; decides the allow-list (Engine Spec §4.3)."]
 #[derive(
     :: serde :: Deserialize,
