@@ -6330,6 +6330,8 @@ pub enum KnownErrorCode {
     CatalogueUntrusted,
     #[serde(rename = "CHANGE_PLAN_INVALIDATED")]
     ChangePlanInvalidated,
+    #[serde(rename = "CHANGE_PLAN_NOT_APPLICABLE")]
+    ChangePlanNotApplicable,
     #[serde(rename = "CHANGE_PLAN_NOT_APPROVED")]
     ChangePlanNotApproved,
     #[serde(rename = "CHANGE_PLAN_NOT_FOUND")]
@@ -6634,6 +6636,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::CatalogueTooNew => f.write_str("CATALOGUE_TOO_NEW"),
             Self::CatalogueUntrusted => f.write_str("CATALOGUE_UNTRUSTED"),
             Self::ChangePlanInvalidated => f.write_str("CHANGE_PLAN_INVALIDATED"),
+            Self::ChangePlanNotApplicable => f.write_str("CHANGE_PLAN_NOT_APPLICABLE"),
             Self::ChangePlanNotApproved => f.write_str("CHANGE_PLAN_NOT_APPROVED"),
             Self::ChangePlanNotFound => f.write_str("CHANGE_PLAN_NOT_FOUND"),
             Self::ChangePlanNotProposed => f.write_str("CHANGE_PLAN_NOT_PROPOSED"),
@@ -6801,6 +6804,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "CATALOGUE_TOO_NEW" => Ok(Self::CatalogueTooNew),
             "CATALOGUE_UNTRUSTED" => Ok(Self::CatalogueUntrusted),
             "CHANGE_PLAN_INVALIDATED" => Ok(Self::ChangePlanInvalidated),
+            "CHANGE_PLAN_NOT_APPLICABLE" => Ok(Self::ChangePlanNotApplicable),
             "CHANGE_PLAN_NOT_APPROVED" => Ok(Self::ChangePlanNotApproved),
             "CHANGE_PLAN_NOT_FOUND" => Ok(Self::ChangePlanNotFound),
             "CHANGE_PLAN_NOT_PROPOSED" => Ok(Self::ChangePlanNotProposed),

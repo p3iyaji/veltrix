@@ -55,6 +55,11 @@ jobs:
         run: docker info --format 'server {{.ServerVersion}}, driver {{.Driver}}, {{json .DriverStatus}}' || true
       - name: Test
         run: cargo test --workspace --exclude veltrix-desktop --locked
+      - name: docker-host installs Docker on a real Ubuntu server under systemd (E26-03)
+        if: runner.os == 'Linux'
+        env:
+          VELTRIX_TEST_DOCKER_HOST: ubuntu
+        run: cargo test -p veltrix-core --lib --locked plans::tests::a_real_docker_host -- --nocapture
       - name: Podman 4.9 leaks internal-network DNS and VELTRIX contains it (E08-09)
         if: runner.os == 'Linux'
         run: |

@@ -193,6 +193,123 @@ fn bootstrap(facts: &Value, params: &Map<String, Value>) -> Result<Vec<StepSpec>
     Ok(steps)
 }
 
+/// `docker-host` (Deployment Spec §5.2; E26-03, owner decisions 2026-12-28): Docker from
+/// Docker's own repository, with its signing key built into VELTRIX (never downloaded), then
+/// the service enabled and a run of the pinned busybox image. The repository and install
+/// steps are left out when Docker 24 or newer with Compose is already there. The deploy user,
+/// once bootstrap has made it, joins the docker group (disclosed: root-equivalent, DP11).
+fn docker_host(facts: &Value, params: &Map<String, Value>) -> Result<Vec<StepSpec>, RpcError> {
+    let user = text(params, "deploy_user")?.to_owned();
+    let os = facts["system"]["os_id"].as_str().unwrap_or("");
+    let apt = match os {
+        "ubuntu" | "debian" => true,
+        "almalinux" | "rocky" | "rhel" => false,
+        _ => {
+            return Err(RpcError::veltrix(
+                "CHANGE_PLAN_NOT_APPLICABLE",
+                format!(
+                    "the Docker host plan installs Docker on Ubuntu, Debian or AlmaLinux, and this server runs {}",
+                    if os.is_empty() {
+                        "an unknown system"
+                    } else {
+                        os
+                    }
+                ),
+                json!({ "template": "docker-host", "os_id": os }),
+            ));
+        }
+    };
+    let none = Map::new;
+    let ready = facts["docker"]["installed"] == true
+        && facts["docker"]["compose"].is_string()
+        && facts["docker"]["version"]
+            .as_str()
+            .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
+            .is_some_and(|m| m >= 24);
+    let mut steps = Vec::new();
+    if !ready {
+        let (repo, verify, install, how) = if apt {
+            (
+                "docker.repo_apt",
+                "docker.repo_apt_present",
+                "docker.install_apt",
+                "apt",
+            )
+        } else {
+            (
+                "docker.repo_dnf",
+                "docker.repo_dnf_present",
+                "docker.install_dnf",
+                "dnf",
+            )
+        };
+        steps.push(StepSpec {
+            key: "docker.repo",
+            description: format!(
+                "Add Docker's {how} repository, signed with Docker's key as built into VELTRIX"
+            ),
+            action: repo,
+            params: none(),
+            privileged: true,
+            risk: "medium",
+            verify: Some((verify, none())),
+            reverse: None,
+        });
+        steps.push(StepSpec {
+            key: "docker.install",
+            description: "Install Docker Engine, its CLI, containerd, Buildx and the Compose plugin from that repository".into(),
+            action: install,
+            params: none(),
+            privileged: true,
+            risk: "medium",
+            verify: Some(("docker.installed", none())),
+            reverse: None,
+        });
+    }
+    steps.push(StepSpec {
+        key: "docker.enable",
+        description: "Start Docker, and start it again whenever the server boots".into(),
+        action: "docker.enable",
+        params: none(),
+        privileged: true,
+        risk: "low",
+        verify: Some(("docker.active", none())),
+        reverse: None,
+    });
+    steps.push(StepSpec {
+        key: "docker.smoke",
+        description: "Run a tiny test container (busybox, pinned by digest) to prove Docker works"
+            .into(),
+        action: "docker.smoke",
+        params: none(),
+        privileged: true,
+        risk: "low",
+        verify: None,
+        reverse: None,
+    });
+    if facts["users"]["veltrix_user"] == true {
+        let p = |pairs: &[(&str, &str)]| -> Map<String, Value> {
+            pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), json!(v)))
+                .collect()
+        };
+        steps.push(StepSpec {
+            key: "user.docker",
+            description: format!(
+                "Add {user} to the docker group so it can run the app's containers. This makes {user} effectively root on this server: the docker group can control the whole machine (rootless Docker comes later)"
+            ),
+            action: "user.add_group",
+            params: p(&[("user", &user), ("group", "docker")]),
+            privileged: true,
+            risk: "high",
+            verify: Some(("user.in_group", p(&[("user", &user), ("group", "docker")]))),
+            reverse: None,
+        });
+    }
+    Ok(steps)
+}
+
 /// The templates (Deployment Spec §5.2).
 pub const TEMPLATES: &[Template] = &[
     Template {
@@ -208,6 +325,13 @@ pub const TEMPLATES: &[Template] = &[
         purpose: "Set up the deploy user VELTRIX deploys as, with its own key",
         steps: bootstrap,
         deploy_key: true,
+    },
+    Template {
+        name: "docker-host",
+        version: "1.0.0",
+        purpose: "Install Docker from Docker's own repository and check it runs containers",
+        steps: docker_host,
+        deploy_key: false,
     },
 ];
 
@@ -227,10 +351,13 @@ pub fn preview(step: &StepSpec) -> Result<String, RpcError> {
     }
     let mut ctx = crate::remote::Context::new(ROOTS.iter().map(|r| (*r).to_owned()).collect());
     ctx.authority = Some(crate::remote::Authority::ChangePlan([0; 16]));
-    let (_, argv, sudo) =
+    let (action, argv, sudo) =
         crate::remote::prepare(&ctx, step.action, &step.params, step.privileged, false)?;
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-    let line = crate::ssh::command_line(&refs);
+    let mut line = crate::ssh::command_line(&refs);
+    if let Some(input) = action.input {
+        line = format!("{line}   < {}", input.label);
+    }
     Ok(if sudo { format!("sudo {line}") } else { line })
 }
 
@@ -343,6 +470,14 @@ pub async fn create(
         .unwrap_or_default()
         .to_owned();
     let mut params = params.clone();
+    if params.contains_key("deploy_user") {
+        return Err(RpcError::veltrix(
+            "CHANGE_PLAN_PARAM_INVALID",
+            "the deploy user comes from the server, not from the request",
+            json!({ "param": "deploy_user" }),
+        ));
+    }
+    params.insert("deploy_user".into(), json!(srv.deploy_user));
     if t.deploy_key {
         if params.contains_key("user") || params.contains_key("key") {
             return Err(RpcError::veltrix(
