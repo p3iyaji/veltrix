@@ -78,6 +78,9 @@ pub struct Template {
     /// Needs the server's deploy key: creating the plan makes one if there's none, and gives
     /// the template `user` (the deploy user) and `key` (its public key) as params.
     pub deploy_key: bool,
+    /// A catalogue image the plan uses (`images.json` key): creating the plan gives the
+    /// template `image`, that image pinned by its index digest from the installed catalogue.
+    pub image: Option<&'static str>,
 }
 
 /// Not a remote action: log in as the deploy user with its key and run `true`, over its own
@@ -310,6 +313,192 @@ fn docker_host(facts: &Value, params: &Map<String, Value>) -> Result<Vec<StepSpe
     Ok(steps)
 }
 
+fn not_applicable(template: &str, why: String) -> RpcError {
+    RpcError::veltrix(
+        "CHANGE_PLAN_NOT_APPLICABLE",
+        why,
+        json!({ "template": template }),
+    )
+}
+
+/// `edge-proxy` (Deployment Spec §3.4, §5.2; E26-03, owner decisions 2026-12-28): the shared
+/// Caddy container, from the catalogue's image pinned by digest, which the server pulls. It
+/// runs as UID 65532 with the deploy user's group and only `NET_BIND_SERVICE`; its admin API
+/// stays inside the container. An active firewall gets 80/tcp, 443/tcp and 443/udp opened;
+/// a disabled one is left alone, and nothing else (SSH included) is touched.
+fn edge_proxy(facts: &Value, params: &Map<String, Value>) -> Result<Vec<StepSpec>, RpcError> {
+    let user = text(params, "deploy_user")?.to_owned();
+    let image = text(params, "image")?.to_owned();
+    let docker_ok = facts["docker"]["installed"] == true
+        && facts["docker"]["compose"].is_string()
+        && facts["docker"]["version"]
+            .as_str()
+            .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
+            .is_some_and(|m| m >= 24);
+    if !docker_ok {
+        return Err(not_applicable(
+            "edge-proxy",
+            "the edge proxy runs on Docker: apply the Docker host plan first".into(),
+        ));
+    }
+    if facts["users"]["veltrix_user"] != true {
+        return Err(not_applicable(
+            "edge-proxy",
+            format!(
+                "the edge proxy's files belong to the deploy user {user}: apply the bootstrap plan first"
+            ),
+        ));
+    }
+    let edge = facts["docker"]["edge_network"] == true;
+    for port in ["80", "443"] {
+        let p = &facts["ports"][port];
+        if p["in_use"] != true {
+            continue;
+        }
+        match p["process"].as_str() {
+            Some("docker-proxy") if edge => {}
+            Some(holder) => {
+                return Err(not_applicable(
+                    "edge-proxy",
+                    format!(
+                        "port {port} is used by {holder}; free it first (a takeover plan comes later)"
+                    ),
+                ));
+            }
+            None => {
+                return Err(not_applicable(
+                    "edge-proxy",
+                    format!("port {port} is in use, and what holds it couldn't be read"),
+                ));
+            }
+        }
+    }
+    let p = |pairs: &[(&str, &str)]| -> Map<String, Value> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), json!(v)))
+            .collect()
+    };
+    let none = Map::new;
+    let mut steps = Vec::new();
+    for (key, dir, what) in [
+        ("edge.dir", "/srv/veltrix/_edge", "the edge proxy's folder"),
+        (
+            "edge.sites",
+            "/srv/veltrix/_edge/sites",
+            "the folder for each environment's site file",
+        ),
+        (
+            "edge.checks",
+            "/srv/veltrix/_edge/checks",
+            "the folder for one-time domain check tokens",
+        ),
+    ] {
+        steps.push(StepSpec {
+            key,
+            description: format!("Create {dir}, {what}, owned by {user} (mode 750)"),
+            action: "fs.own_dir",
+            params: p(&[("path", dir), ("user", &user), ("mode", "750")]),
+            privileged: true,
+            risk: "low",
+            verify: Some((
+                "fs.owned",
+                p(&[("path", dir), ("user", &user), ("mode", "750")]),
+            )),
+            reverse: None,
+        });
+    }
+    steps.push(StepSpec {
+        key: "edge.network",
+        description: "Create the Docker network veltrix-edge, which each app's web container joins"
+            .into(),
+        action: "edge.network",
+        params: none(),
+        privileged: true,
+        risk: "low",
+        verify: Some(("edge.network_exists", none())),
+        reverse: None,
+    });
+    steps.push(StepSpec {
+        key: "edge.caddyfile",
+        description: "Write the edge proxy's Caddyfile: a health check on port 80, and one site file per environment".into(),
+        action: "edge.write_caddyfile",
+        params: p(&[("user", &user)]),
+        privileged: true,
+        risk: "low",
+        verify: Some(("edge.caddyfile_present", none())),
+        reverse: None,
+    });
+    steps.push(StepSpec {
+        key: "edge.compose",
+        description: format!(
+            "Write the edge proxy's compose file: Caddy {image}, not root, with only the right to use ports below 1024"
+        ),
+        action: "edge.write_compose",
+        params: p(&[("user", &user), ("image", &image)]),
+        privileged: true,
+        risk: "low",
+        verify: Some(("edge.compose_present", p(&[("user", &user), ("image", &image)]))),
+        reverse: None,
+    });
+    steps.push(StepSpec {
+        key: "edge.volumes",
+        description: "Create the volumes for certificates and Caddy's settings, owned by Caddy's user".into(),
+        action: "edge.volumes",
+        params: p(&[("image", &image)]),
+        privileged: true,
+        risk: "low",
+        verify: Some(("edge.volumes_ready", none())),
+        reverse: None,
+    });
+    steps.push(StepSpec {
+        key: "edge.up",
+        description: "Start the edge proxy on ports 80 and 443 (Docker pulls the image by its digest)".into(),
+        action: "edge.up",
+        params: none(),
+        privileged: true,
+        risk: "medium",
+        verify: Some(("edge.running", p(&[("image", &image)]))),
+        reverse: None,
+    });
+    steps.push(StepSpec {
+        key: "edge.check",
+        description: "Check the edge proxy answers on port 80".into(),
+        action: "edge.check",
+        params: none(),
+        privileged: true,
+        risk: "low",
+        verify: None,
+        reverse: None,
+    });
+    let open = "Open ports 80 and 443 (TCP) and 443 (UDP, HTTP/3) in the firewall; SSH and the other rules stay as they are";
+    if facts["firewall"]["ufw"] == "active" {
+        steps.push(StepSpec {
+            key: "firewall.web",
+            description: format!("{open} (ufw)"),
+            action: "firewall.open_web_ufw",
+            params: none(),
+            privileged: true,
+            risk: "medium",
+            verify: Some(("firewall.web_open_ufw", none())),
+            reverse: None,
+        });
+    }
+    if facts["firewall"]["firewalld"] == "running" {
+        steps.push(StepSpec {
+            key: "firewall.web",
+            description: format!("{open} (firewalld)"),
+            action: "firewall.open_web_firewalld",
+            params: none(),
+            privileged: true,
+            risk: "medium",
+            verify: Some(("firewall.web_open_firewalld", none())),
+            reverse: None,
+        });
+    }
+    Ok(steps)
+}
+
 /// The templates (Deployment Spec §5.2).
 pub const TEMPLATES: &[Template] = &[
     Template {
@@ -318,6 +507,7 @@ pub const TEMPLATES: &[Template] = &[
         purpose: "Create the folder VELTRIX keeps apps in (/srv/veltrix)",
         steps: veltrix_root,
         deploy_key: false,
+        image: None,
     },
     Template {
         name: "bootstrap",
@@ -325,6 +515,7 @@ pub const TEMPLATES: &[Template] = &[
         purpose: "Set up the deploy user VELTRIX deploys as, with its own key",
         steps: bootstrap,
         deploy_key: true,
+        image: None,
     },
     Template {
         name: "docker-host",
@@ -332,6 +523,15 @@ pub const TEMPLATES: &[Template] = &[
         purpose: "Install Docker from Docker's own repository and check it runs containers",
         steps: docker_host,
         deploy_key: false,
+        image: None,
+    },
+    Template {
+        name: "edge-proxy",
+        version: "1.0.0",
+        purpose: "Run VELTRIX's edge proxy (Caddy) on ports 80 and 443",
+        steps: edge_proxy,
+        deploy_key: false,
+        image: Some("catalogue:caddy-2"),
     },
 ];
 
@@ -381,6 +581,26 @@ impl Passwords {
     pub fn take(&self, job: &[u8; 16]) -> Option<SecretString> {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).remove(job)
     }
+}
+
+/// Catalogue image `key` as `<ref>@<index digest>`, from the installed catalogue.
+async fn catalogue_image(db: &Database, template: &str, key: &str) -> Result<String, RpcError> {
+    let head = crate::catalogue::head(db).await.map_err(db_error)?;
+    let catalogue = head.and_then(|h| crate::generate::Catalogue::load(&h.path, &h.version));
+    let entry = catalogue.as_ref().map(|c| &c.images[key]);
+    let image = entry.and_then(|e| {
+        let r = e["ref"].as_str()?;
+        let d = e["index_digest"].as_str()?;
+        Some(format!("{r}@{d}"))
+    });
+    image
+        .filter(|i| crate::remote::image_ref_ok(i))
+        .ok_or_else(|| {
+            not_applicable(
+                template,
+                format!("the installed catalogue has no pinned image {key}"),
+            )
+        })
 }
 
 fn not_found() -> RpcError {
@@ -478,6 +698,16 @@ pub async fn create(
         ));
     }
     params.insert("deploy_user".into(), json!(srv.deploy_user));
+    if let Some(key) = t.image {
+        if params.contains_key("image") {
+            return Err(RpcError::veltrix(
+                "CHANGE_PLAN_PARAM_INVALID",
+                "the image comes from the installed catalogue, not from the request",
+                json!({ "param": "image" }),
+            ));
+        }
+        params.insert("image".into(), json!(catalogue_image(db, name, key).await?));
+    }
     if t.deploy_key {
         if params.contains_key("user") || params.contains_key("key") {
             return Err(RpcError::veltrix(
