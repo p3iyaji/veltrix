@@ -1462,6 +1462,130 @@ export interface RuntimeStatus {
   message?: string;
 }
 /**
+ * environment.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentGetInput".
+ */
+export interface EnvironmentGetInput {
+  name: string;
+}
+/**
+ * environment.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentGetResult".
+ */
+export interface EnvironmentGetResult {
+  state: string;
+  environment: {} | null;
+  findings: ConfigFinding[];
+  defaults: {} | null;
+  server: EnvironmentServer | null;
+}
+/**
+ * The server an environment's target means on this computer (E27-03).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentServer".
+ */
+export interface EnvironmentServer {
+  server_id: string;
+  label: string;
+  host: string;
+  how: string;
+  ready: boolean | null;
+}
+/**
+ * environment.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentListInput".
+ */
+export interface EnvironmentListInput {}
+/**
+ * environment.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentListResult".
+ */
+export interface EnvironmentListResult {
+  environments: {
+    name: string;
+    state: string;
+    kind: string | null;
+    target: string | null;
+    local: boolean;
+    domains: string[];
+    errors: number;
+    server: EnvironmentServer | null;
+    reason: string | null;
+  }[];
+}
+/**
+ * environment.save: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentSaveInput".
+ */
+export interface EnvironmentSaveInput {
+  name: string;
+  environment: {};
+  base: {} | null;
+  overwrite?: boolean;
+}
+/**
+ * environment.save: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentSaveResult".
+ */
+export interface EnvironmentSaveResult {
+  written: string[];
+  config_hash: string;
+  approved_changes: number;
+}
+/**
+ * environment.target.bind: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentTargetBindInput".
+ */
+export interface EnvironmentTargetBindInput {
+  target: string;
+  server_id?: string;
+}
+/**
+ * environment.target.bind: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentTargetBindResult".
+ */
+export interface EnvironmentTargetBindResult {
+  target: string;
+  server: EnvironmentServer | null;
+}
+/**
+ * environment.validate: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentValidateInput".
+ */
+export interface EnvironmentValidateInput {
+  name: string;
+  environment: {};
+}
+/**
+ * environment.validate: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentValidateResult".
+ */
+export interface EnvironmentValidateResult {
+  valid: boolean;
+  findings: ConfigFinding[];
+}
+/**
  * The `error.data` of every failure. Clients ignore fields they don't know.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema

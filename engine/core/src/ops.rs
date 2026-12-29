@@ -2363,6 +2363,8 @@ impl EngineOps {
                 crate::plans::approve_requirement(self.database()?, Self::plan_of(call)?).await?,
             ),
             "pipeline.save" => self.pipeline_save_requirement(call).await?,
+            "environment.save" => self.environment_save_requirement(call).await?,
+            "environment.target.bind" => Some(self.environment_bind_requirement(call).await?),
             "settings.security.set" => Some(Self::security_requirement(call)),
             m => match call.operation.class {
                 OperationClass::HighRisk if !m.starts_with("approval.") => {
@@ -2507,6 +2509,20 @@ impl EngineOps {
     /// What saving `pipeline` would write and mean: its canonical bytes, the folder checked with
     /// them, and the sensitive-change review against the approved configuration (E21-06).
     async fn pipeline_save_plan(&self, call: &Call) -> Result<SavePlan, RpcError> {
+        let draft = call.input.get("pipeline").cloned().unwrap_or(Value::Null);
+        self.config_save_plan(call, crate::config::rules::PIPELINE, draft)
+            .await
+    }
+
+    /// What saving `draft` as the project's config file `rel` would write and mean: its
+    /// canonical bytes, the folder checked with them, and the sensitive-change review against
+    /// the approved configuration (E21-06; environments, E27-01).
+    async fn config_save_plan(
+        &self,
+        call: &Call,
+        rel: &str,
+        draft: Value,
+    ) -> Result<SavePlan, RpcError> {
         use crate::config::versions::{Registry, Upgrade, WriteError};
         let id = required_project(call)?;
         let db = self.database()?;
@@ -2515,13 +2531,12 @@ impl EngineOps {
             .map_err(db_error)?
             .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
         let path = std::path::PathBuf::from(project["path"].as_str().unwrap_or_default());
-        let draft = call.input.get("pipeline").cloned().unwrap_or(Value::Null);
-        let rel = crate::config::rules::PIPELINE;
         let previous = std::fs::read(path.join(rel)).ok();
+        let file = rel.trim_start_matches(".veltrix/").to_owned();
         let invalid = |findings: Vec<Value>| {
             RpcError::veltrix(
                 "VALIDATION_CONFIG_INVALID",
-                "pipeline.json wouldn't be valid, so it wasn't saved",
+                format!("{file} wouldn't be valid, so it wasn't saved"),
                 json!({ "findings": findings }),
             )
         };
@@ -2718,6 +2733,19 @@ impl EngineOps {
     /// project's `pipeline.json`, checked with the folder's other files exactly as Save will
     /// check it (Config Spec §7, §8.4). Nothing is written or recorded.
     async fn pipeline_validate(&self, call: &Call) -> Result<Value, RpcError> {
+        let draft = call.input.get("pipeline").cloned().unwrap_or(Value::Null);
+        self.config_validate(call, crate::config::rules::PIPELINE, &draft)
+            .await
+    }
+
+    /// The findings `draft` would have as the project's config file `rel`, checked with the
+    /// folder's other files exactly as Save will check it. Nothing is written or recorded.
+    async fn config_validate(
+        &self,
+        call: &Call,
+        rel: &str,
+        draft: &Value,
+    ) -> Result<Value, RpcError> {
         let id = required_project(call)?;
         let db = self.database()?;
         let project = crate::projects::get_one(db, id)
@@ -2725,7 +2753,6 @@ impl EngineOps {
             .map_err(db_error)?
             .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
         let path = std::path::PathBuf::from(project["path"].as_str().unwrap_or_default());
-        let draft = call.input.get("pipeline").cloned().unwrap_or(Value::Null);
         let mut folder = match crate::config::drift::read_folder(&path) {
             Ok(Some(f)) => f,
             Ok(None) => crate::config::drift::Folder {
@@ -2740,19 +2767,18 @@ impl EngineOps {
                 ));
             }
         };
-        let bytes = serde_json::to_vec_pretty(&draft).map_err(|e| {
+        let bytes = serde_json::to_vec_pretty(draft).map_err(|e| {
             RpcError::invalid_params(
-                "pipeline must be JSON",
-                &[("/input/pipeline".into(), e.to_string())],
+                "the draft must be JSON",
+                &[("/input".into(), e.to_string())],
             )
         })?;
-        folder
-            .files
-            .insert(crate::config::rules::PIPELINE.to_owned(), bytes);
+        folder.files.insert(rel.to_owned(), bytes);
         let branches = self.git_summary(&project).await.ok().map(|(_, _, b)| b);
         let status = self
             .check_folder(&project, &folder, branches.as_deref())
             .await?;
+        let file = rel.trim_start_matches(".veltrix/");
         let findings: Vec<Value> = status.json()["findings"]
             .as_array()
             .into_iter()
@@ -2760,12 +2786,368 @@ impl EngineOps {
             .filter(|f| {
                 f["file"]
                     .as_str()
-                    .is_some_and(|p| p.trim_start_matches(".veltrix/") == "pipeline.json")
+                    .is_some_and(|p| p.trim_start_matches(".veltrix/") == file)
             })
             .cloned()
             .collect();
         let errors = findings.iter().filter(|f| f["severity"] == "error").count();
         Ok(json!({ "valid": errors == 0, "findings": findings }))
+    }
+
+    /// The `name` input of an environment operation, checked as an identifier.
+    fn environment_name(call: &Call) -> Result<String, RpcError> {
+        call.input
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|n| crate::environments::name_ok(n))
+            .map(str::to_owned)
+            .ok_or_else(|| invalid_params("name must be a lower-case environment name"))
+    }
+
+    /// The project folder of the call's project.
+    async fn project_folder(&self, id: [u8; 16]) -> Result<(Value, std::path::PathBuf), RpcError> {
+        let project = crate::projects::get_one(self.database()?, id)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| project_error(crate::settings::ProjectProblem::NotFound))?;
+        let path = std::path::PathBuf::from(project["path"].as_str().unwrap_or_default());
+        Ok((project, path))
+    }
+
+    /// `environment.list` (E27-01): the project's environment files, each with its kind,
+    /// target, domains, how many errors it has, and the server its target means here.
+    async fn environment_list(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let (project, path) = self.project_folder(id).await?;
+        let branches = self.git_summary(&project).await.ok().map(|(_, _, b)| b);
+        let findings: Vec<Value> = match self
+            .check_config(id, &project, &path, branches.as_deref())
+            .await?
+        {
+            Ok(status) => status.json()["findings"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default(),
+            Err(shown) => shown["findings"].as_array().cloned().unwrap_or_default(),
+        };
+        let mut out = Vec::new();
+        for (name, parsed) in crate::environments::read_all(&path) {
+            let file = format!("environments/{name}.json");
+            let errors = findings
+                .iter()
+                .filter(|f| {
+                    f["severity"] == "error"
+                        && f["file"]
+                            .as_str()
+                            .map(|p| p.trim_start_matches(".veltrix/"))
+                            == Some(file.as_str())
+                })
+                .count();
+            match parsed {
+                Ok(env) => {
+                    let target = env["target"].as_str().unwrap_or_default().to_owned();
+                    let server = match crate::environments::binding(db, id, &target)
+                        .await
+                        .map_err(db_error)?
+                    {
+                        Some(b) => crate::environments::server_state(db, &b).await,
+                        None => Value::Null,
+                    };
+                    let domains: Vec<Value> = env["domains"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|d| d["host"].as_str().map(|h| json!(h)))
+                        .collect();
+                    out.push(json!({
+                        "name": name, "state": "present", "kind": env["kind"], "target": target,
+                        "local": target == "local", "domains": domains, "errors": errors,
+                        "server": server, "reason": null,
+                    }));
+                }
+                Err(why) => out.push(json!({
+                    "name": name, "state": "unreadable", "kind": null, "target": null,
+                    "local": false, "domains": [], "errors": errors.max(1), "server": null,
+                    "reason": why,
+                })),
+            }
+        }
+        Ok(json!({ "environments": out }))
+    }
+
+    /// `environment.get {name}` (E27-01): the file as it is on disk, its findings, the default
+    /// policies for its kind, and the server its target means here.
+    async fn environment_get(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let name = Self::environment_name(call)?;
+        let (project, path) = self.project_folder(id).await?;
+        let rel = crate::config::rules::environment_file(&name);
+        let env = match std::fs::read(path.join(&rel)) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(
+                    json!({ "state": "missing", "environment": null, "findings": [],
+                    "defaults": null, "server": null }),
+                );
+            }
+            Err(e) => {
+                return Ok(
+                    json!({ "state": "unreadable", "environment": null, "findings": [
+                    crate::config::Finding::error(&rel, "", "S:file", "config.unreadable",
+                        format!("{name}.json couldn't be read: {}.", e.kind())).json()],
+                    "defaults": null, "server": null }),
+                );
+            }
+            Ok(b) => match serde_json::from_slice::<Value>(&b) {
+                Ok(v) => v,
+                Err(_) => {
+                    return Ok(
+                        json!({ "state": "unreadable", "environment": null, "findings": [
+                        crate::config::Finding::error(&rel, "", "S:json", "config.not_json",
+                            format!("{name}.json isn't valid JSON.")).json()],
+                        "defaults": null, "server": null }),
+                    );
+                }
+            },
+        };
+        let branches = self.git_summary(&project).await.ok().map(|(_, _, b)| b);
+        let file = rel.trim_start_matches(".veltrix/").to_owned();
+        let findings: Vec<Value> = match self
+            .check_config(id, &project, &path, branches.as_deref())
+            .await?
+        {
+            Ok(status) => status.json()["findings"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default(),
+            Err(shown) => shown["findings"].as_array().cloned().unwrap_or_default(),
+        }
+        .into_iter()
+        .filter(|f| {
+            f["file"]
+                .as_str()
+                .map(|p| p.trim_start_matches(".veltrix/"))
+                == Some(file.as_str())
+        })
+        .collect();
+        let target = env["target"].as_str().unwrap_or_default().to_owned();
+        let server = match crate::environments::binding(db, id, &target)
+            .await
+            .map_err(db_error)?
+        {
+            Some(b) => crate::environments::server_state(db, &b).await,
+            None => Value::Null,
+        };
+        Ok(json!({
+            "state": "present",
+            "environment": env,
+            "findings": findings,
+            "defaults": crate::environments::defaults(env["kind"].as_str().unwrap_or("production")),
+            "server": server,
+        }))
+    }
+
+    /// `environment.validate {name, environment}` (E27-01): the draft's findings, as Save checks.
+    async fn environment_validate(&self, call: &Call) -> Result<Value, RpcError> {
+        let name = Self::environment_name(call)?;
+        let draft = call
+            .input
+            .get("environment")
+            .cloned()
+            .unwrap_or(Value::Null);
+        self.config_validate(call, &crate::config::rules::environment_file(&name), &draft)
+            .await
+    }
+
+    async fn environment_save_plan(&self, call: &Call) -> Result<SavePlan, RpcError> {
+        let name = Self::environment_name(call)?;
+        let draft = call
+            .input
+            .get("environment")
+            .cloned()
+            .unwrap_or(Value::Null);
+        self.config_save_plan(call, &crate::config::rules::environment_file(&name), draft)
+            .await
+    }
+
+    /// Saving with sensitive changes is confirmed natively, as for the pipeline (E27-01).
+    async fn environment_save_requirement(
+        &self,
+        call: &Call,
+    ) -> Result<Option<Requirement>, RpcError> {
+        let plan = match self.environment_save_plan(call).await {
+            Ok(p) => p,
+            Err(_) => return Ok(None),
+        };
+        let Some(review) = plan.review.filter(|r| r.needed()) else {
+            return Ok(None);
+        };
+        Ok(Some(
+            Requirement::new(crate::config::sensitive::dialog(&plan.name, &review))
+                .bind("project_id", json!(call.meta.project_id))
+                .bind("config_hash", json!(review.config_hash)),
+        ))
+    }
+
+    /// `environment.save {name, environment, base, overwrite?}` (E27-01; owner decisions
+    /// 2026-12-29): writes the draft as `.veltrix/environments/<name>.json` in canonical form,
+    /// never an invalid one. `base` is the file the draft started from (null for a new one); if
+    /// the file changed on disk since, it refuses unless `overwrite`. The saved configuration
+    /// becomes the approved one: sensitive changes were confirmed natively.
+    async fn environment_save(&self, call: &Call) -> Result<Value, RpcError> {
+        let plan = self.environment_save_plan(call).await?;
+        let db = self.database()?;
+        let name = Self::environment_name(call)?;
+        let rel = crate::config::rules::environment_file(&name);
+        let on_disk: Value = plan
+            .previous
+            .as_deref()
+            .and_then(|b| serde_json::from_slice(b).ok())
+            .unwrap_or(Value::Null);
+        let base = call.input.get("base").cloned().unwrap_or(Value::Null);
+        let overwrite = call.input.get("overwrite").and_then(Value::as_bool) == Some(true);
+        if on_disk != base && !overwrite {
+            return Err(RpcError::veltrix(
+                "VALIDATION_CONFIG_DRIFT",
+                format!("{name}.json changed on disk since you started editing"),
+                json!({ "reason": "changed_on_disk" }),
+            ));
+        }
+        if plan.written.changed {
+            crate::generate::write_in(&plan.path, &rel, &plan.written.bytes).map_err(|e| {
+                RpcError::veltrix(
+                    "ENGINE_INTERNAL",
+                    format!("{name}.json couldn't be written: {e}"),
+                    json!({}),
+                )
+            })?;
+        }
+        let now = crate::catalogue::now();
+        let changes =
+            match crate::config::sensitive::gate(db, plan.project_id, &plan.status, now.clone())
+                .await
+                .map_err(db_error)?
+            {
+                crate::config::sensitive::Gate::Proceed => 0,
+                crate::config::sensitive::Gate::Held(review) => {
+                    crate::config::sensitive::approve(
+                        db,
+                        plan.project_id,
+                        &review,
+                        crate::ipc::secret::parse_uuid(&call.correlation_id),
+                        now,
+                    )
+                    .await
+                    .map_err(db_error)?;
+                    review.changes.len()
+                }
+            };
+        crate::config::drift::record(db, plan.project_id, &plan.status, crate::catalogue::now())
+            .await
+            .map_err(db_error)?;
+        let mut event = AuditEvent::new(
+            "environment.save",
+            json!({ "environment": name, "config_hash": plan.status.hash, "changed": plan.written.changed,
+                    "created": plan.previous.is_none(), "sensitive_changes": changes, "overwrite": overwrite }),
+        );
+        event.subject_type = Some("project".into());
+        event.subject_id = Some(plan.project_id);
+        event.project_id = Some(plan.project_id);
+        event.correlation_id = crate::ipc::secret::parse_uuid(&call.correlation_id);
+        db.write(move |tx| audit::record(tx, &event))
+            .await
+            .map_err(db_error)?;
+        Ok(json!({
+            "written": if plan.written.changed { vec![rel] } else { Vec::new() },
+            "config_hash": plan.status.hash,
+            "approved_changes": changes,
+        }))
+    }
+
+    /// The target and server an `environment.target.bind` call names, checked.
+    async fn environment_bind_input(
+        &self,
+        call: &Call,
+    ) -> Result<([u8; 16], String, Option<crate::hostkeys::Server>), RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        project_row(db, id).await?;
+        let target = call
+            .input
+            .get("target")
+            .and_then(Value::as_str)
+            .filter(|t| crate::environments::name_ok(t) && *t != "local")
+            .ok_or_else(|| invalid_params("target must be a target name other than local"))?
+            .to_owned();
+        let server = match call.input.get("server_id").and_then(Value::as_str) {
+            Some(s) => {
+                let sid = crate::ipc::secret::parse_uuid(s)
+                    .ok_or_else(|| invalid_params("server_id must be a UUID"))?;
+                Some(crate::hostkeys::server(db, sid).await?)
+            }
+            None => None,
+        };
+        Ok((id, target, server))
+    }
+
+    /// Binding a target decides where deployments go, so it's confirmed natively (E27-03).
+    async fn environment_bind_requirement(&self, call: &Call) -> Result<Requirement, RpcError> {
+        let (id, target, server) = self.environment_bind_input(call).await?;
+        let project = project_row(self.database()?, id).await?;
+        let name = project["name"].as_str().unwrap_or("this project");
+        let text = match &server {
+            Some(s) => format!(
+                "Deploy {name}'s target \"{target}\" to server {} ({}) on this computer?\n\nEvery environment of {name} with target \"{target}\" will deploy there.",
+                s.label, s.host
+            ),
+            None => format!(
+                "Remove the binding of {name}'s target \"{target}\" on this computer?\n\nIt will mean the server labelled \"{target}\", if there is one."
+            ),
+        };
+        Ok(Requirement::new(text)
+            .bind("project_id", json!(call.meta.project_id))
+            .bind("target", json!(target))
+            .bind(
+                "server_id",
+                call.input.get("server_id").cloned().unwrap_or(Value::Null),
+            ))
+    }
+
+    /// `environment.target.bind {target, server_id?}` (E27-03; owner decisions 2026-12-29):
+    /// binds a target name to a registered server for this project on this computer, or with
+    /// no `server_id` removes the binding. Audited.
+    async fn environment_bind(&self, call: &Call) -> Result<Value, RpcError> {
+        let (id, target, server) = self.environment_bind_input(call).await?;
+        let db = self.database()?;
+        crate::environments::bind(
+            db,
+            id,
+            &target,
+            server.as_ref().map(|s| s.id),
+            crate::catalogue::now(),
+        )
+        .await
+        .map_err(db_error)?;
+        let mut event = AuditEvent::new(
+            "environment.target.bind",
+            json!({ "target": target, "server": server.as_ref().map(|s| &s.label) }),
+        );
+        event.subject_type = Some("project".into());
+        event.subject_id = Some(id);
+        event.project_id = Some(id);
+        event.correlation_id = crate::ipc::secret::parse_uuid(&call.correlation_id);
+        db.write(move |tx| audit::record(tx, &event))
+            .await
+            .map_err(db_error)?;
+        let server = match crate::environments::binding(db, id, &target)
+            .await
+            .map_err(db_error)?
+        {
+            Some(b) => crate::environments::server_state(db, &b).await,
+            None => Value::Null,
+        };
+        Ok(json!({ "target": target, "server": server }))
     }
 
     /// `pipeline.gate.list` (E20-06): the project's gates waiting for a decision.
@@ -3321,6 +3703,8 @@ impl EngineOps {
             "pipeline.run.rerun" => self.pipeline_run_rerun(call).await,
             "pipeline.gate.list" => self.pipeline_gate_list(call).await,
             "pipeline.get" => self.pipeline_get(call).await,
+            "environment.list" => self.environment_list(call).await,
+            "environment.get" => self.environment_get(call).await,
             "secret.list" => self.secret_list(call).await,
             "git.hooks.status" => self.git_hooks(call, None).await,
             "git.hooks.install" => self.git_hooks(call, Some(true)).await,
@@ -3458,6 +3842,9 @@ impl EngineOps {
             "trigger.status" => self.trigger_status(call, false).await,
             "trigger.check" => self.trigger_status(call, true).await,
             "pipeline.validate" => self.pipeline_validate(call).await,
+            "environment.validate" => self.environment_validate(call).await,
+            "environment.save" => self.environment_save(call).await,
+            "environment.target.bind" => self.environment_bind(call).await,
             "pipeline.save" => self.pipeline_save(call).await,
             "pipeline.gate.approve" => self.pipeline_gate_approve(call).await,
             "pipeline.gate.reject" => self.pipeline_gate_reject(call).await,
@@ -5113,6 +5500,295 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(e.code, -32602);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn environments_are_listed_saved_and_their_targets_bound() {
+        use crate::git::cli::{Repo, Trust};
+        let t = crate::test_support::TempDir::new("ops-environments");
+        let git = match crate::git::detect(&crate::git::Search::system()).await {
+            crate::git::Detection::Ready(g) => g,
+            other => panic!("tests need Git 2.34+: {other:?}"),
+        };
+        let cli = GitCli::new(git.path.clone(), t.path().join("no-hooks")).unwrap();
+        let state = Arc::new(GitState::new());
+        state.set(crate::git::Detection::Ready(git));
+        state.set_cli(cli.clone());
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::workspaces::ensure_default(&db).await.unwrap();
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l).with_database(db.clone()).with_git(state);
+        let s = session();
+        let ws = ops
+            .dispatch(&s, &req("workspace.list", json!({})))
+            .await
+            .unwrap()["workspaces"][0]["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let repo = t.path().join("app");
+        std::fs::create_dir_all(&repo).unwrap();
+        cli.command(&Repo::new(&repo, Trust::Full), "init")
+            .flag("-q")
+            .writes()
+            .run(&crate::cancel::CancelToken::new())
+            .await
+            .unwrap();
+        let examples = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schemas/veltrix/v1/examples/laravel");
+        std::fs::create_dir_all(repo.join(".veltrix/environments")).unwrap();
+        for f in [
+            "project.json",
+            "dependencies.json",
+            "pipeline.json",
+            "templates.lock",
+        ] {
+            std::fs::copy(examples.join(f), repo.join(".veltrix").join(f)).unwrap();
+        }
+        for f in ["staging.json", "production.json"] {
+            std::fs::copy(
+                examples.join("environments").join(f),
+                repo.join(".veltrix/environments").join(f),
+            )
+            .unwrap();
+        }
+        let added = ops
+            .dispatch(
+                &s,
+                &req(
+                    "project.add",
+                    json!({ "path": repo.to_string_lossy(), "workspace_id": ws }),
+                ),
+            )
+            .await
+            .unwrap();
+        let id = added["project"]["project_id"].as_str().unwrap().to_owned();
+        let pid = crate::ipc::secret::parse_uuid(&id).unwrap();
+        let call = |method: &str, input: Value, token: Option<&str>| Call {
+            meta: crate::registry::Meta {
+                project_id: Some(id.clone()),
+                confirmation_token: token.map(str::to_owned),
+                ..Default::default()
+            },
+            ..req(method, input)
+        };
+        let project = crate::projects::get_one(&db, pid).await.unwrap().unwrap();
+        let status = ops
+            .check_config(pid, &project, &repo, None)
+            .await
+            .unwrap()
+            .unwrap();
+        let review = crate::config::sensitive::review(&db, pid, &status)
+            .await
+            .unwrap()
+            .unwrap();
+        crate::config::sensitive::approve(&db, pid, &review, None, crate::catalogue::now())
+            .await
+            .unwrap();
+
+        // Listed by kind: production first; no server has their target labels here.
+        let list = ops
+            .handle(&s, &call("environment.list", json!({}), None))
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("EnvironmentListResult", &list).is_empty(),
+            "{list:#}"
+        );
+        let names: Vec<_> = list["environments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["production", "staging"]);
+        assert_eq!(list["environments"][1]["target"], "staging-vps");
+        assert_eq!(
+            list["environments"][1]["domains"],
+            json!(["staging.example.com"])
+        );
+        assert_eq!(list["environments"][1]["server"], Value::Null);
+
+        // One file, with its kind's default policies.
+        let get = ops
+            .handle(
+                &s,
+                &call("environment.get", json!({ "name": "staging" }), None),
+            )
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("EnvironmentGetResult", &get).is_empty(),
+            "{get:#}"
+        );
+        assert_eq!(get["state"], "present");
+        assert_eq!(get["defaults"]["tests_not_run"], "warn");
+        let missing = ops
+            .handle(&s, &call("environment.get", json!({ "name": "qa" }), None))
+            .await
+            .unwrap();
+        assert_eq!(missing["state"], "missing");
+        let e = ops
+            .handle(
+                &s,
+                &call("environment.get", json!({ "name": "../x" }), None),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, -32602, "{e:?}");
+
+        // A new environment (base null); its name must match the file's.
+        let qa = json!({ "schema_version": 1, "name": "qa", "kind": "testing", "target": "qa-box",
+                         "deploy": { "method": "compose" } });
+        let v = ops
+            .handle(
+                &s,
+                &call(
+                    "environment.validate",
+                    json!({ "name": "qa", "environment": qa }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(v["valid"], true, "{v:#}");
+        let mut wrong = qa.clone();
+        wrong["name"] = json!("other");
+        let v = ops
+            .handle(
+                &s,
+                &call(
+                    "environment.validate",
+                    json!({ "name": "qa", "environment": wrong }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(v["valid"], false);
+        let input = json!({ "name": "qa", "environment": qa, "base": null });
+        let r = match ops
+            .handle(&s, &call("environment.save", input.clone(), None))
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                assert_eq!(e.data["code"], "CONFIRM_REQUIRED", "{e:?}");
+                let challenge = e.data["details"]["challenge_id"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                let token = approve(&ops, "approval.confirm", &challenge).await.unwrap()
+                    ["confirmation_token"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                ops.handle(&s, &call("environment.save", input, Some(&token)))
+                    .await
+                    .unwrap()
+            }
+        };
+        assert!(
+            crate::validate::validate_ipc("EnvironmentSaveResult", &r).is_empty(),
+            "{r:#}"
+        );
+        assert_eq!(r["written"], json!([".veltrix/environments/qa.json"]));
+        assert!(repo.join(".veltrix/environments/qa.json").exists());
+        // Saving it as new again: it exists now, so the draft's base is stale.
+        let e = ops
+            .handle(
+                &s,
+                &call(
+                    "environment.save",
+                    json!({ "name": "qa", "environment": qa, "base": null }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "VALIDATION_CONFIG_DRIFT", "{e:?}");
+        // Never an invalid one.
+        let e = ops
+            .handle(
+                &s,
+                &call(
+                    "environment.save",
+                    json!({ "name": "qa", "environment": wrong, "base": qa }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "VALIDATION_CONFIG_INVALID", "{e:?}");
+
+        // Binding the staging target to a server: confirmed natively, naming the server.
+        db.write(|tx| {
+            tx.execute(
+                "INSERT INTO servers (id, label, host, admin_user, created_at) VALUES (?1, 'web-9', '203.0.113.9', 'root', 't')",
+                [[5u8; 16].as_slice()],
+            )
+            .map(drop)
+        })
+        .await
+        .unwrap();
+        let server = crate::ipc::secret::uuid_string(&[5u8; 16]);
+        let input = json!({ "target": "staging-vps", "server_id": server });
+        let e = ops
+            .handle(&s, &call("environment.target.bind", input.clone(), None))
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "CONFIRM_REQUIRED", "{e:?}");
+        let summary = e.data["details"]["summary"].as_str().unwrap();
+        assert!(
+            summary.contains("web-9") && summary.contains("203.0.113.9"),
+            "{summary}"
+        );
+        let challenge = e.data["details"]["challenge_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let token =
+            approve(&ops, "approval.confirm", &challenge).await.unwrap()["confirmation_token"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+        let r = ops
+            .handle(&s, &call("environment.target.bind", input, Some(&token)))
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("EnvironmentTargetBindResult", &r).is_empty(),
+            "{r:#}"
+        );
+        assert_eq!(r["server"]["label"], "web-9");
+        assert_eq!(r["server"]["how"], "bound");
+        let list = ops
+            .handle(&s, &call("environment.list", json!({}), None))
+            .await
+            .unwrap();
+        let staging = list["environments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"] == "staging")
+            .unwrap()
+            .clone();
+        assert_eq!(staging["server"]["label"], "web-9");
+        assert_eq!(staging["server"]["ready"], Value::Null, "not inspected");
+        // `local` is this computer: it can't be bound.
+        let e = ops
+            .handle(
+                &s,
+                &call(
+                    "environment.target.bind",
+                    json!({ "target": "local", "server_id": server }),
+                    None,
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, -32602, "{e:?}");
     }
 
     #[tokio::test(flavor = "multi_thread")]

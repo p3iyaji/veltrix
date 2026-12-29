@@ -3399,6 +3399,339 @@
       ],
       "description": "engine.status: result."
     },
+    "EnvironmentGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "environment.get: input."
+    },
+    "EnvironmentGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "environment": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfigFinding"
+          }
+        },
+        "defaults": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "server": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnvironmentServer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "environment",
+        "findings",
+        "defaults",
+        "server"
+      ],
+      "description": "environment.get: result."
+    },
+    "EnvironmentListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "environment.list: input."
+    },
+    "EnvironmentListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "target": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "local": {
+                "type": "boolean"
+              },
+              "domains": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "errors": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "server": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/EnvironmentServer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "state",
+              "kind",
+              "target",
+              "local",
+              "domains",
+              "errors",
+              "server",
+              "reason"
+            ]
+          }
+        }
+      },
+      "required": [
+        "environments"
+      ],
+      "description": "environment.list: result."
+    },
+    "EnvironmentSaveInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "object"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overwrite": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "name",
+        "environment",
+        "base"
+      ],
+      "description": "environment.save: input."
+    },
+    "EnvironmentSaveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "written": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "config_hash": {
+          "type": "string"
+        },
+        "approved_changes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "written",
+        "config_hash",
+        "approved_changes"
+      ],
+      "description": "environment.save: result."
+    },
+    "EnvironmentServer": {
+      "description": "The server an environment's target means on this computer (E27-03).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "how": {
+          "type": "string"
+        },
+        "ready": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "server_id",
+        "label",
+        "host",
+        "how",
+        "ready"
+      ]
+    },
+    "EnvironmentTargetBindInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "description": "environment.target.bind: input."
+    },
+    "EnvironmentTargetBindResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "server": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnvironmentServer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "target",
+        "server"
+      ],
+      "description": "environment.target.bind: result."
+    },
+    "EnvironmentValidateInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "environment"
+      ],
+      "description": "environment.validate: input."
+    },
+    "EnvironmentValidateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "valid": {
+          "type": "boolean"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfigFinding"
+          }
+        }
+      },
+      "required": [
+        "valid",
+        "findings"
+      ],
+      "description": "environment.validate: result."
+    },
     "ErrorData": {
       "type": "object",
       "description": "The `error.data` of every failure. Clients ignore fields they don't know.",

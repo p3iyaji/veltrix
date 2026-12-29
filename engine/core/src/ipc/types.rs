@@ -4656,6 +4656,167 @@ impl ::std::convert::TryFrom<::std::string::String> for EngineStatusResultVaultS
         value.parse()
     }
 }
+#[doc = "environment.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentGetInput {
+    pub name: ::std::string::String,
+}
+#[doc = "environment.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentGetResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub defaults:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub environment:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub findings: ::std::vec::Vec<ConfigFinding>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub server: ::std::option::Option<EnvironmentServer>,
+    pub state: ::std::string::String,
+}
+#[doc = "environment.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentListInput {}
+#[doc = "environment.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentListResult {
+    pub environments: ::std::vec::Vec<EnvironmentListResultEnvironmentsItem>,
+}
+#[doc = "`EnvironmentListResultEnvironmentsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentListResultEnvironmentsItem {
+    pub domains: ::std::vec::Vec<::std::string::String>,
+    pub errors: u64,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    pub local: bool,
+    pub name: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub server: ::std::option::Option<EnvironmentServer>,
+    pub state: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub target: ::std::option::Option<::std::string::String>,
+}
+#[doc = "environment.save: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentSaveInput {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub base: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub environment: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub name: ::std::string::String,
+    #[serde(default)]
+    pub overwrite: bool,
+}
+#[doc = "environment.save: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentSaveResult {
+    pub approved_changes: u64,
+    pub config_hash: ::std::string::String,
+    pub written: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "The server an environment's target means on this computer (E27-03)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentServer {
+    pub host: ::std::string::String,
+    pub how: ::std::string::String,
+    pub label: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub ready: ::std::option::Option<bool>,
+    pub server_id: ::std::string::String,
+}
+#[doc = "environment.target.bind: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentTargetBindInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub server_id: ::std::option::Option<EnvironmentTargetBindInputServerId>,
+    pub target: ::std::string::String,
+}
+#[doc = "`EnvironmentTargetBindInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EnvironmentTargetBindInputServerId(::std::string::String);
+impl ::std::ops::Deref for EnvironmentTargetBindInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EnvironmentTargetBindInputServerId> for ::std::string::String {
+    fn from(value: EnvironmentTargetBindInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EnvironmentTargetBindInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for EnvironmentTargetBindInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EnvironmentTargetBindInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EnvironmentTargetBindInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "environment.target.bind: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentTargetBindResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub server: ::std::option::Option<EnvironmentServer>,
+    pub target: ::std::string::String,
+}
+#[doc = "environment.validate: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentValidateInput {
+    pub environment: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub name: ::std::string::String,
+}
+#[doc = "environment.validate: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentValidateResult {
+    pub findings: ::std::vec::Vec<ConfigFinding>,
+    pub valid: bool,
+}
 #[doc = "The `error.data` of every failure. Clients ignore fields they don't know."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 pub struct ErrorData {

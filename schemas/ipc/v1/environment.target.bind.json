@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/environment.target.bind.json",
+  "title": "environment.target.bind",
+  "description": "Binds a deploy target name to a registered server for this project on this computer (E27-03, owner decisions 2026-12-29), confirmed in the native dialog since it decides where deployments go; without server_id, removes the binding, so the target means the server with that label again. Stored in deploy_targets, never in the repository. Audited.",
+  "since": "1.0",
+  "class": "high-risk",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "target"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "server": {
+          "anyOf": [
+            {
+              "$ref": "common.json#/$defs/EnvironmentServer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "target",
+        "server"
+      ]
+    }
+  }
+}

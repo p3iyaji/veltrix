@@ -1,0 +1,266 @@
+// Environments (UX S-11, S-12; E27-01, E27-03, owner decisions 2026-12-29): the cards with the
+// server each target means here, adding an environment and its pipeline stages, and the detail
+// tabs editing one draft: binding the target natively, domains, policies at their kind's
+// defaults, saving with the drift check, and the commit offer.
+import { EngineError } from "@veltrix/ipc-client";
+import { flushPromises, mount } from "@vue/test-utils";
+import axe from "axe-core";
+import { createPinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, type Router } from "vue-router";
+import { createFakeEngine, settle, type FakeEngine } from "./fakeEngine";
+
+let fake: FakeEngine;
+vi.mock("@/ipc", () => ({ get engine() { return fake.engine; } }));
+vi.mock("../ipc", () => ({ get engine() { return fake.engine; } }));
+vi.mock("../engine", () => ({ watchEngine: (cb: never) => fake.watchEngine(cb) }));
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("vue-sonner", async (real) => ({ ...(await real<object>()), toast: Object.assign(vi.fn(), toasts) }));
+
+const { default: App } = await import("../App.vue");
+const { createAppRouter } = await import("../router");
+const { draftFor, forgetDrafts } = await import("../components/pipeline/model");
+
+const mounted: { unmount(): void }[] = [];
+const MINE = "0190f6a0-0000-7000-8000-00000000ws01";
+const WEB1 = "0190f6a0-0000-7000-8000-00000000web1";
+const WEB2 = "0190f6a0-0000-7000-8000-00000000web2";
+let router: Router;
+
+const engineError = (code: string) =>
+  new EngineError({ code: -32000, message: code, data: { code, message: code, retryable: false, explanation_id: "x" } } as never);
+
+const SERVERS = [
+  { server_id: WEB1, label: "web-1", host: "203.0.113.10", port: 22, login_user: "root", expected_fingerprint: null, os_id: "ubuntu", os_version: "24.04", arch: "x86_64", created_at: "t", host_key: null, key: null },
+  { server_id: WEB2, label: "web-2", host: "203.0.113.11", port: 22, login_user: "root", expected_fingerprint: null, os_id: "ubuntu", os_version: "24.04", arch: "x86_64", created_at: "t", host_key: null, key: null },
+];
+const STAGING = {
+  schema_version: 1, name: "staging", kind: "staging", target: "web-1", deploy: { method: "compose" },
+  domains: [{ host: "staging.example.com", primary: true }],
+};
+const DEFAULTS = {
+  require_approval: false, approval_expires: "24h", tests_not_run: "warn", tests_failed: "block", vulnerabilities: { block_at: "never" },
+  audit_not_run: "warn", missing_secrets: "block", key_drift: "warn", destructive_migrations: "require_approval_and_backup",
+  unknown_risk_migrations: "warn", unpinned_images: "warn", downtime_restart: "warn", backup_before_migrations: false,
+};
+const PIPELINE = {
+  schema_version: 1, name: "CI",
+  stages: [
+    { id: "install", type: "dependency_install" },
+    { id: "build", type: "image_build", depends_on: ["install"] },
+  ],
+};
+
+let file: Record<string, unknown>;
+let server: Record<string, unknown> | null;
+
+beforeEach(() => {
+  fake = createFakeEngine();
+  forgetDrafts();
+  toasts.success.mockReset();
+  toasts.error.mockReset();
+  file = structuredClone(STAGING);
+  server = { server_id: WEB1, label: "web-1", host: "203.0.113.10", how: "label", ready: false };
+  fake.answers["server.list"] = () => ({ servers: SERVERS });
+  fake.answers["environment.list"] = () => ({
+    environments: [
+      { name: "production", state: "present", kind: "production", target: "prod-box", local: false, domains: ["example.com"], errors: 1, server: null, reason: null },
+      { name: "staging", state: "present", kind: "staging", target: "web-1", local: false, domains: ["staging.example.com"], errors: 0, server, reason: null },
+    ],
+  });
+  fake.answers["environment.get"] = () => ({ state: "present", environment: structuredClone(file), findings: [], defaults: DEFAULTS, server });
+  fake.answers["environment.validate"] = () => ({ valid: true, findings: [] });
+  fake.answers["environment.save"] = (input: { environment: Record<string, unknown> }) => {
+    file = structuredClone(input.environment);
+    return { written: [".veltrix/environments/staging.json"], config_hash: "h", approved_changes: 0 };
+  };
+  fake.answers["environment.target.bind"] = (input: { target: string; server_id?: string }) => {
+    server = input.server_id
+      ? { server_id: WEB2, label: "web-2", host: "203.0.113.11", how: "bound", ready: null }
+      : { server_id: WEB1, label: "web-1", host: "203.0.113.10", how: "label", ready: false };
+    return { target: input.target, server };
+  };
+  fake.answers["pipeline.get"] = () => ({ state: "present", pipeline: structuredClone(PIPELINE), layout: null, layout_note: null, findings: [] });
+  fake.answers["pipeline.validate"] = () => ({ valid: true, findings: [] });
+});
+
+afterEach(() => {
+  for (const w of mounted.splice(0)) w.unmount();
+  document.body.innerHTML = "";
+});
+
+function project(path: string): string {
+  const r = fake.answers["project.add"]!({ path, workspace_id: MINE } as never) as { project: { project_id: string } };
+  return r.project.project_id;
+}
+
+async function settled() {
+  await flushPromises();
+  await vi.dynamicImportSettled();
+  await flushPromises();
+}
+
+async function open(path: string) {
+  router = createAppRouter(createMemoryHistory());
+  await router.push(path);
+  await router.isReady();
+  const w = mount(App, { global: { plugins: [createPinia(), router] }, attachTo: document.body });
+  mounted.push(w);
+  await flushPromises();
+  fake.connect();
+  await settle();
+  await settled();
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel);
+const text = (sel: string) => $(sel)?.textContent?.replace(/\s+/g, " ").trim();
+const calls = (method: string) => fake.calls.filter((c) => c.method === method);
+const click = async (sel: string) => {
+  $<HTMLButtonElement>(sel)!.click();
+  await settled();
+};
+const pick = async (sel: string, value: string) => {
+  const el = $<HTMLSelectElement>(sel)!;
+  el.value = value;
+  el.dispatchEvent(new Event("change"));
+  await settled();
+};
+const type = async (sel: string, value: string) => {
+  const el = $<HTMLInputElement>(sel)!;
+  el.value = value;
+  el.dispatchEvent(new Event("input"));
+  await settled();
+};
+const axeClean = async () => {
+  const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
+  expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+};
+
+describe("Environments", () => {
+  it("is a project tab with a card per environment and the server its target means here", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}`);
+    await click("[data-tab=project-environments]");
+    expect(router.currentRoute.value.name).toBe("project-environments");
+    expect(text("[data-environment=production] [data-server]")).toBe("No server called “prod-box” on this computer.");
+    expect(text("[data-environment=production] [data-errors]")).toBe("1 problem in the file");
+    expect(text("[data-environment=staging] [data-server]")).toBe("Deploys to web-1 (203.0.113.10). · server not prepared yet");
+    expect(text("[data-environment=staging] [data-domains]")).toBe("staging.example.com");
+    expect(calls("environment.list").at(-1)?.meta).toMatchObject({ project_id: id });
+    await axeClean();
+  });
+
+  it("adds an environment, then its deployment stages to the pipeline draft and a commit", async () => {
+    const id = project("/work/shop");
+    fake.answers["environment.list"] = () => ({ environments: [] });
+    await open(`/projects/${id}/environments`);
+    expect($("[data-empty=environments]")).not.toBeNull();
+    await click("[data-action=add-environment]");
+    // Staging first, named after its kind, on the first registered server.
+    expect($<HTMLSelectElement>("select[name=kind]")!.value).toBe("staging");
+    expect($<HTMLInputElement>("input[name=name]")!.value).toBe("staging");
+    expect($<HTMLSelectElement>("select[name=target]")!.value).toBe("web-1");
+    await axeClean();
+    await click("[data-action=save-environment]");
+    expect(calls("environment.save").at(-1)!.input).toEqual({
+      name: "staging",
+      environment: { schema_version: 1, name: "staging", kind: "staging", target: "web-1", deploy: { method: "compose" } },
+      base: null,
+    });
+    expect(text("[data-section=added]")).toContain("staging is added.");
+
+    await click("[data-action=commit-environment]");
+    expect(fake.commits[id]?.at(-1)).toMatchObject({ message: "Add the staging environment", paths: [".veltrix/environments/staging.json"] });
+
+    await click("[data-action=add-stages]");
+    expect(router.currentRoute.value.name).toBe("project-pipeline");
+    const stages = draftFor(id).pipeline.value!.stages as Record<string, unknown>[];
+    expect(stages.at(-1)).toEqual({ id: "staging", type: "deployment", depends_on: ["build"], environment: "staging" });
+    expect(draftFor(id).dirty.value).toBe(true);
+  });
+
+  it("puts an approval before a production deployment, after staging's", async () => {
+    const id = project("/work/shop");
+    const m = draftFor(id);
+    const { autoLayout } = await import("../components/pipeline/layout");
+    m.load(PIPELINE, null, autoLayout);
+    expect(m.addEnvironmentStages("staging", "staging")).toEqual(["staging"]);
+    expect(m.addEnvironmentStages("production", "production")).toEqual(["approve-production", "production"]);
+    const stages = m.pipeline.value!.stages as Record<string, unknown>[];
+    expect(stages.slice(-2)).toEqual([
+      { id: "approve-production", type: "manual_approval", depends_on: ["staging"] },
+      { id: "production", type: "deployment", depends_on: ["approve-production"], environment: "production" },
+    ]);
+    // Already deployed: nothing more; one undo takes production's stages away together.
+    expect(m.addEnvironmentStages("production", "production")).toBeNull();
+    m.undo();
+    expect((m.pipeline.value!.stages as unknown[]).length).toBe(3);
+  });
+
+  it("binds the target to another server, natively, and back to the server with its name", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/environments/staging`);
+    expect(text("[data-status-server]")).toContain("Deploys to web-1 (203.0.113.10).");
+    await click("[data-tab=server]");
+    expect(text("[data-binding] p")).toBe("On this computer, it deploys to web-1 (203.0.113.10), the server with that name.");
+    await pick("select[name=bind_to]", WEB2);
+    await click("[data-action=bind]");
+    expect(calls("environment.target.bind").at(-1)).toMatchObject({ input: { target: "web-1", server_id: WEB2 }, meta: { project_id: id } });
+    expect(text("[data-binding] p")).toBe("On this computer, it deploys to web-2 (203.0.113.11), as bound here.");
+    await click("[data-action=unbind]");
+    expect(calls("environment.target.bind").at(-1)!.input).toEqual({ target: "web-1" });
+    await axeClean();
+  });
+
+  it("edits domains and policies in one draft, checks it, saves it and offers a commit", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/environments/staging`);
+    await click("[data-tab=server]");
+    await type("input[name=domain]", "WWW.Example.com");
+    await click("[data-action=add-domain]");
+    expect($("[data-domain='www.example.com']")).not.toBeNull();
+
+    await click("[data-tab=policies]");
+    const select = "[data-policy=tests_failed] select";
+    expect($<HTMLSelectElement>(select)!.value).toBe("default");
+    expect($<HTMLSelectElement>(select)!.options[0]!.text.trim()).toBe("Default (Block)");
+    await pick(select, "warn");
+    await new Promise((r) => setTimeout(r, 350));
+    await settled();
+    expect(calls("environment.validate").at(-1)!.input).toMatchObject({ name: "staging" });
+    await axeClean();
+
+    await click("[data-action=save]");
+    const saved = calls("environment.save").at(-1)!.input as { environment: Record<string, unknown>; base: unknown };
+    expect(saved.base).toEqual(STAGING);
+    expect(saved.environment.policies).toEqual({ tests_failed: "warn" });
+    expect(saved.environment.domains).toEqual([
+      { host: "staging.example.com", primary: true },
+      { host: "www.example.com" },
+    ]);
+    expect($("[data-section=save]")).toBeNull();
+    await click("[data-action=commit]");
+    expect(fake.commits[id]?.at(-1)).toMatchObject({ message: "Update the staging environment", paths: [".veltrix/environments/staging.json"] });
+
+    // Back to the default: the key leaves the file.
+    await pick(select, "default");
+    await click("[data-action=save]");
+    const again = calls("environment.save").at(-1)!.input as { environment: Record<string, unknown> };
+    expect(again.environment.policies).toBeUndefined();
+  });
+
+  it("refuses to save over a file changed on disk unless asked", async () => {
+    const id = project("/work/shop");
+    await open(`/projects/${id}/environments/staging`);
+    await click("[data-tab=policies]");
+    await pick("[data-policy=require_approval] select", "true");
+    fake.answers["environment.save"] = (input: { overwrite?: boolean }) => {
+      if (!input.overwrite) throw engineError("VALIDATION_CONFIG_DRIFT");
+      return { written: [".veltrix/environments/staging.json"], config_hash: "h", approved_changes: 1 };
+    };
+    await click("[data-action=save]");
+    expect(text("[data-section=save] [role=alert]")).toContain("The file changed on disk");
+    await click("[data-action=save]");
+    expect(calls("environment.save").at(-1)!.input).toMatchObject({ overwrite: true });
+  });
+});

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/environment.save.json",
+  "title": "environment.save",
+  "description": "Writes a draft as .veltrix/environments/<name>.json in canonical form, never an invalid one (E27-01, owner decisions 2026-12-29). base is the file the draft started from, null for a new one; if the file changed on disk since, it's refused (VALIDATION_CONFIG_DRIFT) unless overwrite. Sensitive changes (target, domains, promotion, relaxed production policies) are confirmed in the native dialog and the saved configuration becomes the approved one; without any, nothing is asked. Audited.",
+  "since": "1.0",
+  "class": "high-risk",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "object"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overwrite": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "name",
+        "environment",
+        "base"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "written": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "config_hash": {
+          "type": "string"
+        },
+        "approved_changes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "written",
+        "config_hash",
+        "approved_changes"
+      ]
+    }
+  }
+}

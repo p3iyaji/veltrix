@@ -56,6 +56,16 @@ import type {
   EngineShutdownResult,
   EngineStatusInput,
   EngineStatusResult,
+  EnvironmentGetInput,
+  EnvironmentGetResult,
+  EnvironmentListInput,
+  EnvironmentListResult,
+  EnvironmentSaveInput,
+  EnvironmentSaveResult,
+  EnvironmentTargetBindInput,
+  EnvironmentTargetBindResult,
+  EnvironmentValidateInput,
+  EnvironmentValidateResult,
   EventsSubscribeInput,
   EventsSubscribeResult,
   EventsUnsubscribeInput,
@@ -230,6 +240,11 @@ export const METHODS = {
   "engine.hello": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop","git-credential","trigger"],"envelope":false},
   "engine.shutdown": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "engine.status": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.save": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.target.bind": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.validate": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "events.subscribe": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "events.unsubscribe": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "generate.apply": {"since":"1.0","class":"repo-write","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
@@ -333,6 +348,11 @@ export interface MethodTypes {
   "engine.hello": { input: EngineHelloInput; result: EngineHelloResult };
   "engine.shutdown": { input: EngineShutdownInput; result: EngineShutdownResult };
   "engine.status": { input: EngineStatusInput; result: EngineStatusResult };
+  "environment.get": { input: EnvironmentGetInput; result: EnvironmentGetResult };
+  "environment.list": { input: EnvironmentListInput; result: EnvironmentListResult };
+  "environment.save": { input: EnvironmentSaveInput; result: EnvironmentSaveResult };
+  "environment.target.bind": { input: EnvironmentTargetBindInput; result: EnvironmentTargetBindResult };
+  "environment.validate": { input: EnvironmentValidateInput; result: EnvironmentValidateResult };
   "events.subscribe": { input: EventsSubscribeInput; result: EventsSubscribeResult };
   "events.unsubscribe": { input: EventsUnsubscribeInput; result: EventsUnsubscribeResult };
   "generate.apply": { input: GenerateApplyInput; result: GenerateApplyResult };
