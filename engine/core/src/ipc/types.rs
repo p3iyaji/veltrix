@@ -4667,9 +4667,11 @@ pub struct EnvironmentGetInput {
 #[serde(deny_unknown_fields)]
 pub struct EnvironmentGetResult {
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
-    pub defaults: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub defaults:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
-    pub environment: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub environment:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     pub findings: ::std::vec::Vec<ConfigFinding>,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub server: ::std::option::Option<EnvironmentServer>,
