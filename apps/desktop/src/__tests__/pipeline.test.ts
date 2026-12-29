@@ -464,9 +464,10 @@ describe("the Pipeline tab", () => {
     expect($$("[data-trigger]")).toHaveLength(1);
 
     // Secrets: declarations, with whether the vault has a value (names only).
-    expect(text("[data-secret=API_TOKEN] [data-secret-value]")).toBe("Value set (version 3)");
+    expect(text("[data-secret=API_TOKEN] [data-secret-value]")).toBe("Value set (version 3).");
     await click("[data-action=add-secret]");
-    expect(text("[data-secret=NEW_SECRET_1] [data-secret-value]")).toBe("No value yet");
+    // Not saved yet: its value can be set once the pipeline is saved (E27-02).
+    expect(text("[data-secret=NEW_SECRET_1] [data-secret-value]")).toBe("Save the file first; then its value can be set.");
     await change("#secret-1-name", "DEPLOY_KEY");
     expect($("[data-secret=DEPLOY_KEY]")).not.toBeNull();
     expect(fake.calls.filter((c) => c.method === "secret.list")[0]!.input).toEqual({ scope: "pipeline" });
@@ -625,6 +626,32 @@ describe("the Pipeline tab", () => {
     await click("[data-action=open-settings]");
     expect($("[data-untrusted]")).not.toBeNull();
     expect($<HTMLButtonElement>("[data-action=install-hooks]")!.disabled).toBe(true);
+  });
+
+  it("sets a pipeline secret's value from the settings, without a native dialog's help", async () => {
+    let stored: Record<string, unknown>[] = [];
+    fake.answers["secret.list"] = () => ({ secrets: structuredClone(stored) });
+    fake.answers["secret.set"] = (input: { name: string }) => {
+      stored = [{ name: input.name, description: null, version: 1, created_at: "t", updated_at: "t" }];
+      return { name: input.name, version: 1, replaced: false };
+    };
+    fake.answers["pipeline.get"] = () => present({ pipeline: { ...PIPELINE, secrets: [{ name: "API_TOKEN" }] } });
+    const id = project("/work/shop");
+    await open(`/projects/${id}/pipeline`);
+    await click("[data-action=open-settings]");
+    expect(text("[data-secret=API_TOKEN] [data-secret-value]")).toBe("No value yet.");
+    await click("[data-secret=API_TOKEN] [data-action=set-secret]");
+    const el = $<HTMLInputElement>("[data-secret=API_TOKEN] input[name=secret_value]")!;
+    el.value = "tok-123";
+    el.dispatchEvent(new Event("input"));
+    await settled();
+    await click("[data-secret=API_TOKEN] [data-action=save-secret]");
+    expect(fake.calls.filter((c) => c.method === "secret.set").at(-1)).toMatchObject({
+      input: { scope: "pipeline", name: "API_TOKEN", value: "tok-123" },
+      meta: { project_id: id },
+    });
+    expect(text("[data-secret=API_TOKEN] [data-secret-value]")).toBe("Value set (version 1).");
+    expect(document.body.innerHTML).not.toContain("tok-123");
   });
 
   it("says when the vault can't be checked", async () => {

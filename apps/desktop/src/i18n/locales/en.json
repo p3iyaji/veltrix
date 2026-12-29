@@ -1529,8 +1529,6 @@
         "help": "The secrets stages may use. Their values are kept in the vault, never in the file; setting them comes in a later version.",
         "name": "Name",
         "nameHelp": "Capital letters, digits and underscores, such as API_TOKEN.",
-        "set": "Value set (version {version})",
-        "missing": "No value yet",
         "unknown": "Couldn't check the vault",
         "add": "Add secret",
         "remove": "Remove {name}"
@@ -2034,7 +2032,8 @@
       "status": "Status",
       "server": "Server & domains",
       "processes": "Processes",
-      "policies": "Policies"
+      "policies": "Policies",
+      "variables": "Variables & secrets"
     },
     "status": {
       "valid": "The file is valid.",
@@ -2103,6 +2102,42 @@
       "commitOffer": "Saved to the repository folder.",
       "commit": "Commit",
       "commitMessage": "Update the {name} environment"
+    },
+    "variables": {
+      "title": "Variables",
+      "help": "Plain settings the app gets in this environment. They're saved in the file, so never put secrets here.",
+      "add": "Add a variable (NAME)",
+      "remove": "Remove {name}",
+      "looksSecret": "This looks like a secret. Secrets belong in the vault, not in the file.",
+      "move": "Move to secrets",
+      "moved": "{name} is now a secret. Save, then set its value."
+    },
+    "secrets": {
+      "title": "Secrets",
+      "help": "Their names are saved in the file; their values stay encrypted on this computer and are never shown again.",
+      "add": "Add a secret (NAME)",
+      "undeclare": "Remove {name} from the file",
+      "undeclareShort": "Remove",
+      "notDeclared": "A value is still stored, but the file no longer declares this name."
     }
+  },
+  "secrets": {
+    "isSet": "Value set (version {version}, {when}).",
+    "notSet": "No value yet.",
+    "unsaved": "Save the file first; then its value can be set.",
+    "set": "Set value",
+    "replace": "Replace value",
+    "delete": "Delete value",
+    "newValue": "New value for {name}",
+    "writeOnly": "Paste or type it. It's stored encrypted and never shown again.",
+    "save": "Save value",
+    "saved": "{name} is set.",
+    "replaced": "{name} has a new value.",
+    "deleted": "{name}'s value was deleted.",
+    "declined": "Not changed.",
+    "failed": "The value couldn't be saved",
+    "deleteFailed": "The value couldn't be deleted",
+    "deleteConfirm": "Delete the value of {name}? Deployments that use it will be missing it until it's set again.",
+    "isSetNoTime": "Value set (version {version})."
   }
 }

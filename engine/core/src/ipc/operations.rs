@@ -767,6 +767,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "RuntimeSelectInput",
     },
     Operation {
+        method: "secret.delete",
+        since: "1.0",
+        class: OperationClass::SecretWrite,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "SecretDeleteInput",
+    },
+    Operation {
         method: "secret.list",
         since: "1.0",
         class: OperationClass::Read,
@@ -775,6 +785,16 @@ pub const OPERATIONS: &[Operation] = &[
         clients: &[ClientKind::Desktop],
         envelope: true,
         input: "SecretListInput",
+    },
+    Operation {
+        method: "secret.set",
+        since: "1.0",
+        class: OperationClass::SecretWrite,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "SecretSetInput",
     },
     Operation {
         method: "server.add",

@@ -263,4 +263,84 @@ describe("Environments", () => {
     await click("[data-action=save]");
     expect(calls("environment.save").at(-1)!.input).toMatchObject({ overwrite: true });
   });
+
+  it("edits variables and moves one that looks like a secret into the secrets", async () => {
+    const id = project("/work/shop");
+    file = { ...structuredClone(STAGING), variables: { APP_ENV: "staging", STRIPE_SECRET: "sk_live_x", WORKERS: 2 } };
+    fake.answers["environment.get"] = () => ({
+      state: "present", environment: structuredClone(file), defaults: DEFAULTS, server,
+      findings: [{ file: ".veltrix/environments/staging.json", pointer: "/variables/STRIPE_SECRET", rule: "E014", severity: "warning", message: "STRIPE_SECRET looks like a secret.", explanation_id: "x" }],
+    });
+    fake.answers["secret.list"] = () => ({ secrets: [] });
+    await open(`/projects/${id}/environments/staging`);
+    await click("[data-tab=variables]");
+    expect($("[data-variable=APP_ENV] [data-looks-secret]")).toBeNull();
+    expect(text("[data-variable=STRIPE_SECRET] [data-looks-secret]")).toContain("looks like a secret");
+    await type("[data-variable=WORKERS] input", "3");
+    await click("[data-variable=STRIPE_SECRET] [data-action=move-to-secrets]");
+    expect($("[data-variable=STRIPE_SECRET]")).toBeNull();
+    // Declared but not saved yet: no value can be set until the file is saved.
+    expect(text("[data-secret=STRIPE_SECRET] [data-secret-value]")).toBe("Save the file first; then its value can be set.");
+    expect($("[data-secret=STRIPE_SECRET] [data-action=set-secret]")).toBeNull();
+    await axeClean();
+    await click("[data-action=save]");
+    const saved = calls("environment.save").at(-1)!.input as { environment: Record<string, unknown> };
+    expect(saved.environment.variables).toEqual({ APP_ENV: "staging", WORKERS: 3 });
+    expect(saved.environment.secrets).toEqual([{ name: "STRIPE_SECRET" }]);
+    expect(JSON.stringify(saved.environment)).not.toContain("sk_live_x");
+  });
+
+  it("sets a secret through a write-only field, replaces and deletes it, and shows values no longer declared", async () => {
+    const id = project("/work/shop");
+    file = { ...structuredClone(STAGING), secrets: [{ name: "DB_PASSWORD" }] };
+    let stored: Record<string, unknown>[] = [{ name: "OLD_TOKEN", description: null, version: 2, created_at: "2026-12-01T10:00:00.000Z", updated_at: "2026-12-01T10:00:00.000Z" }];
+    fake.answers["secret.list"] = () => ({ secrets: structuredClone(stored) });
+    fake.answers["secret.set"] = (input: { name: string }) => {
+      stored = [...stored.filter((x) => x.name !== input.name), { name: input.name, description: null, version: 1, created_at: "2026-12-29T10:00:00.000Z", updated_at: "2026-12-29T10:00:00.000Z" }];
+      return { name: input.name, version: 1, replaced: false };
+    };
+    fake.answers["secret.delete"] = (input: { name: string }) => {
+      stored = stored.filter((x) => x.name !== input.name);
+      return { name: input.name, deleted: true };
+    };
+    await open(`/projects/${id}/environments/staging`);
+    await click("[data-tab=variables]");
+    expect(text("[data-secret=DB_PASSWORD] [data-secret-value]")).toBe("No value yet.");
+    expect(text("[data-undeclared=OLD_TOKEN]")).toContain("the file no longer declares this name");
+    expect(calls("secret.list").at(-1)!.input).toEqual({ scope: "environment", environment: "staging" });
+
+    await click("[data-secret=DB_PASSWORD] [data-action=set-secret]");
+    const field = $<HTMLInputElement>("[data-secret=DB_PASSWORD] input[name=secret_value]")!;
+    expect(field.type).toBe("password");
+    expect(document.activeElement).toBe(field);
+    await type("[data-secret=DB_PASSWORD] input[name=secret_value]", "hunter2-correct");
+    await click("[data-secret=DB_PASSWORD] [data-action=save-secret]");
+    expect(calls("secret.set").at(-1)).toMatchObject({
+      input: { scope: "environment", environment: "staging", name: "DB_PASSWORD", value: "hunter2-correct" },
+      meta: { project_id: id },
+    });
+    // Gone from the page: no field, no value anywhere in the DOM.
+    expect($("[data-secret=DB_PASSWORD] input[name=secret_value]")).toBeNull();
+    expect(document.body.innerHTML).not.toContain("hunter2-correct");
+    expect(text("[data-secret=DB_PASSWORD] [data-secret-value]")).toMatch(/^Value set \(version 1, .+\)\.$/);
+    await axeClean();
+
+    // Declined in the native dialog: nothing changes, and the value still leaves the page.
+    fake.answers["secret.set"] = () => {
+      throw engineError("CONFIRM_DECLINED");
+    };
+    await click("[data-secret=DB_PASSWORD] [data-action=set-secret]");
+    await type("[data-secret=DB_PASSWORD] input[name=secret_value]", "another-one");
+    await click("[data-secret=DB_PASSWORD] [data-action=save-secret]");
+    expect($<HTMLInputElement>("[data-secret=DB_PASSWORD] input[name=secret_value]")!.value).toBe("");
+    expect(document.body.innerHTML).not.toContain("another-one");
+    await click("[data-secret=DB_PASSWORD] [data-action=cancel-secret]");
+
+    // Deleting the undeclared value asks inline first.
+    await click("[data-undeclared=OLD_TOKEN] [data-action=delete-secret]");
+    expect(calls("secret.delete")).toHaveLength(0);
+    await click("[data-undeclared=OLD_TOKEN] [data-action=confirm]");
+    expect(calls("secret.delete").at(-1)!.input).toEqual({ scope: "environment", environment: "staging", name: "OLD_TOKEN" });
+    expect($("[data-undeclared=OLD_TOKEN]")).toBeNull();
+  });
 });

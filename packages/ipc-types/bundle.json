@@ -8420,6 +8420,50 @@
         }
       }
     },
+    "SecretDeleteInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "enum": [
+            "pipeline",
+            "environment"
+          ],
+          "default": "pipeline"
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "description": "The environment, for scope environment."
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "name"
+      ],
+      "description": "secret.delete: input."
+    },
+    "SecretDeleteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "deleted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "deleted"
+      ],
+      "description": "secret.delete: result."
+    },
     "SecretListInput": {
       "type": "object",
       "additionalProperties": false,
@@ -8491,6 +8535,59 @@
         "secrets"
       ],
       "description": "secret.list: result."
+    },
+    "SecretSetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "enum": [
+            "pipeline",
+            "environment"
+          ],
+          "default": "pipeline"
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "description": "The environment, for scope environment."
+        },
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "name",
+        "value"
+      ],
+      "description": "secret.set: input."
+    },
+    "SecretSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "replaced": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "replaced"
+      ],
+      "description": "secret.set: result."
     },
     "SensitiveChange": {
       "type": "object",

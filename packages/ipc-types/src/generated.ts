@@ -4096,6 +4096,30 @@ export interface RuntimeSelectResult {
   capabilities: RuntimeReport | null;
 }
 /**
+ * secret.delete: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SecretDeleteInput".
+ */
+export interface SecretDeleteInput {
+  scope: "pipeline" | "environment";
+  /**
+   * The environment, for scope environment.
+   */
+  environment?: string;
+  name: string;
+}
+/**
+ * secret.delete: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SecretDeleteResult".
+ */
+export interface SecretDeleteResult {
+  name: string;
+  deleted: boolean;
+}
+/**
  * secret.list: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -4122,6 +4146,32 @@ export interface SecretListResult {
     created_at: string;
     updated_at: string;
   }[];
+}
+/**
+ * secret.set: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SecretSetInput".
+ */
+export interface SecretSetInput {
+  scope: "pipeline" | "environment";
+  /**
+   * The environment, for scope environment.
+   */
+  environment?: string;
+  name: string;
+  value: string;
+}
+/**
+ * secret.set: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SecretSetResult".
+ */
+export interface SecretSetResult {
+  name: string;
+  version: number;
+  replaced: boolean;
 }
 /**
  * server.add: input.

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 // Environment detail (UX S-12; E27-01, E27-03, owner decisions 2026-12-29). Four tabs edit
 // one draft of `.veltrix/environments/<name>.json`, saved together like the pipeline editor:
+//   - Variables & secrets (E27-02): variables in the file; secret names declared in the file
+//     with their values in the vault (set through a write-only field, never shown), and values
+//     still stored for names no longer declared.
 //   - Status: whether the file is valid, which server its target means here and whether that
 //     server is prepared; deployments come with E29.
 //   - Server & domains: the target and, on this computer, the server it means (bound through
@@ -11,7 +14,7 @@
 // The draft is checked by the engine as it changes (environment.validate). Save refuses an
 // invalid file, asks natively for sensitive changes, and refuses when the file changed on disk
 // (offering to save over it); then it offers a commit.
-import type { EnvironmentGetResult, ServerListResult } from "@veltrix/ipc-types";
+import type { EnvironmentGetResult, SecretListResult, ServerListResult } from "@veltrix/ipc-types";
 import { EngineError } from "@veltrix/ipc-client";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -20,6 +23,7 @@ import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import ErrorExplanation from "@/components/veltrix/ErrorExplanation.vue";
+import SecretValue from "@/components/veltrix/SecretValue.vue";
 import { engine } from "@/ipc";
 import { useAnnouncer } from "@/lib/announcer";
 import { at, copyJson, kindLabel, METHOD_LABELS, METHODS, POLICIES, setAt, valueLabel, type PolicyField } from "@/lib/environments";
@@ -84,11 +88,12 @@ function set(path: string[], value: unknown) {
 }
 
 // ---- Tabs ----
-const TABS = ["status", "server", "processes", "policies"] as const;
+const TABS = ["status", "variables", "server", "processes", "policies"] as const;
 type Tab = (typeof TABS)[number];
 const tab = ref<Tab>("status");
 const TAB_LABELS = computed<Record<Tab, string>>(() => ({
   status: t("environment.tabs.status"),
+  variables: t("environment.tabs.variables"),
   server: t("environment.tabs.server"),
   processes: t("environment.tabs.processes"),
   policies: t("environment.tabs.policies"),
@@ -100,6 +105,76 @@ function onTabKey(e: KeyboardEvent) {
   e.preventDefault();
   tab.value = next;
   (document.getElementById(`env-tab-${next}`) as HTMLElement | null)?.focus();
+}
+
+// ---- Variables & secrets (E27-02) ----
+type Stored = SecretListResult["secrets"][number];
+const stored = ref<Stored[]>([]);
+async function loadSecrets() {
+  try {
+    stored.value = (await engine.call("secret.list", { scope: "environment", environment: props.name }, meta.value)).secrets;
+  } catch {
+    stored.value = [];
+  }
+}
+watch(() => [props.projectId, props.name], () => void loadSecrets(), { immediate: true });
+
+type Variables = Record<string, string | number | boolean>;
+const variables = computed<Variables>(() => (draft.value.variables as Variables | undefined) ?? {});
+const newVariable = ref("");
+function setVariable(name: string, raw: string) {
+  const was = variables.value[name];
+  const value = typeof was === "number" && raw.trim() !== "" && !Number.isNaN(Number(raw))
+    ? Number(raw)
+    : typeof was === "boolean" && (raw === "true" || raw === "false")
+      ? raw === "true"
+      : raw;
+  set(["variables", name], value);
+}
+function addVariable() {
+  const name = newVariable.value.trim();
+  if (!name) return;
+  set(["variables", name], "");
+  newVariable.value = "";
+}
+function removeVariable(name: string) {
+  set(["variables", name], undefined);
+}
+/** The variable looks like a secret (rule E014). */
+function looksSecret(name: string): boolean {
+  return warnings.value.some((f) => f.rule === "E014" && f.pointer === `/variables/${name}`);
+}
+
+type Declared = { name?: string; required?: boolean; description?: string };
+const declared = computed<Declared[]>(() => (Array.isArray(draft.value.secrets) ? (draft.value.secrets as Declared[]) : []));
+const savedSecretNames = computed(() => {
+  const list = (base.value?.secrets as Declared[] | undefined) ?? [];
+  return new Set(list.map((x) => x.name).filter((n): n is string => !!n));
+});
+/** Values still in the vault for names the file no longer declares. */
+const undeclared = computed(() => {
+  const names = new Set(declared.value.map((d) => d.name));
+  return stored.value.filter((x) => !names.has(x.name));
+});
+function storedFor(name: string | undefined): Stored | null {
+  return stored.value.find((x) => x.name === name) ?? null;
+}
+const newSecret = ref("");
+function addSecret() {
+  const name = newSecret.value.trim();
+  if (!name) return;
+  set(["secrets"], [...declared.value, { name }]);
+  newSecret.value = "";
+}
+function removeSecret(name: string | undefined) {
+  const list = declared.value.filter((d) => d.name !== name);
+  set(["secrets"], list.length ? list : undefined);
+}
+/** Move to secrets: declares the name and removes the variable; its value is set again. */
+function moveToSecrets(name: string) {
+  const list = declared.value.some((d) => d.name === name) ? declared.value : [...declared.value, { name }];
+  draft.value = setAt(setAt(draft.value, ["secrets"], list), ["variables", name], undefined);
+  announce(t("environment.variables.moved", { name }));
 }
 
 // ---- Server & domains ----
@@ -323,6 +398,172 @@ async function commit() {
         <p class="text-muted-foreground">
           {{ t("environments.notDeployed") }}
         </p>
+      </section>
+
+      <!-- Variables & secrets -->
+      <section
+        v-if="tab === 'variables'"
+        id="env-panel-variables"
+        role="tabpanel"
+        aria-labelledby="env-tab-variables"
+        class="flex flex-col gap-5 text-sm"
+        data-panel="variables"
+      >
+        <fieldset class="flex flex-col gap-2">
+          <legend class="font-medium">
+            {{ t("environment.variables.title") }}
+          </legend>
+          <p class="text-xs text-muted-foreground">
+            {{ t("environment.variables.help") }}
+          </p>
+          <ul
+            v-if="Object.keys(variables).length"
+            class="flex flex-col gap-2"
+          >
+            <li
+              v-for="(v, n) in variables"
+              :key="n"
+              class="flex flex-wrap items-end gap-2"
+              :data-variable="n"
+            >
+              <label class="flex flex-col gap-1">
+                <span class="font-mono text-xs">{{ n }}</span>
+                <Input
+                  :model-value="String(v)"
+                  class="w-64"
+                  @update:model-value="(x) => setVariable(String(n), String(x))"
+                />
+              </label>
+              <Button
+                v-if="looksSecret(String(n))"
+                size="sm"
+                variant="outline"
+                data-action="move-to-secrets"
+                @click="moveToSecrets(String(n))"
+              >
+                {{ t("environment.variables.move") }}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                :aria-label="t('environment.variables.remove', { name: n })"
+                @click="removeVariable(String(n))"
+              >
+                {{ t("environment.domains.removeShort") }}
+              </Button>
+              <p
+                v-if="looksSecret(String(n))"
+                class="w-full text-xs text-warning"
+                data-looks-secret
+              >
+                {{ t("environment.variables.looksSecret") }}
+              </p>
+            </li>
+          </ul>
+          <form
+            class="flex items-end gap-2"
+            @submit.prevent="addVariable"
+          >
+            <label class="flex flex-col gap-1">
+              <span class="text-xs font-medium">{{ t("environment.variables.add") }}</span>
+              <Input
+                v-model="newVariable"
+                name="variable"
+                class="font-mono"
+                pattern="[A-Z_][A-Z0-9_]{0,127}"
+              />
+            </label>
+            <Button
+              type="submit"
+              size="sm"
+              variant="outline"
+              :disabled="!newVariable.trim()"
+              data-action="add-variable"
+            >
+              {{ t("environment.domains.addButton") }}
+            </Button>
+          </form>
+        </fieldset>
+
+        <fieldset class="flex flex-col gap-2">
+          <legend class="font-medium">
+            {{ t("environment.secrets.title") }}
+          </legend>
+          <p class="text-xs text-muted-foreground">
+            {{ t("environment.secrets.help") }}
+          </p>
+          <ul class="flex flex-col gap-3">
+            <li
+              v-for="d in declared"
+              :key="d.name"
+              class="flex flex-col gap-1 rounded-lg border p-3"
+              :data-secret="d.name"
+            >
+              <div class="flex items-baseline justify-between gap-2">
+                <span class="font-mono">{{ d.name }}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  :aria-label="t('environment.secrets.undeclare', { name: d.name ?? '' })"
+                  data-action="undeclare"
+                  @click="removeSecret(d.name)"
+                >
+                  {{ t("environment.secrets.undeclareShort") }}
+                </Button>
+              </div>
+              <SecretValue
+                v-if="d.name"
+                :project-id="projectId"
+                :environment="name"
+                :name="d.name"
+                :stored="storedFor(d.name)"
+                :unsaved="!savedSecretNames.has(d.name)"
+                @changed="loadSecrets"
+              />
+            </li>
+            <li
+              v-for="x in undeclared"
+              :key="`stored-${x.name}`"
+              class="flex flex-col gap-1 rounded-lg border border-dashed p-3"
+              :data-undeclared="x.name"
+            >
+              <span class="font-mono">{{ x.name }}</span>
+              <p class="text-xs text-muted-foreground">
+                {{ t("environment.secrets.notDeclared") }}
+              </p>
+              <SecretValue
+                :project-id="projectId"
+                :environment="name"
+                :name="x.name"
+                :stored="x"
+                @changed="loadSecrets"
+              />
+            </li>
+          </ul>
+          <form
+            class="flex items-end gap-2"
+            @submit.prevent="addSecret"
+          >
+            <label class="flex flex-col gap-1">
+              <span class="text-xs font-medium">{{ t("environment.secrets.add") }}</span>
+              <Input
+                v-model="newSecret"
+                name="secret"
+                class="font-mono"
+                pattern="[A-Z_][A-Z0-9_]{0,127}"
+              />
+            </label>
+            <Button
+              type="submit"
+              size="sm"
+              variant="outline"
+              :disabled="!newSecret.trim()"
+              data-action="add-secret"
+            >
+              {{ t("environment.domains.addButton") }}
+            </Button>
+          </form>
+        </fieldset>
       </section>
 
       <!-- Server & domains -->

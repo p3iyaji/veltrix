@@ -112,6 +112,119 @@ pub fn vault_scope(project: &[u8; 16], scope: &Scope) -> String {
     }
 }
 
+/// The largest value [`set`] stores (bytes): enough for keys and certificates.
+pub const MAX_VALUE: usize = 64 * 1024;
+
+/// What [`set`] and [`delete`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    pub version: Option<u32>,
+    /// It existed before (set: a replacement; delete: something was deleted).
+    pub existed: bool,
+}
+
+fn vault_err(e: crate::vault::VaultError) -> RpcError {
+    RpcError::veltrix(e.code(), e.to_string(), json!({}))
+}
+
+fn db_err(e: DbError) -> RpcError {
+    RpcError::veltrix(e.code(), e.to_string(), json!({}))
+}
+
+/// The `secret_refs` row of `name` in `scope`, deleted or not: its ID and whether it's live.
+async fn existing(
+    db: &Database,
+    project: [u8; 16],
+    scope: &Scope,
+    name: &str,
+) -> Result<Option<([u8; 16], bool)>, DbError> {
+    let (kind, sname, name) = (scope.kind(), scope.name().to_owned(), name.to_owned());
+    db.read(move |c| {
+        use rusqlite::OptionalExtension;
+        c.query_row(
+            "SELECT id, deleted_at IS NULL FROM secret_refs
+             WHERE project_id = ?1 AND scope_kind = ?2 AND scope_name = ?3 AND name = ?4",
+            rusqlite::params![project.as_slice(), kind, sname, name],
+            |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, bool>(1)?)),
+        )
+        .optional()
+        .map(|o| o.map(|(id, live)| (id.try_into().unwrap_or([0; 16]), live)))
+    })
+    .await
+}
+
+/// `secret.set` (E27-02, owner decisions 2026-12-29): stores `value` as a new version of
+/// `name` in `scope`, encrypted and bound to the project and scope (`vault_scope`), and records
+/// its metadata in `secret_refs`. The value is never returned, logged or stored elsewhere.
+pub async fn set(
+    db: &Database,
+    vault: &Vault,
+    project: [u8; 16],
+    scope: &Scope,
+    name: &str,
+    value: &SecretString,
+    operation: [u8; 16],
+) -> Result<Changed, RpcError> {
+    let found = existing(db, project, scope, name).await.map_err(db_err)?;
+    let id = match found {
+        Some((id, _)) => id,
+        None => crate::ipc::secret::uuid_v7_bytes()
+            .map_err(|e| RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({})))?,
+    };
+    let version = vault
+        .put(id, &vault_scope(&project, scope), value, operation)
+        .map_err(vault_err)?;
+    let (kind, sname, nm) = (scope.kind(), scope.name().to_owned(), name.to_owned());
+    db.write(move |tx| {
+        let now = crate::approvals::now();
+        tx.execute(
+            "INSERT INTO secret_refs (id, project_id, scope_kind, scope_name, name, current_version, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+             ON CONFLICT (project_id, scope_kind, scope_name, name) DO UPDATE SET
+               current_version = excluded.current_version, updated_at = excluded.updated_at, deleted_at = NULL",
+            rusqlite::params![id.as_slice(), project.as_slice(), kind, sname, nm, version, now],
+        )?;
+        Ok(())
+    })
+    .await
+    .map_err(db_err)?;
+    Ok(Changed {
+        version: Some(version),
+        existed: found.is_some_and(|(_, live)| live),
+    })
+}
+
+/// `secret.delete` (E27-02): removes every version of `name` in `scope` from the vault and
+/// marks its metadata deleted (kept for history).
+pub async fn delete(
+    db: &Database,
+    vault: &Vault,
+    project: [u8; 16],
+    scope: &Scope,
+    name: &str,
+) -> Result<Changed, RpcError> {
+    let Some((id, live)) = existing(db, project, scope, name).await.map_err(db_err)? else {
+        return Ok(Changed {
+            version: None,
+            existed: false,
+        });
+    };
+    vault.delete(id).map_err(vault_err)?;
+    db.write(move |tx| {
+        tx.execute(
+            "UPDATE secret_refs SET deleted_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
+            rusqlite::params![crate::approvals::now(), id.as_slice()],
+        )?;
+        Ok(())
+    })
+    .await
+    .map_err(db_err)?;
+    Ok(Changed {
+        version: None,
+        existed: live,
+    })
+}
+
 /// One secret a stage declares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declared {

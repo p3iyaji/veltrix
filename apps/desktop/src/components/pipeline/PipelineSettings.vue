@@ -7,6 +7,7 @@
 // trigger shows its hooks with Install / Remove (E23-02), a polling trigger its last and next
 // check with Check now (E23-03), a schedule its next and last run and missed runs (E23-04);
 // secret values are set with E27-02.
+import SecretValue from "@/components/veltrix/SecretValue.vue";
 import type { PipelineValidateResult, SecretListResult } from "@veltrix/ipc-types";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -32,7 +33,7 @@ const props = defineProps<{
   /** The project, for the Git hooks behind a Git hook trigger. */
   projectId?: string;
 }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; secretsChanged: [] }>();
 const { t } = useI18n();
 
 const p = computed<Record<string, unknown>>(() => props.model.pipeline.value ?? {});
@@ -121,6 +122,11 @@ function setHookEvent(i: number, event: string, on: boolean) {
 const CATCH_UP = computed(() => [{ value: "once", label: t("pipeline.settings.triggers.catchUp.once") }]);
 
 // ---- Secrets ----
+/** Secret names in the saved pipeline: only those can have a value set (E27-02). */
+const savedNames = computed(() => {
+  const base = props.model.baseValue() as { secrets?: { name?: string }[] } | null;
+  return new Set((base?.secrets ?? []).map((x) => x.name).filter((n): n is string => !!n));
+});
 
 const secrets = computed<Secret[]>(() => (Array.isArray(p.value.secrets) ? (p.value.secrets as Secret[]) : []));
 function setSecret(i: number, field: "name" | "description", value: string | undefined) {
@@ -482,15 +488,21 @@ function stored(name: string | undefined) {
           @change="(v) => setSecret(i, 'description', v)"
         />
         <p
+          v-if="vault === undefined || !projectId || !sec.name"
           class="text-sm"
-          :data-secret-value="stored(sec.name) ? 'set' : 'missing'"
+          data-secret-value
         >
-          {{ vault === undefined
-            ? t("pipeline.settings.secrets.unknown")
-            : stored(sec.name)
-              ? t("pipeline.settings.secrets.set", { version: stored(sec.name)!.version })
-              : t("pipeline.settings.secrets.missing") }}
+          {{ t("pipeline.settings.secrets.unknown") }}
         </p>
+        <SecretValue
+          v-else
+          :project-id="projectId"
+          :environment="null"
+          :name="sec.name"
+          :stored="stored(sec.name) ?? null"
+          :unsaved="!savedNames.has(sec.name)"
+          @changed="emit('secretsChanged')"
+        />
         <Button
           variant="ghost"
           size="sm"
