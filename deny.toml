@@ -6,7 +6,13 @@ all-features = true
 version = 2
 yanked = "deny"
 # Each ignored advisory needs an issue link and an expiry review date.
-ignore = []
+ignore = [
+    # zbus (desktop, through robius-authentication and zbus_polkit, which require zbus 5): 5.19.1
+    # backports the fix (https://github.com/z-galaxy/zbus/pull/2264, release notes "Security"),
+    # but the advisory lists only >= 6.9.0 as patched. Remove once it lists 5.19.1, or when
+    # those dependents allow zbus 6. Review by 2027-01-31. (Owner decision 2026-12-28.)
+    { id = "RUSTSEC-2026-0724", reason = "fixed in zbus 5.19.1 by backport; advisory not yet updated" },
+]
 
 [licenses]
 version = 2
