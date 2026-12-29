@@ -153,6 +153,14 @@
       "why": "It was approved, rejected, applied or expired already.",
       "fix": "Make a new plan if one is still needed."
     },
+    "CHANGE_PLAN_PARAM_INVALID": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "change.plan_param_invalid",
+      "title": "Plan settings not accepted",
+      "why": "A setting for this plan is missing or isn't allowed. Some, such as the deploy user and its key, come from the server and can't be given in the request.",
+      "fix": "Make the plan again from the server's page without changing those settings."
+    },
     "CHANGE_PLAN_TEMPLATE_UNKNOWN": {
       "rpc_code": -32000,
       "retryable": false,

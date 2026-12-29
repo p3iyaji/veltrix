@@ -57,6 +57,9 @@ pub enum ParamKind {
     Mode,
     /// One of a fixed list.
     Choice(&'static [&'static str]),
+    /// An SSH public key, `<type> <base64>` with no comment: Ed25519, ECDSA P-256 or RSA,
+    /// and parsed as one before it's sent.
+    SshPublicKey,
 }
 
 /// A declared parameter.
@@ -108,6 +111,26 @@ const PATH: Param = Param {
 const WRITE_FILE: &str = "set -e; d=$(dirname -- \"$1\"); t=$(mktemp \"$d/.veltrix-tmp.XXXXXX\"); \
     trap 'rm -f -- \"$t\"' EXIT; cat > \"$t\"; sync \"$t\" 2>/dev/null || sync; \
     chmod \"$2\" \"$t\"; mv -f -- \"$t\" \"$1\"; trap - EXIT";
+
+const USER: Param = Param {
+    name: "user",
+    kind: ParamKind::Ident,
+};
+const KEY: Param = Param {
+    name: "key",
+    kind: ParamKind::SshPublicKey,
+};
+const MODE: Param = Param {
+    name: "mode",
+    kind: ParamKind::Mode,
+};
+/// Adds key `$2` to user `$1`'s `~/.ssh/authorized_keys` unless it's there: the folder 0700
+/// and the file 0600, both owned by the user (E26-03 bootstrap).
+const AUTHORIZE_KEY: &str = "set -e; h=$(getent passwd \"$1\" | cut -d: -f6); [ -n \"$h\" ] && [ -d \"$h\" ]; \
+    g=$(id -gn -- \"$1\"); install -d -m 700 -o \"$1\" -g \"$g\" -- \"$h/.ssh\"; \
+    f=\"$h/.ssh/authorized_keys\"; [ ! -L \"$f\" ]; touch -- \"$f\"; \
+    grep -qxF -- \"$2\" \"$f\" || printf '%s\\n' \"$2\" >> \"$f\"; \
+    chown -- \"$1:$g\" \"$f\"; chmod 600 -- \"$f\"";
 
 /// The actions (Deployment Spec §24). This story's proving set; packs add the rest.
 pub const ACTIONS: &[Action] = &[
@@ -305,6 +328,117 @@ pub const ACTIONS: &[Action] = &[
         idempotent: true,
         verify: Some("fs.read_file"),
     },
+    // ---- The deploy user (E26-03 bootstrap) ----
+    Action {
+        name: "user.exists",
+        class: Class::Read,
+        sudo: Sudo::Allowed,
+        params: &[USER],
+        command: Command::Argv(&[
+            Part::Lit("id"),
+            Part::Lit("-u"),
+            Part::Lit("--"),
+            Part::Param("user"),
+        ]),
+        stdin: false,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "user.create",
+        class: Class::Change,
+        sudo: Sudo::Required,
+        params: &[USER],
+        command: Command::Argv(&[
+            Part::Lit("useradd"),
+            Part::Lit("--create-home"),
+            Part::Lit("--user-group"),
+            Part::Lit("--shell"),
+            Part::Lit("/bin/bash"),
+            Part::Lit("--"),
+            Part::Param("user"),
+        ]),
+        stdin: false,
+        idempotent: false,
+        verify: Some("user.exists"),
+    },
+    Action {
+        name: "user.has_key",
+        class: Class::Read,
+        sudo: Sudo::Allowed,
+        params: &[USER, KEY],
+        command: Command::Script(
+            "h=$(getent passwd \"$1\" | cut -d: -f6); [ -n \"$h\" ] && grep -qxF -- \"$2\" \"$h/.ssh/authorized_keys\"",
+        ),
+        stdin: false,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "user.authorize_key",
+        class: Class::Change,
+        sudo: Sudo::Required,
+        params: &[USER, KEY],
+        command: Command::Script(AUTHORIZE_KEY),
+        stdin: false,
+        idempotent: true,
+        verify: Some("user.has_key"),
+    },
+    Action {
+        name: "user.in_group",
+        class: Class::Read,
+        sudo: Sudo::Allowed,
+        params: &[
+            USER,
+            Param {
+                name: "group",
+                kind: ParamKind::Choice(&["docker"]),
+            },
+        ],
+        command: Command::Script("id -nG -- \"$1\" | tr ' ' '\\n' | grep -qx -- \"$2\""),
+        stdin: false,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "user.add_group",
+        class: Class::Change,
+        sudo: Sudo::Required,
+        params: &[
+            USER,
+            Param {
+                name: "group",
+                kind: ParamKind::Choice(&["docker"]),
+            },
+        ],
+        command: Command::Script("usermod -aG \"$2\" -- \"$1\""),
+        stdin: false,
+        idempotent: true,
+        verify: Some("user.in_group"),
+    },
+    Action {
+        name: "fs.owned",
+        class: Class::Read,
+        sudo: Sudo::Allowed,
+        params: &[PATH, USER, MODE],
+        // Owner and group are the user (useradd --user-group), and the mode as `stat` prints it.
+        command: Command::Script("[ \"$(stat -c '%U:%G %a' -- \"$1\")\" = \"$2:$2 $3\" ]"),
+        stdin: false,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "fs.own_dir",
+        class: Class::Change,
+        sudo: Sudo::Required,
+        params: &[PATH, USER, MODE],
+        command: Command::Script(
+            "mkdir -p -- \"$1\" && [ ! -L \"$1\" ] && chown -- \"$2:$2\" \"$1\" && chmod \"$3\" \"$1\"",
+        ),
+        stdin: false,
+        idempotent: true,
+        verify: Some("fs.owned"),
+    },
 ];
 
 /// The action called `name`.
@@ -409,6 +543,21 @@ pub fn path_allowed(path: &str, roots: &[String]) -> Result<(), String> {
     }
 }
 
+/// `<type> <base64>`: an Ed25519, ECDSA P-256 or RSA public key that parses, without a comment.
+pub fn ssh_public_key_ok(s: &str) -> bool {
+    let mut parts = s.split(' ');
+    let (Some(kind), Some(body), None) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    s.len() <= 16_384
+        && matches!(kind, "ssh-ed25519" | "ecdsa-sha2-nistp256" | "ssh-rsa")
+        && !body.is_empty()
+        && body
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+        && russh::keys::PublicKey::from_openssh(s).is_ok()
+}
+
 fn ident_ok(s: &str) -> bool {
     let b = s.as_bytes();
     !b.is_empty()
@@ -479,6 +628,18 @@ pub fn argv(
                         format!("{} must be an octal mode such as 644", p.name),
                     ));
                 }
+                s.to_owned()
+            }
+            ParamKind::SshPublicKey => {
+                let s = v.as_str().filter(|s| ssh_public_key_ok(s)).ok_or_else(|| {
+                    invalid(
+                        name,
+                        format!(
+                            "{} must be an SSH public key (type and key, no comment)",
+                            p.name
+                        ),
+                    )
+                })?;
                 s.to_owned()
             }
             ParamKind::Choice(options) => {

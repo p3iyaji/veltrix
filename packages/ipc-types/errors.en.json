@@ -106,6 +106,11 @@
         "why": "It was approved, rejected, applied or expired already.",
         "fix": "Make a new plan if one is still needed."
       },
+      "plan_param_invalid": {
+        "title": "Plan settings not accepted",
+        "why": "A setting for this plan is missing or isn't allowed. Some, such as the deploy user and its key, come from the server and can't be given in the request.",
+        "fix": "Make the plan again from the server's page without changing those settings."
+      },
       "plan_template_unknown": {
         "title": "Unknown plan",
         "why": "VELTRIX has no plan template with that name.",

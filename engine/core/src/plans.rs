@@ -75,7 +75,14 @@ pub struct Template {
     pub purpose: &'static str,
     /// The steps for a server with these inspection `facts` and template `params`.
     pub steps: StepsFn,
+    /// Needs the server's deploy key: creating the plan makes one if there's none, and gives
+    /// the template `user` (the deploy user) and `key` (its public key) as params.
+    pub deploy_key: bool,
 }
+
+/// Not a remote action: log in as the deploy user with its key and run `true`, over its own
+/// connection, so a bootstrap proves the deploy user works (E26-03).
+pub const PROVE_DEPLOY_LOGIN: &str = "ssh.prove_deploy_login";
 
 fn path(p: &str) -> Map<String, Value> {
     let mut m = Map::new();
@@ -98,13 +105,111 @@ fn veltrix_root(_: &Value, _: &Map<String, Value>) -> Result<Vec<StepSpec>, RpcE
     }])
 }
 
-/// The templates (Deployment Spec §5.2). The standard ones come with E26-03.
-pub const TEMPLATES: &[Template] = &[Template {
-    name: "veltrix-root",
-    version: "1.0.0",
-    purpose: "Create the folder VELTRIX keeps apps in (/srv/veltrix)",
-    steps: veltrix_root,
-}];
+fn text<'a>(params: &'a Map<String, Value>, k: &str) -> Result<&'a str, RpcError> {
+    params.get(k).and_then(Value::as_str).ok_or_else(|| {
+        RpcError::veltrix(
+            "CHANGE_PLAN_PARAM_INVALID",
+            format!("{k} is missing"),
+            json!({ "param": k }),
+        )
+    })
+}
+
+/// `bootstrap` (Deployment Spec §3.2, §5.2; E26-03, owner decisions 2026-12-27): the deploy
+/// user, its key, /srv/veltrix owned by it (0750, §3.3) and, on a Docker host, the `docker`
+/// group (disclosed: root-equivalent, DP11); then a login as that user proves it works.
+fn bootstrap(facts: &Value, params: &Map<String, Value>) -> Result<Vec<StepSpec>, RpcError> {
+    let user = text(params, "user")?.to_owned();
+    let key = text(params, "key")?.to_owned();
+    let p = |pairs: &[(&str, &str)]| -> Map<String, Value> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), json!(v)))
+            .collect()
+    };
+    let mut steps = vec![
+        StepSpec {
+            key: "user.create",
+            description: format!("Create the deploy user {user}, who runs deployments"),
+            action: "user.create",
+            params: p(&[("user", &user)]),
+            privileged: true,
+            risk: "medium",
+            verify: Some(("user.exists", p(&[("user", &user)]))),
+            reverse: None,
+        },
+        StepSpec {
+            key: "user.key",
+            description: format!(
+                "Let VELTRIX log in as {user} with the server's deploy key (kept only in VELTRIX's vault)"
+            ),
+            action: "user.authorize_key",
+            params: p(&[("user", &user), ("key", &key)]),
+            privileged: true,
+            risk: "medium",
+            verify: Some(("user.has_key", p(&[("user", &user), ("key", &key)]))),
+            reverse: None,
+        },
+        StepSpec {
+            key: "srv.owned",
+            description: format!(
+                "Give {user} /srv/veltrix, where apps and their files live (mode 750)"
+            ),
+            action: "fs.own_dir",
+            params: p(&[("path", "/srv/veltrix"), ("user", &user), ("mode", "750")]),
+            privileged: true,
+            risk: "low",
+            verify: Some((
+                "fs.owned",
+                p(&[("path", "/srv/veltrix"), ("user", &user), ("mode", "750")]),
+            )),
+            reverse: None,
+        },
+    ];
+    if facts["docker"]["installed"] == true {
+        steps.push(StepSpec {
+            key: "user.docker",
+            description: format!(
+                "Add {user} to the docker group so it can run the app's containers. This makes {user} effectively root on this server: the docker group can control the whole machine (rootless Docker comes later)"
+            ),
+            action: "user.add_group",
+            params: p(&[("user", &user), ("group", "docker")]),
+            privileged: true,
+            risk: "high",
+            verify: Some(("user.in_group", p(&[("user", &user), ("group", "docker")]))),
+            reverse: None,
+        });
+    }
+    steps.push(StepSpec {
+        key: "user.login",
+        description: format!("Log in as {user} with the deploy key, to prove it works"),
+        action: PROVE_DEPLOY_LOGIN,
+        params: p(&[("user", &user)]),
+        privileged: false,
+        risk: "low",
+        verify: None,
+        reverse: None,
+    });
+    Ok(steps)
+}
+
+/// The templates (Deployment Spec §5.2).
+pub const TEMPLATES: &[Template] = &[
+    Template {
+        name: "veltrix-root",
+        version: "1.0.0",
+        purpose: "Create the folder VELTRIX keeps apps in (/srv/veltrix)",
+        steps: veltrix_root,
+        deploy_key: false,
+    },
+    Template {
+        name: "bootstrap",
+        version: "1.0.0",
+        purpose: "Set up the deploy user VELTRIX deploys as, with its own key",
+        steps: bootstrap,
+        deploy_key: true,
+    },
+];
 
 pub fn template(name: &str) -> Option<&'static Template> {
     TEMPLATES.iter().find(|t| t.name == name)
@@ -112,6 +217,14 @@ pub fn template(name: &str) -> Option<&'static Template> {
 
 /// The exact command a step runs, as the approval shows it (FR-19 rule 2).
 pub fn preview(step: &StepSpec) -> Result<String, RpcError> {
+    if step.action == PROVE_DEPLOY_LOGIN {
+        let user = step
+            .params
+            .get("user")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        return Ok(format!("ssh {user}@<server> true   # with the deploy key"));
+    }
     let mut ctx = crate::remote::Context::new(ROOTS.iter().map(|r| (*r).to_owned()).collect());
     ctx.authority = Some(crate::remote::Authority::ChangePlan([0; 16]));
     let (_, argv, sudo) =
@@ -201,6 +314,7 @@ async fn sync_expiry(
 pub async fn create(
     machines: &StateMachines,
     db: &Database,
+    vault: Option<&crate::vault::Vault>,
     server: [u8; 16],
     name: &str,
     params: &Map<String, Value>,
@@ -228,7 +342,34 @@ pub async fn create(
         .as_str()
         .unwrap_or_default()
         .to_owned();
-    let steps = (t.steps)(&report["facts"], params)?;
+    let mut params = params.clone();
+    if t.deploy_key {
+        if params.contains_key("user") || params.contains_key("key") {
+            return Err(RpcError::veltrix(
+                "CHANGE_PLAN_PARAM_INVALID",
+                "the deploy user and its key come from the server, not from the request",
+                json!({}),
+            ));
+        }
+        let vault = vault.ok_or_else(|| {
+            RpcError::veltrix(
+                "VAULT_NOT_OPENED",
+                "the vault isn't available, and the deploy key lives there",
+                json!({}),
+            )
+        })?;
+        let stored = deploy_key(db, vault, &srv, server).await?;
+        // Without the comment: the action takes `<type> <base64>`.
+        let public: String = stored
+            .public_key
+            .split(' ')
+            .take(2)
+            .collect::<Vec<_>>()
+            .join(" ");
+        params.insert("user".into(), json!(srv.deploy_user));
+        params.insert("key".into(), json!(public));
+    }
+    let steps = (t.steps)(&report["facts"], &params)?;
     let mut rows = Vec::new();
     for s in &steps {
         let preview = preview(s)?;
@@ -305,6 +446,32 @@ pub async fn create(
         .await
         .map_err(RpcError::from)?;
     get(machines, db, id).await
+}
+
+/// The server's deploy key, generated (Ed25519) and stored in the vault the first time.
+async fn deploy_key(
+    db: &Database,
+    vault: &crate::vault::Vault,
+    srv: &crate::hostkeys::Server,
+    server: [u8; 16],
+) -> Result<crate::serverkeys::Stored, RpcError> {
+    use crate::serverkeys::{Role, current_for, generate, store_for};
+    if let Some(k) = current_for(db, server, Role::Deploy).await? {
+        return Ok(k);
+    }
+    let key = generate()?;
+    let op = crate::ipc::secret::uuid_v7_bytes().map_err(internal)?;
+    store_for(
+        db,
+        vault,
+        srv,
+        &key,
+        "server.deploy_key.generate",
+        false,
+        op,
+        Role::Deploy,
+    )
+    .await
 }
 
 fn bindings(server: [u8; 16], plan_hash: &str, inspection_hash: &str) -> Value {
@@ -423,10 +590,12 @@ pub async fn list(
 /// The native dialog's text for approving `plan` (FR-19 rules 2 and 5).
 pub fn dialog(server_label: &str, plan: &Plan) -> String {
     let mut lines = vec![format!("Apply \"{}\" to {server_label}?", plan.purpose)];
-    let cmds = |privileged: bool| -> Vec<String> {
+    let proof = |s: &&Value| s["action"] == PROVE_DEPLOY_LOGIN;
+    let cmds = |privileged: bool, want_proof: bool| -> Vec<String> {
         plan.steps
             .iter()
-            .filter(|s| s["privileged"].as_bool() == Some(privileged))
+            .filter(|s| proof(s) == want_proof)
+            .filter(|s| want_proof || s["privileged"].as_bool() == Some(privileged))
             .flat_map(|s| {
                 let mut v = vec![format!("• {}", s["description"].as_str().unwrap_or(""))];
                 v.extend(
@@ -441,15 +610,20 @@ pub fn dialog(server_label: &str, plan: &Plan) -> String {
             })
             .collect()
     };
-    let privileged = cmds(true);
+    let privileged = cmds(true, false);
     if !privileged.is_empty() {
         lines.push("With administrator rights (sudo):".into());
         lines.extend(privileged);
     }
-    let plain = cmds(false);
+    let plain = cmds(false, false);
     if !plain.is_empty() {
         lines.push("As the login user:".into());
         lines.extend(plain);
+    }
+    let proofs = cmds(false, true);
+    if !proofs.is_empty() {
+        lines.push("Then, as the deploy user:".into());
+        lines.extend(proofs);
     }
     lines.push("Each step is checked first and skipped if already done. If one fails, the plan stops there; nothing is undone automatically.".into());
     lines.join("\n")
@@ -589,6 +763,43 @@ async fn verified(
         Ok(_) => Ok(true),
         Err(e) if e.data["code"] == "REMOTE_ACTION_FAILED" => Ok(false),
         Err(e) => Err(e),
+    }
+}
+
+/// Logs in as the deploy user with the deploy key (pinned host key) and runs `true`.
+async fn prove_deploy_login(
+    db: &Database,
+    vault: &crate::vault::Vault,
+    server: &crate::hostkeys::Server,
+    id: [u8; 16],
+) -> Result<(), RpcError> {
+    let key = crate::serverkeys::load_for(
+        db,
+        vault,
+        id,
+        "prove the deploy user's login",
+        crate::serverkeys::Role::Deploy,
+    )
+    .await?;
+    let conn = crate::ssh::connect(
+        &server.target(),
+        &crate::hostkeys::pinned(db, id).await?,
+        key,
+    )
+    .await?;
+    let out = conn.exec(&["true"], None).await;
+    conn.close().await;
+    match out {
+        Ok(o) if o.status == Some(0) => Ok(()),
+        Ok(o) => Err(RpcError::veltrix(
+            "REMOTE_ACTION_FAILED",
+            format!(
+                "logging in as {} worked, but `true` exited with {:?}",
+                server.deploy_user, o.status
+            ),
+            json!({}),
+        )),
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -733,6 +944,10 @@ pub async fn apply(
         let verify = step["params"]["verify"].as_object().cloned();
         let started = approvals::now();
         let result: Result<&str, RpcError> = async {
+            if action == PROVE_DEPLOY_LOGIN {
+                prove_deploy_login(db, v, &server, p.server).await?;
+                return Ok("succeeded");
+            }
             if verified(&conn, &mut ctx, verify.as_ref(), privileged).await? {
                 return Ok("already_satisfied");
             }
