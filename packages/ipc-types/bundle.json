@@ -2539,6 +2539,195 @@
       ],
       "description": "dependencies.set: result."
     },
+    "DeploymentApproveInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id"
+      ],
+      "description": "deployment.approve: input."
+    },
+    "DeploymentApproveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "string"
+        },
+        "decided_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "decision",
+        "decided_at"
+      ],
+      "description": "deployment.approve: result."
+    },
+    "DeploymentCancelInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id"
+      ],
+      "description": "deployment.cancel: input."
+    },
+    "DeploymentCancelResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/JobState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "description": "deployment.cancel: result."
+    },
+    "DeploymentGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id"
+      ],
+      "description": "deployment.get: input."
+    },
+    "DeploymentGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "deployment"
+      ],
+      "description": "deployment.get: result."
+    },
+    "DeploymentListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "description": "deployment.list: input."
+    },
+    "DeploymentListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployments": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [
+        "deployments"
+      ],
+      "description": "deployment.list: result."
+    },
+    "DeploymentRejectInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id"
+      ],
+      "description": "deployment.reject: input."
+    },
+    "DeploymentRejectResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "string"
+        },
+        "decided_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "decision",
+        "decided_at"
+      ],
+      "description": "deployment.reject: result."
+    },
+    "DeploymentStartInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rid": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rid",
+        "environment"
+      ],
+      "description": "deployment.start: input."
+    },
+    "DeploymentStartResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "deployment.start: result.",
+      "properties": {
+        "deployment_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id",
+        "job_id",
+        "state",
+        "stream"
+      ]
+    },
     "DiscoveryAnswersSaveInput": {
       "type": "object",
       "additionalProperties": false,
@@ -5036,10 +5225,16 @@
         "DB_MIGRATION_FAILED",
         "DB_SCHEMA_TOO_NEW",
         "DB_UNAVAILABLE",
+        "DEPLOY_APPROVAL_EXPIRED",
         "DEPLOY_DIGEST_MISMATCH",
+        "DEPLOY_ENVIRONMENT_BUSY",
         "DEPLOY_HEALTH_FAILED",
+        "DEPLOY_METHOD_NOT_READY",
+        "DEPLOY_NOT_AWAITING_APPROVAL",
+        "DEPLOY_NOT_FOUND",
         "DEPLOY_POLICY_BLOCKED",
         "DEPLOY_RECOVERY_FAILED",
+        "DEPLOY_REJECTED",
         "DISCOVERY_ANSWERS_INCOMPLETE",
         "DISCOVERY_BUN_UNSUPPORTED",
         "DISCOVERY_CSRF_RENAMED",

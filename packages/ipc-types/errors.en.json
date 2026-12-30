@@ -214,15 +214,40 @@
       }
     },
     "deploy": {
+      "approval_expired": {
+        "title": "Nobody approved the deployment in time",
+        "why": "Its approval expired before anyone decided, as the environment's approval_expires policy says.",
+        "fix": "Deploy again and approve it."
+      },
       "digest_mismatch": {
         "title": "The release on the server isn't the one tested",
         "why": "Its fingerprint differs from the approved release, so it wasn't activated.",
         "fix": "Deploy again; VELTRIX sends the tested release."
       },
+      "environment_busy": {
+        "title": "Another deployment holds this environment",
+        "why": "Another deployment to the same environment kept its lock for 15 minutes.",
+        "fix": "Wait for it to finish, or cancel it, then deploy again."
+      },
       "health_failed": {
         "title": "The new version didn't pass its health check",
         "why": "It didn't answer correctly in time; your previous version kept running.",
         "fix": "Open the logs to see why it failed."
+      },
+      "method_not_ready": {
+        "title": "This deployment method isn't available yet",
+        "why": "VELTRIX's deployment steps for this method (Compose, release directory or static) come in a later version.",
+        "fix": "Send the release to the server in the meantime; deploying comes in the next versions."
+      },
+      "not_awaiting_approval": {
+        "title": "The deployment isn't waiting for approval",
+        "why": "It was decided already, or it never needed approval.",
+        "fix": "Refresh the deployment to see where it is."
+      },
+      "not_found": {
+        "title": "No such deployment",
+        "why": "There's no deployment with that ID in this project.",
+        "fix": "Check the deployment list."
       },
       "policy_blocked": {
         "title": "A deployment rule blocks this",
@@ -233,6 +258,11 @@
         "title": "The previous version couldn't be restored",
         "why": "Automatic recovery failed; manual steps are needed.",
         "fix": "Follow the steps on the deployment's page."
+      },
+      "rejected": {
+        "title": "The deployment was rejected",
+        "why": "Someone rejected it while it waited for approval.",
+        "fix": "Deploy again when it should go ahead."
       }
     },
     "discovery": {

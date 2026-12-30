@@ -2359,6 +2359,14 @@ impl EngineOps {
             "project.config.approve" => self.config_approve_requirement(call).await?,
             "pipeline.gate.approve" => Some(self.gate_approve_requirement(call).await?),
             "server.hostkey.trust" => Some(self.hostkey_trust_requirement(call).await?),
+            "deployment.approve" => Some(
+                crate::deploy::approve_requirement(
+                    self.database()?,
+                    required_project(call)?,
+                    Self::deployment_of(call)?,
+                )
+                .await?,
+            ),
             "changeplan.approve" => Some(
                 crate::plans::approve_requirement(self.database()?, Self::plan_of(call)?).await?,
             ),
@@ -3007,7 +3015,10 @@ impl EngineOps {
             Err(shown) => shown["findings"].as_array().cloned().unwrap_or_default(),
         };
         let mut out = Vec::new();
-        for (name, parsed) in crate::environments::read_all(&path) {
+        let files = crate::environments::read_all(&path);
+        // Rows of environments whose file is gone are marked removed (E29-01).
+        crate::deploy::mark_removed(db, id, files.iter().map(|(n, _)| n.clone()).collect()).await?;
+        for (name, parsed) in files {
             let file = format!("environments/{name}.json");
             let errors = findings
                 .iter()
@@ -3485,6 +3496,142 @@ impl EngineOps {
         Ok(json!({
             "job_id": job_id, "state": state, "stream": format!("job/{job_id}"),
             "server": binding.json(), "app_root": target.app_root,
+        }))
+    }
+
+    fn deployment_of(call: &Call) -> Result<[u8; 16], RpcError> {
+        call.input
+            .get("deployment_id")
+            .and_then(Value::as_str)
+            .and_then(crate::ipc::secret::parse_uuid)
+            .ok_or_else(|| invalid_params("deployment_id must be a UUID"))
+    }
+
+    /// `deployment.start {rid, environment}` (E29-01): a deployment job for the release to the
+    /// environment, through pre-flight, approval, the lock and the method's steps.
+    async fn deployment_start(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let rid = call
+            .input
+            .get("rid")
+            .and_then(Value::as_str)
+            .filter(|r| crate::releases::rid_ok(r))
+            .ok_or_else(|| {
+                invalid_params("rid must be a release ID like 20261229-101500-3f2a91c0")
+            })?
+            .to_owned();
+        let environment = call
+            .input
+            .get("environment")
+            .and_then(Value::as_str)
+            .filter(|n| crate::environments::name_ok(n))
+            .ok_or_else(|| invalid_params("environment must be a lower-case environment name"))?
+            .to_owned();
+        let (project, path) = self.project_folder(id).await?;
+        let r2 = rid.clone();
+        let release: Option<(Vec<u8>, String, String)> = db
+            .read(move |c| {
+                use rusqlite::OptionalExtension;
+                c.query_row(
+                    "SELECT id, digest, platform FROM releases WHERE project_id = ?1 AND rid = ?2",
+                    rusqlite::params![id.as_slice(), r2],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()
+            })
+            .await
+            .map_err(db_error)?;
+        let (release, digest, platform) = release
+            .and_then(|(r, d, p)| <[u8; 16]>::try_from(r).ok().map(|r| (r, d, p)))
+            .ok_or_else(|| {
+                RpcError::veltrix(
+                    "RELEASE_NOT_FOUND",
+                    format!("there's no release {rid} in this project"),
+                    json!({ "rid": rid }),
+                )
+            })?;
+        let rel = crate::config::rules::environment_file(&environment);
+        let bytes = std::fs::read(path.join(&rel)).map_err(|_| {
+            RpcError::veltrix(
+                "VALIDATION_CONFIG_INVALID",
+                format!("{rel} is missing"),
+                json!({ "environment": environment }),
+            )
+        })?;
+        let env: Value = serde_json::from_slice(&bytes).map_err(|_| {
+            RpcError::veltrix(
+                "VALIDATION_CONFIG_INVALID",
+                format!("{rel} isn't valid JSON"),
+                json!({ "environment": environment }),
+            )
+        })?;
+        let env_kind = env["kind"].as_str().unwrap_or("production").to_owned();
+        let method = env["deploy"]["method"]
+            .as_str()
+            .unwrap_or("compose")
+            .to_owned();
+        if crate::deploy::steps_for(&method).is_none() {
+            return Err(RpcError::veltrix(
+                "DEPLOY_METHOD_NOT_READY",
+                format!(
+                    "VELTRIX can't deploy with {method} yet: the deployment steps come in a later version"
+                ),
+                json!({ "method": method, "environment": environment }),
+            ));
+        }
+        let target = env["target"].as_str().unwrap_or_default().to_owned();
+        let server = if target == "local" {
+            None
+        } else {
+            Some(
+                crate::environments::binding(db, id, &target)
+                    .await
+                    .map_err(db_error)?
+                    .ok_or_else(|| {
+                        RpcError::veltrix(
+                            "ENVIRONMENT_TARGET_UNBOUND",
+                            format!(
+                                "{environment}'s target {target:?} isn't a server on this computer"
+                            ),
+                            json!({ "environment": environment, "target": target }),
+                        )
+                    })?
+                    .server_id,
+            )
+        };
+        let slug = project["slug"].as_str().unwrap_or_default().to_owned();
+        let app_root = env["deploy"]["app_root"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("/srv/veltrix/{slug}/{environment}"));
+        let environment_id =
+            crate::deploy::environment_row(db, id, &environment, &env_kind).await?;
+        let job = Self::operation_id(
+            call,
+            crate::ipc::secret::uuid_v7_bytes()
+                .map_err(|e| RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({})))?,
+        );
+        let d = crate::deploy::Deployment {
+            id: job,
+            project: id,
+            slug,
+            environment,
+            environment_id,
+            env_kind,
+            server,
+            release,
+            rid,
+            digest,
+            platform,
+            method,
+            app_root,
+        };
+        let s = crate::deploy::submission(&d, &String::from_utf8_lossy(&bytes));
+        let (job_id, state) = self.jobs()?.submit(s).await?;
+        Ok(json!({
+            "deployment_id": job_id, "job_id": job_id, "state": state,
+            "stream": format!("job/{job_id}"),
         }))
     }
 
@@ -4162,6 +4309,49 @@ impl EngineOps {
             "release.get" => self.release_get(call).await,
             "release.sbom.export" => self.release_sbom_export(call).await,
             "release.transfer" => self.release_transfer(call).await,
+            "deployment.start" => self.deployment_start(call).await,
+            "deployment.get" => {
+                let project = required_project(call)?;
+                crate::deploy::get(self.database()?, project, Self::deployment_of(call)?).await
+            }
+            "deployment.list" => {
+                let project = required_project(call)?;
+                let env = call
+                    .input
+                    .get("environment")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                crate::deploy::list(self.database()?, project, env).await
+            }
+            "deployment.cancel" => {
+                let project = required_project(call)?;
+                let id = Self::deployment_of(call)?;
+                crate::deploy::get(self.database()?, project, id).await?;
+                let corr = crate::ipc::secret::parse_uuid(&call.correlation_id).unwrap_or(id);
+                let state = self.jobs()?.cancel(id, corr).await?;
+                Ok(json!({ "state": state }))
+            }
+            "deployment.approve" | "deployment.reject" => {
+                let project = required_project(call)?;
+                // An unknown deployment is refused before anything else.
+                crate::deploy::get(self.database()?, project, Self::deployment_of(call)?).await?;
+                let approve = call.operation.method == "deployment.approve";
+                let device_auth = if approve {
+                    crate::settings::device_auth(self.database()?).await.ok()
+                } else {
+                    None
+                };
+                crate::deploy::decide(
+                    self.pipelines()?.machines(),
+                    self.database()?,
+                    project,
+                    Self::deployment_of(call)?,
+                    approve,
+                    device_auth,
+                    crate::ipc::secret::parse_uuid(&call.correlation_id),
+                )
+                .await
+            }
             "secret.list" => self.secret_list(call).await,
             "git.hooks.status" => self.git_hooks(call, None).await,
             "git.hooks.install" => self.git_hooks(call, Some(true)).await,
@@ -6051,6 +6241,107 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(e.data["code"], "RELEASE_SBOM_UNAVAILABLE", "{e:?}");
+    }
+
+    /// E29-01: `deployment.*` through the operations, before any method has steps.
+    #[tokio::test]
+    async fn deployments_through_the_operations() {
+        let t = crate::test_support::TempDir::new("ops-deploy");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::releases::tests::seed(&db, None).await;
+        let repo = t.path().join("repo");
+        std::fs::create_dir_all(repo.join(".veltrix/environments")).unwrap();
+        std::fs::write(
+            repo.join(".veltrix/environments/staging.json"),
+            json!({ "schema_version": 1, "name": "staging", "kind": "staging", "target": "web-1", "deploy": { "method": "compose" } }).to_string(),
+        )
+        .unwrap();
+        let path = repo.to_string_lossy().into_owned();
+        db.write(move |tx| {
+            tx.execute("UPDATE repositories SET path = ?1", [&path])
+                .map(drop)
+        })
+        .await
+        .unwrap();
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l).with_database(Arc::clone(&db));
+        let s = session();
+        let id = crate::ipc::secret::uuid_string(&[9u8; 16]);
+        let call = |method: &str, input: Value| Call {
+            meta: crate::registry::Meta {
+                project_id: Some(id.clone()),
+                ..Default::default()
+            },
+            ..req(method, input)
+        };
+        let rid = "20261229-100000-cccccccc";
+        let e = ops
+            .handle(
+                &s,
+                &call(
+                    "deployment.start",
+                    json!({ "rid": rid, "environment": "staging" }),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "DEPLOY_METHOD_NOT_READY", "{e:?}");
+        let e = ops
+            .handle(
+                &s,
+                &call(
+                    "deployment.start",
+                    json!({ "rid": "20261229-000000-00000000", "environment": "staging" }),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "RELEASE_NOT_FOUND");
+        let list = ops
+            .handle(&s, &call("deployment.list", json!({})))
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("DeploymentListResult", &list).is_empty(),
+            "{list:#}"
+        );
+        assert_eq!(list["deployments"], json!([]));
+        let missing = crate::ipc::secret::uuid_string(&[1u8; 16]);
+        let e = ops
+            .handle(
+                &s,
+                &call("deployment.get", json!({ "deployment_id": missing })),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "DEPLOY_NOT_FOUND");
+        let e = ops
+            .handle(
+                &s,
+                &call("deployment.reject", json!({ "deployment_id": missing })),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "DEPLOY_NOT_FOUND");
+        // environment.list marks rows of files that are gone.
+        crate::deploy::environment_row(&db, [9u8; 16], "old", "testing")
+            .await
+            .unwrap();
+        ops.handle(&s, &call("environment.list", json!({})))
+            .await
+            .unwrap();
+        let removed: bool = db
+            .read(|c| {
+                c.query_row(
+                    "SELECT removed_at IS NOT NULL FROM environments WHERE name = 'old'",
+                    [],
+                    |r| r.get(0),
+                )
+            })
+            .await
+            .unwrap();
+        assert!(removed);
     }
 
     /// E28-02: what `release.transfer` refuses before it starts a job.

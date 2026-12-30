@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/deployment.reject.json",
+  "title": "deployment.reject",
+  "description": "Rejects a deployment waiting for approval (E29-01): it ends cancelled. Audited.",
+  "since": "1.0",
+  "class": "local-exec",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "string"
+        },
+        "decided_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "decision",
+        "decided_at"
+      ]
+    }
+  }
+}

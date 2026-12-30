@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/deployment.get.json",
+  "title": "deployment.get",
+  "description": "A deployment of the project (E29-01): its state, environment, release, server, readiness report, diff hash, approval and checkpointed steps.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": true,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "deployment"
+      ]
+    }
+  }
+}

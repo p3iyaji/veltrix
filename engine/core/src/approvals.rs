@@ -296,6 +296,48 @@ pub async fn request(
     Ok(id)
 }
 
+/// Like [`request`], but only the subject's pending or approved approval is reused: after one
+/// was invalidated, rejected or expired, a new one is asked for (deployments sent back to
+/// readiness, Deployment Spec §8.1).
+pub async fn request_fresh(
+    machines: &StateMachines,
+    db: &Database,
+    n: NewApproval,
+) -> Result<[u8; 16], ApprovalError> {
+    if let Some(a) = of_subject(db, n.subject_type, n.subject_id).await?
+        && a.state != "pending"
+        && a.state != "approved"
+    {
+        let id = crate::ipc::secret::uuid_v7_bytes()
+            .map_err(|e| RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({})))?;
+        let hash = binding_hash(&n.bindings);
+        let requested_at = now();
+        let subject_type = n.subject_type;
+        machines
+            .create(Entity::Approval, id, "pending", n.correlation_id, move |tx| {
+                tx.execute(
+                    "INSERT INTO approvals (id, subject_type, subject_id, bindings, binding_hash, state, requested_at, expires_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 'pending', ?6, ?7)",
+                    rusqlite::params![
+                        id.as_slice(),
+                        n.subject_type,
+                        n.subject_id.as_slice(),
+                        n.bindings.to_string(),
+                        hash,
+                        requested_at,
+                        n.expires_at
+                    ],
+                )?;
+                audited(tx, n.action, id, n.project, Some(n.correlation_id), n.data)
+            })
+            .await
+            .map_err(state_error)?;
+        announce(machines, id, subject_type, "pending");
+        return Ok(id);
+    }
+    request(machines, db, n).await
+}
+
 fn state_error(e: StateError) -> ApprovalError {
     match e {
         StateError::NotFound(..) => ApprovalError::NotFound,

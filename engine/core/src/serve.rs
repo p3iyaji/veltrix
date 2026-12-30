@@ -274,6 +274,10 @@ async fn serve(
     // Change plans' sudo passwords: in memory, shared by changeplan.apply and its runner.
     let plan_passwords: Arc<crate::plans::Passwords> = Arc::default();
     // Jobs (§6, E06-01). Job kinds register their runners in their own stories.
+    let deployments = Arc::new(crate::deploy::DeployRunner::new(
+        Arc::clone(&database),
+        pipelines.machines().clone(),
+    ));
     let runners: Vec<Arc<dyn crate::jobs::JobRunner>> = vec![
         Arc::new(crate::runtime::check::CheckRunner {
             runtime: Arc::clone(&runtime),
@@ -288,6 +292,8 @@ async fn serve(
             machines: pipelines.machines().clone(),
             passwords: Arc::clone(&plan_passwords),
         }),
+        // Deployments (E29-01).
+        Arc::clone(&deployments) as Arc<dyn crate::jobs::JobRunner>,
         // Release transfers (E28-02).
         Arc::new(crate::transfer::TransferRunner {
             database: Arc::clone(&database),
@@ -344,6 +350,7 @@ async fn serve(
     );
     jobs.attach_logs(job_logs);
     pipelines.attach(&jobs);
+    deployments.attach(&jobs);
     // Restart recovery (§8.3, E06-04), before the engine is ready. Containers, networks and
     // volumes labelled with interrupted jobs are removed (E08-03): the runtime isn't detected
     // yet, so their IDs wait until it is.
