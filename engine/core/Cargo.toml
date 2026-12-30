@@ -79,7 +79,7 @@ globset = { version = "=0.4.21", default-features = false }
 # Discovery's yaml and toml matchers (Discovery Spec §4, §6; E14-02, owner decisions 2026-12-10).
 # YAML: only saphyr-parser's event stream; VELTRIX builds the tree itself, so aliases are capped
 # (1,000 nodes), depth is capped (64) and custom tags are refused as it goes.
-saphyr-parser = { version = "0.4", default-features = false }
+saphyr-parser = { version = "0.5", default-features = false }
 # TOML: already in the tree (Tauri's build tooling); nesting is checked before converting.
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 ring = { version = "0.17", default-features = false }

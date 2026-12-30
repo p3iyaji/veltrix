@@ -864,9 +864,9 @@ version = "1.0.6"
 criteria = "safe-to-deploy"
 
 [[exemptions.saphyr-parser]]
-version = "0.4.1"
+version = "0.5.0"
 criteria = "safe-to-deploy"
-notes = "E14-02 (owner decision 2026-12-10): YAML for discovery, used only as an event stream; VELTRIX builds the values and enforces the alias, depth and tag limits. Read 2026-12-10 (information, not a certified audit): no unsafe code, no build script, no file or network access; reads the SAPHYR_DEBUG variable only for debug output."
+notes = "E14-02 (owner decision 2026-12-10): YAML for discovery, used only as an event stream; VELTRIX builds the values and enforces the alias, depth and tag limits. Read 2026-12-10 (information, not a certified audit): no unsafe code, no build script, no file or network access; reads the SAPHYR_DEBUG variable only for debug output. 0.4.1 -> 0.5.0 diff read 2026-12-30 (owner decision): still no unsafe code, build script, new dependency or I/O; adds a block depth limit (default 256), resets anchors per document, fixes tag escapes."
 
 [[exemptions.schannel]]
 version = "0.1.30"
