@@ -1122,6 +1122,10 @@ impl Scheduler {
 
     /// Moves a running job to `waiting_approval` (with `reason`) and stops its clock: time spent
     /// waiting for a person doesn't count against its limit (owner decision, 2026-12-18).
+    ///
+    /// A job that's already being cancelled stays `cancelling`, which isn't an error: the caller
+    /// looks at its token next and ends the wait as for any cancel. The same goes for
+    /// [`Self::end_wait`].
     pub async fn wait_for_approval(
         &self,
         id: [u8; 16],
@@ -1142,7 +1146,17 @@ impl Scheduler {
             )
             .await
             .map(drop)
-            .map_err(RpcError::from)
+            .or_else(|e| self.unless_cancelled(id, e))
+    }
+
+    /// `e`, unless job `id` is being cancelled.
+    fn unless_cancelled(&self, id: [u8; 16], e: StateError) -> Result<(), RpcError> {
+        let cancelled = self
+            .board()
+            .running
+            .get(&id)
+            .is_some_and(|r| r.token.reason().is_some());
+        if cancelled { Ok(()) } else { Err(e.into()) }
     }
 
     /// Back to `running` after [`Self::wait_for_approval`]: the clock continues, its deadline
@@ -1161,7 +1175,7 @@ impl Scheduler {
             })
             .await
             .map(drop)
-            .map_err(RpcError::from)
+            .or_else(|e| self.unless_cancelled(id, e))
     }
 
     fn clock_of(&self, id: [u8; 16]) -> Option<Arc<Clock>> {
@@ -2260,6 +2274,65 @@ mod tests {
         s.scheduler.end_wait([2; 16], CORR).await.unwrap();
         wait_for(&s, 2, "timed_out").await;
         assert!(started.elapsed() >= Duration::from_millis(600));
+        wait_idle(&s.lifecycle).await;
+    }
+
+    /// A cancel that lands just before the job starts waiting: the wait isn't an error, so the
+    /// caller gets to handle the cancel.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn waiting_for_approval_while_being_cancelled_is_no_error() {
+        /// Reaches its safe point only when released, so the job stays `cancelling`.
+        struct Slow(Arc<Notify>);
+        impl JobRunner for Slow {
+            fn kind(&self) -> &'static str {
+                "slow"
+            }
+            fn resources(&self, _: &Submission) -> Vec<Resource> {
+                Vec::new()
+            }
+            fn run(&self, ctx: JobContext) -> JobFuture {
+                let release = Arc::clone(&self.0);
+                Box::pin(async move {
+                    release.notified().await;
+                    ctx.token.checkpoint()?;
+                    Ok(json!({}))
+                })
+            }
+        }
+        let t = TempDir::new("jobs-wait-cancel");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        let lifecycle = Lifecycle::new();
+        lifecycle.mark_ready();
+        let release = Arc::new(Notify::new());
+        let s = Setup {
+            scheduler: Scheduler::new(
+                db,
+                Arc::clone(&lifecycle),
+                None,
+                vec![Arc::new(Slow(Arc::clone(&release)))],
+                Limits::default(),
+            ),
+            _t: t,
+            lifecycle,
+            release: HashMap::new(),
+            started: Arc::default(),
+        };
+        s.scheduler.submit(sub(1, "slow", 0)).await.unwrap();
+        wait_for(&s, 1, "running").await;
+        // Not waiting, and not cancelled: still an error.
+        assert!(s.scheduler.end_wait([1; 16], CORR).await.is_err());
+        assert_eq!(
+            s.scheduler.cancel([1; 16], CORR).await.unwrap(),
+            "cancelling"
+        );
+        s.scheduler
+            .wait_for_approval([1; 16], "deployment", CORR)
+            .await
+            .unwrap();
+        assert_eq!(state(&s, 1).await, "cancelling");
+        s.scheduler.end_wait([1; 16], CORR).await.unwrap();
+        release.notify_one();
+        wait_for(&s, 1, "cancelled").await;
         wait_idle(&s.lifecycle).await;
     }
 

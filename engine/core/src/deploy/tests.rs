@@ -314,6 +314,20 @@ impl Setup {
         );
     }
 
+    /// Waits for the deployment's job to reach `want`: it follows the deployment's own state a
+    /// moment later.
+    async fn wait_job(&self, id: [u8; 16], want: &str) {
+        let mut state = Value::Null;
+        for _ in 0..1000 {
+            state = self.scheduler.get(id).await.unwrap().unwrap()["state"].clone();
+            if state == want {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the job is {state}, not {want}");
+    }
+
     async fn approval_state(&self, id: [u8; 16]) -> String {
         approvals::of_subject(&self.db, "deployment", id)
             .await
@@ -440,17 +454,7 @@ async fn production_waits_for_approval_before_the_lock() {
     let d = s.wait(id, &["awaiting_approval", "failed"]).await;
     assert_eq!(d["state"], "awaiting_approval", "{d}");
     assert_eq!(d["approval"]["state"], "pending");
-    let job: String =
-        s.db.read(move |c| {
-            c.query_row(
-                "SELECT state FROM jobs WHERE id = ?1",
-                [id.as_slice()],
-                |r| r.get(0),
-            )
-        })
-        .await
-        .unwrap();
-    assert_eq!(job, "waiting_approval");
+    s.wait_job(id, "waiting_approval").await;
     let locks: i64 =
         s.db.read(|c| c.query_row("SELECT COUNT(*) FROM locks", [], |r| r.get(0)))
             .await
@@ -829,10 +833,7 @@ async fn deployments_hold_the_server_lock() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert!(asked, "{}", s.deployment(id).await);
-    assert_eq!(
-        s.scheduler.get(id).await.unwrap().unwrap()["state"],
-        "waiting_approval"
-    );
+    s.wait_job(id, "waiting_approval").await;
     let req = serverlock::takeover_requirement(&s.db, PROJECT, id)
         .await
         .unwrap();
