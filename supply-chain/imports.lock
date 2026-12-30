@@ -684,6 +684,12 @@ user-id = 129150
 user-login = "dralley"
 user-name = "Daniel Alley"
 
+[[publisher.quick-xml]]
+version = "0.43.0"
+when = "2026-12-20"
+user-id = 2927
+user-login = "Mingun"
+
 [[publisher.regex]]
 version = "1.13.2"
 when = "2026-11-18"
