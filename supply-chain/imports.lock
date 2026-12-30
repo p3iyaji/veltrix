@@ -506,8 +506,8 @@ user-id = 429
 user-login = "diwic"
 
 [[publisher.libsqlite3-sys]]
-version = "0.40.0"
-when = "2026-11-11"
+version = "0.41.0"
+when = "2026-12-10"
 user-id = 5062
 user-login = "gwenn"
 user-name = "gwenn"
@@ -730,8 +730,8 @@ user-login = "Spxg"
 user-name = "Nico Goh"
 
 [[publisher.rusqlite]]
-version = "0.43.0"
-when = "2026-11-15"
+version = "0.44.0"
+when = "2026-12-10"
 user-id = 5062
 user-login = "gwenn"
 user-name = "gwenn"
@@ -902,8 +902,8 @@ when = "2026-05-08"
 trusted-publisher = "github:RustCrypto/utils"
 
 [[publisher.sqlite-wasm-rs]]
-version = "0.6.3"
-when = "2026-11-10"
+version = "0.7.1"
+when = "2026-12-17"
 user-id = 89675
 user-login = "Spxg"
 user-name = "Nico Goh"
