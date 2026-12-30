@@ -57,6 +57,13 @@ updates:
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 0
     exclude-paths: ["fixtures/**"]
+  # Same for Python: only the python-django fixture has a requirements.txt (owner decision
+  # 2026-12-30).
+  - package-ecosystem: pip
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 0
+    exclude-paths: ["fixtures/**"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
