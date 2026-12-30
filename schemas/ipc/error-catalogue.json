@@ -313,6 +313,14 @@
       "why": "The engine started without it.",
       "fix": "Restart VELTRIX."
     },
+    "DEPLOY_APPROVAL_EXPIRED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "deploy.approval_expired",
+      "title": "Nobody approved the deployment in time",
+      "why": "Its approval expired before anyone decided, as the environment's approval_expires policy says.",
+      "fix": "Deploy again and approve it."
+    },
     "DEPLOY_DIGEST_MISMATCH": {
       "rpc_code": -32000,
       "retryable": false,
@@ -321,6 +329,14 @@
       "why": "Its fingerprint differs from the approved release, so it wasn't activated.",
       "fix": "Deploy again; VELTRIX sends the tested release."
     },
+    "DEPLOY_ENVIRONMENT_BUSY": {
+      "rpc_code": -32000,
+      "retryable": true,
+      "explanation_id": "deploy.environment_busy",
+      "title": "Another deployment holds this environment",
+      "why": "Another deployment to the same environment kept its lock for 15 minutes.",
+      "fix": "Wait for it to finish, or cancel it, then deploy again."
+    },
     "DEPLOY_HEALTH_FAILED": {
       "rpc_code": -32000,
       "retryable": false,
@@ -328,6 +344,30 @@
       "title": "The new version didn't pass its health check",
       "why": "It didn't answer correctly in time; your previous version kept running.",
       "fix": "Open the logs to see why it failed."
+    },
+    "DEPLOY_METHOD_NOT_READY": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "deploy.method_not_ready",
+      "title": "This deployment method isn't available yet",
+      "why": "VELTRIX's deployment steps for this method (Compose, release directory or static) come in a later version.",
+      "fix": "Send the release to the server in the meantime; deploying comes in the next versions."
+    },
+    "DEPLOY_NOT_AWAITING_APPROVAL": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "deploy.not_awaiting_approval",
+      "title": "The deployment isn't waiting for approval",
+      "why": "It was decided already, or it never needed approval.",
+      "fix": "Refresh the deployment to see where it is."
+    },
+    "DEPLOY_NOT_FOUND": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "deploy.not_found",
+      "title": "No such deployment",
+      "why": "There's no deployment with that ID in this project.",
+      "fix": "Check the deployment list."
     },
     "DEPLOY_POLICY_BLOCKED": {
       "rpc_code": -32000,
@@ -344,6 +384,14 @@
       "title": "The previous version couldn't be restored",
       "why": "Automatic recovery failed; manual steps are needed.",
       "fix": "Follow the steps on the deployment's page."
+    },
+    "DEPLOY_REJECTED": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "deploy.rejected",
+      "title": "The deployment was rejected",
+      "why": "Someone rejected it while it waited for approval.",
+      "fix": "Deploy again when it should go ahead."
     },
     "DISCOVERY_ANSWERS_INCOMPLETE": {
       "rpc_code": -32602,

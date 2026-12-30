@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/deployment.list.json",
+  "title": "deployment.list",
+  "description": "The project's deployments, newest first, at most 100, optionally of one environment (E29-01).",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": true,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployments": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [
+        "deployments"
+      ]
+    }
+  }
+}

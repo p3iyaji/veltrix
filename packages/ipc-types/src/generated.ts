@@ -120,10 +120,16 @@ export type KnownErrorCode =
   | "DB_MIGRATION_FAILED"
   | "DB_SCHEMA_TOO_NEW"
   | "DB_UNAVAILABLE"
+  | "DEPLOY_APPROVAL_EXPIRED"
   | "DEPLOY_DIGEST_MISMATCH"
+  | "DEPLOY_ENVIRONMENT_BUSY"
   | "DEPLOY_HEALTH_FAILED"
+  | "DEPLOY_METHOD_NOT_READY"
+  | "DEPLOY_NOT_AWAITING_APPROVAL"
+  | "DEPLOY_NOT_FOUND"
   | "DEPLOY_POLICY_BLOCKED"
   | "DEPLOY_RECOVERY_FAILED"
+  | "DEPLOY_REJECTED"
   | "DISCOVERY_ANSWERS_INCOMPLETE"
   | "DISCOVERY_BUN_UNSUPPORTED"
   | "DISCOVERY_CSRF_RENAMED"
@@ -1108,6 +1114,122 @@ export interface DependenciesSetResult {
   changed: boolean;
   catalogue_moved: boolean;
   catalogue_version: string | null;
+}
+/**
+ * deployment.approve: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentApproveInput".
+ */
+export interface DeploymentApproveInput {
+  deployment_id: string;
+}
+/**
+ * deployment.approve: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentApproveResult".
+ */
+export interface DeploymentApproveResult {
+  approval_id: string;
+  decision: string;
+  decided_at: string;
+}
+/**
+ * deployment.cancel: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentCancelInput".
+ */
+export interface DeploymentCancelInput {
+  deployment_id: string;
+}
+/**
+ * deployment.cancel: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentCancelResult".
+ */
+export interface DeploymentCancelResult {
+  state: JobState;
+}
+/**
+ * deployment.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentGetInput".
+ */
+export interface DeploymentGetInput {
+  deployment_id: string;
+}
+/**
+ * deployment.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentGetResult".
+ */
+export interface DeploymentGetResult {
+  deployment: {};
+}
+/**
+ * deployment.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentListInput".
+ */
+export interface DeploymentListInput {
+  environment?: string;
+}
+/**
+ * deployment.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentListResult".
+ */
+export interface DeploymentListResult {
+  deployments: {}[];
+}
+/**
+ * deployment.reject: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentRejectInput".
+ */
+export interface DeploymentRejectInput {
+  deployment_id: string;
+}
+/**
+ * deployment.reject: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentRejectResult".
+ */
+export interface DeploymentRejectResult {
+  approval_id: string;
+  decision: string;
+  decided_at: string;
+}
+/**
+ * deployment.start: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentStartInput".
+ */
+export interface DeploymentStartInput {
+  rid: string;
+  environment: string;
+}
+/**
+ * deployment.start: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentStartResult".
+ */
+export interface DeploymentStartResult {
+  deployment_id: Uuid;
+  job_id: Uuid;
+  state: JobState;
+  stream: string;
 }
 /**
  * discovery.answers.save: input.

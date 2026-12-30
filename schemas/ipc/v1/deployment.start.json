@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/deployment.start.json",
+  "title": "deployment.start",
+  "description": "Starts a deployment of a release to an environment (Deployment Spec §8; E29-01, owner decisions 2026-12-30): a deployment job through pre-flight (readiness report and diff hash; interim until E30), approval before the lock where the environment's policy requires it, the engine-side environment lock, verifying (a changed diff sends it back to readiness and invalidates the approval), then the method's checkpointed steps. Refused with DEPLOY_METHOD_NOT_READY for every method until the deployment steps exist (E29-03). The environment's row is made the first time.",
+  "since": "1.0",
+  "class": "remote-change",
+  "job": true,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rid": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rid",
+        "environment"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The deployment (its ID is its job's), the job's state and its event topic.",
+      "properties": {
+        "deployment_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "common.json#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id",
+        "job_id",
+        "state",
+        "stream"
+      ]
+    }
+  }
+}

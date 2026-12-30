@@ -40,6 +40,18 @@ import type {
   DependenciesGetResult,
   DependenciesSetInput,
   DependenciesSetResult,
+  DeploymentApproveInput,
+  DeploymentApproveResult,
+  DeploymentCancelInput,
+  DeploymentCancelResult,
+  DeploymentGetInput,
+  DeploymentGetResult,
+  DeploymentListInput,
+  DeploymentListResult,
+  DeploymentRejectInput,
+  DeploymentRejectResult,
+  DeploymentStartInput,
+  DeploymentStartResult,
   DiscoveryAnswersSaveInput,
   DiscoveryAnswersSaveResult,
   DiscoveryChangeDismissInput,
@@ -246,6 +258,12 @@ export const METHODS = {
   "compat.test": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
   "dependencies.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "dependencies.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "deployment.approve": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "deployment.cancel": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "deployment.get": {"since":"1.0","class":"read","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
+  "deployment.list": {"since":"1.0","class":"read","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
+  "deployment.reject": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "deployment.start": {"since":"1.0","class":"remote-change","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
   "discovery.answers.save": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "discovery.change.dismiss": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "discovery.profile.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -361,6 +379,12 @@ export interface MethodTypes {
   "compat.test": { input: CompatTestInput; result: CompatTestResult };
   "dependencies.get": { input: DependenciesGetInput; result: DependenciesGetResult };
   "dependencies.set": { input: DependenciesSetInput; result: DependenciesSetResult };
+  "deployment.approve": { input: DeploymentApproveInput; result: DeploymentApproveResult };
+  "deployment.cancel": { input: DeploymentCancelInput; result: DeploymentCancelResult };
+  "deployment.get": { input: DeploymentGetInput; result: DeploymentGetResult };
+  "deployment.list": { input: DeploymentListInput; result: DeploymentListResult };
+  "deployment.reject": { input: DeploymentRejectInput; result: DeploymentRejectResult };
+  "deployment.start": { input: DeploymentStartInput; result: DeploymentStartResult };
   "discovery.answers.save": { input: DiscoveryAnswersSaveInput; result: DiscoveryAnswersSaveResult };
   "discovery.change.dismiss": { input: DiscoveryChangeDismissInput; result: DiscoveryChangeDismissResult };
   "discovery.profile.get": { input: DiscoveryProfileGetInput; result: DiscoveryProfileGetResult };

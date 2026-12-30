@@ -3453,6 +3453,87 @@ pub struct DependenciesSetResult {
     pub changed: bool,
     pub path: ::std::string::String,
 }
+#[doc = "deployment.approve: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentApproveInput {
+    pub deployment_id: ::std::string::String,
+}
+#[doc = "deployment.approve: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentApproveResult {
+    pub approval_id: ::std::string::String,
+    pub decided_at: ::std::string::String,
+    pub decision: ::std::string::String,
+}
+#[doc = "deployment.cancel: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentCancelInput {
+    pub deployment_id: ::std::string::String,
+}
+#[doc = "deployment.cancel: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentCancelResult {
+    pub state: JobState,
+}
+#[doc = "deployment.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentGetInput {
+    pub deployment_id: ::std::string::String,
+}
+#[doc = "deployment.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentGetResult {
+    pub deployment: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+}
+#[doc = "deployment.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentListInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment: ::std::option::Option<::std::string::String>,
+}
+#[doc = "deployment.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentListResult {
+    pub deployments: ::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+}
+#[doc = "deployment.reject: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentRejectInput {
+    pub deployment_id: ::std::string::String,
+}
+#[doc = "deployment.reject: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentRejectResult {
+    pub approval_id: ::std::string::String,
+    pub decided_at: ::std::string::String,
+    pub decision: ::std::string::String,
+}
+#[doc = "deployment.start: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentStartInput {
+    pub environment: ::std::string::String,
+    pub rid: ::std::string::String,
+}
+#[doc = "The deployment (its ID is its job's), the job's state and its event topic."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentStartResult {
+    pub deployment_id: Uuid,
+    pub job_id: Uuid,
+    pub state: JobState,
+    pub stream: ::std::string::String,
+}
 #[doc = "discovery.answers.save: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -6665,14 +6746,26 @@ pub enum KnownErrorCode {
     DbSchemaTooNew,
     #[serde(rename = "DB_UNAVAILABLE")]
     DbUnavailable,
+    #[serde(rename = "DEPLOY_APPROVAL_EXPIRED")]
+    DeployApprovalExpired,
     #[serde(rename = "DEPLOY_DIGEST_MISMATCH")]
     DeployDigestMismatch,
+    #[serde(rename = "DEPLOY_ENVIRONMENT_BUSY")]
+    DeployEnvironmentBusy,
     #[serde(rename = "DEPLOY_HEALTH_FAILED")]
     DeployHealthFailed,
+    #[serde(rename = "DEPLOY_METHOD_NOT_READY")]
+    DeployMethodNotReady,
+    #[serde(rename = "DEPLOY_NOT_AWAITING_APPROVAL")]
+    DeployNotAwaitingApproval,
+    #[serde(rename = "DEPLOY_NOT_FOUND")]
+    DeployNotFound,
     #[serde(rename = "DEPLOY_POLICY_BLOCKED")]
     DeployPolicyBlocked,
     #[serde(rename = "DEPLOY_RECOVERY_FAILED")]
     DeployRecoveryFailed,
+    #[serde(rename = "DEPLOY_REJECTED")]
+    DeployRejected,
     #[serde(rename = "DISCOVERY_ANSWERS_INCOMPLETE")]
     DiscoveryAnswersIncomplete,
     #[serde(rename = "DISCOVERY_BUN_UNSUPPORTED")]
@@ -6966,10 +7059,16 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DbMigrationFailed => f.write_str("DB_MIGRATION_FAILED"),
             Self::DbSchemaTooNew => f.write_str("DB_SCHEMA_TOO_NEW"),
             Self::DbUnavailable => f.write_str("DB_UNAVAILABLE"),
+            Self::DeployApprovalExpired => f.write_str("DEPLOY_APPROVAL_EXPIRED"),
             Self::DeployDigestMismatch => f.write_str("DEPLOY_DIGEST_MISMATCH"),
+            Self::DeployEnvironmentBusy => f.write_str("DEPLOY_ENVIRONMENT_BUSY"),
             Self::DeployHealthFailed => f.write_str("DEPLOY_HEALTH_FAILED"),
+            Self::DeployMethodNotReady => f.write_str("DEPLOY_METHOD_NOT_READY"),
+            Self::DeployNotAwaitingApproval => f.write_str("DEPLOY_NOT_AWAITING_APPROVAL"),
+            Self::DeployNotFound => f.write_str("DEPLOY_NOT_FOUND"),
             Self::DeployPolicyBlocked => f.write_str("DEPLOY_POLICY_BLOCKED"),
             Self::DeployRecoveryFailed => f.write_str("DEPLOY_RECOVERY_FAILED"),
+            Self::DeployRejected => f.write_str("DEPLOY_REJECTED"),
             Self::DiscoveryAnswersIncomplete => f.write_str("DISCOVERY_ANSWERS_INCOMPLETE"),
             Self::DiscoveryBunUnsupported => f.write_str("DISCOVERY_BUN_UNSUPPORTED"),
             Self::DiscoveryCsrfRenamed => f.write_str("DISCOVERY_CSRF_RENAMED"),
@@ -7143,10 +7242,16 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DB_MIGRATION_FAILED" => Ok(Self::DbMigrationFailed),
             "DB_SCHEMA_TOO_NEW" => Ok(Self::DbSchemaTooNew),
             "DB_UNAVAILABLE" => Ok(Self::DbUnavailable),
+            "DEPLOY_APPROVAL_EXPIRED" => Ok(Self::DeployApprovalExpired),
             "DEPLOY_DIGEST_MISMATCH" => Ok(Self::DeployDigestMismatch),
+            "DEPLOY_ENVIRONMENT_BUSY" => Ok(Self::DeployEnvironmentBusy),
             "DEPLOY_HEALTH_FAILED" => Ok(Self::DeployHealthFailed),
+            "DEPLOY_METHOD_NOT_READY" => Ok(Self::DeployMethodNotReady),
+            "DEPLOY_NOT_AWAITING_APPROVAL" => Ok(Self::DeployNotAwaitingApproval),
+            "DEPLOY_NOT_FOUND" => Ok(Self::DeployNotFound),
             "DEPLOY_POLICY_BLOCKED" => Ok(Self::DeployPolicyBlocked),
             "DEPLOY_RECOVERY_FAILED" => Ok(Self::DeployRecoveryFailed),
+            "DEPLOY_REJECTED" => Ok(Self::DeployRejected),
             "DISCOVERY_ANSWERS_INCOMPLETE" => Ok(Self::DiscoveryAnswersIncomplete),
             "DISCOVERY_BUN_UNSUPPORTED" => Ok(Self::DiscoveryBunUnsupported),
             "DISCOVERY_CSRF_RENAMED" => Ok(Self::DiscoveryCsrfRenamed),

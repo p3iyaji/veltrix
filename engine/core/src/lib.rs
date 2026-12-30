@@ -17,6 +17,7 @@ pub mod compat;
 pub mod config;
 pub mod confirm;
 pub mod db;
+pub mod deploy;
 pub mod discovery;
 pub mod environments;
 pub mod events;
