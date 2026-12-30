@@ -42,6 +42,7 @@ pub mod plans;
 pub mod projects;
 pub mod reconcile;
 pub mod registry;
+pub mod releases;
 pub mod remote;
 pub mod runtime;
 pub mod sbom;

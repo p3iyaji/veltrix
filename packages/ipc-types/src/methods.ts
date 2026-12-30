@@ -142,6 +142,12 @@ import type {
   ProjectRestoreResult,
   ProjectRootSetInput,
   ProjectRootSetResult,
+  ReleaseGetInput,
+  ReleaseGetResult,
+  ReleaseListInput,
+  ReleaseListResult,
+  ReleaseSbomExportInput,
+  ReleaseSbomExportResult,
   RepositoryInspectInput,
   RepositoryInspectResult,
   RepositoryTrustInput,
@@ -289,6 +295,9 @@ export const METHODS = {
   "project.rename": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.restore": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.root.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "release.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "release.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "release.sbom.export": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.inspect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.check": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -400,6 +409,9 @@ export interface MethodTypes {
   "project.rename": { input: ProjectRenameInput; result: ProjectRenameResult };
   "project.restore": { input: ProjectRestoreInput; result: ProjectRestoreResult };
   "project.root.set": { input: ProjectRootSetInput; result: ProjectRootSetResult };
+  "release.get": { input: ReleaseGetInput; result: ReleaseGetResult };
+  "release.list": { input: ReleaseListInput; result: ReleaseListResult };
+  "release.sbom.export": { input: ReleaseSbomExportInput; result: ReleaseSbomExportResult };
   "repository.inspect": { input: RepositoryInspectInput; result: RepositoryInspectResult };
   "repository.trust": { input: RepositoryTrustInput; result: RepositoryTrustResult };
   "runtime.check": { input: RuntimeCheckInput; result: RuntimeCheckResult };

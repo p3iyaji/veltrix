@@ -6807,6 +6807,10 @@ pub enum KnownErrorCode {
     ProtocolParseError,
     #[serde(rename = "PROTOCOL_UNKNOWN_METHOD")]
     ProtocolUnknownMethod,
+    #[serde(rename = "RELEASE_NOT_FOUND")]
+    ReleaseNotFound,
+    #[serde(rename = "RELEASE_SBOM_UNAVAILABLE")]
+    ReleaseSbomUnavailable,
     #[serde(rename = "REMOTE_ACTION_FAILED")]
     RemoteActionFailed,
     #[serde(rename = "REMOTE_ACTION_INVALID")]
@@ -7021,6 +7025,8 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::ProtocolInvalidRequest => f.write_str("PROTOCOL_INVALID_REQUEST"),
             Self::ProtocolParseError => f.write_str("PROTOCOL_PARSE_ERROR"),
             Self::ProtocolUnknownMethod => f.write_str("PROTOCOL_UNKNOWN_METHOD"),
+            Self::ReleaseNotFound => f.write_str("RELEASE_NOT_FOUND"),
+            Self::ReleaseSbomUnavailable => f.write_str("RELEASE_SBOM_UNAVAILABLE"),
             Self::RemoteActionFailed => f.write_str("REMOTE_ACTION_FAILED"),
             Self::RemoteActionInvalid => f.write_str("REMOTE_ACTION_INVALID"),
             Self::RemoteActionNotApproved => f.write_str("REMOTE_ACTION_NOT_APPROVED"),
@@ -7187,6 +7193,8 @@ impl ::std::str::FromStr for KnownErrorCode {
             "PROTOCOL_INVALID_REQUEST" => Ok(Self::ProtocolInvalidRequest),
             "PROTOCOL_PARSE_ERROR" => Ok(Self::ProtocolParseError),
             "PROTOCOL_UNKNOWN_METHOD" => Ok(Self::ProtocolUnknownMethod),
+            "RELEASE_NOT_FOUND" => Ok(Self::ReleaseNotFound),
+            "RELEASE_SBOM_UNAVAILABLE" => Ok(Self::ReleaseSbomUnavailable),
             "REMOTE_ACTION_FAILED" => Ok(Self::RemoteActionFailed),
             "REMOTE_ACTION_INVALID" => Ok(Self::RemoteActionInvalid),
             "REMOTE_ACTION_NOT_APPROVED" => Ok(Self::RemoteActionNotApproved),
@@ -11077,6 +11085,107 @@ pub struct RecoveredData {
     pub requeued: u64,
     #[doc = "Queued jobs whose kind has no runner: left queued."]
     pub unscheduled: ::std::vec::Vec<Uuid>,
+}
+#[doc = "release.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseGetInput {
+    pub rid: ::std::string::String,
+}
+#[doc = "release.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseGetResult {
+    pub release: ReleaseGetResultRelease,
+}
+#[doc = "`ReleaseGetResultRelease`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseGetResultRelease {
+    pub author: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub branch: ::std::option::Option<::std::string::String>,
+    pub catalogue_version: ::std::string::String,
+    pub commit_sha: ::std::string::String,
+    pub commits_since_previous: ::std::vec::Vec<::serde_json::Value>,
+    pub config_hash: ::std::string::String,
+    pub created_at: ::std::string::String,
+    pub dependencies: ::std::vec::Vec<::serde_json::Value>,
+    pub dependencies_hash: ::std::string::String,
+    pub deployments: ::std::vec::Vec<::serde_json::Value>,
+    pub digest: ::std::string::String,
+    pub digest_kind: ::std::string::String,
+    pub live: ::std::vec::Vec<::std::string::String>,
+    pub platform: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub previous:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub registry_digest: ::std::option::Option<::std::string::String>,
+    pub release_id: ::std::string::String,
+    pub resolved_images: ::serde_json::Value,
+    pub rid: ::std::string::String,
+    pub run_id: ::std::string::String,
+    pub run_number: i64,
+    pub run_state: ::std::string::String,
+    pub sbom: bool,
+    pub smoke_test: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub subject: ::std::option::Option<::std::string::String>,
+    pub tests: ::std::vec::Vec<::serde_json::Value>,
+}
+#[doc = "release.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseListInput {}
+#[doc = "release.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseListResult {
+    pub releases: ::std::vec::Vec<ReleaseListResultReleasesItem>,
+}
+#[doc = "`ReleaseListResultReleasesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseListResultReleasesItem {
+    pub author: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub branch: ::std::option::Option<::std::string::String>,
+    pub catalogue_version: ::std::string::String,
+    pub commit_sha: ::std::string::String,
+    pub config_hash: ::std::string::String,
+    pub created_at: ::std::string::String,
+    pub dependencies_hash: ::std::string::String,
+    pub digest: ::std::string::String,
+    pub digest_kind: ::std::string::String,
+    pub live: ::std::vec::Vec<::std::string::String>,
+    pub platform: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub registry_digest: ::std::option::Option<::std::string::String>,
+    pub release_id: ::std::string::String,
+    pub resolved_images: ::serde_json::Value,
+    pub rid: ::std::string::String,
+    pub run_id: ::std::string::String,
+    pub run_number: i64,
+    pub run_state: ::std::string::String,
+    pub sbom: bool,
+    pub smoke_test: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub subject: ::std::option::Option<::std::string::String>,
+}
+#[doc = "release.sbom.export: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseSbomExportInput {
+    pub path: ::std::string::String,
+    pub rid: ::std::string::String,
+}
+#[doc = "release.sbom.export: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseSbomExportResult {
+    pub bytes: u64,
+    pub path: ::std::string::String,
 }
 #[doc = "repository.inspect: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

@@ -125,6 +125,19 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       component: () => import("./views/ProjectView.vue"),
       meta: { get title() { return t("nav.projectRun"); } },
     },
+    // Releases (UX S-15; E28-01).
+    {
+      path: "/projects/:projectId/releases",
+      name: "project-releases",
+      component: () => import("./views/ProjectView.vue"),
+      meta: { get title() { return t("nav.projectReleases"); } },
+    },
+    {
+      path: "/projects/:projectId/releases/:rid",
+      name: "project-release",
+      component: () => import("./views/ProjectView.vue"),
+      meta: { get title() { return t("nav.projectRelease"); } },
+    },
     // Environments (UX S-11, S-12; E27-01).
     {
       path: "/projects/:projectId/environments",

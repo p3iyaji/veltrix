@@ -191,6 +191,8 @@ export type KnownErrorCode =
   | "PROTOCOL_INVALID_REQUEST"
   | "PROTOCOL_PARSE_ERROR"
   | "PROTOCOL_UNKNOWN_METHOD"
+  | "RELEASE_NOT_FOUND"
+  | "RELEASE_SBOM_UNAVAILABLE"
   | "REMOTE_ACTION_FAILED"
   | "REMOTE_ACTION_INVALID"
   | "REMOTE_ACTION_NOT_APPROVED"
@@ -3810,6 +3812,109 @@ export interface RecoveredData {
    * Queued jobs whose kind has no runner: left queued.
    */
   unscheduled: Uuid[];
+}
+/**
+ * release.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseGetInput".
+ */
+export interface ReleaseGetInput {
+  rid: string;
+}
+/**
+ * release.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseGetResult".
+ */
+export interface ReleaseGetResult {
+  release: {
+    release_id: string;
+    rid: string;
+    commit_sha: string;
+    subject: string | null;
+    branch: string | null;
+    run_number: number;
+    run_id: string;
+    run_state: string;
+    digest: string;
+    digest_kind: string;
+    platform: string;
+    smoke_test: string;
+    author: string;
+    created_at: string;
+    config_hash: string;
+    dependencies_hash: string;
+    catalogue_version: string;
+    resolved_images: unknown;
+    sbom: boolean;
+    registry_digest: string | null;
+    live: string[];
+    previous: {} | null;
+    commits_since_previous: unknown[];
+    dependencies: unknown[];
+    tests: unknown[];
+    deployments: unknown[];
+  };
+}
+/**
+ * release.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseListInput".
+ */
+export interface ReleaseListInput {}
+/**
+ * release.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseListResult".
+ */
+export interface ReleaseListResult {
+  releases: {
+    release_id: string;
+    rid: string;
+    commit_sha: string;
+    subject: string | null;
+    branch: string | null;
+    run_number: number;
+    run_id: string;
+    run_state: string;
+    digest: string;
+    digest_kind: string;
+    platform: string;
+    smoke_test: string;
+    author: string;
+    created_at: string;
+    config_hash: string;
+    dependencies_hash: string;
+    catalogue_version: string;
+    resolved_images: unknown;
+    sbom: boolean;
+    registry_digest: string | null;
+    live: string[];
+  }[];
+}
+/**
+ * release.sbom.export: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseSbomExportInput".
+ */
+export interface ReleaseSbomExportInput {
+  rid: string;
+  path: string;
+}
+/**
+ * release.sbom.export: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseSbomExportResult".
+ */
+export interface ReleaseSbomExportResult {
+  path: string;
+  bytes: number;
 }
 /**
  * repository.inspect: input.

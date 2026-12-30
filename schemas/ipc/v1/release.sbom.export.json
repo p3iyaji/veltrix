@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/release.sbom.export.json",
+  "title": "release.sbom.export",
+  "description": "Copies a release's SBOM (CycloneDX JSON) from the artefact store to a new file at path, which the desktop core takes from the system Save dialog so the page never names it (E28-01, owner decision 2026-12-29). Never overwrites. RELEASE_SBOM_UNAVAILABLE when the release has none in the local store. Audited (release.sbom.export).",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rid": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rid",
+        "path"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "path",
+        "bytes"
+      ]
+    }
+  }
+}

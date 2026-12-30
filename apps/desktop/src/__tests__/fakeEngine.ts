@@ -479,6 +479,12 @@ export function createFakeEngine() {
       return { imported: true as const, ...(answer(input as never) as object) } as never;
     },
     /** The core's Save dialog and logs.export: `exportTo` is what the user picks. */
+    /** The core's Save dialog and release.sbom.export: `exportTo` is what the user picks. */
+    exportSbom: async (projectId: string, rid: string) => {
+      calls.push({ method: "export_sbom", input: { projectId, rid } });
+      if (exportTo === undefined) return { exported: false as const };
+      return { exported: true as const, path: exportTo, bytes: 1234 };
+    },
     exportLog: async (jobId: string, fileName: string) => {
       calls.push({ method: "export_log", input: { jobId, fileName } });
       if (exportTo === undefined) return { exported: false as const };

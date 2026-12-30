@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-export-sbom"
+description = "Enables the export_sbom command without any pre-configured scope."
+commands.allow = ["export_sbom"]
+
+[[permission]]
+identifier = "deny-export-sbom"
+description = "Denies the export_sbom command without any pre-configured scope."
+commands.deny = ["export_sbom"]

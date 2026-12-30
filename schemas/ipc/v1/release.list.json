@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/release.list.json",
+  "title": "release.list",
+  "description": "The project's releases, newest first, at most 100 (UX S-15; E28-01, owner decisions 2026-12-29): each with its commit and subject, the run and branch that built it, digest and kind, platform, smoke test, author and time, and live: the environments it's live in (none until deployments, E29).",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "releases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "release_id": {
+                "type": "string"
+              },
+              "rid": {
+                "type": "string"
+              },
+              "commit_sha": {
+                "type": "string"
+              },
+              "subject": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "branch": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "run_number": {
+                "type": "integer"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "run_state": {
+                "type": "string"
+              },
+              "digest": {
+                "type": "string"
+              },
+              "digest_kind": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "smoke_test": {
+                "type": "string"
+              },
+              "author": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "config_hash": {
+                "type": "string"
+              },
+              "dependencies_hash": {
+                "type": "string"
+              },
+              "catalogue_version": {
+                "type": "string"
+              },
+              "resolved_images": {},
+              "sbom": {
+                "type": "boolean"
+              },
+              "registry_digest": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "live": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "release_id",
+              "rid",
+              "commit_sha",
+              "subject",
+              "branch",
+              "run_number",
+              "run_id",
+              "run_state",
+              "digest",
+              "digest_kind",
+              "platform",
+              "smoke_test",
+              "author",
+              "created_at",
+              "config_hash",
+              "dependencies_hash",
+              "catalogue_version",
+              "resolved_images",
+              "sbom",
+              "registry_digest",
+              "live"
+            ]
+          }
+        }
+      },
+      "required": [
+        "releases"
+      ]
+    }
+  }
+}
