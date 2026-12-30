@@ -196,6 +196,7 @@ mod tests {
                 "allow-open-external",
                 "allow-export-audit",
                 "allow-export-log",
+                "allow-export-sbom",
                 "allow-import-server-key",
                 "allow-pick-folder",
                 "allow-update-check",
