@@ -43,7 +43,9 @@
     "server": "Server",
     "changePlan": "Change plan",
     "projectEnvironments": "Environments",
-    "projectEnvironment": "Environment"
+    "projectEnvironment": "Environment",
+    "projectReleases": "Releases",
+    "projectRelease": "Release"
   },
   "shell": {
     "skip": "Skip to content",
@@ -765,7 +767,8 @@
       "runs": "Runs",
       "settings": "Settings",
       "dependencies": "Dependencies",
-      "environments": "Environments"
+      "environments": "Environments",
+      "releases": "Releases"
     },
     "mode": {
       "label": "Mode",
@@ -2178,6 +2181,66 @@
       "scheduler": "Scheduler",
       "workers": "{name} workers",
       "approvalExpires": "Approvals expire after"
+    }
+  },
+  "releases": {
+    "title": "Releases",
+    "empty": "No releases yet. A pipeline run makes one when its build stage succeeds.",
+    "caption": "Releases of this project, newest first",
+    "columns": {
+      "release": "Release",
+      "commit": "Commit",
+      "digest": "Digest",
+      "smoke": "Smoke test",
+      "live": "Live in",
+      "when": "Built"
+    },
+    "fromRun": "run #{number} · {branch}",
+    "noBranch": "no branch",
+    "notDeployed": "Not deployed yet"
+  },
+  "release": {
+    "back": "All releases",
+    "smoke": {
+      "passed": "Smoke test passed",
+      "failed": "Smoke test failed",
+      "notRun": "Smoke test not run"
+    },
+    "fields": {
+      "commit": "Commit",
+      "digest": "Digest",
+      "imageId": "image ID",
+      "archive": "archive SHA-256",
+      "platform": "Platform",
+      "built": "Built by",
+      "run": "run #{number}",
+      "author": "Author",
+      "catalogue": "Catalogue",
+      "config": "Configuration"
+    },
+    "dependencies": "Built with",
+    "noDependencies": "The configuration it was built with is no longer stored.",
+    "images": "Built from {count} catalogue image(s), pinned by digest.",
+    "tests": {
+      "title": "Test results",
+      "none": "No test reports were recorded for this run.",
+      "junit": "{passed} passed, {failed} failed, {skipped} skipped",
+      "coverage": "line coverage {lines}%"
+    },
+    "previous": {
+      "title": "Previous build on this branch",
+      "none": "This is the first release built from this branch."
+    },
+    "sbom": {
+      "title": "Software bill of materials",
+      "download": "Download SBOM",
+      "saved": "Saved to {path}.",
+      "failed": "The SBOM couldn't be saved",
+      "none": "No SBOM was made for this release."
+    },
+    "deployments": {
+      "title": "Deployments",
+      "none": "Not deployed yet. Each deployment's environment, readiness, changes, migrations, backup and logs will be recorded here."
     }
   }
 }

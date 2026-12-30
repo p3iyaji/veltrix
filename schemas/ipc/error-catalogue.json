@@ -881,6 +881,22 @@
       "why": "This build of the engine has no such operation, or this kind of client may not use it.",
       "fix": "Update VELTRIX so the app and engine are the same version."
     },
+    "RELEASE_NOT_FOUND": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "release.not_found",
+      "title": "Release not found",
+      "why": "This project has no release with that ID.",
+      "fix": "Open the release from the project's Releases tab."
+    },
+    "RELEASE_SBOM_UNAVAILABLE": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "release.sbom_unavailable",
+      "title": "No SBOM for this release",
+      "why": "The release was built without an SBOM, or its file was removed from this computer's store.",
+      "fix": "Build the release again to make a new SBOM."
+    },
     "REMOTE_ACTION_FAILED": {
       "rpc_code": -32000,
       "retryable": false,

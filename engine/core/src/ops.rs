@@ -3325,6 +3325,180 @@ impl EngineOps {
         Ok(json!({ "target": target, "server": server }))
     }
 
+    /// The commits from `sha` back to (not including) `until`, newest first, at most `max`;
+    /// best effort: empty when the repository can't be read or `sha` isn't in it.
+    async fn commits_from(
+        &self,
+        project: &Value,
+        sha: &str,
+        until: Option<&str>,
+        max: u32,
+    ) -> Vec<Value> {
+        use crate::git::cli::{Oid, Rev};
+        let Ok(cli) = self.git_cli() else {
+            return Vec::new();
+        };
+        let Ok(db) = self.database() else {
+            return Vec::new();
+        };
+        let repository =
+            std::path::PathBuf::from(project["repository"].as_str().unwrap_or_default());
+        let Ok((repo, _)) = trust::open(&cli, db, &repository).await else {
+            return Vec::new();
+        };
+        let Ok(oid) = Oid::new(sha) else {
+            return Vec::new();
+        };
+        let token = crate::cancel::CancelToken::new();
+        let Ok(log) = cli.log(&repo, &Rev::Commit(oid), None, max, &token).await else {
+            return Vec::new();
+        };
+        log.into_iter()
+            .take_while(|c| Some(c.oid.as_str()) != until)
+            .map(|c| json!({ "sha": c.oid, "subject": c.subject, "author": c.author_name, "committed_at": c.author_date }))
+            .collect()
+    }
+
+    /// `release.list` (E28-01; UX S-15): the project's releases, newest first, each with its
+    /// commit's subject and where it's live (none until deployments, E29).
+    async fn release_list(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let project = project_row(db, id).await?;
+        let mut releases = crate::releases::list(db, id).await.map_err(db_error)?;
+        for r in &mut releases {
+            let sha = r["commit_sha"].as_str().unwrap_or_default().to_owned();
+            let subject = self
+                .commits_from(&project, &sha, None, 1)
+                .await
+                .first()
+                .map(|c| c["subject"].clone())
+                .unwrap_or(Value::Null);
+            r["subject"] = subject;
+            r["live"] = json!([]);
+        }
+        Ok(json!({ "releases": releases }))
+    }
+
+    /// `release.get {rid}` (E28-01; FR-10; owner decisions 2026-12-29): one release's record:
+    /// what was recorded at build time, the dependency versions from its configuration
+    /// snapshot, the run that built it with its test reports, and the previous build on the same
+    /// branch with the commits between them. Deployments (environments, readiness, diff,
+    /// migrations, backup, logs) come with E29.
+    async fn release_get(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let project = project_row(db, id).await?;
+        let rid = call
+            .input
+            .get("rid")
+            .and_then(Value::as_str)
+            .filter(|r| crate::releases::rid_ok(r))
+            .ok_or_else(|| {
+                invalid_params("rid must be a release ID like 20261229-101500-3f2a91c0")
+            })?;
+        let Some(mut release) = crate::releases::one(db, id, rid).await.map_err(db_error)? else {
+            return Err(RpcError::veltrix(
+                "RELEASE_NOT_FOUND",
+                format!("there's no release {rid} in this project"),
+                json!({ "rid": rid }),
+            ));
+        };
+        let sha = release["commit_sha"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        let previous = crate::releases::previous(db, id, &release)
+            .await
+            .map_err(db_error)?;
+        let until = previous
+            .as_ref()
+            .and_then(|p| p["commit_sha"].as_str())
+            .map(str::to_owned);
+        let commits = self
+            .commits_from(&project, &sha, until.as_deref(), 50)
+            .await;
+        release["subject"] = commits
+            .first()
+            .map(|c| c["subject"].clone())
+            .unwrap_or(Value::Null);
+        release["previous"] = previous.unwrap_or(Value::Null);
+        release["commits_since_previous"] = if until.is_some() {
+            json!(commits)
+        } else {
+            json!([])
+        };
+        release["dependencies"] = json!(
+            crate::releases::dependencies(db, release["config_hash"].as_str().unwrap_or_default())
+                .await
+                .map_err(db_error)?
+        );
+        let run = crate::ipc::secret::parse_uuid(release["run_id"].as_str().unwrap_or_default())
+            .unwrap_or([0; 16]);
+        release["tests"] = json!(crate::pipeline::run::detail::reports(db, run).await?);
+        release["live"] = json!([]);
+        release["deployments"] = json!([]);
+        Ok(json!({ "release": release }))
+    }
+
+    /// `release.sbom.export {rid, path}` (E28-01; owner decision 2026-12-29): copies the
+    /// release's SBOM (CycloneDX JSON) from the artefact store to a new file at `path`, which
+    /// the desktop core got from the system Save dialog. Never overwrites. Audited.
+    async fn release_sbom_export(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        project_row(db, id).await?;
+        let rid = call
+            .input
+            .get("rid")
+            .and_then(Value::as_str)
+            .filter(|r| crate::releases::rid_ok(r))
+            .ok_or_else(|| invalid_params("rid must be a release ID"))?
+            .to_owned();
+        let path = match call.input.get("path").and_then(Value::as_str) {
+            Some(p) if std::path::Path::new(p).is_absolute() => std::path::PathBuf::from(p),
+            _ => return Err(invalid_params("path must be an absolute path")),
+        };
+        let source = crate::releases::sbom_path(db, id, &rid)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| {
+                RpcError::veltrix(
+                    "RELEASE_SBOM_UNAVAILABLE",
+                    format!("release {rid} has no SBOM in the local store"),
+                    json!({ "rid": rid }),
+                )
+            })?;
+        let target = path.clone();
+        let bytes = tokio::task::spawn_blocking(move || -> Result<u64, String> {
+            use std::io::Write;
+            let data = std::fs::read(&source).map_err(|e| e.to_string())?;
+            let mut file = new_private_file(&target).map_err(|e| e.to_string())?;
+            file.write_all(&data).map_err(|e| e.to_string())?;
+            file.sync_all().map_err(|e| e.to_string())?;
+            Ok(data.len() as u64)
+        })
+        .await
+        .map_err(|e| RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({})))?
+        .map_err(|e| {
+            RpcError::veltrix(
+                "ENGINE_INTERNAL",
+                format!("the SBOM couldn't be exported: {e}"),
+                json!({}),
+            )
+        })?;
+        let mut event =
+            AuditEvent::new("release.sbom.export", json!({ "rid": rid, "bytes": bytes }));
+        event.subject_type = Some("project".into());
+        event.subject_id = Some(id);
+        event.project_id = Some(id);
+        event.correlation_id = crate::ipc::secret::parse_uuid(&call.correlation_id);
+        db.write(move |tx| audit::record(tx, &event))
+            .await
+            .map_err(db_error)?;
+        Ok(json!({ "path": path.to_string_lossy(), "bytes": bytes }))
+    }
+
     /// `pipeline.gate.list` (E20-06): the project's gates waiting for a decision.
     async fn pipeline_gate_list(&self, call: &Call) -> Result<Value, RpcError> {
         let project = required_project(call)?;
@@ -3881,6 +4055,9 @@ impl EngineOps {
             "environment.list" => self.environment_list(call).await,
             "environment.get" => self.environment_get(call).await,
             "environment.compare" => self.environment_compare(call).await,
+            "release.list" => self.release_list(call).await,
+            "release.get" => self.release_get(call).await,
+            "release.sbom.export" => self.release_sbom_export(call).await,
             "secret.list" => self.secret_list(call).await,
             "git.hooks.status" => self.git_hooks(call, None).await,
             "git.hooks.install" => self.git_hooks(call, Some(true)).await,
@@ -5678,6 +5855,98 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(e.code, -32602);
+    }
+
+    /// Releases through the operations (E28-01): list, one record, and its SBOM exported to a
+    /// new file once; unknown releases and missing SBOMs are refused.
+    #[tokio::test]
+    async fn releases_through_the_operations() {
+        let t = crate::test_support::TempDir::new("ops-releases");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        let sbom = t.path().join("sbom.cdx.json");
+        std::fs::write(&sbom, br#"{"bomFormat":"CycloneDX"}"#).unwrap();
+        crate::releases::tests::seed(&db, Some(&sbom)).await;
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l).with_database(Arc::clone(&db));
+        let s = session();
+        let id = crate::ipc::secret::uuid_string(&[9u8; 16]);
+        let call = |method: &str, input: Value| Call {
+            meta: crate::registry::Meta {
+                project_id: Some(id.clone()),
+                ..Default::default()
+            },
+            ..req(method, input)
+        };
+        let list = ops
+            .handle(&s, &call("release.list", json!({})))
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("ReleaseListResult", &list).is_empty(),
+            "{list:#}"
+        );
+        assert_eq!(list["releases"].as_array().unwrap().len(), 3);
+        assert_eq!(list["releases"][0]["live"], json!([]));
+
+        let got = ops
+            .handle(
+                &s,
+                &call("release.get", json!({ "rid": "20261229-100000-cccccccc" })),
+            )
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("ReleaseGetResult", &got).is_empty(),
+            "{got:#}"
+        );
+        let r = &got["release"];
+        assert_eq!(r["previous"]["rid"], "20261229-090000-aaaaaaaa");
+        assert_eq!(r["dependencies"].as_array().unwrap().len(), 4);
+        assert_eq!(r["deployments"], json!([]));
+        let e = ops
+            .handle(
+                &s,
+                &call("release.get", json!({ "rid": "20261229-000000-00000000" })),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "RELEASE_NOT_FOUND", "{e:?}");
+        let e = ops
+            .handle(&s, &call("release.get", json!({ "rid": "../x" })))
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, -32602);
+
+        // The SBOM, to a new file only.
+        let out = t.path().join("out.cdx.json");
+        let input = json!({ "rid": "20261229-100000-cccccccc", "path": out.to_string_lossy() });
+        let r = ops
+            .handle(&s, &call("release.sbom.export", input.clone()))
+            .await
+            .unwrap();
+        assert!(
+            crate::validate::validate_ipc("ReleaseSbomExportResult", &r).is_empty(),
+            "{r:#}"
+        );
+        assert_eq!(std::fs::read(&out).unwrap(), std::fs::read(&sbom).unwrap());
+        assert!(
+            ops.handle(&s, &call("release.sbom.export", input))
+                .await
+                .is_err(),
+            "never overwritten"
+        );
+        let e = ops
+            .handle(
+                &s,
+                &call(
+                    "release.sbom.export",
+                    json!({ "rid": "20261229-090000-aaaaaaaa", "path": t.path().join("o2").to_string_lossy() }),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "RELEASE_SBOM_UNAVAILABLE", "{e:?}");
     }
 
     #[tokio::test(flavor = "multi_thread")]

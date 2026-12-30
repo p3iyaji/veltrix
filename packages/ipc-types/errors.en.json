@@ -588,6 +588,18 @@
         "fix": "Update VELTRIX so the app and engine are the same version."
       }
     },
+    "release": {
+      "not_found": {
+        "title": "Release not found",
+        "why": "This project has no release with that ID.",
+        "fix": "Open the release from the project's Releases tab."
+      },
+      "sbom_unavailable": {
+        "title": "No SBOM for this release",
+        "why": "The release was built without an SBOM, or its file was removed from this computer's store.",
+        "fix": "Build the release again to make a new SBOM."
+      }
+    },
     "remote": {
       "action_failed": {
         "title": "A step failed on the server",

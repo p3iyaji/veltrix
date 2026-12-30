@@ -4,6 +4,7 @@ import {
   deviceAuthStatus,
   exportAudit,
   exportLog,
+  exportSbom,
   importServerKey,
   pickFolder,
   onUpdateProgress,
@@ -14,6 +15,7 @@ import {
   restartEngine,
   type AuditExport,
   type LogExport,
+  type SbomExport,
   type ServerKeyImport,
   type UpdateChannel,
   type UpdateCheck,
@@ -178,6 +180,8 @@ export interface EngineClient {
   exportAudit(fileName: string): Promise<AuditExport>;
   /** Exports a job's log where the user chooses ({@link exportLog}). */
   exportLog(jobId: string, fileName: string): Promise<LogExport>;
+  /** Exports a release's SBOM where the user chooses ({@link exportSbom}). */
+  exportSbom(projectId: string, rid: string): Promise<SbomExport>;
   /** Imports a server's private key from a file the user picks ({@link importServerKey}). */
   importServerKey(serverId: string, passphrase?: string, replace?: boolean): Promise<ServerKeyImport>;
   /** Lets the user choose a folder ({@link pickFolder}). */
@@ -200,6 +204,7 @@ export function createClient(transport: Transport): EngineClient {
     deviceAuthStatus: () => deviceAuthStatus(transport),
     exportAudit: (fileName) => exportAudit(transport, fileName),
     exportLog: (jobId, fileName) => exportLog(transport, jobId, fileName),
+    exportSbom: (projectId, rid) => exportSbom(transport, projectId, rid),
     importServerKey: (serverId, passphrase, replace) => importServerKey(transport, serverId, passphrase, replace),
     pickFolder: () => pickFolder(transport),
     updateCheck: (channel) => updateCheck(transport, channel),

@@ -169,6 +169,20 @@ export async function exportLog(transport: Transport, jobId: string, fileName: s
   }
 }
 
+export type SbomExport = { exported: false } | { exported: true; path: string; bytes: number };
+
+/**
+ * Exports release `rid`'s SBOM (E28-01): the core shows the system Save dialog, then runs
+ * `release.sbom.export` there for project `projectId`. The page never names the path.
+ */
+export async function exportSbom(transport: Transport, projectId: string, rid: string): Promise<SbomExport> {
+  try {
+    return await transport.invoke<SbomExport>(COMMANDS.exportSbom, { projectId, rid });
+  } catch (e) {
+    throw engineError(e);
+  }
+}
+
 /** What importing a server key did: nothing if the user cancelled the Open dialog. */
 export type ServerKeyImport =
   | { imported: false }
