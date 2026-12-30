@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/release.transfer.json",
+  "title": "release.transfer",
+  "description": "Sends a release's image to the server an environment's target means on this computer (Deployment Spec §7.1; E28-02, owner decisions 2026-12-30): a release.transfer job logs in as the deploy user with the deploy key and runs typed remote actions only. Skip check (the server already has the image: only tagged); disk check; the zstd tarball (made from the local image once and kept; a gzip copy for servers without zstd) spooled to <app_root>/transfer with resume after a dropped connection (5 retries with backoff); SHA-256 checked; docker load; image ID checked against the release's digest; tagged veltrix.local/<slug>:<rid>. It doesn't touch the running app, so it needs no approval. Only compose environments and image releases. Audited.",
+  "since": "1.0",
+  "class": "remote-change",
+  "job": true,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rid": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rid",
+        "environment"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The job (Engine Spec §4.5), the server the environment's target means, and the folder the image is spooled under.",
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "common.json#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        },
+        "server": {
+          "$ref": "common.json#/$defs/EnvironmentServer"
+        },
+        "app_root": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "state",
+        "stream",
+        "server",
+        "app_root"
+      ]
+    }
+  }
+}

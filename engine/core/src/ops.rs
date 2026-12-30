@@ -3385,6 +3385,109 @@ impl EngineOps {
     /// snapshot, the run that built it with its test reports, and the previous build on the same
     /// branch with the commits between them. Deployments (environments, readiness, diff,
     /// migrations, backup, logs) come with E29.
+    /// `release.transfer {rid, environment}` (E28-02): starts a job that sends the release's
+    /// image to the server the environment's target means on this computer.
+    async fn release_transfer(&self, call: &Call) -> Result<Value, RpcError> {
+        let id = required_project(call)?;
+        let db = self.database()?;
+        let rid = call
+            .input
+            .get("rid")
+            .and_then(Value::as_str)
+            .filter(|r| crate::releases::rid_ok(r))
+            .ok_or_else(|| {
+                invalid_params("rid must be a release ID like 20261229-101500-3f2a91c0")
+            })?
+            .to_owned();
+        let environment = call
+            .input
+            .get("environment")
+            .and_then(Value::as_str)
+            .filter(|n| crate::environments::name_ok(n))
+            .ok_or_else(|| invalid_params("environment must be a lower-case environment name"))?
+            .to_owned();
+        let (project, path) = self.project_folder(id).await?;
+        let r2 = rid.clone();
+        let release: Option<Vec<u8>> = db
+            .read(move |c| {
+                use rusqlite::OptionalExtension;
+                c.query_row(
+                    "SELECT id FROM releases WHERE project_id = ?1 AND rid = ?2",
+                    rusqlite::params![id.as_slice(), r2],
+                    |r| r.get(0),
+                )
+                .optional()
+            })
+            .await
+            .map_err(db_error)?;
+        let release: [u8; 16] = release.and_then(|r| r.try_into().ok()).ok_or_else(|| {
+            RpcError::veltrix(
+                "RELEASE_NOT_FOUND",
+                format!("there's no release {rid} in this project"),
+                json!({ "rid": rid }),
+            )
+        })?;
+        let rel = crate::config::rules::environment_file(&environment);
+        let env: Value = std::fs::read(path.join(&rel))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .ok_or_else(|| {
+                RpcError::veltrix(
+                    "VALIDATION_CONFIG_INVALID",
+                    format!("{rel} is missing or isn't valid JSON"),
+                    json!({ "environment": environment }),
+                )
+            })?;
+        if env["deploy"]["method"].as_str().unwrap_or("compose") != "compose" {
+            return Err(RpcError::veltrix(
+                "TRANSFER_UNSUPPORTED",
+                format!(
+                    "{environment} deploys with {}, which sends an archive; only images can be sent yet",
+                    env["deploy"]["method"]
+                ),
+                json!({ "environment": environment }),
+            ));
+        }
+        let target = env["target"].as_str().unwrap_or_default().to_owned();
+        let binding = crate::environments::binding(db, id, &target)
+            .await
+            .map_err(db_error)?
+            .ok_or_else(|| {
+                RpcError::veltrix(
+                    "ENVIRONMENT_TARGET_UNBOUND",
+                    format!(
+                        "{environment}'s target {target:?} isn't a server on this computer: add one with that label, or choose one in the environment's Server tab"
+                    ),
+                    json!({ "environment": environment, "target": target }),
+                )
+            })?;
+        let slug = project["slug"].as_str().unwrap_or_default();
+        let app_root = env["deploy"]["app_root"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("/srv/veltrix/{slug}/{environment}"));
+        let target = crate::transfer::Target {
+            release,
+            server: binding.server_id,
+            environment,
+            app_root,
+        };
+        crate::transfer::check(db, &target).await?;
+        let job = Self::operation_id(
+            call,
+            crate::ipc::secret::uuid_v7_bytes()
+                .map_err(|e| RpcError::veltrix("ENGINE_INTERNAL", e.to_string(), json!({})))?,
+        );
+        let mut s = crate::transfer::submission(&target, job);
+        s.correlation_id = job;
+        s.project_id = Some(id);
+        let (job_id, state) = self.jobs()?.submit(s).await?;
+        Ok(json!({
+            "job_id": job_id, "state": state, "stream": format!("job/{job_id}"),
+            "server": binding.json(), "app_root": target.app_root,
+        }))
+    }
+
     async fn release_get(&self, call: &Call) -> Result<Value, RpcError> {
         let id = required_project(call)?;
         let db = self.database()?;
@@ -4058,6 +4161,7 @@ impl EngineOps {
             "release.list" => self.release_list(call).await,
             "release.get" => self.release_get(call).await,
             "release.sbom.export" => self.release_sbom_export(call).await,
+            "release.transfer" => self.release_transfer(call).await,
             "secret.list" => self.secret_list(call).await,
             "git.hooks.status" => self.git_hooks(call, None).await,
             "git.hooks.install" => self.git_hooks(call, Some(true)).await,
@@ -5947,6 +6051,80 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(e.data["code"], "RELEASE_SBOM_UNAVAILABLE", "{e:?}");
+    }
+
+    /// E28-02: what `release.transfer` refuses before it starts a job.
+    #[tokio::test]
+    async fn a_transfer_is_refused_when_it_cant_work() {
+        let t = crate::test_support::TempDir::new("ops-transfer");
+        let db = Arc::new(Database::open(t.path()).unwrap());
+        crate::releases::tests::seed(&db, None).await;
+        let repo = t.path().join("repo");
+        let envs = repo.join(".veltrix/environments");
+        std::fs::create_dir_all(&envs).unwrap();
+        for (name, target, method) in [
+            ("staging", "web-1", "compose"),
+            ("qa", "web-2", "compose"),
+            ("site", "web-2", "static"),
+            ("ghost", "nowhere", "compose"),
+        ] {
+            std::fs::write(
+                envs.join(format!("{name}.json")),
+                json!({ "schema_version": 1, "name": name, "kind": "staging", "target": target, "deploy": { "method": method } }).to_string(),
+            )
+            .unwrap();
+        }
+        let path = repo.to_string_lossy().into_owned();
+        db.write(move |tx| {
+            tx.execute("UPDATE repositories SET path = ?1", [&path])?;
+            tx.execute("INSERT INTO servers (id, label, host, port, arch, created_at) VALUES (?1, 'web-1', '203.0.113.5', 22, 'arm64', 't')", [[1u8; 16].as_slice()])?;
+            tx.execute("INSERT INTO servers (id, label, host, port, arch, created_at) VALUES (?1, 'web-2', '203.0.113.6', 22, 'x86_64', 't')", [[2u8; 16].as_slice()])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let l = Lifecycle::new();
+        l.mark_ready();
+        let ops = EngineOps::new(l).with_database(Arc::clone(&db));
+        let s = session();
+        let id = crate::ipc::secret::uuid_string(&[9u8; 16]);
+        let refused = |rid: &str, env: &str| {
+            let call = Call {
+                meta: crate::registry::Meta {
+                    project_id: Some(id.clone()),
+                    ..Default::default()
+                },
+                ..req(
+                    "release.transfer",
+                    json!({ "rid": rid, "environment": env }),
+                )
+            };
+            let (ops, s) = (&ops, &s);
+            async move { ops.handle(s, &call).await.unwrap_err() }
+        };
+        let rid = "20261229-100000-cccccccc";
+        assert_eq!(
+            refused("20261229-000000-00000000", "staging").await.data["code"],
+            "RELEASE_NOT_FOUND"
+        );
+        assert_eq!(
+            refused(rid, "site").await.data["code"],
+            "TRANSFER_UNSUPPORTED"
+        );
+        assert_eq!(
+            refused(rid, "ghost").await.data["code"],
+            "ENVIRONMENT_TARGET_UNBOUND"
+        );
+        // Built for linux/amd64; web-1 is arm64.
+        let e = refused(rid, "staging").await;
+        assert_eq!(e.data["code"], "TRANSFER_PLATFORM_MISMATCH", "{e:?}");
+        // web-2 matches, but has no deploy key yet.
+        assert_eq!(refused(rid, "qa").await.data["code"], "SERVER_KEY_MISSING");
+        assert_eq!(
+            refused(rid, "missing").await.data["code"],
+            "VALIDATION_CONFIG_INVALID"
+        );
+        assert_eq!(refused(rid, "Bad Name").await.code, -32602);
     }
 
     #[tokio::test(flavor = "multi_thread")]

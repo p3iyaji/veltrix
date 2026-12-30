@@ -146,6 +146,48 @@ describe("Releases", () => {
     expect(text("[data-section=previous]")).toContain("This is the first release built from this branch.");
   });
 
+  it("sends a release to an environment's server and links to the job (E28-02)", async () => {
+    const id = project("/work/shop");
+    // No environment is bound to a server yet.
+    await open(`/projects/${id}/releases/${LATEST}`);
+    expect(text("[data-transfer-none]")).toContain("No environment's target is a server on this computer yet.");
+
+    const server = { server_id: "0190f6a0-0000-7000-8000-0000000srv01", label: "web-1", host: "203.0.113.5", how: "label" };
+    fake.answers["environment.list"] = () => ({
+      environments: [
+        { name: "local", state: "valid", kind: "local", target: "local", local: true, domains: [], errors: 0, server: null, reason: null },
+        { name: "staging", state: "valid", kind: "staging", target: "web-1", local: false, domains: [], errors: 0, server, reason: null },
+        { name: "qa", state: "valid", kind: "testing", target: "ghost", local: false, domains: [], errors: 0, server: null, reason: null },
+      ],
+    });
+    let refuse = false;
+    fake.answers["release.transfer"] = () => {
+      if (refuse) {
+        throw new EngineError({ code: -32000, message: "no", data: { code: "TRANSFER_PLATFORM_MISMATCH", message: "release 20261229-100000-cccccccc was built for linux/amd64, but this server is arm64", retryable: false, explanation_id: "transfer.platform_mismatch" } } as never);
+      }
+      return { job_id: "0190f6a0-0000-7000-8000-0000000job01", state: "queued", stream: "job/0190f6a0-0000-7000-8000-0000000job01", server, app_root: "/srv/veltrix/shop/staging" };
+    };
+    await router.push(`/projects/${id}/releases`);
+    await settled();
+    await click(`[data-release='${LATEST}'] a`);
+    const options = [...document.querySelectorAll("[data-field=transfer-environment] option")].map((o) => o.textContent?.trim());
+    expect(options).toEqual(["staging (web-1)"]);
+    await axeClean();
+    await click("[data-action=send-release]");
+    expect(calls("release.transfer").at(-1)).toMatchObject({ input: { rid: LATEST, environment: "staging" }, meta: { project_id: id } });
+    expect(text("[data-transfer-started]")).toContain("Sending to web-1, under /srv/veltrix/shop/staging.");
+    await click("[data-transfer-started] a");
+    expect(router.currentRoute.value).toMatchObject({ name: "job", params: { id: "0190f6a0-0000-7000-8000-0000000job01" } });
+
+    // Refused: the reason is shown.
+    await router.push(`/projects/${id}/releases/${LATEST}`);
+    await settled();
+    refuse = true;
+    await click("[data-action=send-release]");
+    expect(text("[data-section=transfer]")).toContain("Built for a different processor");
+    expect($("[data-transfer-started]")).toBeNull();
+  });
+
   it("says when a release doesn't exist", async () => {
     const id = project("/work/shop");
     await open(`/projects/${id}/releases/20261229-000000-00000000`);

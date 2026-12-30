@@ -60,6 +60,11 @@ jobs:
         env:
           VELTRIX_TEST_DOCKER_HOST: ubuntu
         run: cargo test -p veltrix-core --lib --locked plans::tests::a_real_docker_host -- --nocapture
+      - name: A release image is sent to a real server, resumed after a cut, skipped and checked (E28-02)
+        if: runner.os == 'Linux'
+        env:
+          VELTRIX_TEST_DOCKER_HOST: ubuntu
+        run: cargo test -p veltrix-core --lib --locked transfer::tests::a_real_transfer -- --nocapture
       - name: Podman 4.9 leaks internal-network DNS and VELTRIX contains it (E08-09)
         if: runner.os == 'Linux'
         run: |

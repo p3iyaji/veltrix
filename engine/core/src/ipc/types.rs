@@ -6711,6 +6711,8 @@ pub enum KnownErrorCode {
     EngineStopping,
     #[serde(rename = "ENGINE_UNAVAILABLE")]
     EngineUnavailable,
+    #[serde(rename = "ENVIRONMENT_TARGET_UNBOUND")]
+    EnvironmentTargetUnbound,
     #[serde(rename = "GIT_AUTH_FAILED")]
     GitAuthFailed,
     #[serde(rename = "GIT_CONFIG_CHANGED")]
@@ -6875,6 +6877,18 @@ pub enum KnownErrorCode {
     StateInterrupted,
     #[serde(rename = "STATE_INVALID_TRANSITION")]
     StateInvalidTransition,
+    #[serde(rename = "TRANSFER_CHECKSUM_MISMATCH")]
+    TransferChecksumMismatch,
+    #[serde(rename = "TRANSFER_DISK_SPACE")]
+    TransferDiskSpace,
+    #[serde(rename = "TRANSFER_IMAGE_MISMATCH")]
+    TransferImageMismatch,
+    #[serde(rename = "TRANSFER_PLATFORM_MISMATCH")]
+    TransferPlatformMismatch,
+    #[serde(rename = "TRANSFER_STALLED")]
+    TransferStalled,
+    #[serde(rename = "TRANSFER_UNSUPPORTED")]
+    TransferUnsupported,
     #[serde(rename = "UPDATE_FAILED")]
     UpdateFailed,
     #[serde(rename = "UPDATE_NONE")]
@@ -6977,6 +6991,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::EngineStarting => f.write_str("ENGINE_STARTING"),
             Self::EngineStopping => f.write_str("ENGINE_STOPPING"),
             Self::EngineUnavailable => f.write_str("ENGINE_UNAVAILABLE"),
+            Self::EnvironmentTargetUnbound => f.write_str("ENVIRONMENT_TARGET_UNBOUND"),
             Self::GitAuthFailed => f.write_str("GIT_AUTH_FAILED"),
             Self::GitConfigChanged => f.write_str("GIT_CONFIG_CHANGED"),
             Self::GitConflict => f.write_str("GIT_CONFLICT"),
@@ -7059,6 +7074,12 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::SshUnreachable => f.write_str("SSH_UNREACHABLE"),
             Self::StateInterrupted => f.write_str("STATE_INTERRUPTED"),
             Self::StateInvalidTransition => f.write_str("STATE_INVALID_TRANSITION"),
+            Self::TransferChecksumMismatch => f.write_str("TRANSFER_CHECKSUM_MISMATCH"),
+            Self::TransferDiskSpace => f.write_str("TRANSFER_DISK_SPACE"),
+            Self::TransferImageMismatch => f.write_str("TRANSFER_IMAGE_MISMATCH"),
+            Self::TransferPlatformMismatch => f.write_str("TRANSFER_PLATFORM_MISMATCH"),
+            Self::TransferStalled => f.write_str("TRANSFER_STALLED"),
+            Self::TransferUnsupported => f.write_str("TRANSFER_UNSUPPORTED"),
             Self::UpdateFailed => f.write_str("UPDATE_FAILED"),
             Self::UpdateNone => f.write_str("UPDATE_NONE"),
             Self::UpdateNotConfigured => f.write_str("UPDATE_NOT_CONFIGURED"),
@@ -7145,6 +7166,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "ENGINE_STARTING" => Ok(Self::EngineStarting),
             "ENGINE_STOPPING" => Ok(Self::EngineStopping),
             "ENGINE_UNAVAILABLE" => Ok(Self::EngineUnavailable),
+            "ENVIRONMENT_TARGET_UNBOUND" => Ok(Self::EnvironmentTargetUnbound),
             "GIT_AUTH_FAILED" => Ok(Self::GitAuthFailed),
             "GIT_CONFIG_CHANGED" => Ok(Self::GitConfigChanged),
             "GIT_CONFLICT" => Ok(Self::GitConflict),
@@ -7227,6 +7249,12 @@ impl ::std::str::FromStr for KnownErrorCode {
             "SSH_UNREACHABLE" => Ok(Self::SshUnreachable),
             "STATE_INTERRUPTED" => Ok(Self::StateInterrupted),
             "STATE_INVALID_TRANSITION" => Ok(Self::StateInvalidTransition),
+            "TRANSFER_CHECKSUM_MISMATCH" => Ok(Self::TransferChecksumMismatch),
+            "TRANSFER_DISK_SPACE" => Ok(Self::TransferDiskSpace),
+            "TRANSFER_IMAGE_MISMATCH" => Ok(Self::TransferImageMismatch),
+            "TRANSFER_PLATFORM_MISMATCH" => Ok(Self::TransferPlatformMismatch),
+            "TRANSFER_STALLED" => Ok(Self::TransferStalled),
+            "TRANSFER_UNSUPPORTED" => Ok(Self::TransferUnsupported),
             "UPDATE_FAILED" => Ok(Self::UpdateFailed),
             "UPDATE_NONE" => Ok(Self::UpdateNone),
             "UPDATE_NOT_CONFIGURED" => Ok(Self::UpdateNotConfigured),
@@ -11186,6 +11214,23 @@ pub struct ReleaseSbomExportInput {
 pub struct ReleaseSbomExportResult {
     pub bytes: u64,
     pub path: ::std::string::String,
+}
+#[doc = "release.transfer: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseTransferInput {
+    pub environment: ::std::string::String,
+    pub rid: ::std::string::String,
+}
+#[doc = "release.transfer: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseTransferResult {
+    pub app_root: ::std::string::String,
+    pub job_id: Uuid,
+    pub server: EnvironmentServer,
+    pub state: JobState,
+    pub stream: ::std::string::String,
 }
 #[doc = "repository.inspect: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

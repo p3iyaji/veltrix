@@ -62,6 +62,17 @@ pub enum ParamKind {
     SshPublicKey,
     /// A container image pinned by digest: `<name>[:<tag>]@sha256:<64 hex>`.
     ImageRef,
+    /// An image ID or file digest: `sha256:<64 hex>`.
+    Digest,
+}
+
+/// Whether `s` is `sha256:<64 lower-case hex>`.
+pub fn digest_ok(s: &str) -> bool {
+    s.strip_prefix("sha256:").is_some_and(|h| {
+        h.len() == 64
+            && h.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
 }
 
 /// Whether `s` is an image reference pinned by digest, `<name>[:<tag>]@sha256:<64 hex>`.
@@ -278,6 +289,10 @@ pub struct Action {
 const PATH: Param = Param {
     name: "path",
     kind: ParamKind::Path,
+};
+const DIGEST: Param = Param {
+    name: "digest",
+    kind: ParamKind::Digest,
 };
 
 /// Writes stdin to `$1` atomically with mode `$2`: a temporary file in the same folder, synced,
@@ -1001,6 +1016,171 @@ pub const ACTIONS: &[Action] = &[
         idempotent: true,
         verify: Some("firewall.web_open_firewalld"),
     },
+    // ---- Image transfer (E28-02, Deployment Spec §7.1) ----
+    Action {
+        name: "docker.image_id",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[DIGEST],
+        // Prints the ID, or nothing when the server doesn't have the image.
+        command: Command::Script(
+            "docker image inspect --format '{{.Id}}' -- \"$1\" 2>/dev/null || true",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "docker.root_dir",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[],
+        command: Command::Argv(&[
+            Part::Lit("docker"),
+            Part::Lit("info"),
+            Part::Lit("--format"),
+            Part::Lit("{{.DockerRootDir}}"),
+        ]),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "tool.zstd",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[],
+        command: Command::Script(
+            "if command -v zstd >/dev/null 2>&1; then echo yes; else echo no; fi",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "fs.file_size",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[PATH],
+        // The size in bytes, 0 when there's no such file; a link or folder is refused.
+        command: Command::Script(
+            "if [ -L \"$1\" ] || [ -d \"$1\" ]; then exit 3; elif [ -e \"$1\" ]; then wc -c < \"$1\"; else echo 0; fi",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "fs.sha256",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[PATH],
+        command: Command::Argv(&[Part::Lit("sha256sum"), Part::Lit("--"), Part::Param("path")]),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "transfer.append",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[PATH],
+        // Appends stdin to a spool file (created 0600); a link is refused.
+        command: Command::Script("set -e; [ ! -L \"$1\" ]; umask 077; cat >> \"$1\""),
+        stdin: true,
+        input: None,
+        idempotent: false,
+        verify: Some("fs.file_size"),
+    },
+    Action {
+        name: "fs.rename",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[
+            Param {
+                name: "from",
+                kind: ParamKind::Path,
+            },
+            Param {
+                name: "to",
+                kind: ParamKind::Path,
+            },
+        ],
+        command: Command::Argv(&[
+            Part::Lit("mv"),
+            Part::Lit("-f"),
+            Part::Lit("--"),
+            Part::Param("from"),
+            Part::Param("to"),
+        ]),
+        stdin: false,
+        input: None,
+        idempotent: false,
+        verify: Some("fs.exists"),
+    },
+    Action {
+        name: "fs.remove",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[PATH],
+        command: Command::Argv(&[
+            Part::Lit("rm"),
+            Part::Lit("-f"),
+            Part::Lit("--"),
+            Part::Param("path"),
+        ]),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "docker.load",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[
+            PATH,
+            Param {
+                name: "compression",
+                kind: ParamKind::Choice(&["zstd", "gzip"]),
+            },
+        ],
+        command: Command::Script(
+            "set -e; if [ \"$2\" = zstd ]; then zstd -dcq -- \"$1\"; else gzip -dc -- \"$1\"; fi | docker load -q",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        // The transfer checks the loaded image's ID itself.
+        verify: None,
+    },
+    Action {
+        name: "docker.tag_release",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[
+            DIGEST,
+            Param {
+                name: "slug",
+                kind: ParamKind::Ident,
+            },
+            Param {
+                name: "rid",
+                kind: ParamKind::Ident,
+            },
+        ],
+        // veltrix.local/<slug>:<rid> (Deployment Spec §6.2).
+        command: Command::Script("docker tag \"$1\" \"veltrix.local/$2:$3\""),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
 ];
 
 /// The action called `name`.
@@ -1013,6 +1193,9 @@ pub fn find(name: &str) -> Option<&'static Action> {
 pub enum Authority {
     ChangePlan([u8; 16]),
     Deployment([u8; 16]),
+    /// A release transfer the user started (E28-02): it only adds files under the app root's
+    /// `transfer/` folder and loads and tags an image, never touching the running app.
+    Transfer([u8; 16]),
 }
 
 /// Where masked stderr goes.
@@ -1216,6 +1399,13 @@ pub fn argv(
                 })?;
                 s.to_owned()
             }
+            ParamKind::Digest => {
+                let s = v
+                    .as_str()
+                    .filter(|s| digest_ok(s))
+                    .ok_or_else(|| invalid(name, format!("{} must be sha256:<64 hex>", p.name)))?;
+                s.to_owned()
+            }
             ParamKind::Choice(options) => {
                 let s = v.as_str().filter(|s| options.contains(s)).ok_or_else(|| {
                     invalid(
@@ -1367,6 +1557,49 @@ pub async fn run(
     if let Some(set) = &ctx.secrets {
         stderr = set.mask(&stderr);
     }
+    if let Some(log) = &ctx.log
+        && !stderr.trim().is_empty()
+    {
+        log(&stderr);
+    }
+    match out.status {
+        Some(0) => Ok(Outcome {
+            stdout: out.stdout,
+            stderr,
+        }),
+        status => Err(RpcError::veltrix(
+            "REMOTE_ACTION_FAILED",
+            format!(
+                "{name} failed on the server (exit {})",
+                status.map_or("none".to_owned(), |s| s.to_string())
+            ),
+            json!({ "action": name, "exit_status": status, "stderr": stderr }),
+        )),
+    }
+}
+
+/// Runs stdin action `name` (no sudo) with content streamed from `source` from its current
+/// position: `on_sent` gets the bytes sent so far. Used for transfers (E28-02).
+pub async fn run_streaming(
+    conn: &Connection,
+    ctx: &mut Context,
+    name: &str,
+    params: &Map<String, Value>,
+    source: &mut (dyn tokio::io::AsyncRead + Unpin + Send),
+    on_sent: &mut (dyn FnMut(u64) + Send),
+    token: &crate::cancel::CancelToken,
+) -> Result<Outcome, RpcError> {
+    let (_, argv, sudo) = prepare(ctx, name, params, false, true)?;
+    if sudo {
+        return Err(invalid(name, "a streamed action can't use sudo"));
+    }
+    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let out = conn.exec_stream(&refs, source, on_sent, token).await?;
+    let raw = String::from_utf8_lossy(&out.stderr).into_owned();
+    let stderr = match &ctx.secrets {
+        Some(set) => set.mask(&raw),
+        None => raw,
+    };
     if let Some(log) = &ctx.log
         && !stderr.trim().is_empty()
     {

@@ -2238,6 +2238,16 @@
       "failed": "The SBOM couldn't be saved",
       "none": "No SBOM was made for this release."
     },
+    "transfer": {
+      "title": "Send to a server",
+      "explain": "Copies this release's image to an environment's server ahead of a deployment. The running app isn't touched. A send that's interrupted resumes where it stopped, and an image the server already has is only tagged.",
+      "environment": "Environment",
+      "option": "{name} ({server})",
+      "send": "Send",
+      "none": "No environment's target is a server on this computer yet. Add a server, or bind a target in an environment's Server tab.",
+      "started": "Sending to {server}, under {folder}.",
+      "follow": "Follow its progress"
+    },
     "deployments": {
       "title": "Deployments",
       "none": "Not deployed yet. Each deployment's environment, readiness, changes, migrations, backup and logs will be recorded here."
