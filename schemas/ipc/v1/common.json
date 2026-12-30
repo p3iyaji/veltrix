@@ -1472,6 +1472,42 @@
         "summary",
         "created_at"
       ]
+    },
+    "EnvironmentServer": {
+      "description": "The server an environment's target means on this computer (E27-03).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "how": {
+          "type": "string"
+        },
+        "ready": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "server_id",
+        "label",
+        "host",
+        "how",
+        "ready"
+      ]
     }
   }
 }

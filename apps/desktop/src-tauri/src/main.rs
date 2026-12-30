@@ -189,6 +189,18 @@ async fn export_log(
     Ok(bridge.export_log(&job_id, &file_name).await?)
 }
 
+/// Exports a release's SBOM to a file the user picks in the system Save dialog (E28-01):
+/// `{"exported": false}` if they cancel, else `release.sbom.export`'s result with
+/// `"exported": true`. The page passes only the project and release ID.
+#[tauri::command]
+async fn export_sbom(
+    bridge: State<'_, AppBridge>,
+    project_id: String,
+    rid: String,
+) -> Result<Value, CallError> {
+    Ok(bridge.export_sbom(&project_id, &rid).await?)
+}
+
 /// Imports a private key for a server from a file the user picks in the system Open dialog
 /// (E25-03): the core reads it and passes it to `server.key.import`, so the page never holds the
 /// key. `passphrase` is the page's masked field, for an encrypted key.
@@ -415,6 +427,7 @@ fn main() {
             device_auth_status,
             export_audit,
             export_log,
+            export_sbom,
             import_server_key,
             pick_folder,
             update_check,

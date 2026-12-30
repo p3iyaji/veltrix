@@ -40,7 +40,12 @@
     "projectRuns": "Runs",
     "projectRun": "Run",
     "serverNew": "Add a server",
-    "server": "Server"
+    "server": "Server",
+    "changePlan": "Change plan",
+    "projectEnvironments": "Environments",
+    "projectEnvironment": "Environment",
+    "projectReleases": "Releases",
+    "projectRelease": "Release"
   },
   "shell": {
     "skip": "Skip to content",
@@ -761,7 +766,9 @@
       "pipeline": "Pipeline",
       "runs": "Runs",
       "settings": "Settings",
-      "dependencies": "Dependencies"
+      "dependencies": "Dependencies",
+      "environments": "Environments",
+      "releases": "Releases"
     },
     "mode": {
       "label": "Mode",
@@ -1525,8 +1532,6 @@
         "help": "The secrets stages may use. Their values are kept in the vault, never in the file; setting them comes in a later version.",
         "name": "Name",
         "nameHelp": "Capital letters, digits and underscores, such as API_TOKEN.",
-        "set": "Value set (version {version})",
-        "missing": "No value yet",
         "unknown": "Couldn't check the vault",
         "add": "Add secret",
         "remove": "Remove {name}"
@@ -1849,7 +1854,393 @@
       "button": "Check connection",
       "result": "Connected with the key: {os}, {arch}.",
       "done": "Connected: {os}, {arch}.",
-      "next": "Inspecting the server and preparing it for deployments come next."
+      "next": "Once connected, inspect the server below and prepare it for deployments."
+    },
+    "detail": {
+      "setup": "Set up the connection",
+      "connection": "Connection",
+      "inspection": "Inspection",
+      "inspect": "Inspect",
+      "inspectAgain": "Inspect again",
+      "inspecting": "Inspecting…",
+      "inspected": "Inspection finished.",
+      "notInspected": "Not inspected yet. Inspecting reads what's on the server (system, Docker, ports, firewall) without changing anything.",
+      "inspectedAt": "Inspected {when}.",
+      "prepare": "Prepare this server",
+      "ready": "This server is ready for deployments: the deploy user, Docker and the edge proxy are in place.",
+      "nextIs": "Next: {plan}.",
+      "makePlan": "Make the {plan} plan",
+      "reviewPlan": "Review the {plan} plan",
+      "prepareHelp": "One plan at a time: you see every command before anything runs, and the server is inspected again after each.",
+      "createFailed": "The plan couldn't be made",
+      "hostKeys": "Host key history",
+      "hostKeyCurrent": "trusted {when}",
+      "hostKeyReplaced": "replaced {when}",
+      "later": "Apps on this server and deployment locks appear here once you deploy to it."
+    },
+    "plans": {
+      "title": "Change plans",
+      "create": "Plans you can make",
+      "make": "Make plan",
+      "creating": "Making…",
+      "done": "Done",
+      "none": "No plans for this server yet.",
+      "caption": "Change plans for {label}",
+      "columns": {
+        "plan": "Plan",
+        "state": "State",
+        "steps": "Steps"
+      },
+      "templates": {
+        "bootstrap": "Deploy user",
+        "docker-host": "Docker",
+        "edge-proxy": "Edge proxy"
+      },
+      "states": {
+        "draft": "Draft",
+        "proposed": "Waiting for your approval",
+        "approved": "Approved, not applied yet",
+        "applying": "Being applied",
+        "applied": "Applied",
+        "failed": "Failed",
+        "rejected": "Rejected",
+        "expired": "Expired: not approved within 24 hours",
+        "invalidated": "Out of date: the server changed"
+      }
+    }
+  },
+  "plan": {
+    "back": "Back to {label}",
+    "privilegedOne": "1 step runs as root (sudo)",
+    "privilegedMany": "{count} steps run as root (sudo)",
+    "stepsOne": "1 step",
+    "stepsMany": "All {count} steps, in order",
+    "privilegedHelp": "These commands run with administrator rights on the server. Approving shows them again in a system dialog.",
+    "sudo": "sudo",
+    "risk": {
+      "low": "Low risk",
+      "medium": "Medium risk",
+      "high": "High risk"
+    },
+    "reversible": "Can be undone ({action}).",
+    "notReversible": "Not undone automatically: applying stops at the first failure and keeps what was done.",
+    "outcomes": {
+      "already_satisfied": "Already done",
+      "succeeded": "Done",
+      "failed": "Failed",
+      "reversed": "Undone"
+    },
+    "invalidated": "The server changed since this plan was made, so it can't be applied. Make it again from the latest inspection.",
+    "expired": "This plan wasn't approved within 24 hours. Make it again to review it fresh.",
+    "remake": "Make it again",
+    "password": "sudo password for {user}",
+    "passwordHelp": "Used only for this plan, never stored.",
+    "approveApply": "Approve & apply",
+    "apply": "Apply",
+    "applyHelp": "The server is inspected again first: if anything changed, the plan stops before running.",
+    "reject": "Reject",
+    "rejectConfirm": "Reject this plan? Nothing on the server changes.",
+    "rejected": "Plan rejected.",
+    "rejectFailed": "The plan couldn't be rejected",
+    "approved": "Plan approved.",
+    "declined": "Not approved: nothing was changed.",
+    "applying": "Applying the plan…",
+    "applied": "Plan applied.",
+    "failed": "The plan stopped at a failed step.",
+    "nextOnServer": "Back to the server for the next step",
+    "backToServer": "Back to the server"
+  },
+  "environments": {
+    "title": "Environments",
+    "empty": "No environments yet. Add one to say where this app is deployed: staging, production, or another.",
+    "thisComputer": "Runs on this computer.",
+    "noServer": "No server called “{target}” on this computer.",
+    "onServer": "Deploys to {label} ({host}).",
+    "notPrepared": "server not prepared yet",
+    "notDeployed": "Not deployed yet.",
+    "unreadable": "This file can't be read: it {reason}.",
+    "errorsOne": "1 problem in the file",
+    "errorsMany": "{count} problems in the file",
+    "committed": "Committed {sha}.",
+    "nothingToCommit": "Nothing to commit: the file is already committed.",
+    "commitFailed": "The commit didn't work",
+    "kinds": {
+      "production": "Production",
+      "staging": "Staging",
+      "testing": "Testing",
+      "development": "Development",
+      "local": "Local"
+    },
+    "methods": {
+      "compose": "Containers (Docker Compose)",
+      "release_directory": "Release folder (PHP without containers)",
+      "static": "Static files"
+    },
+    "policies": {
+      "require_approval": "Deployments need approval",
+      "tests_not_run": "Tests didn't run",
+      "tests_failed": "Tests failed",
+      "vulnerabilities": "Vulnerabilities block at",
+      "audit_not_run": "Dependency audit didn't run",
+      "missing_secrets": "Secrets without a value",
+      "key_drift": "Variable and secret names differ from the environment it's promoted from",
+      "destructive_migrations": "Destructive database migrations",
+      "unknown_risk_migrations": "Migrations whose risk isn't known",
+      "unpinned_images": "Images not pinned by digest",
+      "downtime_restart": "A short restart is needed"
+    },
+    "values": {
+      "yes": "Yes",
+      "no": "No",
+      "block": "Block",
+      "warn": "Warn",
+      "ignore": "Ignore",
+      "critical": "Critical",
+      "high": "High",
+      "moderate": "Moderate",
+      "low": "Low",
+      "never": "Never",
+      "require_approval": "Require approval",
+      "require_approval_and_backup": "Require approval and a backup"
+    },
+    "add": {
+      "button": "Add environment",
+      "title": "Add an environment",
+      "kind": "Kind",
+      "name": "Name",
+      "nameHelp": "Lower-case, like staging or eu-production. It becomes the file name in .veltrix/environments/.",
+      "target": "Server",
+      "targetHelp": "The file stores only the server's name; its address stays on this computer.",
+      "otherTarget": "Another name (add the server later)",
+      "targetName": "Server name",
+      "save": "Add",
+      "added": "Environment {name} added.",
+      "declined": "Not added: nothing was written.",
+      "next": "{name} is added. Next:",
+      "stages": "Add its deployment stage to the pipeline",
+      "stagesProduction": "Add an approval and its deployment stage to the pipeline",
+      "noStages": "The pipeline already deploys it, or has no build stage to deploy from.",
+      "stagesFailed": "The pipeline couldn't be changed",
+      "commit": "Commit the new file",
+      "commitMessage": "Add the {name} environment"
+    },
+    "compare": "Compare"
+  },
+  "environment": {
+    "back": "All environments",
+    "missing": "There's no environment called {name} in this project.",
+    "unreadable": "{name}.json can't be read. Fix it in the file, then come back.",
+    "findings": "Problems in this environment",
+    "tabs": {
+      "label": "Environment",
+      "status": "Status",
+      "server": "Server & domains",
+      "processes": "Processes",
+      "policies": "Policies",
+      "variables": "Variables & secrets"
+    },
+    "status": {
+      "valid": "The file is valid.",
+      "invalid": "The file has {count} problem(s) to fix before deploying.",
+      "prepared": "server prepared",
+      "notInspected": "inspect the server"
+    },
+    "server": {
+      "target": "Server name (target)",
+      "targetHelp": "The name the file stores. On each computer it means the server with that name, or one you bind it to below.",
+      "boundTo": "On this computer, it deploys to {label} ({host}), as bound here.",
+      "byLabel": "On this computer, it deploys to {label} ({host}), the server with that name.",
+      "addServer": "Add a server",
+      "bindTo": "Deploy it to another server on this computer",
+      "choose": "Choose a server…",
+      "bind": "Bind",
+      "unbind": "Use the server with its name instead",
+      "bindHelp": "Binding is kept on this computer only, never in the repository, and is confirmed in a system dialog.",
+      "bound": "Bound to {label}.",
+      "unbound": "The binding was removed.",
+      "declined": "Not changed.",
+      "bindFailed": "The server couldn't be bound",
+      "saveFirst": "Save the new server name first; then choose which server it means here.",
+      "method": "How it's deployed"
+    },
+    "domains": {
+      "title": "Domains",
+      "none": "No domains: the app isn't reachable by name yet.",
+      "primary": "Primary",
+      "remove": "Remove {host}",
+      "removeShort": "Remove",
+      "add": "Add a domain",
+      "placeholder": "app.example.com",
+      "addButton": "Add"
+    },
+    "tls": {
+      "title": "HTTPS",
+      "acme": "Automatic certificates (Let's Encrypt)",
+      "none": "None (only for local or internal environments)"
+    },
+    "processes": {
+      "help": "Override how many of each worker run here, and whether the scheduler runs. Others follow project.json.",
+      "count": "{name} workers",
+      "reset": "Use project.json",
+      "worker": "Worker name",
+      "add": "Override",
+      "scheduler": "Scheduler",
+      "asProject": "As in project.json",
+      "on": "On",
+      "off": "Off"
+    },
+    "policies": {
+      "help": "Unset policies use the defaults for {kind} environments.",
+      "default": "Default ({value})"
+    },
+    "save": {
+      "button": "Save",
+      "overwrite": "Save mine over it",
+      "discard": "Discard changes",
+      "saved": "Saved.",
+      "nothing": "Nothing changed in the file.",
+      "declined": "Not saved.",
+      "failed": "The environment couldn't be saved",
+      "invalid": "Fix the problems first: an invalid file is never saved.",
+      "conflict": "The file changed on disk since you opened it. Discard your changes, or save yours over it.",
+      "commitOffer": "Saved to the repository folder.",
+      "commit": "Commit",
+      "commitMessage": "Update the {name} environment"
+    },
+    "variables": {
+      "title": "Variables",
+      "help": "Plain settings the app gets in this environment. They're saved in the file, so never put secrets here.",
+      "add": "Add a variable (NAME)",
+      "remove": "Remove {name}",
+      "looksSecret": "This looks like a secret. Secrets belong in the vault, not in the file.",
+      "move": "Move to secrets",
+      "moved": "{name} is now a secret. Save, then set its value."
+    },
+    "secrets": {
+      "title": "Secrets",
+      "help": "Their names are saved in the file; their values stay encrypted on this computer and are never shown again.",
+      "add": "Add a secret (NAME)",
+      "undeclare": "Remove {name} from the file",
+      "undeclareShort": "Remove",
+      "notDeclared": "A value is still stored, but the file no longer declares this name."
+    }
+  },
+  "secrets": {
+    "isSet": "Value set (version {version}, {when}).",
+    "notSet": "No value yet.",
+    "unsaved": "Save the file first; then its value can be set.",
+    "set": "Set value",
+    "replace": "Replace value",
+    "delete": "Delete value",
+    "newValue": "New value for {name}",
+    "writeOnly": "Paste or type it. It's stored encrypted and never shown again.",
+    "save": "Save value",
+    "saved": "{name} is set.",
+    "replaced": "{name} has a new value.",
+    "deleted": "{name}'s value was deleted.",
+    "declined": "Not changed.",
+    "failed": "The value couldn't be saved",
+    "deleteFailed": "The value couldn't be deleted",
+    "deleteConfirm": "Delete the value of {name}? Deployments that use it will be missing it until it's set again.",
+    "isSetNoTime": "Value set (version {version}).",
+    "generate": "Generate value",
+    "regenerate": "Generate new value",
+    "generated": "A strong value for {name} was generated and stored."
+  },
+  "compare": {
+    "title": "Compare environments",
+    "from": "Compare",
+    "to": "with",
+    "pickTwo": "Pick two different environments.",
+    "missingTitle": "{env} is missing secrets:",
+    "notDeclared": "not declared there",
+    "noValue": "declared, but no value set",
+    "declare": "Declare in {env}",
+    "declared": "{name} is declared in {env}. Set its value there.",
+    "declined": "Not changed.",
+    "declareFailed": "The secret couldn't be declared",
+    "complete": "{env} has every secret it needs.",
+    "written": "{env}'s file was changed.",
+    "variables": "Variables ({count} differ)",
+    "secrets": "Secrets (names only)",
+    "name": "Name",
+    "setting": "Setting",
+    "absent": "—",
+    "set": "Set",
+    "notSet": "No value",
+    "optional": "optional",
+    "sameSettings": "Their other settings are the same.",
+    "settings": {
+      "title": "Settings that differ",
+      "kind": "Kind",
+      "target": "Server name",
+      "method": "How it's deployed",
+      "promoteFrom": "Promoted from",
+      "domains": "Domains",
+      "tls": "HTTPS",
+      "scheduler": "Scheduler",
+      "workers": "{name} workers",
+      "approvalExpires": "Approvals expire after"
+    }
+  },
+  "releases": {
+    "title": "Releases",
+    "empty": "No releases yet. A pipeline run makes one when its build stage succeeds.",
+    "caption": "Releases of this project, newest first",
+    "columns": {
+      "release": "Release",
+      "commit": "Commit",
+      "digest": "Digest",
+      "smoke": "Smoke test",
+      "live": "Live in",
+      "when": "Built"
+    },
+    "fromRun": "run #{number} · {branch}",
+    "noBranch": "no branch",
+    "notDeployed": "Not deployed yet"
+  },
+  "release": {
+    "back": "All releases",
+    "smoke": {
+      "passed": "Smoke test passed",
+      "failed": "Smoke test failed",
+      "notRun": "Smoke test not run"
+    },
+    "fields": {
+      "commit": "Commit",
+      "digest": "Digest",
+      "imageId": "image ID",
+      "archive": "archive SHA-256",
+      "platform": "Platform",
+      "built": "Built by",
+      "run": "run #{number}",
+      "author": "Author",
+      "catalogue": "Catalogue",
+      "config": "Configuration"
+    },
+    "dependencies": "Built with",
+    "noDependencies": "The configuration it was built with is no longer stored.",
+    "images": "Built from {count} catalogue image(s), pinned by digest.",
+    "tests": {
+      "title": "Test results",
+      "none": "No test reports were recorded for this run.",
+      "junit": "{passed} passed, {failed} failed, {skipped} skipped",
+      "coverage": "line coverage {lines}%"
+    },
+    "previous": {
+      "title": "Previous build on this branch",
+      "none": "This is the first release built from this branch."
+    },
+    "sbom": {
+      "title": "Software bill of materials",
+      "download": "Download SBOM",
+      "saved": "Saved to {path}.",
+      "failed": "The SBOM couldn't be saved",
+      "none": "No SBOM was made for this release."
+    },
+    "deployments": {
+      "title": "Deployments",
+      "none": "Not deployed yet. Each deployment's environment, readiness, changes, migrations, backup and logs will be recorded here."
     }
   }
 }

@@ -129,6 +129,19 @@ pub fn export_file_name(suggested: &str) -> String {
 
 /// The file name the Save dialog suggests for a job's log: the page's suggestion if it's a
 /// plain name ending in `.log` (letters, digits, `.`, `-`, `_`), else `veltrix-job.log`.
+/// A release's SBOM file name: `veltrix-sbom-<rid>.cdx.json` when `rid` is a release ID (digits,
+/// hex and `-`), else a plain default.
+pub fn sbom_file_name(rid: &str) -> String {
+    let ok = !rid.is_empty()
+        && rid.len() <= 80
+        && rid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+    if ok {
+        format!("veltrix-sbom-{rid}.cdx.json")
+    } else {
+        "veltrix-sbom.cdx.json".to_owned()
+    }
+}
+
 pub fn log_file_name(suggested: &str) -> String {
     let ok = !suggested.is_empty()
         && suggested.len() <= 100
@@ -231,8 +244,9 @@ pub struct Bridge<E, C> {
 }
 
 /// Methods the page may never call: confirmations belong to the core, and the core does the
-/// handshake. `audit.export` and `logs.export` write where the system Save dialog says, so only
-/// the core's `export_audit` and `export_log` call them: the page never names a path (E22-03).
+/// handshake. `audit.export`, `logs.export` and `release.sbom.export` write where the system
+/// Save dialog says, so only the core's `export_audit`, `export_log` and `export_sbom` call them:
+/// the page never names a path (E22-03, E28-01).
 fn reserved(method: &str) -> bool {
     // `events.*` would subscribe the call connection, which doesn't read events: the page
     // subscribes through `events_subscribe` ([`crate::events`]).
@@ -243,6 +257,7 @@ fn reserved(method: &str) -> bool {
         || method == veltrix_core::ipc::handshake::HELLO
         || method == "audit.export"
         || method == "logs.export"
+        || method == "release.sbom.export"
         // The core reads the key file the user picked, so the page never holds the key.
         || method == "server.key.import"
 }
@@ -444,6 +459,32 @@ impl<E: Engine, C: Confirmer> Bridge<E, C> {
                 "logs.export",
                 None,
                 json!({ "job_id": job_id, "path": path.to_string_lossy() }),
+            )
+            .await?;
+        if let Some(o) = result.as_object_mut() {
+            o.insert("exported".into(), Value::Bool(true));
+        }
+        Ok(result)
+    }
+
+    /// Exports release `rid`'s SBOM of project `project_id` to a file the user picks in the
+    /// system Save dialog (E28-01, owner decision 2026-12-29), like the log export.
+    /// `{"exported": false}` when they cancel; otherwise `release.sbom.export`'s result with
+    /// `"exported": true`.
+    pub async fn export_sbom(&self, project_id: &str, rid: &str) -> Result<Value, RpcError> {
+        let pending = self.gate.begin()?;
+        let path = self.confirmer.choose_save_path(&sbom_file_name(rid)).await;
+        drop(pending);
+        let Some(path) = path else {
+            return Ok(json!({ "exported": false }));
+        };
+        let mut meta = Map::new();
+        meta.insert("project_id".into(), Value::String(project_id.to_owned()));
+        let mut result = self
+            .forward(
+                "release.sbom.export",
+                Some(meta),
+                json!({ "rid": rid, "path": path.to_string_lossy() }),
             )
             .await?;
         if let Some(o) = result.as_object_mut() {
@@ -987,6 +1028,57 @@ mod tests {
                 "logs.export",
                 None,
                 json!({ "job_id": "x", "path": "/etc/x" }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, -32601);
+    }
+
+    #[tokio::test]
+    async fn a_release_sbom_is_exported_where_the_user_chooses() {
+        let engine = Arc::new(FakeEngine::default());
+        let responder = Arc::new(Responder {
+            save_to: Some(std::path::PathBuf::from("/chosen/sbom.cdx.json")),
+            ..Responder::new(Decision::Approved)
+        });
+        let b = Bridge::new(Arc::clone(&engine), Arc::clone(&responder));
+        let r = b
+            .export_sbom(
+                "0190f6a0-0000-7000-8000-000000000009",
+                "20261229-101500-3f2a91c0",
+            )
+            .await
+            .unwrap();
+        assert_eq!(r["exported"], true);
+        assert_eq!(
+            *responder.saves.lock().unwrap(),
+            ["veltrix-sbom-20261229-101500-3f2a91c0.cdx.json"]
+        );
+        {
+            let log = engine.log.lock().unwrap();
+            let (method, meta, input) = log.last().unwrap();
+            assert_eq!(method, "release.sbom.export");
+            assert_eq!(input["path"], "/chosen/sbom.cdx.json");
+            assert_eq!(input["rid"], "20261229-101500-3f2a91c0");
+            assert_eq!(
+                meta.get("project_id"),
+                Some(&json!("0190f6a0-0000-7000-8000-000000000009"))
+            );
+        }
+        // Cancelled: nothing written; an odd ID only gets the plain name.
+        let (b, engine, responder) = bridge(Decision::Approved);
+        assert_eq!(
+            b.export_sbom("p", "../../x").await.unwrap(),
+            json!({ "exported": false })
+        );
+        assert_eq!(*responder.saves.lock().unwrap(), ["veltrix-sbom.cdx.json"]);
+        assert!(!engine.methods().contains(&"release.sbom.export".to_owned()));
+        // The page can't call it itself, naming a path.
+        let e = b
+            .call(
+                "release.sbom.export",
+                None,
+                json!({ "rid": "x", "path": "/etc/x" }),
             )
             .await
             .unwrap_err();

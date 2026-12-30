@@ -531,3 +531,20 @@ async fn real_secrets_reach_the_job_and_nowhere_else() {
     }
     assert!(config.contains("PLAIN=1"));
 }
+
+#[test]
+fn generated_values_are_strong_and_in_the_right_form() {
+    use secrecy::ExposeSecret;
+    let v = generate("DB_PASSWORD").unwrap();
+    let v = v.expose_secret();
+    assert_eq!(v.len(), 43, "32 bytes, URL-safe base64 without padding");
+    assert!(
+        v.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    );
+    assert_ne!(v, generate("DB_PASSWORD").unwrap().expose_secret());
+    let key = generate("APP_KEY").unwrap();
+    let key = key.expose_secret();
+    let raw = key.strip_prefix("base64:").expect("Laravel's form");
+    assert_eq!(crate::runtime::build::base64_decode(raw).unwrap().len(), 32);
+}

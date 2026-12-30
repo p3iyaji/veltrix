@@ -2209,6 +2209,85 @@ impl ::std::convert::TryFrom<::std::string::String> for ChangeplanRejectResultSt
         value.parse()
     }
 }
+#[doc = "changeplan.templates: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanTemplatesInput {
+    pub server_id: ChangeplanTemplatesInputServerId,
+}
+#[doc = "`ChangeplanTemplatesInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChangeplanTemplatesInputServerId(::std::string::String);
+impl ::std::ops::Deref for ChangeplanTemplatesInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChangeplanTemplatesInputServerId> for ::std::string::String {
+    fn from(value: ChangeplanTemplatesInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChangeplanTemplatesInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChangeplanTemplatesInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChangeplanTemplatesInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChangeplanTemplatesInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "changeplan.templates: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanTemplatesResult {
+    pub inspected: bool,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub next: ::std::option::Option<::std::string::String>,
+    pub templates: ::std::vec::Vec<ChangeplanTemplatesResultTemplatesItem>,
+}
+#[doc = "`ChangeplanTemplatesResultTemplatesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeplanTemplatesResultTemplatesItem {
+    pub applicable: bool,
+    pub done: bool,
+    pub name: ::std::string::String,
+    pub purpose: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    pub version: ::std::string::String,
+}
 #[doc = "Who is connecting; decides the allow-list (Engine Spec §4.3)."]
 #[derive(
     :: serde :: Deserialize,
@@ -4577,6 +4656,216 @@ impl ::std::convert::TryFrom<::std::string::String> for EngineStatusResultVaultS
         value.parse()
     }
 }
+#[doc = "environment.compare: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentCompareInput {
+    pub a: ::std::string::String,
+    pub b: ::std::string::String,
+}
+#[doc = "environment.compare: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentCompareResult {
+    pub a: ::std::string::String,
+    pub b: ::std::string::String,
+    pub missing: ::std::vec::Vec<::std::string::String>,
+    pub secrets: ::std::vec::Vec<EnvironmentCompareResultSecretsItem>,
+    pub settings: ::std::vec::Vec<EnvironmentCompareResultSettingsItem>,
+    pub variables: ::std::vec::Vec<EnvironmentCompareResultVariablesItem>,
+}
+#[doc = "`EnvironmentCompareResultSecretsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentCompareResultSecretsItem {
+    pub a_declared: bool,
+    pub a_set: bool,
+    pub b_declared: bool,
+    pub b_set: bool,
+    pub name: ::std::string::String,
+    pub required: bool,
+}
+#[doc = "`EnvironmentCompareResultSettingsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentCompareResultSettingsItem {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub a: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub b: ::std::option::Option<::std::string::String>,
+    pub key: ::std::string::String,
+}
+#[doc = "`EnvironmentCompareResultVariablesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentCompareResultVariablesItem {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub a: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub b: ::std::option::Option<::std::string::String>,
+    pub name: ::std::string::String,
+}
+#[doc = "environment.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentGetInput {
+    pub name: ::std::string::String,
+}
+#[doc = "environment.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentGetResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub defaults:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub environment:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub findings: ::std::vec::Vec<ConfigFinding>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub server: ::std::option::Option<EnvironmentServer>,
+    pub state: ::std::string::String,
+}
+#[doc = "environment.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentListInput {}
+#[doc = "environment.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentListResult {
+    pub environments: ::std::vec::Vec<EnvironmentListResultEnvironmentsItem>,
+}
+#[doc = "`EnvironmentListResultEnvironmentsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentListResultEnvironmentsItem {
+    pub domains: ::std::vec::Vec<::std::string::String>,
+    pub errors: u64,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    pub local: bool,
+    pub name: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub server: ::std::option::Option<EnvironmentServer>,
+    pub state: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub target: ::std::option::Option<::std::string::String>,
+}
+#[doc = "environment.save: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentSaveInput {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub base: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub environment: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub name: ::std::string::String,
+    #[serde(default)]
+    pub overwrite: bool,
+}
+#[doc = "environment.save: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentSaveResult {
+    pub approved_changes: u64,
+    pub config_hash: ::std::string::String,
+    pub written: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "The server an environment's target means on this computer (E27-03)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentServer {
+    pub host: ::std::string::String,
+    pub how: ::std::string::String,
+    pub label: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub ready: ::std::option::Option<bool>,
+    pub server_id: ::std::string::String,
+}
+#[doc = "environment.target.bind: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentTargetBindInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub server_id: ::std::option::Option<EnvironmentTargetBindInputServerId>,
+    pub target: ::std::string::String,
+}
+#[doc = "`EnvironmentTargetBindInputServerId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EnvironmentTargetBindInputServerId(::std::string::String);
+impl ::std::ops::Deref for EnvironmentTargetBindInputServerId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EnvironmentTargetBindInputServerId> for ::std::string::String {
+    fn from(value: EnvironmentTargetBindInputServerId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EnvironmentTargetBindInputServerId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for EnvironmentTargetBindInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 36usize {
+            return Err("longer than 36 characters".into());
+        }
+        if value.chars().count() < 36usize {
+            return Err("shorter than 36 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EnvironmentTargetBindInputServerId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EnvironmentTargetBindInputServerId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "environment.target.bind: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentTargetBindResult {
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub server: ::std::option::Option<EnvironmentServer>,
+    pub target: ::std::string::String,
+}
+#[doc = "environment.validate: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentValidateInput {
+    pub environment: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub name: ::std::string::String,
+}
+#[doc = "environment.validate: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentValidateResult {
+    pub findings: ::std::vec::Vec<ConfigFinding>,
+    pub valid: bool,
+}
 #[doc = "The `error.data` of every failure. Clients ignore fields they don't know."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 pub struct ErrorData {
@@ -6518,6 +6807,10 @@ pub enum KnownErrorCode {
     ProtocolParseError,
     #[serde(rename = "PROTOCOL_UNKNOWN_METHOD")]
     ProtocolUnknownMethod,
+    #[serde(rename = "RELEASE_NOT_FOUND")]
+    ReleaseNotFound,
+    #[serde(rename = "RELEASE_SBOM_UNAVAILABLE")]
+    ReleaseSbomUnavailable,
     #[serde(rename = "REMOTE_ACTION_FAILED")]
     RemoteActionFailed,
     #[serde(rename = "REMOTE_ACTION_INVALID")]
@@ -6732,6 +7025,8 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::ProtocolInvalidRequest => f.write_str("PROTOCOL_INVALID_REQUEST"),
             Self::ProtocolParseError => f.write_str("PROTOCOL_PARSE_ERROR"),
             Self::ProtocolUnknownMethod => f.write_str("PROTOCOL_UNKNOWN_METHOD"),
+            Self::ReleaseNotFound => f.write_str("RELEASE_NOT_FOUND"),
+            Self::ReleaseSbomUnavailable => f.write_str("RELEASE_SBOM_UNAVAILABLE"),
             Self::RemoteActionFailed => f.write_str("REMOTE_ACTION_FAILED"),
             Self::RemoteActionInvalid => f.write_str("REMOTE_ACTION_INVALID"),
             Self::RemoteActionNotApproved => f.write_str("REMOTE_ACTION_NOT_APPROVED"),
@@ -6898,6 +7193,8 @@ impl ::std::str::FromStr for KnownErrorCode {
             "PROTOCOL_INVALID_REQUEST" => Ok(Self::ProtocolInvalidRequest),
             "PROTOCOL_PARSE_ERROR" => Ok(Self::ProtocolParseError),
             "PROTOCOL_UNKNOWN_METHOD" => Ok(Self::ProtocolUnknownMethod),
+            "RELEASE_NOT_FOUND" => Ok(Self::ReleaseNotFound),
+            "RELEASE_SBOM_UNAVAILABLE" => Ok(Self::ReleaseSbomUnavailable),
             "REMOTE_ACTION_FAILED" => Ok(Self::RemoteActionFailed),
             "REMOTE_ACTION_INVALID" => Ok(Self::RemoteActionInvalid),
             "REMOTE_ACTION_NOT_APPROVED" => Ok(Self::RemoteActionNotApproved),
@@ -10789,6 +11086,107 @@ pub struct RecoveredData {
     #[doc = "Queued jobs whose kind has no runner: left queued."]
     pub unscheduled: ::std::vec::Vec<Uuid>,
 }
+#[doc = "release.get: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseGetInput {
+    pub rid: ::std::string::String,
+}
+#[doc = "release.get: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseGetResult {
+    pub release: ReleaseGetResultRelease,
+}
+#[doc = "`ReleaseGetResultRelease`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseGetResultRelease {
+    pub author: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub branch: ::std::option::Option<::std::string::String>,
+    pub catalogue_version: ::std::string::String,
+    pub commit_sha: ::std::string::String,
+    pub commits_since_previous: ::std::vec::Vec<::serde_json::Value>,
+    pub config_hash: ::std::string::String,
+    pub created_at: ::std::string::String,
+    pub dependencies: ::std::vec::Vec<::serde_json::Value>,
+    pub dependencies_hash: ::std::string::String,
+    pub deployments: ::std::vec::Vec<::serde_json::Value>,
+    pub digest: ::std::string::String,
+    pub digest_kind: ::std::string::String,
+    pub live: ::std::vec::Vec<::std::string::String>,
+    pub platform: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub previous:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub registry_digest: ::std::option::Option<::std::string::String>,
+    pub release_id: ::std::string::String,
+    pub resolved_images: ::serde_json::Value,
+    pub rid: ::std::string::String,
+    pub run_id: ::std::string::String,
+    pub run_number: i64,
+    pub run_state: ::std::string::String,
+    pub sbom: bool,
+    pub smoke_test: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub subject: ::std::option::Option<::std::string::String>,
+    pub tests: ::std::vec::Vec<::serde_json::Value>,
+}
+#[doc = "release.list: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseListInput {}
+#[doc = "release.list: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseListResult {
+    pub releases: ::std::vec::Vec<ReleaseListResultReleasesItem>,
+}
+#[doc = "`ReleaseListResultReleasesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseListResultReleasesItem {
+    pub author: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub branch: ::std::option::Option<::std::string::String>,
+    pub catalogue_version: ::std::string::String,
+    pub commit_sha: ::std::string::String,
+    pub config_hash: ::std::string::String,
+    pub created_at: ::std::string::String,
+    pub dependencies_hash: ::std::string::String,
+    pub digest: ::std::string::String,
+    pub digest_kind: ::std::string::String,
+    pub live: ::std::vec::Vec<::std::string::String>,
+    pub platform: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub registry_digest: ::std::option::Option<::std::string::String>,
+    pub release_id: ::std::string::String,
+    pub resolved_images: ::serde_json::Value,
+    pub rid: ::std::string::String,
+    pub run_id: ::std::string::String,
+    pub run_number: i64,
+    pub run_state: ::std::string::String,
+    pub sbom: bool,
+    pub smoke_test: ::std::string::String,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub subject: ::std::option::Option<::std::string::String>,
+}
+#[doc = "release.sbom.export: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseSbomExportInput {
+    pub path: ::std::string::String,
+    pub rid: ::std::string::String,
+}
+#[doc = "release.sbom.export: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseSbomExportResult {
+    pub bytes: u64,
+    pub path: ::std::string::String,
+}
 #[doc = "repository.inspect: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -12327,6 +12725,131 @@ impl ::std::convert::TryFrom<::std::string::String> for RuntimeStatusState {
         value.parse()
     }
 }
+#[doc = "secret.delete: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SecretDeleteInput {
+    #[doc = "The environment, for scope environment."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment: ::std::option::Option<SecretDeleteInputEnvironment>,
+    pub name: ::std::string::String,
+    pub scope: SecretDeleteInputScope,
+}
+#[doc = "The environment, for scope environment."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SecretDeleteInputEnvironment(::std::string::String);
+impl ::std::ops::Deref for SecretDeleteInputEnvironment {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SecretDeleteInputEnvironment> for ::std::string::String {
+    fn from(value: SecretDeleteInputEnvironment) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SecretDeleteInputEnvironment {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for SecretDeleteInputEnvironment {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 63usize {
+            return Err("longer than 63 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SecretDeleteInputEnvironment {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SecretDeleteInputEnvironment {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`SecretDeleteInputScope`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SecretDeleteInputScope {
+    #[serde(rename = "pipeline")]
+    Pipeline,
+    #[serde(rename = "environment")]
+    Environment,
+}
+impl ::std::fmt::Display for SecretDeleteInputScope {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pipeline => f.write_str("pipeline"),
+            Self::Environment => f.write_str("environment"),
+        }
+    }
+}
+impl ::std::str::FromStr for SecretDeleteInputScope {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pipeline" => Ok(Self::Pipeline),
+            "environment" => Ok(Self::Environment),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SecretDeleteInputScope {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SecretDeleteInputScope {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::default::Default for SecretDeleteInputScope {
+    fn default() -> Self {
+        SecretDeleteInputScope::Pipeline
+    }
+}
+#[doc = "secret.delete: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SecretDeleteResult {
+    pub deleted: bool,
+    pub name: ::std::string::String,
+}
 #[doc = "secret.list: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -12460,6 +12983,137 @@ pub struct SecretListResultSecretsItem {
     pub name: ::std::string::String,
     pub updated_at: ::std::string::String,
     pub version: ::std::num::NonZeroU64,
+}
+#[doc = "secret.set: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SecretSetInput {
+    #[doc = "The environment, for scope environment."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment: ::std::option::Option<SecretSetInputEnvironment>,
+    #[serde(default)]
+    pub generate: bool,
+    pub name: ::std::string::String,
+    pub scope: SecretSetInputScope,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<::std::string::String>,
+}
+#[doc = "The environment, for scope environment."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SecretSetInputEnvironment(::std::string::String);
+impl ::std::ops::Deref for SecretSetInputEnvironment {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SecretSetInputEnvironment> for ::std::string::String {
+    fn from(value: SecretSetInputEnvironment) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SecretSetInputEnvironment {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for SecretSetInputEnvironment {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 63usize {
+            return Err("longer than 63 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SecretSetInputEnvironment {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SecretSetInputEnvironment {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`SecretSetInputScope`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SecretSetInputScope {
+    #[serde(rename = "pipeline")]
+    Pipeline,
+    #[serde(rename = "environment")]
+    Environment,
+}
+impl ::std::fmt::Display for SecretSetInputScope {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pipeline => f.write_str("pipeline"),
+            Self::Environment => f.write_str("environment"),
+        }
+    }
+}
+impl ::std::str::FromStr for SecretSetInputScope {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pipeline" => Ok(Self::Pipeline),
+            "environment" => Ok(Self::Environment),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SecretSetInputScope {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SecretSetInputScope {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::default::Default for SecretSetInputScope {
+    fn default() -> Self {
+        SecretSetInputScope::Pipeline
+    }
+}
+#[doc = "secret.set: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SecretSetResult {
+    pub generated: bool,
+    pub name: ::std::string::String,
+    pub replaced: bool,
+    pub version: u64,
 }
 #[doc = "A security-sensitive configuration change (Engine Spec §6.5)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

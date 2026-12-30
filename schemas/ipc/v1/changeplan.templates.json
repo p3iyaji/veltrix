@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/changeplan.templates.json",
+  "title": "changeplan.templates",
+  "description": "The core plans for a server, judged from its latest inspection (E26-06, owner decisions 2026-12-29): for bootstrap, docker-host and edge-proxy, whether a plan can be made (and the reason when not) and whether what it sets up is already there; next names the first core plan not yet done, which the server page offers as 'Prepare this server'. Without an inspection, nothing is applicable and next is null.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inspected": {
+          "type": "boolean"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "templates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "applicable": {
+                "type": "boolean"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "done": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "version",
+              "purpose",
+              "applicable",
+              "reason",
+              "done"
+            ]
+          }
+        }
+      },
+      "required": [
+        "inspected",
+        "next",
+        "templates"
+      ]
+    }
+  }
+}

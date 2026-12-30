@@ -1633,6 +1633,88 @@
       ],
       "description": "changeplan.reject: result."
     },
+    "ChangeplanTemplatesInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ],
+      "description": "changeplan.templates: input."
+    },
+    "ChangeplanTemplatesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inspected": {
+          "type": "boolean"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "templates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "applicable": {
+                "type": "boolean"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "done": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "version",
+              "purpose",
+              "applicable",
+              "reason",
+              "done"
+            ]
+          }
+        }
+      },
+      "required": [
+        "inspected",
+        "next",
+        "templates"
+      ],
+      "description": "changeplan.templates: result."
+    },
     "ClientKind": {
       "type": "string",
       "enum": [
@@ -3317,6 +3399,492 @@
       ],
       "description": "engine.status: result."
     },
+    "EnvironmentCompareInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "a",
+        "b"
+      ],
+      "description": "environment.compare: input."
+    },
+    "EnvironmentCompareResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "a": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "b": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "a",
+              "b"
+            ]
+          }
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "a_declared": {
+                "type": "boolean"
+              },
+              "b_declared": {
+                "type": "boolean"
+              },
+              "a_set": {
+                "type": "boolean"
+              },
+              "b_set": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "required",
+              "a_declared",
+              "b_declared",
+              "a_set",
+              "b_set"
+            ]
+          }
+        },
+        "settings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "a": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "b": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "key",
+              "a",
+              "b"
+            ]
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "variables",
+        "secrets",
+        "settings",
+        "missing"
+      ],
+      "description": "environment.compare: result."
+    },
+    "EnvironmentGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "environment.get: input."
+    },
+    "EnvironmentGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "environment": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfigFinding"
+          }
+        },
+        "defaults": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "server": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnvironmentServer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "environment",
+        "findings",
+        "defaults",
+        "server"
+      ],
+      "description": "environment.get: result."
+    },
+    "EnvironmentListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "environment.list: input."
+    },
+    "EnvironmentListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "target": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "local": {
+                "type": "boolean"
+              },
+              "domains": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "errors": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "server": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/EnvironmentServer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "state",
+              "kind",
+              "target",
+              "local",
+              "domains",
+              "errors",
+              "server",
+              "reason"
+            ]
+          }
+        }
+      },
+      "required": [
+        "environments"
+      ],
+      "description": "environment.list: result."
+    },
+    "EnvironmentSaveInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "object"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overwrite": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "name",
+        "environment",
+        "base"
+      ],
+      "description": "environment.save: input."
+    },
+    "EnvironmentSaveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "written": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "config_hash": {
+          "type": "string"
+        },
+        "approved_changes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "written",
+        "config_hash",
+        "approved_changes"
+      ],
+      "description": "environment.save: result."
+    },
+    "EnvironmentServer": {
+      "description": "The server an environment's target means on this computer (E27-03).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "how": {
+          "type": "string"
+        },
+        "ready": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "server_id",
+        "label",
+        "host",
+        "how",
+        "ready"
+      ]
+    },
+    "EnvironmentTargetBindInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "description": "environment.target.bind: input."
+    },
+    "EnvironmentTargetBindResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "server": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnvironmentServer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "target",
+        "server"
+      ],
+      "description": "environment.target.bind: result."
+    },
+    "EnvironmentValidateInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "environment"
+      ],
+      "description": "environment.validate: input."
+    },
+    "EnvironmentValidateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "valid": {
+          "type": "boolean"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfigFinding"
+          }
+        }
+      },
+      "required": [
+        "valid",
+        "findings"
+      ],
+      "description": "environment.validate: result."
+    },
     "ErrorData": {
       "type": "object",
       "description": "The `error.data` of every failure. Clients ignore fields they don't know.",
@@ -4539,6 +5107,8 @@
         "PROTOCOL_INVALID_REQUEST",
         "PROTOCOL_PARSE_ERROR",
         "PROTOCOL_UNKNOWN_METHOD",
+        "RELEASE_NOT_FOUND",
+        "RELEASE_SBOM_UNAVAILABLE",
         "REMOTE_ACTION_FAILED",
         "REMOTE_ACTION_INVALID",
         "REMOTE_ACTION_NOT_APPROVED",
@@ -7239,6 +7809,342 @@
         }
       }
     },
+    "ReleaseGetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rid": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rid"
+      ],
+      "description": "release.get: input."
+    },
+    "ReleaseGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "release": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "release_id": {
+              "type": "string"
+            },
+            "rid": {
+              "type": "string"
+            },
+            "commit_sha": {
+              "type": "string"
+            },
+            "subject": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "branch": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "run_number": {
+              "type": "integer"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "run_state": {
+              "type": "string"
+            },
+            "digest": {
+              "type": "string"
+            },
+            "digest_kind": {
+              "type": "string"
+            },
+            "platform": {
+              "type": "string"
+            },
+            "smoke_test": {
+              "type": "string"
+            },
+            "author": {
+              "type": "string"
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "config_hash": {
+              "type": "string"
+            },
+            "dependencies_hash": {
+              "type": "string"
+            },
+            "catalogue_version": {
+              "type": "string"
+            },
+            "resolved_images": {},
+            "sbom": {
+              "type": "boolean"
+            },
+            "registry_digest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "live": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "previous": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "commits_since_previous": {
+              "type": "array",
+              "items": {}
+            },
+            "dependencies": {
+              "type": "array",
+              "items": {}
+            },
+            "tests": {
+              "type": "array",
+              "items": {}
+            },
+            "deployments": {
+              "type": "array",
+              "items": {}
+            }
+          },
+          "required": [
+            "release_id",
+            "rid",
+            "commit_sha",
+            "subject",
+            "branch",
+            "run_number",
+            "run_id",
+            "run_state",
+            "digest",
+            "digest_kind",
+            "platform",
+            "smoke_test",
+            "author",
+            "created_at",
+            "config_hash",
+            "dependencies_hash",
+            "catalogue_version",
+            "resolved_images",
+            "sbom",
+            "registry_digest",
+            "live",
+            "previous",
+            "commits_since_previous",
+            "dependencies",
+            "tests",
+            "deployments"
+          ]
+        }
+      },
+      "required": [
+        "release"
+      ],
+      "description": "release.get: result."
+    },
+    "ReleaseListInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "description": "release.list: input."
+    },
+    "ReleaseListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "releases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "release_id": {
+                "type": "string"
+              },
+              "rid": {
+                "type": "string"
+              },
+              "commit_sha": {
+                "type": "string"
+              },
+              "subject": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "branch": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "run_number": {
+                "type": "integer"
+              },
+              "run_id": {
+                "type": "string"
+              },
+              "run_state": {
+                "type": "string"
+              },
+              "digest": {
+                "type": "string"
+              },
+              "digest_kind": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "smoke_test": {
+                "type": "string"
+              },
+              "author": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "config_hash": {
+                "type": "string"
+              },
+              "dependencies_hash": {
+                "type": "string"
+              },
+              "catalogue_version": {
+                "type": "string"
+              },
+              "resolved_images": {},
+              "sbom": {
+                "type": "boolean"
+              },
+              "registry_digest": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "live": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "release_id",
+              "rid",
+              "commit_sha",
+              "subject",
+              "branch",
+              "run_number",
+              "run_id",
+              "run_state",
+              "digest",
+              "digest_kind",
+              "platform",
+              "smoke_test",
+              "author",
+              "created_at",
+              "config_hash",
+              "dependencies_hash",
+              "catalogue_version",
+              "resolved_images",
+              "sbom",
+              "registry_digest",
+              "live"
+            ]
+          }
+        }
+      },
+      "required": [
+        "releases"
+      ],
+      "description": "release.list: result."
+    },
+    "ReleaseSbomExportInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rid": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rid",
+        "path"
+      ],
+      "description": "release.sbom.export: input."
+    },
+    "ReleaseSbomExportResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "path",
+        "bytes"
+      ],
+      "description": "release.sbom.export: result."
+    },
     "RepositoryInspectInput": {
       "type": "object",
       "additionalProperties": false,
@@ -8005,6 +8911,50 @@
         }
       }
     },
+    "SecretDeleteInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "enum": [
+            "pipeline",
+            "environment"
+          ],
+          "default": "pipeline"
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "description": "The environment, for scope environment."
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "name"
+      ],
+      "description": "secret.delete: input."
+    },
+    "SecretDeleteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "deleted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "deleted"
+      ],
+      "description": "secret.delete: result."
+    },
     "SecretListInput": {
       "type": "object",
       "additionalProperties": false,
@@ -8076,6 +9026,66 @@
         "secrets"
       ],
       "description": "secret.list: result."
+    },
+    "SecretSetInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "enum": [
+            "pipeline",
+            "environment"
+          ],
+          "default": "pipeline"
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "description": "The environment, for scope environment."
+        },
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "generate": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "scope",
+        "name"
+      ],
+      "description": "secret.set: input."
+    },
+    "SecretSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "replaced": {
+          "type": "boolean"
+        },
+        "generated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "replaced",
+        "generated"
+      ],
+      "description": "secret.set: result."
     },
     "SensitiveChange": {
       "type": "object",

@@ -518,6 +518,124 @@ fn host(os: &str, docker: Value, veltrix_user: bool) -> Value {
     json!({ "system": { "os_id": os }, "docker": docker, "users": { "veltrix_user": veltrix_user } })
 }
 
+fn edge_params() -> Map<String, Value> {
+    let mut p = docker_params();
+    p.insert(
+        "image".into(),
+        json!(format!(
+            "docker.io/library/caddy:2.11.9@sha256:{}",
+            "c".repeat(64)
+        )),
+    );
+    p
+}
+
+fn edge_host(ports: Value, firewall: Value, edge: bool) -> Value {
+    json!({
+        "system": { "os_id": "ubuntu" },
+        "docker": { "installed": true, "version": "29.1.3", "compose": "2.40.3", "edge_network": edge },
+        "users": { "veltrix_user": true },
+        "ports": ports,
+        "firewall": firewall,
+    })
+}
+
+#[test]
+fn edge_proxy_runs_caddy_pinned_and_unprivileged() {
+    let t = template("edge-proxy").unwrap();
+    assert_eq!(t.image, Some("catalogue:caddy-2"));
+    let free = json!({ "80": { "in_use": false }, "443": { "in_use": false } });
+    let steps = (t.steps)(
+        &edge_host(free.clone(), json!({ "ufw": "inactive" }), false),
+        &edge_params(),
+    )
+    .unwrap();
+    let keys: Vec<_> = steps.iter().map(|s| s.key).collect();
+    assert_eq!(
+        keys,
+        [
+            "edge.dir",
+            "edge.sites",
+            "edge.checks",
+            "edge.network",
+            "edge.caddyfile",
+            "edge.compose",
+            "edge.volumes",
+            "edge.up",
+            "edge.check"
+        ]
+    );
+    assert!(steps.iter().all(|s| s.privileged));
+    let previews: Vec<String> = steps.iter().map(|s| preview(s).unwrap()).collect();
+    assert!(
+        previews[4].contains("< VELTRIX's edge Caddyfile"),
+        "{}",
+        previews[4]
+    );
+    assert!(previews[5].contains(&"c".repeat(64)), "{}", previews[5]);
+    assert!(
+        previews[7].contains("'compose' '--file' '/srv/veltrix/_edge/compose.yaml' 'up'"),
+        "{}",
+        previews[7]
+    );
+    // An active firewall gets the web ports; an inactive one is left alone.
+    for (fw, action) in [
+        (json!({ "ufw": "active" }), "firewall.open_web_ufw"),
+        (
+            json!({ "firewalld": "running" }),
+            "firewall.open_web_firewalld",
+        ),
+    ] {
+        let steps = (t.steps)(&edge_host(free.clone(), fw, false), &edge_params()).unwrap();
+        let last = steps.last().unwrap();
+        assert_eq!((last.key, last.action), ("firewall.web", action));
+        assert!(last.description.contains("SSH"));
+    }
+    // Already running: ports held by docker-proxy with veltrix-edge there.
+    let held = json!({
+        "80": { "in_use": true, "process": "docker-proxy" },
+        "443": { "in_use": true, "process": "docker-proxy" },
+    });
+    assert!((t.steps)(&edge_host(held, json!({}), true), &edge_params()).is_ok());
+}
+
+#[test]
+fn edge_proxy_refuses_what_it_cant_set_up() {
+    let t = template("edge-proxy").unwrap();
+    let free = json!({ "80": { "in_use": false }, "443": { "in_use": false } });
+    let mut no_docker = edge_host(free.clone(), json!({}), false);
+    no_docker["docker"] = json!({ "installed": false });
+    let mut no_user = edge_host(free.clone(), json!({}), false);
+    no_user["users"]["veltrix_user"] = json!(false);
+    let nginx = edge_host(
+        json!({ "80": { "in_use": true, "process": "nginx" }, "443": { "in_use": false } }),
+        json!({}),
+        false,
+    );
+    let unknown = edge_host(
+        json!({ "80": { "in_use": false }, "443": { "in_use": true } }),
+        json!({}),
+        false,
+    );
+    // docker-proxy without veltrix-edge: another container holds the port.
+    let other = edge_host(
+        json!({ "80": { "in_use": true, "process": "docker-proxy" }, "443": { "in_use": false } }),
+        json!({}),
+        false,
+    );
+    for (f, says) in [
+        (no_docker, "Docker host plan"),
+        (no_user, "bootstrap"),
+        (nginx, "nginx"),
+        (unknown, "couldn't be read"),
+        (other, "docker-proxy"),
+    ] {
+        let e = (t.steps)(&f, &edge_params()).unwrap_err();
+        assert_eq!(e.data["code"], "CHANGE_PLAN_NOT_APPLICABLE");
+        assert!(e.message.contains(says), "{}", e.message);
+    }
+}
+
 #[test]
 fn docker_host_installs_from_dockers_repo_per_distro() {
     let t = template("docker-host").unwrap();
@@ -734,6 +852,32 @@ async fn a_bootstrap_plan_makes_and_keeps_one_deploy_key() {
     .await
     .unwrap_err();
     assert_eq!(e.data["code"], "CHANGE_PLAN_PARAM_INVALID");
+    // The edge proxy's image comes from the catalogue, never the request; without an installed
+    // catalogue there's none to use.
+    let mut bad = Map::new();
+    bad.insert("image".into(), json!("docker.io/library/caddy:2"));
+    let e = create(
+        &s.machines,
+        &s.db,
+        Some(&vault),
+        [1; 16],
+        "edge-proxy",
+        &bad,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(e.data["code"], "CHANGE_PLAN_PARAM_INVALID");
+    let e = create(
+        &s.machines,
+        &s.db,
+        Some(&vault),
+        [1; 16],
+        "edge-proxy",
+        &Map::new(),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(e.data["code"], "CHANGE_PLAN_NOT_APPLICABLE");
     // Without the vault: refused, since the key lives there.
     let e = create(&s.machines, &s.db, None, [1; 16], "bootstrap", &Map::new())
         .await
@@ -1017,7 +1161,9 @@ async fn a_real_bootstrap_on_ubuntu_debian_and_alma() {
 /// runs only for the distros named in `VELTRIX_TEST_DOCKER_HOST` (`ubuntu,debian,almalinux`;
 /// CI names `ubuntu`). Bootstrap first, so the deploy user exists and joins the docker group;
 /// then Docker is installed from Docker's repository with the built-in key, enabled and
-/// proven with a container; applied again, it's all already there.
+/// proven with a container; applied again, it's all already there. Then the edge proxy
+/// (part 3): Caddy from the built-in catalogue, not root, answering on port 80, and unable
+/// to read the deploy user's private files; applied again, only its check runs.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_real_docker_host_on_systemd_servers() {
     let wanted = std::env::var("VELTRIX_TEST_DOCKER_HOST").unwrap_or_default();
@@ -1133,7 +1279,7 @@ async fn a_real_docker_host_on_systemd_servers() {
                 "INSERT INTO servers (id, label, host, port, admin_user, created_at) VALUES (?1, 'web-1', '127.0.0.1', ?2, 'admin', 't')",
                 rusqlite::params![[1u8; 16].as_slice(), p0],
             )?;
-            for n in 3u8..=5 {
+            for n in 3u8..=7 {
                 tx.execute(
                     "INSERT INTO jobs (id, kind, state, input_hash, input, correlation_id, created_at) VALUES (?1, 'changeplan.apply', 'running', 'h', '{}', ?1, 't')",
                     [[n; 16].as_slice()],
@@ -1227,5 +1373,133 @@ async fn a_real_docker_host_on_systemd_servers() {
             ]),
             "{id}"
         );
+
+        // The edge proxy, with the built-in catalogue's Caddy image.
+        crate::catalogue::install_baseline(
+            &db,
+            &t.path().join("catalogue"),
+            crate::catalogue::BASELINE.expect("a built-in catalogue"),
+            crate::catalogue::TRUSTED_KEYS,
+        )
+        .await
+        .unwrap();
+        let r = run("edge-proxy", 6).await;
+        assert_eq!(r["state"], "applied", "{id}: {r}");
+        let done = |o: &str| {
+            json!([
+                { "key": "edge.dir", "outcome": o },
+                { "key": "edge.sites", "outcome": o },
+                { "key": "edge.checks", "outcome": o },
+                { "key": "edge.network", "outcome": o },
+                { "key": "edge.caddyfile", "outcome": o },
+                { "key": "edge.compose", "outcome": o },
+                { "key": "edge.volumes", "outcome": o },
+                { "key": "edge.up", "outcome": o },
+                { "key": "edge.check", "outcome": "succeeded" },
+            ])
+        };
+        assert_eq!(r["steps"], done("succeeded"), "{id}");
+        let inner = |args: &[&str]| {
+            let mut a = vec!["exec", container.as_str(), "docker", "exec", "veltrix-edge"];
+            a.extend_from_slice(args);
+            docker(&a, None)
+        };
+        assert_eq!(
+            inner(&["id", "-u"]).as_deref(),
+            Some("65532"),
+            "{id}: Caddy isn't root"
+        );
+        assert_eq!(
+            docker(
+                &[
+                    "exec",
+                    &container,
+                    "docker",
+                    "inspect",
+                    "--format",
+                    "{{.HostConfig.CapDrop}} {{.HostConfig.CapAdd}}",
+                    "veltrix-edge"
+                ],
+                None
+            )
+            .as_deref(),
+            Some("[ALL] [CAP_NET_BIND_SERVICE]"),
+            "{id}"
+        );
+        // Caddy can't read what's private to the deploy user.
+        docker(
+            &["exec", &container, "sh", "-c", "install -d -o veltrix -g veltrix -m 700 /srv/veltrix/app && install -o veltrix -g veltrix -m 600 /dev/null /srv/veltrix/app/secret"],
+            None,
+        )
+        .unwrap();
+        assert_eq!(inner(&["cat", "/srv/veltrix/app/secret"]), None, "{id}");
+        assert!(
+            inner(&["cat", "/srv/veltrix/_edge/Caddyfile"]).is_some(),
+            "{id}"
+        );
+
+        // Again: everything is there; only the check runs.
+        let r = run("edge-proxy", 7).await;
+        assert_eq!(r["steps"], done("already_satisfied"), "{id}");
     }
+}
+
+#[tokio::test]
+async fn the_core_plans_are_judged_from_the_latest_inspection() {
+    let s = setup("plans-templates").await;
+    // Not inspected: nothing applies, nothing is offered.
+    let r = templates(&s.db, [1; 16]).await.unwrap();
+    assert_eq!(r["inspected"], false);
+    assert_eq!(r["next"], Value::Null);
+    let names: Vec<_> = r["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, CORE);
+    assert!(
+        r["templates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["applicable"] == false)
+    );
+
+    // A new Debian server: bootstrap first; the edge proxy waits for Docker.
+    crate::inspect::store(&s.db, [1; 16], None, facts())
+        .await
+        .unwrap();
+    let r = templates(&s.db, [1; 16]).await.unwrap();
+    assert_eq!(r["next"], "bootstrap");
+    assert_eq!(r["templates"][0]["applicable"], true);
+    assert_eq!(r["templates"][1]["applicable"], true);
+    assert_eq!(r["templates"][2]["applicable"], false);
+    assert!(
+        r["templates"][2]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Docker host plan")
+    );
+
+    // Prepared: user, Docker and the edge proxy all there.
+    let mut f = facts();
+    f["users"]["veltrix_user"] = json!(true);
+    f["docker"] = json!({ "installed": true, "version": "29.1.3", "compose": "2.40.3", "edge_network": true });
+    f["ports"] = json!({
+        "80": { "in_use": true, "process": "docker-proxy" },
+        "443": { "in_use": true, "process": "docker-proxy" },
+    });
+    crate::inspect::store(&s.db, [1; 16], None, f)
+        .await
+        .unwrap();
+    let r = templates(&s.db, [1; 16]).await.unwrap();
+    assert_eq!(r["next"], Value::Null);
+    assert!(
+        r["templates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["done"] == true)
+    );
 }

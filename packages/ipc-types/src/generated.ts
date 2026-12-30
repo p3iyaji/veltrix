@@ -191,6 +191,8 @@ export type KnownErrorCode =
   | "PROTOCOL_INVALID_REQUEST"
   | "PROTOCOL_PARSE_ERROR"
   | "PROTOCOL_UNKNOWN_METHOD"
+  | "RELEASE_NOT_FOUND"
+  | "RELEASE_SBOM_UNAVAILABLE"
   | "REMOTE_ACTION_FAILED"
   | "REMOTE_ACTION_INVALID"
   | "REMOTE_ACTION_NOT_APPROVED"
@@ -741,6 +743,33 @@ export interface ChangeplanRejectResult {
     reverse: string | null;
     outcome: ("already_satisfied" | "succeeded" | "failed" | "reversed") | null;
     detail: {} | null;
+  }[];
+}
+/**
+ * changeplan.templates: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanTemplatesInput".
+ */
+export interface ChangeplanTemplatesInput {
+  server_id: string;
+}
+/**
+ * changeplan.templates: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ChangeplanTemplatesResult".
+ */
+export interface ChangeplanTemplatesResult {
+  inspected: boolean;
+  next: string | null;
+  templates: {
+    name: string;
+    version: string;
+    purpose: string;
+    applicable: boolean;
+    reason: string | null;
+    done: boolean;
   }[];
 }
 /**
@@ -1433,6 +1462,169 @@ export interface RuntimeStatus {
   arch?: string;
   code?: "RUNTIME_NOT_FOUND" | "RUNTIME_API_TOO_OLD";
   message?: string;
+}
+/**
+ * environment.compare: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentCompareInput".
+ */
+export interface EnvironmentCompareInput {
+  a: string;
+  b: string;
+}
+/**
+ * environment.compare: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentCompareResult".
+ */
+export interface EnvironmentCompareResult {
+  a: string;
+  b: string;
+  variables: {
+    name: string;
+    a: string | null;
+    b: string | null;
+  }[];
+  secrets: {
+    name: string;
+    required: boolean;
+    a_declared: boolean;
+    b_declared: boolean;
+    a_set: boolean;
+    b_set: boolean;
+  }[];
+  settings: {
+    key: string;
+    a: string | null;
+    b: string | null;
+  }[];
+  missing: string[];
+}
+/**
+ * environment.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentGetInput".
+ */
+export interface EnvironmentGetInput {
+  name: string;
+}
+/**
+ * environment.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentGetResult".
+ */
+export interface EnvironmentGetResult {
+  state: string;
+  environment: {} | null;
+  findings: ConfigFinding[];
+  defaults: {} | null;
+  server: EnvironmentServer | null;
+}
+/**
+ * The server an environment's target means on this computer (E27-03).
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentServer".
+ */
+export interface EnvironmentServer {
+  server_id: string;
+  label: string;
+  host: string;
+  how: string;
+  ready: boolean | null;
+}
+/**
+ * environment.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentListInput".
+ */
+export interface EnvironmentListInput {}
+/**
+ * environment.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentListResult".
+ */
+export interface EnvironmentListResult {
+  environments: {
+    name: string;
+    state: string;
+    kind: string | null;
+    target: string | null;
+    local: boolean;
+    domains: string[];
+    errors: number;
+    server: EnvironmentServer | null;
+    reason: string | null;
+  }[];
+}
+/**
+ * environment.save: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentSaveInput".
+ */
+export interface EnvironmentSaveInput {
+  name: string;
+  environment: {};
+  base: {} | null;
+  overwrite?: boolean;
+}
+/**
+ * environment.save: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentSaveResult".
+ */
+export interface EnvironmentSaveResult {
+  written: string[];
+  config_hash: string;
+  approved_changes: number;
+}
+/**
+ * environment.target.bind: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentTargetBindInput".
+ */
+export interface EnvironmentTargetBindInput {
+  target: string;
+  server_id?: string;
+}
+/**
+ * environment.target.bind: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentTargetBindResult".
+ */
+export interface EnvironmentTargetBindResult {
+  target: string;
+  server: EnvironmentServer | null;
+}
+/**
+ * environment.validate: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentValidateInput".
+ */
+export interface EnvironmentValidateInput {
+  name: string;
+  environment: {};
+}
+/**
+ * environment.validate: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "EnvironmentValidateResult".
+ */
+export interface EnvironmentValidateResult {
+  valid: boolean;
+  findings: ConfigFinding[];
 }
 /**
  * The `error.data` of every failure. Clients ignore fields they don't know.
@@ -3622,6 +3814,109 @@ export interface RecoveredData {
   unscheduled: Uuid[];
 }
 /**
+ * release.get: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseGetInput".
+ */
+export interface ReleaseGetInput {
+  rid: string;
+}
+/**
+ * release.get: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseGetResult".
+ */
+export interface ReleaseGetResult {
+  release: {
+    release_id: string;
+    rid: string;
+    commit_sha: string;
+    subject: string | null;
+    branch: string | null;
+    run_number: number;
+    run_id: string;
+    run_state: string;
+    digest: string;
+    digest_kind: string;
+    platform: string;
+    smoke_test: string;
+    author: string;
+    created_at: string;
+    config_hash: string;
+    dependencies_hash: string;
+    catalogue_version: string;
+    resolved_images: unknown;
+    sbom: boolean;
+    registry_digest: string | null;
+    live: string[];
+    previous: {} | null;
+    commits_since_previous: unknown[];
+    dependencies: unknown[];
+    tests: unknown[];
+    deployments: unknown[];
+  };
+}
+/**
+ * release.list: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseListInput".
+ */
+export interface ReleaseListInput {}
+/**
+ * release.list: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseListResult".
+ */
+export interface ReleaseListResult {
+  releases: {
+    release_id: string;
+    rid: string;
+    commit_sha: string;
+    subject: string | null;
+    branch: string | null;
+    run_number: number;
+    run_id: string;
+    run_state: string;
+    digest: string;
+    digest_kind: string;
+    platform: string;
+    smoke_test: string;
+    author: string;
+    created_at: string;
+    config_hash: string;
+    dependencies_hash: string;
+    catalogue_version: string;
+    resolved_images: unknown;
+    sbom: boolean;
+    registry_digest: string | null;
+    live: string[];
+  }[];
+}
+/**
+ * release.sbom.export: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseSbomExportInput".
+ */
+export interface ReleaseSbomExportInput {
+  rid: string;
+  path: string;
+}
+/**
+ * release.sbom.export: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseSbomExportResult".
+ */
+export interface ReleaseSbomExportResult {
+  path: string;
+  bytes: number;
+}
+/**
  * repository.inspect: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -3945,6 +4240,30 @@ export interface RuntimeSelectResult {
   capabilities: RuntimeReport | null;
 }
 /**
+ * secret.delete: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SecretDeleteInput".
+ */
+export interface SecretDeleteInput {
+  scope: "pipeline" | "environment";
+  /**
+   * The environment, for scope environment.
+   */
+  environment?: string;
+  name: string;
+}
+/**
+ * secret.delete: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SecretDeleteResult".
+ */
+export interface SecretDeleteResult {
+  name: string;
+  deleted: boolean;
+}
+/**
  * secret.list: input.
  *
  * This interface was referenced by `IpcV1`'s JSON-Schema
@@ -3971,6 +4290,34 @@ export interface SecretListResult {
     created_at: string;
     updated_at: string;
   }[];
+}
+/**
+ * secret.set: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SecretSetInput".
+ */
+export interface SecretSetInput {
+  scope: "pipeline" | "environment";
+  /**
+   * The environment, for scope environment.
+   */
+  environment?: string;
+  name: string;
+  value?: string;
+  generate?: boolean;
+}
+/**
+ * secret.set: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "SecretSetResult".
+ */
+export interface SecretSetResult {
+  name: string;
+  version: number;
+  replaced: boolean;
+  generated: boolean;
 }
 /**
  * server.add: input.

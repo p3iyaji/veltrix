@@ -753,6 +753,7 @@ function tidy() {
           :vault="vaultSecrets"
           :project-id="projectId"
           @close="settingsOpen = false"
+          @secrets-changed="loadSecrets"
         />
         <StageInspector
           v-else-if="inspected"

@@ -621,3 +621,59 @@ fn built_in_content_is_never_given_by_the_caller() {
         }
     }
 }
+
+#[test]
+fn image_references_must_be_pinned_by_digest() {
+    let d = "a".repeat(64);
+    for ok in [
+        format!("docker.io/library/caddy:2.11.9@sha256:{d}"),
+        format!("docker.io/library/caddy@sha256:{d}"),
+        format!("registry.example.com:5000/team/app:V1_2@sha256:{d}"),
+    ] {
+        assert!(image_ref_ok(&ok), "{ok}");
+    }
+    for bad in [
+        "docker.io/library/caddy:2.11.9".to_owned(),
+        format!("docker.io/library/caddy@sha256:{}", "A".repeat(64)),
+        format!("docker.io/library/caddy@sha256:{}", "a".repeat(63)),
+        format!("Docker.io/caddy@sha256:{d}"),
+        format!("-x/caddy@sha256:{d}"),
+        format!("docker.io/../caddy@sha256:{d}"),
+        format!("docker.io/caddy:bad tag@sha256:{d}"),
+        format!("docker.io/caddy;rm -rf /@sha256:{d}"),
+    ] {
+        assert!(!image_ref_ok(&bad), "{bad}");
+    }
+}
+
+#[test]
+fn the_edge_files_are_fixed_and_written_for_the_deploy_user() {
+    let text = std::str::from_utf8(EDGE_CADDYFILE.bytes).unwrap();
+    assert!(text.contains("admin localhost:2019"));
+    assert!(text.contains("import sites/*.caddy"));
+    let mut ctx = Context::new(roots());
+    ctx.authority = Some(Authority::ChangePlan([0; 16]));
+    let image = format!("docker.io/library/caddy:2.11.9@sha256:{}", "b".repeat(64));
+    let (_, argv, _) = prepare(
+        &ctx,
+        "edge.write_compose",
+        &params(json!({ "user": "veltrix", "image": image })),
+        true,
+        false,
+    )
+    .unwrap();
+    // The script, then the parameters as separate arguments.
+    assert_eq!(&argv[argv.len() - 2..], ["veltrix", image.as_str()]);
+    assert!(argv[2].contains("cap_drop: [ALL]") && argv[2].contains("65532:$g"));
+    // An image without a digest is refused before anything is sent.
+    assert!(
+        prepare(
+            &ctx,
+            "edge.write_compose",
+            &params(json!({ "user": "veltrix", "image": "docker.io/library/caddy:2" })),
+            true,
+            false,
+        )
+        .is_err()
+    );
+}

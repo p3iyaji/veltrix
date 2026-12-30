@@ -393,6 +393,54 @@ export function usePipelineModel() {
     return id;
   }
 
+  /**
+   * The stages that deploy environment `env` (E27-01, owner decision 2026-12-29): a deployment
+   * stage after the build, named after the environment; for production, an approval gate first,
+   * after the staging deployment when there is one. One undo step. Null when a stage already
+   * deploys `env`, or no stage builds a release.
+   */
+  function addEnvironmentStages(env: string, kind: string): string[] | null {
+    const list = rawStages(pipeline.value);
+    if (list.some((s) => s.type === "deployment" && (s as Record<string, unknown>).environment === env)) return null;
+    const build = [...list].reverse().find((s) => s.type === "image_build" || s.type === "static_build");
+    if (!build) return null;
+    const taken = new Set(list.map((s) => String(s.id)));
+    const unique = (want: string) => {
+      if (!taken.has(want)) return want;
+      let n = 2;
+      while (taken.has(`${want}-${n}`)) n++;
+      return `${want}-${n}`;
+    };
+    const next = [...list];
+    const added: string[] = [];
+    let after = String(build.id);
+    const place: Positions = { ...positions.value };
+    const right = (from: string): Point => {
+      const p = place[from] ?? { x: 0, y: 0 };
+      return { x: p.x + NODE_WIDTH + 72, y: p.y };
+    };
+    if (kind === "production") {
+      const staging = list.find(
+        (s) => s.type === "deployment" && (s as Record<string, unknown>).environment === "staging",
+      );
+      if (staging) after = String(staging.id);
+      const gate = unique(`approve-${env}`);
+      taken.add(gate);
+      next.push({ id: gate, type: "manual_approval", depends_on: [after] } as RawStage);
+      place[gate] = right(after);
+      added.push(gate);
+      after = gate;
+    }
+    const id = unique(taken.has(env) ? `deploy-${env}` : env);
+    const deploy: RawStage = { id, type: "deployment", depends_on: [after] };
+    (deploy as Record<string, unknown>).environment = env;
+    next.push(deploy);
+    place[id] = right(after);
+    added.push(id);
+    commit({ code: "added", id }, withStages(next), place, id);
+    return added;
+  }
+
   /** Removes `id`, and it from every stage that depended on it. */
   function removeStage(id: string) {
     if (!byId.value.has(id)) return;
@@ -588,7 +636,7 @@ export function usePipelineModel() {
     pipeline, stages, positions, selected, announcement, layers, edges, ordered, byId,
     loaded, dirty, layoutDirty, canUndo, canRedo, markSaved, baseValue,
     load, sameBase, tidy, move, select, navigate,
-    addStage, removeStage, cannotConnect, connect, disconnect, setField, setPipelineField, renameStage, changeType, applyFix, undo, redo,
+    addStage, addEnvironmentStages, removeStage, cannotConnect, connect, disconnect, setField, setPipelineField, renameStage, changeType, applyFix, undo, redo,
   };
 }
 
