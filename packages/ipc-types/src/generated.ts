@@ -126,6 +126,7 @@ export type KnownErrorCode =
   | "DEPLOY_HEALTH_FAILED"
   | "DEPLOY_METHOD_NOT_READY"
   | "DEPLOY_NOT_AWAITING_APPROVAL"
+  | "DEPLOY_NOT_AWAITING_TAKEOVER"
   | "DEPLOY_NOT_FOUND"
   | "DEPLOY_POLICY_BLOCKED"
   | "DEPLOY_RECOVERY_FAILED"
@@ -1188,6 +1189,25 @@ export interface DeploymentListInput {
  */
 export interface DeploymentListResult {
   deployments: {}[];
+}
+/**
+ * deployment.lock.takeover: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentLockTakeoverInput".
+ */
+export interface DeploymentLockTakeoverInput {
+  deployment_id: string;
+}
+/**
+ * deployment.lock.takeover: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "DeploymentLockTakeoverResult".
+ */
+export interface DeploymentLockTakeoverResult {
+  deployment_id: string;
+  holder: string;
 }
 /**
  * deployment.reject: input.

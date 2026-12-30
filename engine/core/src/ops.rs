@@ -2367,6 +2367,14 @@ impl EngineOps {
                 )
                 .await?,
             ),
+            "deployment.lock.takeover" => Some(
+                crate::deploy::serverlock::takeover_requirement(
+                    self.database()?,
+                    required_project(call)?,
+                    Self::deployment_of(call)?,
+                )
+                .await?,
+            ),
             "changeplan.approve" => Some(
                 crate::plans::approve_requirement(self.database()?, Self::plan_of(call)?).await?,
             ),
@@ -4352,6 +4360,16 @@ impl EngineOps {
                 )
                 .await
             }
+            "deployment.lock.takeover" => {
+                let project = required_project(call)?;
+                crate::deploy::serverlock::approve_takeover(
+                    self.database()?,
+                    project,
+                    Self::deployment_of(call)?,
+                    crate::ipc::secret::parse_uuid(&call.correlation_id),
+                )
+                .await
+            }
             "secret.list" => self.secret_list(call).await,
             "git.hooks.status" => self.git_hooks(call, None).await,
             "git.hooks.install" => self.git_hooks(call, Some(true)).await,
@@ -6320,6 +6338,18 @@ mod tests {
             .handle(
                 &s,
                 &call("deployment.reject", json!({ "deployment_id": missing })),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.data["code"], "DEPLOY_NOT_FOUND");
+        // Taking over a stale lock: refused for an unknown deployment (before any dialog).
+        let e = ops
+            .handle(
+                &s,
+                &call(
+                    "deployment.lock.takeover",
+                    json!({ "deployment_id": missing }),
+                ),
             )
             .await
             .unwrap_err();

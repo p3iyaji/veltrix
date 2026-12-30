@@ -247,6 +247,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "DeploymentListInput",
     },
     Operation {
+        method: "deployment.lock.takeover",
+        since: "1.0",
+        class: OperationClass::HighRisk,
+        job: false,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "DeploymentLockTakeoverInput",
+    },
+    Operation {
         method: "deployment.reject",
         since: "1.0",
         class: OperationClass::LocalExec,

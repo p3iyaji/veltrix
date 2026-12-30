@@ -290,6 +290,20 @@ const PATH: Param = Param {
     name: "path",
     kind: ParamKind::Path,
 };
+const ROOT: Param = Param {
+    name: "root",
+    kind: ParamKind::Path,
+};
+/// A deployment ID (a lower-case UUID).
+const LOCK_ID: Param = Param {
+    name: "id",
+    kind: ParamKind::Ident,
+};
+/// Seconds a lock lasts without a refresh.
+const LOCK_TTL: Param = Param {
+    name: "ttl",
+    kind: ParamKind::Int { min: 1, max: 3600 },
+};
 const DIGEST: Param = Param {
     name: "digest",
     kind: ParamKind::Digest,
@@ -1180,6 +1194,126 @@ pub const ACTIONS: &[Action] = &[
         input: None,
         idempotent: true,
         verify: None,
+    },
+    // The server lock (Deployment Spec §9, E29-02), as the deploy user. `$1` is the app root;
+    // the lock is `$1/.veltrix/deploy.lock`, written with umask 077 (0600). Times are the
+    // server's (`date +%s`), and each prints `<result> <server time>`. The content comes on
+    // stdin as a JSON object without its closing brace; the times are appended here, so
+    // `expires_at` is always the last field. Refresh, release and take over check the lock and
+    // then change it; `flock` on `deploy.lock.guard` keeps those two together, so none of them
+    // can act on a lock that was replaced in between. The kernel drops it when the command ends.
+    Action {
+        name: "lock.read",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[ROOT],
+        // The server time, then the lock's content when there is one. A lock that's empty or not
+        // a regular file is still in the way of `ln`, so it's reported, not taken for free.
+        command: Command::Script(
+            "date +%s; l=\"$1/.veltrix/deploy.lock\"; if [ -f \"$l\" ] && [ ! -L \"$l\" ] && [ -s \"$l\" ]; then cat -- \"$l\"; \
+             elif [ -e \"$l\" ] || [ -L \"$l\" ]; then echo '(empty, or not a regular file)'; fi",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "lock.acquire",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[ROOT, LOCK_ID, LOCK_TTL],
+        // Written to a temporary file, then hard-linked into place: `ln` fails when the lock
+        // exists, so exactly one acquirer wins.
+        command: Command::Script(
+            "set -e; [ -d \"$1\" ] || { mkdir -p -- \"$1\"; chmod 750 -- \"$1\"; }; umask 077; \
+             d=\"$1/.veltrix\"; mkdir -p -- \"$d\"; now=$(date +%s); t=\"$d/deploy.lock.$2.tmp\"; \
+             { cat; printf ',\"acquired_at\":%s,\"refreshed_at\":%s,\"expires_at\":%s}\\n' \"$now\" \"$now\" \"$((now + $3))\"; } > \"$t\"; \
+             if ln -- \"$t\" \"$d/deploy.lock\" 2>/dev/null; then r=acquired; else r=held; fi; \
+             rm -f -- \"$t\"; echo \"$r $now\"",
+        ),
+        stdin: true,
+        input: None,
+        idempotent: false,
+        verify: Some("lock.read"),
+    },
+    Action {
+        name: "lock.refresh",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[
+            ROOT,
+            LOCK_ID,
+            LOCK_TTL,
+            Param {
+                name: "acquired",
+                kind: ParamKind::Int {
+                    min: 0,
+                    max: 99_999_999_999,
+                },
+            },
+        ],
+        // Only our own lock: checked, replaced by rename, then read back (`lost` otherwise).
+        command: Command::Script(
+            "set -e; umask 077; l=\"$1/.veltrix/deploy.lock\"; m=\"\\\"deployment_id\\\":\\\"$2\\\"\"; \
+             [ -d \"$1/.veltrix\" ] || { echo \"lost $(date +%s)\"; exit 0; }; exec 9>\"$l.guard\"; flock 9; now=$(date +%s); \
+             grep -qF -- \"$m\" \"$l\" 2>/dev/null || { echo \"lost $now\"; exit 0; }; t=\"$l.$2.tmp\"; \
+             { cat; printf ',\"acquired_at\":%s,\"refreshed_at\":%s,\"expires_at\":%s}\\n' \"$4\" \"$now\" \"$((now + $3))\"; } > \"$t\"; \
+             mv -f -- \"$t\" \"$l\"; if grep -qF -- \"$m\" \"$l\"; then echo \"ok $now\"; else echo \"lost $now\"; fi",
+        ),
+        stdin: true,
+        input: None,
+        idempotent: true,
+        verify: Some("lock.read"),
+    },
+    Action {
+        name: "lock.release",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[ROOT, LOCK_ID],
+        // Removes the lock only when it's ours.
+        command: Command::Script(
+            "set -e; umask 077; l=\"$1/.veltrix/deploy.lock\"; \
+             [ -d \"$1/.veltrix\" ] || { echo \"not_ours $(date +%s)\"; exit 0; }; exec 9>\"$l.guard\"; flock 9; now=$(date +%s); \
+             if grep -qF -- \"\\\"deployment_id\\\":\\\"$2\\\"\" \"$l\" 2>/dev/null; then rm -f -- \"$l\"; echo \"released $now\"; \
+             else echo \"not_ours $now\"; fi",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: Some("lock.read"),
+    },
+    Action {
+        name: "lock.take_over",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[
+            ROOT,
+            LOCK_ID,
+            Param {
+                name: "expires",
+                kind: ParamKind::Int {
+                    min: 0,
+                    max: 99_999_999_999,
+                },
+            },
+        ],
+        // Moves a stale lock aside as evidence, only if it's still the one seen (holder `$2`,
+        // `expires_at` `$3`) and still expired by server time. Keeps the last 5 stale files.
+        command: Command::Script(
+            "set -e; umask 077; d=\"$1/.veltrix\"; l=\"$d/deploy.lock\"; \
+             [ -d \"$d\" ] || { echo \"gone $(date +%s)\"; exit 0; }; exec 9>\"$l.guard\"; flock 9; now=$(date +%s); \
+             grep -qF -- \"\\\"deployment_id\\\":\\\"$2\\\"\" \"$l\" 2>/dev/null || { echo \"gone $now\"; exit 0; }; \
+             grep -qF -- \"\\\"expires_at\\\":$3}\" \"$l\" 2>/dev/null || { echo \"changed $now\"; exit 0; }; \
+             [ \"$now\" -gt \"$3\" ] || { echo \"fresh $now\"; exit 0; }; \
+             mv -- \"$l\" \"$d/deploy.lock.stale-$now\" 2>/dev/null || { echo \"gone $now\"; exit 0; }; \
+             ls -1t -- \"$d\"/deploy.lock.stale-* 2>/dev/null | tail -n +6 | while IFS= read -r f; do rm -f -- \"$f\"; done; \
+             echo \"moved $now\"",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: false,
+        verify: Some("lock.read"),
     },
 ];
 

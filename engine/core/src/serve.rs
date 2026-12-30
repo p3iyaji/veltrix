@@ -277,6 +277,7 @@ async fn serve(
     let deployments = Arc::new(crate::deploy::DeployRunner::new(
         Arc::clone(&database),
         pipelines.machines().clone(),
+        Arc::clone(&vault),
     ));
     let runners: Vec<Arc<dyn crate::jobs::JobRunner>> = vec![
         Arc::new(crate::runtime::check::CheckRunner {

@@ -48,6 +48,8 @@ import type {
   DeploymentGetResult,
   DeploymentListInput,
   DeploymentListResult,
+  DeploymentLockTakeoverInput,
+  DeploymentLockTakeoverResult,
   DeploymentRejectInput,
   DeploymentRejectResult,
   DeploymentStartInput,
@@ -262,6 +264,7 @@ export const METHODS = {
   "deployment.cancel": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "deployment.get": {"since":"1.0","class":"read","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
   "deployment.list": {"since":"1.0","class":"read","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
+  "deployment.lock.takeover": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "deployment.reject": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "deployment.start": {"since":"1.0","class":"remote-change","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
   "discovery.answers.save": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -383,6 +386,7 @@ export interface MethodTypes {
   "deployment.cancel": { input: DeploymentCancelInput; result: DeploymentCancelResult };
   "deployment.get": { input: DeploymentGetInput; result: DeploymentGetResult };
   "deployment.list": { input: DeploymentListInput; result: DeploymentListResult };
+  "deployment.lock.takeover": { input: DeploymentLockTakeoverInput; result: DeploymentLockTakeoverResult };
   "deployment.reject": { input: DeploymentRejectInput; result: DeploymentRejectResult };
   "deployment.start": { input: DeploymentStartInput; result: DeploymentStartResult };
   "discovery.answers.save": { input: DiscoveryAnswersSaveInput; result: DiscoveryAnswersSaveResult };

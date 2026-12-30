@@ -3504,6 +3504,19 @@ pub struct DeploymentListInput {
 pub struct DeploymentListResult {
     pub deployments: ::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
 }
+#[doc = "deployment.lock.takeover: input."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentLockTakeoverInput {
+    pub deployment_id: ::std::string::String,
+}
+#[doc = "deployment.lock.takeover: result."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentLockTakeoverResult {
+    pub deployment_id: ::std::string::String,
+    pub holder: ::std::string::String,
+}
 #[doc = "deployment.reject: input."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -6758,6 +6771,8 @@ pub enum KnownErrorCode {
     DeployMethodNotReady,
     #[serde(rename = "DEPLOY_NOT_AWAITING_APPROVAL")]
     DeployNotAwaitingApproval,
+    #[serde(rename = "DEPLOY_NOT_AWAITING_TAKEOVER")]
+    DeployNotAwaitingTakeover,
     #[serde(rename = "DEPLOY_NOT_FOUND")]
     DeployNotFound,
     #[serde(rename = "DEPLOY_POLICY_BLOCKED")]
@@ -7065,6 +7080,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DeployHealthFailed => f.write_str("DEPLOY_HEALTH_FAILED"),
             Self::DeployMethodNotReady => f.write_str("DEPLOY_METHOD_NOT_READY"),
             Self::DeployNotAwaitingApproval => f.write_str("DEPLOY_NOT_AWAITING_APPROVAL"),
+            Self::DeployNotAwaitingTakeover => f.write_str("DEPLOY_NOT_AWAITING_TAKEOVER"),
             Self::DeployNotFound => f.write_str("DEPLOY_NOT_FOUND"),
             Self::DeployPolicyBlocked => f.write_str("DEPLOY_POLICY_BLOCKED"),
             Self::DeployRecoveryFailed => f.write_str("DEPLOY_RECOVERY_FAILED"),
@@ -7248,6 +7264,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DEPLOY_HEALTH_FAILED" => Ok(Self::DeployHealthFailed),
             "DEPLOY_METHOD_NOT_READY" => Ok(Self::DeployMethodNotReady),
             "DEPLOY_NOT_AWAITING_APPROVAL" => Ok(Self::DeployNotAwaitingApproval),
+            "DEPLOY_NOT_AWAITING_TAKEOVER" => Ok(Self::DeployNotAwaitingTakeover),
             "DEPLOY_NOT_FOUND" => Ok(Self::DeployNotFound),
             "DEPLOY_POLICY_BLOCKED" => Ok(Self::DeployPolicyBlocked),
             "DEPLOY_RECOVERY_FAILED" => Ok(Self::DeployRecoveryFailed),

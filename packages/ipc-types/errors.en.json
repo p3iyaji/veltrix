@@ -244,6 +244,11 @@
         "why": "It was decided already, or it never needed approval.",
         "fix": "Refresh the deployment to see where it is."
       },
+      "not_awaiting_takeover": {
+        "title": "The deployment isn't waiting to take over a lock",
+        "why": "Its server lock was taken already, the stale lock changed or went away, or the deployment ended.",
+        "fix": "Refresh the deployment to see where it is."
+      },
       "not_found": {
         "title": "No such deployment",
         "why": "There's no deployment with that ID in this project.",
