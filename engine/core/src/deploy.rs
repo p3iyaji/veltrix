@@ -892,8 +892,8 @@ async fn preflight(
     if policies["require_approval"] != true {
         return Ok((diff_hash, None));
     }
-    // Approval before the lock (DP8).
-    go(machines, db, d.id, "awaiting_approval", None).await?;
+    // Approval before the lock (DP8). The approval exists before the state says
+    // it's awaited, so an Approve that sees `awaiting_approval` always finds it.
     let expires_at = policies["approval_expires"]
         .as_str()
         .and_then(crate::pipeline::parse_duration)
@@ -919,6 +919,7 @@ async fn preflight(
         },
     )
     .await?;
+    go(machines, db, d.id, "awaiting_approval", None).await?;
     log("Waiting for approval (Approve or Reject the deployment)");
     scheduler
         .wait_for_approval(ctx.id, "deployment", d.id)
