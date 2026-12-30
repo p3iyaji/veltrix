@@ -6765,6 +6765,8 @@ pub enum KnownErrorCode {
     DeployDigestMismatch,
     #[serde(rename = "DEPLOY_ENVIRONMENT_BUSY")]
     DeployEnvironmentBusy,
+    #[serde(rename = "DEPLOY_FILES_INVALID")]
+    DeployFilesInvalid,
     #[serde(rename = "DEPLOY_HEALTH_FAILED")]
     DeployHealthFailed,
     #[serde(rename = "DEPLOY_METHOD_NOT_READY")]
@@ -7077,6 +7079,7 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DeployApprovalExpired => f.write_str("DEPLOY_APPROVAL_EXPIRED"),
             Self::DeployDigestMismatch => f.write_str("DEPLOY_DIGEST_MISMATCH"),
             Self::DeployEnvironmentBusy => f.write_str("DEPLOY_ENVIRONMENT_BUSY"),
+            Self::DeployFilesInvalid => f.write_str("DEPLOY_FILES_INVALID"),
             Self::DeployHealthFailed => f.write_str("DEPLOY_HEALTH_FAILED"),
             Self::DeployMethodNotReady => f.write_str("DEPLOY_METHOD_NOT_READY"),
             Self::DeployNotAwaitingApproval => f.write_str("DEPLOY_NOT_AWAITING_APPROVAL"),
@@ -7261,6 +7264,7 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DEPLOY_APPROVAL_EXPIRED" => Ok(Self::DeployApprovalExpired),
             "DEPLOY_DIGEST_MISMATCH" => Ok(Self::DeployDigestMismatch),
             "DEPLOY_ENVIRONMENT_BUSY" => Ok(Self::DeployEnvironmentBusy),
+            "DEPLOY_FILES_INVALID" => Ok(Self::DeployFilesInvalid),
             "DEPLOY_HEALTH_FAILED" => Ok(Self::DeployHealthFailed),
             "DEPLOY_METHOD_NOT_READY" => Ok(Self::DeployMethodNotReady),
             "DEPLOY_NOT_AWAITING_APPROVAL" => Ok(Self::DeployNotAwaitingApproval),

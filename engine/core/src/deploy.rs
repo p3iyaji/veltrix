@@ -1591,6 +1591,8 @@ pub async fn decide(
     )
 }
 
+pub mod envfile;
+pub mod files;
 pub mod serverlock;
 
 #[cfg(test)]
