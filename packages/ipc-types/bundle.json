@@ -2652,6 +2652,36 @@
       ],
       "description": "deployment.list: result."
     },
+    "DeploymentLockTakeoverInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id"
+      ],
+      "description": "deployment.lock.takeover: input."
+    },
+    "DeploymentLockTakeoverResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment_id": {
+          "type": "string"
+        },
+        "holder": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id",
+        "holder"
+      ],
+      "description": "deployment.lock.takeover: result."
+    },
     "DeploymentRejectInput": {
       "type": "object",
       "additionalProperties": false,
@@ -5231,6 +5261,7 @@
         "DEPLOY_HEALTH_FAILED",
         "DEPLOY_METHOD_NOT_READY",
         "DEPLOY_NOT_AWAITING_APPROVAL",
+        "DEPLOY_NOT_AWAITING_TAKEOVER",
         "DEPLOY_NOT_FOUND",
         "DEPLOY_POLICY_BLOCKED",
         "DEPLOY_RECOVERY_FAILED",

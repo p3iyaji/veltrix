@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/deployment.lock.takeover.json",
+  "title": "deployment.lock.takeover",
+  "description": "Lets a deployment paused on a stale server lock take it over (Deployment Spec §9.3; E29-02): high-risk, so the core confirms it in a native dialog (N-3) naming the holder, its last step and when the lock expired. The stale lock is moved aside on the server as evidence only if it's still the one that was seen; audited.",
+  "since": "1.0",
+  "class": "high-risk",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deployment_id": {
+          "type": "string"
+        },
+        "holder": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deployment_id",
+        "holder"
+      ]
+    }
+  }
+}

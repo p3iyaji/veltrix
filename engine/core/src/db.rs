@@ -65,6 +65,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "project_erasure",
         sql: include_str!("../../../schemas/sqlite/engine/V5__project_erasure.sql"),
     },
+    Migration {
+        version: 6,
+        name: "server_lock",
+        sql: include_str!("../../../schemas/sqlite/engine/V6__server_lock.sql"),
+    },
 ];
 
 /// One forward-only schema migration.

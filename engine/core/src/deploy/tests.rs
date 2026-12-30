@@ -45,9 +45,94 @@ fn step(key: &'static str, phase: &'static str, fails: bool) -> Step {
     }
 }
 
-/// The list is chosen by the app folder's last part: `ok` or `fail`.
+/// The server container of the lock test, for `slow` steps to look at the lock.
+static CONTAINER: Mutex<Option<String>> = Mutex::new(None);
+
+/// A step that takes 1.1 s and notes whether the server lock is this deployment's and has
+/// been refreshed since it was taken.
+fn slow_step(key: &'static str, phase: &'static str) -> Step {
+    let act: Action = Arc::new(move |c: StepCtx| {
+        Box::pin(async move {
+            tokio::time::sleep(Duration::from_millis(1100)).await;
+            let container = CONTAINER.lock().unwrap().clone();
+            if let Some(container) = container {
+                let path = format!("{}/.veltrix/deploy.lock", c.deployment.app_root);
+                let raw = crate::ssh::testing::docker(&["exec", &container, "cat", &path], None);
+                let l = raw.and_then(|r| serde_json::from_str::<serverlock::LockFile>(&r).ok());
+                let ours = l
+                    .as_ref()
+                    .is_some_and(|l| l.deployment_id == uuid_string(&c.deployment.id));
+                did(c.deployment.id, format!("{key} locked {ours}"));
+                if l.is_some_and(|l| l.refreshed_at > l.acquired_at) {
+                    did(c.deployment.id, "refreshed".into());
+                }
+            }
+            Ok(json!({ "checked": key }))
+        })
+    });
+    let undo: Action = Arc::new(move |c: StepCtx| {
+        Box::pin(async move {
+            did(c.deployment.id, format!("undo {key}"));
+            Ok(json!({}))
+        })
+    });
+    Step {
+        key,
+        phase,
+        run: act,
+        verify: Arc::new(|_| Box::pin(async { Ok(json!({})) })),
+        undo: Some(undo),
+        idempotent: true,
+        safe_point: true,
+    }
+}
+
+/// A step during which another deployment takes the server lock, and which then fails for a
+/// reason of its own.
+fn stolen_step(key: &'static str, phase: &'static str) -> Step {
+    let mut s = step(key, phase, true);
+    s.run = Arc::new(move |c: StepCtx| {
+        Box::pin(async move {
+            let container = CONTAINER.lock().unwrap().clone().unwrap();
+            let dir = format!("{}/.veltrix", c.deployment.app_root);
+            crate::ssh::testing::docker(
+                &[
+                    "exec",
+                    "-u",
+                    "veltrix",
+                    &container,
+                    "sh",
+                    "-c",
+                    "cd \"$1\" && exec 9>deploy.lock.guard && flock 9 && printf stolen > new && mv -f new deploy.lock",
+                    "sh",
+                    &dir,
+                ],
+                None,
+            )
+            .expect("the lock is replaced");
+            Err(RpcError::veltrix(
+                "REMOTE_ACTION_FAILED",
+                format!("{key} failed"),
+                json!({}),
+            ))
+        })
+    });
+    s
+}
+
+/// The list is chosen by the app folder's last part: `ok`, `fail`, `slow` or `stolen`.
 fn test_steps(d: &Deployment) -> Option<Vec<Step>> {
     match d.app_root.rsplit('/').next().unwrap_or_default() {
+        "slow" => Some(vec![
+            slow_step("prepare.dirs", "preparing"),
+            slow_step("transfer.image", "transferring"),
+            slow_step("migrate.run", "migrating"),
+            step("health.check", "health_checking", false),
+        ]),
+        "stolen" => Some(vec![
+            step("prepare.dirs", "preparing", false),
+            stolen_step("transfer.image", "transferring"),
+        ]),
         "ok" => Some(vec![
             step("prepare.dirs", "preparing", false),
             step("transfer.image", "transferring", false),
@@ -82,6 +167,14 @@ fn env_file(kind: &str, extra: &str) -> String {
 }
 
 async fn setup(name: &str) -> Setup {
+    setup_with(name, None, serverlock::Timing::default()).await
+}
+
+async fn setup_with(
+    name: &str,
+    vault: Option<Arc<crate::vault::VaultState>>,
+    lock_timing: serverlock::Timing,
+) -> Setup {
     let t = TempDir::new(name);
     let db = Arc::new(Database::open(t.path()).unwrap());
     let repo = t.path().join("repo");
@@ -130,6 +223,8 @@ async fn setup(name: &str) -> Setup {
         machines: machines.clone(),
         scheduler: OnceLock::new(),
         steps: test_steps,
+        vault,
+        lock_timing,
     });
     let scheduler = Scheduler::new(
         Arc::clone(&db),
@@ -156,6 +251,16 @@ impl Setup {
     }
 
     async fn start(&self, kind: &str, method: &str, release: [u8; 16]) -> [u8; 16] {
+        self.start_on(kind, method, release, None).await
+    }
+
+    async fn start_on(
+        &self,
+        kind: &str,
+        method: &str,
+        release: [u8; 16],
+        server: Option<[u8; 16]>,
+    ) -> [u8; 16] {
         let env_id = environment_row(&self.db, PROJECT, kind, kind)
             .await
             .unwrap();
@@ -167,7 +272,7 @@ impl Setup {
             environment: kind.into(),
             environment_id: env_id,
             env_kind: kind.into(),
-            server: None,
+            server,
             release,
             rid: "20261230-101500-aaaaaaaa".into(),
             digest: format!("sha256:{}", "d".repeat(64)),
@@ -182,6 +287,14 @@ impl Setup {
 
     async fn deployment(&self, id: [u8; 16]) -> Value {
         get(&self.db, PROJECT, id).await.unwrap()["deployment"].clone()
+    }
+
+    /// The deployment, or `null` before its row exists.
+    async fn peek(&self, id: [u8; 16]) -> Value {
+        get(&self.db, PROJECT, id)
+            .await
+            .map(|v| v["deployment"].clone())
+            .unwrap_or(Value::Null)
     }
 
     async fn wait(&self, id: [u8; 16], want: &[&str]) -> Value {
@@ -560,4 +673,254 @@ fn the_interim_diff_hash_follows_the_release_file_and_server() {
     );
     assert_eq!(p["require_approval"], false);
     assert_eq!(p["tests_not_run"], "block");
+}
+
+/// A deployment to a real OpenSSH server holds its server lock (§9) through its steps,
+/// refreshed, and releases it at the end, also after a failure; waits for another's fresh lock
+/// (`LOCK_HELD`); pauses on a stale one until `deployment.lock.takeover`, or ends with
+/// `LOCK_STALE` when cancelled; and stops with `LOCK_LOST`, undoing nothing, when the lock is
+/// taken from it.
+#[tokio::test(flavor = "multi_thread")]
+async fn deployments_hold_the_server_lock() {
+    let Some(srv) = serverlock::tests::sshd("deploy").await else {
+        return;
+    };
+    *CONTAINER.lock().unwrap() = Some(srv.container.clone());
+    struct Forget;
+    impl Drop for Forget {
+        fn drop(&mut self) {
+            *CONTAINER.lock().unwrap() = None;
+        }
+    }
+    let _forget = Forget;
+    let t = TempDir::new("deploy-lock-vault");
+    let keys = crate::vault::FileKeyStore::new(t.path().join("test-vault.key"));
+    let vault = Arc::new(crate::vault::VaultState::Ready(
+        crate::vault::Vault::open(t.path(), &keys).unwrap(),
+    ));
+    let timing = serverlock::Timing {
+        ttl: 600,
+        refresh: Duration::from_millis(300),
+        poll: Duration::from_millis(200),
+        wait: Duration::from_millis(1500),
+    };
+    let s = setup_with("deploy-lock", Some(Arc::clone(&vault)), timing).await;
+    // The server: prepared (by its inspection), with a deploy key and its host key pinned.
+    let port = srv.port;
+    let facts = json!({
+        "users": { "veltrix_user": true },
+        "docker": { "installed": true, "compose": "2.40.0", "version": "28.5.1", "edge_network": true },
+        "ports": { "80": { "in_use": true, "process": "docker-proxy" }, "443": { "in_use": true, "process": "docker-proxy" } },
+    })
+    .to_string();
+    s.db.write(move |tx| {
+        tx.execute(
+            "INSERT INTO servers (id, label, host, port, admin_user, arch, created_at) VALUES (?1, 'web-1', '127.0.0.1', ?2, 'veltrix', 'x86_64', 't')",
+            rusqlite::params![[1u8; 16].as_slice(), port],
+        )?;
+        tx.execute(
+            "INSERT INTO inspection_reports (id, server_id, scope, facts, inspection_hash, verdicts, created_at)
+             VALUES (?1, ?2, 'full', ?3, 'h', '{}', 't')",
+            rusqlite::params![[2u8; 16].as_slice(), [1u8; 16].as_slice(), facts],
+        )
+        .map(drop)
+    })
+    .await
+    .unwrap();
+    let crate::vault::VaultState::Ready(v) = vault.as_ref() else {
+        unreachable!()
+    };
+    let server = crate::hostkeys::server(&s.db, [1; 16]).await.unwrap();
+    crate::serverkeys::store_for(
+        &s.db,
+        v,
+        &server,
+        &srv.key,
+        "server.deploy_key.generate",
+        false,
+        PROJECT,
+        crate::serverkeys::Role::Deploy,
+    )
+    .await
+    .unwrap();
+    let probe = crate::ssh::probe("127.0.0.1", port).await.unwrap();
+    crate::hostkeys::pin(
+        &s.db,
+        [1; 16],
+        &probe,
+        PROJECT,
+        crate::hostkeys::How::Confirmed,
+    )
+    .await
+    .unwrap();
+    let lock_of = |method: &str| format!("/srv/veltrix/shop/staging/{method}/.veltrix/deploy.lock");
+    let exists = |path: &str| srv.sh("test -f \"$1\"", path).is_some();
+    let plant = |method: &str, content: &str| {
+        let dir = format!("/srv/veltrix/shop/staging/{method}/.veltrix");
+        srv.sh(
+            &format!("mkdir -p '{dir}' && cd '{dir}' && exec 9>deploy.lock.guard && flock 9 && printf '%s' \"$1\" > new && mv -f new deploy.lock"),
+            content,
+        )
+        .unwrap();
+    };
+    let now: i64 = srv.sh("date +%s", "").unwrap().parse().unwrap();
+    let foreign = |id: &str, expires: i64| {
+        format!(
+            r#"{{"version":1,"deployment_id":"{id}","project":"shop","environment":"staging","holder":{{"machine_label":"other-mbp","machine_id":"sha256:9","os_user":"bo"}},"veltrix_version":"0.1.0","step":"transferring","acquired_at":10,"refreshed_at":20,"expires_at":{expires}}}"#
+        )
+    };
+
+    // Held through its steps, refreshed, then released.
+    let id = s.start_on("staging", "slow", RELEASE, Some([1; 16])).await;
+    let d = s.wait(id, &["succeeded", "failed", "cancelled"]).await;
+    assert_eq!(d["state"], "succeeded", "{d}");
+    let seen = done(id);
+    for key in ["prepare.dirs", "transfer.image", "migrate.run"] {
+        assert!(seen.contains(&format!("{key} locked true")), "{seen:?}");
+    }
+    assert!(seen.contains(&"refreshed".to_owned()), "{seen:?}");
+    assert!(!exists(&lock_of("slow")), "released");
+    assert_eq!(d["lock"], Value::Null);
+
+    // A failure releases it too.
+    let id = s.start_on("staging", "fail", RELEASE, Some([1; 16])).await;
+    let d = s.wait(id, &["succeeded", "failed", "cancelled"]).await;
+    assert_eq!(d["state"], "failed", "{d}");
+    assert!(!exists(&lock_of("fail")));
+
+    // Another deployment's fresh lock: waited for, shown, then LOCK_HELD.
+    let other = uuid_string(&[0xee; 16]);
+    plant("ok", &foreign(&other, now + 3600));
+    let id = s.start_on("staging", "ok", RELEASE, Some([1; 16])).await;
+    let mut shown = Value::Null;
+    for _ in 0..200 {
+        let d = s.peek(id).await;
+        if !d["lock"]["held_by"].is_null() {
+            shown = d["lock"].clone();
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        shown["held_by"]["holder"]["machine_label"], "other-mbp",
+        "{shown}"
+    );
+    assert_eq!(shown["server_lock"], "not_taken");
+    let d = s.wait(id, &["succeeded", "failed", "cancelled"]).await;
+    assert_eq!(d["state"], "failed", "{d}");
+    assert_eq!(d["failure_code"], "LOCK_HELD");
+    assert!(done(id).is_empty());
+    assert!(
+        srv.sh("cat \"$1\"", &lock_of("ok"))
+            .unwrap()
+            .contains(&other),
+        "someone else's lock stays"
+    );
+
+    // A stale one: paused until taken over (native confirmation), then deployed.
+    plant("ok", &foreign(&other, now - 5));
+    let id = s.start_on("staging", "ok", RELEASE, Some([1; 16])).await;
+    let mut asked = false;
+    for _ in 0..300 {
+        if s.peek(id).await["lock"]["takeover"] == "asked" {
+            asked = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(asked, "{}", s.deployment(id).await);
+    assert_eq!(
+        s.scheduler.get(id).await.unwrap().unwrap()["state"],
+        "waiting_approval"
+    );
+    let req = serverlock::takeover_requirement(&s.db, PROJECT, id)
+        .await
+        .unwrap();
+    assert!(format!("{req:?}").contains("other-mbp"), "{req:?}");
+    let r = serverlock::approve_takeover(&s.db, PROJECT, id, None)
+        .await
+        .unwrap();
+    assert_eq!(r["holder"], other);
+    let e = serverlock::approve_takeover(&s.db, PROJECT, id, None)
+        .await
+        .unwrap_err();
+    assert_eq!(e.data["code"], "DEPLOY_NOT_AWAITING_TAKEOVER");
+    let d = s.wait(id, &["succeeded", "failed", "cancelled"]).await;
+    assert_eq!(d["state"], "succeeded", "{d}");
+    assert_eq!(
+        srv.sh(
+            "ls /srv/veltrix/shop/staging/ok/.veltrix | grep -c '^deploy.lock.stale-'",
+            ""
+        )
+        .as_deref(),
+        Some("1")
+    );
+    assert!(!exists(&lock_of("ok")));
+    let audited: i64 = s
+        .db
+        .read(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM audit_logs WHERE action IN ('deployment.lock.takeover', 'deployment.lock.takeover_approved')",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(audited, 2);
+
+    // Stale, then cancelled: LOCK_STALE, the stale lock left alone.
+    plant("ok", &foreign(&other, now - 5));
+    let id = s.start_on("staging", "ok", RELEASE, Some([1; 16])).await;
+    for _ in 0..300 {
+        if s.peek(id).await["lock"]["takeover"] == "asked" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    s.scheduler.cancel(id, id).await.unwrap();
+    let d = s.wait(id, &["succeeded", "failed", "cancelled"]).await;
+    assert_eq!(d["state"], "cancelled", "{d}");
+    assert_eq!(d["failure_code"], "LOCK_STALE");
+    assert!(
+        srv.sh("cat \"$1\"", &lock_of("ok"))
+            .unwrap()
+            .contains(&other)
+    );
+
+    // Taken from it during a step: LOCK_LOST at the next step, nothing undone.
+    let id = s.start_on("staging", "slow", RELEASE, Some([1; 16])).await;
+    s.wait(id, &["transferring"]).await;
+    plant("slow", &foreign(&other, now + 3600));
+    let d = s.wait(id, &["succeeded", "failed", "cancelled"]).await;
+    assert_eq!(d["state"], "failed", "{d}");
+    assert_eq!(d["failure_code"], "LOCK_LOST");
+    assert!(
+        done(id).iter().all(|w| !w.starts_with("undo")),
+        "{:?}",
+        done(id)
+    );
+    assert!(
+        srv.sh("cat \"$1\"", &lock_of("slow"))
+            .unwrap()
+            .contains(&other),
+        "the new holder's lock is left alone"
+    );
+
+    // Taken from it during a step that then fails by itself: nothing is undone either.
+    let id = s
+        .start_on("staging", "stolen", RELEASE, Some([1; 16]))
+        .await;
+    let d = s.wait(id, &["succeeded", "failed", "cancelled"]).await;
+    assert_eq!(d["state"], "failed", "{d}");
+    assert_eq!(d["failure_code"], "REMOTE_ACTION_FAILED");
+    assert!(
+        done(id).iter().all(|w| !w.starts_with("undo")),
+        "{:?}",
+        done(id)
+    );
+    assert_eq!(
+        srv.sh("cat \"$1\"", &lock_of("stolen")).as_deref(),
+        Some("stolen")
+    );
 }

@@ -13,7 +13,12 @@
 //!   The job waits in `waiting_approval` without its clock running.
 //! - **`locking`**: the engine-side environment lock (`locks`, one row per environment). A lock
 //!   held by an active deployment is waited for, up to 15 minutes (`DEPLOY_ENVIRONMENT_BUSY`);
-//!   one left by a finished deployment is taken over. The server lock is E29-02.
+//!   one left by a finished deployment is taken over. Then, for a deployment to a server, the
+//!   server-side lock ([`serverlock`], §9): waited for when another deployment holds it, paused
+//!   for `deployment.lock.takeover` when it's stale, refreshed in the background while held,
+//!   and released at the end whatever happened. Losing it to a takeover stops the deployment
+//!   at its next step with `LOCK_LOST`, without undoing anything (another deployment owns the
+//!   server now).
 //! - **`verifying`**: the diff hash is computed again. If it changed, the approval is
 //!   invalidated, the lock released, and the deployment goes back to `readiness`; otherwise the
 //!   approval is used (`consumed`) and recorded on the deployment.
@@ -517,6 +522,9 @@ pub struct DeployRunner {
     pub machines: StateMachines,
     pub scheduler: OnceLock<Weak<Scheduler>>,
     pub steps: fn(&Deployment) -> Option<Vec<Step>>,
+    /// Where the deploy key is, for the server lock (and E29-03's steps).
+    pub vault: Option<Arc<crate::vault::VaultState>>,
+    pub lock_timing: serverlock::Timing,
 }
 
 impl std::fmt::Debug for DeployRunner {
@@ -526,12 +534,18 @@ impl std::fmt::Debug for DeployRunner {
 }
 
 impl DeployRunner {
-    pub fn new(database: Arc<Database>, machines: StateMachines) -> Self {
+    pub fn new(
+        database: Arc<Database>,
+        machines: StateMachines,
+        vault: Arc<crate::vault::VaultState>,
+    ) -> Self {
         Self {
             database,
             machines,
             scheduler: OnceLock::new(),
             steps,
+            vault: Some(vault),
+            lock_timing: serverlock::Timing::default(),
         }
     }
 
@@ -605,10 +619,12 @@ impl JobRunner for DeployRunner {
     }
 
     fn run(&self, ctx: JobContext) -> JobFuture {
-        let (db, machines, steps) = (
+        let (db, machines, steps, vault, timing) = (
             Arc::clone(&self.database),
             self.machines.clone(),
             self.steps,
+            self.vault.clone(),
+            self.lock_timing,
         );
         let scheduler = self.scheduler.get().and_then(Weak::upgrade);
         Box::pin(async move {
@@ -617,7 +633,14 @@ impl JobRunner for DeployRunner {
             })?;
             let scheduler = scheduler.ok_or_else(|| internal("the job scheduler isn't running"))?;
             let log = |line: &str| ctx.log(Stream::System, None, line);
-            run(&db, &machines, &scheduler, &d, &env_file, steps, &ctx, &log).await
+            let locking = Locking {
+                vault: vault.as_deref(),
+                timing,
+            };
+            run(
+                &db, &machines, &scheduler, &d, &env_file, steps, locking, &ctx, &log,
+            )
+            .await
         })
     }
 }
@@ -1014,6 +1037,13 @@ async fn record_step(
     .map_err(db_error)
 }
 
+/// What the server lock needs.
+#[derive(Clone, Copy)]
+struct Locking<'a> {
+    vault: Option<&'a crate::vault::VaultState>,
+    timing: serverlock::Timing,
+}
+
 /// The whole deployment (the job's work; see the module docs).
 #[allow(clippy::too_many_arguments)]
 async fn run(
@@ -1023,6 +1053,7 @@ async fn run(
     d: &Deployment,
     env_file: &str,
     steps_of: fn(&Deployment) -> Option<Vec<Step>>,
+    locking: Locking<'_>,
     ctx: &JobContext,
     log: &(dyn Fn(&str) + Sync),
 ) -> Result<Value, RpcError> {
@@ -1047,17 +1078,36 @@ async fn run(
     }
     let steps = steps_of(d).ok_or_else(|| not_ready(&d.method))?;
     let env_bytes = env_file.as_bytes().to_vec();
-    let outcome = lifecycle(db, machines, scheduler, d, &env_bytes, &steps, ctx, log).await;
+    let mut held = None;
+    let outcome = lifecycle(
+        db, machines, scheduler, d, &env_bytes, &steps, locking, &mut held, ctx, log,
+    )
+    .await;
     match outcome {
         Ok(v) => {
+            if let Some(h) = held.take() {
+                h.release(log).await;
+            }
             finish(machines, db, d, "succeeded", None).await?;
             log("Deployed");
             Ok(v)
         }
         Err((e, phase, done)) => {
             let cancelled = e.data["code"] == "JOB_CANCELLED" || ctx.token.reason().is_some();
-            if before_activation(&phase) {
+            // Once the lock is lost another deployment owns the server: nothing is undone, also
+            // when the step failed for a reason of its own.
+            let lost = e.data["code"] == "LOCK_LOST"
+                || match &held {
+                    Some(h) if !done.is_empty() => h.refresh_now().await.is_err(),
+                    _ => false,
+                };
+            if lost && before_activation(&phase) {
+                log("Nothing was undone: another deployment holds the server lock now");
+            } else if before_activation(&phase) {
                 undo(db, d, &steps, &done, ctx, log).await;
+            }
+            if let Some(h) = held.take() {
+                h.release(log).await;
             }
             let to = if cancelled && before_activation(&phase) {
                 "cancelled"
@@ -1094,6 +1144,8 @@ async fn lifecycle(
     d: &Deployment,
     env_file: &[u8],
     steps: &[Step],
+    locking: Locking<'_>,
+    held: &mut Option<serverlock::Held>,
     ctx: &JobContext,
     log: &(dyn Fn(&str) + Sync),
 ) -> Result<Value, (RpcError, String, Vec<usize>)> {
@@ -1116,6 +1168,27 @@ async fn lifecycle(
         if let Err(e) = lock(db, d, &ctx.token, log).await {
             return Err(fail(e, "locking".into()));
         }
+        if d.server.is_some() && d.method != "local" {
+            let job_log: serverlock::Log = {
+                let c = ctx.clone();
+                Arc::new(move |line: &str| c.log(Stream::System, None, line))
+            };
+            match serverlock::take(
+                db,
+                locking.vault,
+                scheduler,
+                d,
+                ctx.id,
+                &ctx.token,
+                locking.timing,
+                job_log,
+            )
+            .await
+            {
+                Ok(h) => *held = Some(h),
+                Err(e) => return Err(fail(e, "locking".into())),
+            }
+        }
         if let Err(e) = go(machines, db, d.id, "verifying", None).await {
             return Err(fail(e, phase(db).await));
         }
@@ -1131,6 +1204,9 @@ async fn lifecycle(
         if let Some(a) = approval {
             let _ =
                 approvals::invalidate(machines, db, a, "the deployment diff changed", d.id).await;
+        }
+        if let Some(h) = held.take() {
+            h.release(log).await;
         }
         let _ = release_lock(db, d).await;
         file = now_file;
@@ -1176,6 +1252,13 @@ async fn lifecycle(
         if let Err(e) = go(machines, db, d.id, step.phase, None).await {
             return Err((e, phase(db).await, done));
         }
+        // The server lock names the step, and is refreshed before each one.
+        if let Some(h) = held.as_ref() {
+            h.set_step(step.phase);
+            if let Err(e) = h.refresh_now().await {
+                return Err((e, step.phase.to_owned(), done));
+            }
+        }
         let started = now();
         let again = recorded.iter().any(|(_, k)| k == step.key);
         if !again {
@@ -1203,6 +1286,9 @@ async fn lifecycle(
                     return Err((e, step.phase.to_owned(), done));
                 }
                 done.push(i);
+                if held.as_ref().is_some_and(serverlock::Held::lost) {
+                    return Err((serverlock::lost_error(d), step.phase.to_owned(), done));
+                }
             }
             Err(e) => {
                 let _ = record_step(
@@ -1333,6 +1419,7 @@ pub async fn get(db: &Database, project: [u8; 16], id: [u8; 16]) -> Result<Value
         .await
         .map_err(db_error)?;
     let mut v = v.ok_or_else(|| not_found(id))?;
+    v["lock"] = lock_json(db, id).await?;
     if let Some(a) = approvals::of_subject(db, "deployment", id).await? {
         v["approval"] = json!({
             "approval_id": uuid_string(&a.id), "state": a.state, "requested_at": a.requested_at,
@@ -1342,6 +1429,34 @@ pub async fn get(db: &Database, project: [u8; 16], id: [u8; 16]) -> Result<Value
         v["approval"] = Value::Null;
     }
     Ok(json!({ "deployment": v }))
+}
+
+/// The locks a deployment holds or waits on now: the engine lock, the server lock's state
+/// and expiry (server time), the lock it found held by another deployment, and whether
+/// taking over a stale one was asked for. `null` when it holds no engine lock.
+async fn lock_json(db: &Database, id: [u8; 16]) -> Result<Value, RpcError> {
+    db.read(move |c| {
+        use rusqlite::OptionalExtension;
+        c.query_row(
+            "SELECT acquired_at, server_lock, server_lock_expires_at, server_lock_holder, takeover
+             FROM locks WHERE deployment_id = ?1",
+            [id.as_slice()],
+            |r| {
+                Ok(json!({
+                    "acquired_at": r.get::<_, String>(0)?,
+                    "server_lock": r.get::<_, String>(1)?,
+                    "server_lock_expires_at": r.get::<_, Option<i64>>(2)?,
+                    "held_by": r.get::<_, Option<String>>(3)?
+                        .and_then(|s| serde_json::from_str::<Value>(&s).ok()),
+                    "takeover": r.get::<_, Option<String>>(4)?,
+                }))
+            },
+        )
+        .optional()
+        .map(|v| v.unwrap_or(Value::Null))
+    })
+    .await
+    .map_err(db_error)
 }
 
 fn not_found(id: [u8; 16]) -> RpcError {
@@ -1475,6 +1590,8 @@ pub async fn decide(
         json!({ "approval_id": uuid_string(&a.id), "decision": decided.state, "decided_at": decided.decided_at }),
     )
 }
+
+pub mod serverlock;
 
 #[cfg(test)]
 mod tests;

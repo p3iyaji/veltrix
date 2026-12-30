@@ -79,7 +79,7 @@ pub const IPC_PROTOCOL_MIN: &str = "1.0";
 pub const IPC_PROTOCOL_MAX: &str = "1.0";
 
 /// Engine database schema version (`schemas/sqlite/engine/V1__initial.sql`).
-pub const DB_SCHEMA_VERSION: u32 = 5;
+pub const DB_SCHEMA_VERSION: u32 = 6;
 
 /// Process exit codes shared by all subcommands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
