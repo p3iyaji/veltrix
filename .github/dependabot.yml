@@ -29,6 +29,10 @@ updates:
         versions: [">=0.4.22"]
       - dependency-name: dbus-secret-service
         versions: [">=4.2.1"]
+      # Moved to composefs/tar-rs with trusted publishing; 0.4.46 is covered by Bytecode
+      # Alliance's delta audit from Alex Crichton's 0.4.45 (2026-12-30).
+      - dependency-name: tar
+        versions: [">=0.4.47"]
     groups:
       rust-minor-and-patch:
         update-types: [minor, patch]
