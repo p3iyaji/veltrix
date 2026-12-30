@@ -19,7 +19,7 @@
     "generate:ipc": "pnpm --filter @veltrix/ipc-types generate && cargo typify --no-builder packages/ipc-types/bundle.json --output engine/core/src/ipc/types.rs"
   },
   "devDependencies": {
-    "ajv": "8.20.0",
+    "ajv": "8.21.0",
     "ajv-formats": "3.0.1"
   }
 }
