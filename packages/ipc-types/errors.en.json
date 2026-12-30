@@ -229,6 +229,11 @@
         "why": "Another deployment to the same environment kept its lock for 15 minutes.",
         "fix": "Wait for it to finish, or cancel it, then deploy again."
       },
+      "files_invalid": {
+        "title": "The deployment's files can't be made",
+        "why": "A setting in the project or the environment can't be turned into the files the server needs. The message names it.",
+        "fix": "Change the named setting. If it belongs to the project or its dependencies, commit it and build a new release."
+      },
       "health_failed": {
         "title": "The new version didn't pass its health check",
         "why": "It didn't answer correctly in time; your previous version kept running.",

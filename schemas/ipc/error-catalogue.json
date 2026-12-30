@@ -337,6 +337,14 @@
       "why": "Another deployment to the same environment kept its lock for 15 minutes.",
       "fix": "Wait for it to finish, or cancel it, then deploy again."
     },
+    "DEPLOY_FILES_INVALID": {
+      "rpc_code": -32000,
+      "retryable": false,
+      "explanation_id": "deploy.files_invalid",
+      "title": "The deployment's files can't be made",
+      "why": "A setting in the project or the environment can't be turned into the files the server needs. The message names it.",
+      "fix": "Change the named setting. If it belongs to the project or its dependencies, commit it and build a new release."
+    },
     "DEPLOY_HEALTH_FAILED": {
       "rpc_code": -32000,
       "retryable": false,

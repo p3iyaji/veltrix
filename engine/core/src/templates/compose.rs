@@ -14,6 +14,7 @@
 //!   is the volume `<slug>-<env>-storage`; SQLite's directory the volume `<slug>-<env>-sqlite`.
 //! - **Hardening:** every container gets `no-new-privileges` and `cap_drop: [ALL]`; services add
 //!   back only what their entrypoints need to set up their data directories.
+//! - **File secrets** (`as: file`) are mounted read-only at `/run/secrets/<NAME>`.
 //! - **Networks and volumes** are external: step S7 creates them.
 //! - **Local environments** (§22) publish `web` on `127.0.0.1:<port>` and skip the edge network.
 //! - The YAML is written by [`super::yaml`], so values can't change the files' structure.
@@ -90,14 +91,14 @@ pub fn credentials(engine: &str) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-fn identifier(s: &str) -> bool {
+pub(super) fn identifier(s: &str) -> bool {
     s.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
         && s.len() <= 63
         && s.bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-fn check(ok: bool, input: &'static str, reason: &'static str) -> Result<(), Error> {
+pub(super) fn check(ok: bool, input: &'static str, reason: &'static str) -> Result<(), Error> {
     if ok {
         Ok(())
     } else {
@@ -318,6 +319,8 @@ pub struct ReleaseInputs {
     /// `None` when there's no scheduler or the environment turns it off.
     pub scheduler: Option<Scheduler>,
     pub services: Vec<AppService>,
+    /// Secrets the app reads as files: `secrets/<rid>/<NAME>`, at `/run/secrets/<NAME>`.
+    pub file_secrets: Vec<String>,
     /// SQLite on the `<slug>-<env>-sqlite` volume.
     pub sqlite: bool,
     pub memory_mb: Option<u32>,
@@ -340,6 +343,7 @@ impl ReleaseInputs {
             workers: Vec::new(),
             scheduler: None,
             services: Vec::new(),
+            file_secrets: Vec::new(),
             sqlite: false,
             memory_mb: None,
             cpus: None,
@@ -349,7 +353,7 @@ impl ReleaseInputs {
     }
 }
 
-fn rid_ok(rid: &str) -> bool {
+pub(super) fn rid_ok(rid: &str) -> bool {
     let parts: Vec<&str> = rid.split('-').collect();
     parts.len() == 3
         && parts[0].len() == 8
@@ -414,6 +418,11 @@ fn validate(i: &ReleaseInputs) -> Result<(), Error> {
             "a lower-case identifier",
         )?;
     }
+    check(
+        i.file_secrets.iter().all(|n| crate::secrets::valid_name(n)),
+        "file_secrets",
+        "secret names",
+    )?;
     if let Some(c) = i.cpus {
         check(c > 0.0 && c <= 128.0, "cpus", "between 0 and 128")?;
     }
@@ -529,6 +538,13 @@ fn release(i: &ReleaseInputs, f: &Flavour) -> Result<Generated, Error> {
         .collect();
     if i.sqlite {
         volumes.push(format!("{sqlite}:{}", f.sqlite_dir));
+    }
+    for name in &i.file_secrets {
+        volumes.push(format!(
+            "../../secrets/{}/{name}:{}/{name}:ro",
+            i.rid,
+            crate::secrets::MOUNT
+        ));
     }
     let limits = {
         let mut l = Map::new();

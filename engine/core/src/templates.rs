@@ -11,6 +11,7 @@
 //! - **Output** ([`Generated`]) is the files in memory plus their `templates.lock` entry
 //!   ([`Generated::lock_entry`]). Previewing and writing them is E17-03's.
 
+pub mod caddy;
 pub mod compose;
 pub mod laravel;
 pub mod node;
