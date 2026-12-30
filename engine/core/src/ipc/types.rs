@@ -3525,7 +3525,7 @@ pub struct DeploymentStartInput {
     pub environment: ::std::string::String,
     pub rid: ::std::string::String,
 }
-#[doc = "The deployment (its ID is its job's), the job's state and its event topic."]
+#[doc = "deployment.start: result."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct DeploymentStartResult {
