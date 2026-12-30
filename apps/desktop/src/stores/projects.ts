@@ -100,6 +100,16 @@ export const useProjectsStore = defineStore("projects", () => {
     return r.project;
   }
 
+  /**
+   * Deletes an archived project for good (owner decisions 2026-12-26): `name` is the project's
+   * name as the user typed it, which the engine checks. Reloads the list and the workspaces'
+   * project counts.
+   */
+  async function remove(id: string, name: string): Promise<void> {
+    await engine.call("project.delete", { confirm_name: name }, { project_id: id });
+    await Promise.all([load(), workspaces.load()]);
+  }
+
   let started = false;
   /** Loads on every connection and workspace change; later calls do nothing. */
   function start(): void {
@@ -114,5 +124,5 @@ export const useProjectsStore = defineStore("projects", () => {
     );
   }
 
-  return { projects, loaded, error, showArchived, load, add, inspect, decide, change, start };
+  return { projects, loaded, error, showArchived, load, add, inspect, decide, change, remove, start };
 });

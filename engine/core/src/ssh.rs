@@ -199,12 +199,16 @@ impl From<SshError> for RpcError {
 #[derive(Debug, Default)]
 struct Seen {
     key: Option<ServerKey>,
+    /// The presented key in OpenSSH's one-line form, for pinning (E25-02).
+    openssh: Option<String>,
     refused: Option<SshError>,
     negotiated: Option<Negotiated>,
 }
 
 struct Client {
-    pinned: HostKeys,
+    /// `None` when probing ([`probe`]): any key completes the key exchange, and nothing is
+    /// authenticated.
+    pinned: Option<HostKeys>,
     seen: Arc<Mutex<Seen>>,
 }
 
@@ -222,15 +226,19 @@ impl client::Handler for Client {
         let presented = ServerKey::of(key);
         let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
         seen.key = Some(presented.clone());
-        if self.pinned.0.contains(&presented.fingerprint) {
+        seen.openssh = key.to_openssh().ok();
+        let Some(pinned) = &self.pinned else {
+            return Ok(true);
+        };
+        if pinned.0.contains(&presented.fingerprint) {
             return Ok(true);
         }
-        seen.refused = Some(if self.pinned.0.is_empty() {
+        seen.refused = Some(if pinned.0.is_empty() {
             SshError::HostKeyUnknown(presented)
         } else {
             SshError::HostKeyChanged {
                 presented,
-                pinned: self.pinned.0.clone(),
+                pinned: pinned.0.clone(),
             }
         });
         Ok(false)
@@ -288,6 +296,25 @@ pub fn command_line(argv: &[&str]) -> String {
     argv.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ")
 }
 
+/// How to authenticate.
+pub enum Auth {
+    /// A private key (from the vault).
+    Key(Arc<PrivateKey>),
+    /// A password, only to install a key the first time (PRD §18.4; E25-03). Never stored or
+    /// logged.
+    Password(secrecy::SecretString),
+}
+
+impl std::fmt::Debug for Auth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Never the key or the password.
+        f.write_str(match self {
+            Self::Key(_) => "Auth::Key",
+            Self::Password(_) => "Auth::Password",
+        })
+    }
+}
+
 /// Connects to `target`, checks its host key against `pinned` before authenticating, then
 /// authenticates as `target.user` with `key`.
 pub async fn connect(
@@ -295,9 +322,18 @@ pub async fn connect(
     pinned: &HostKeys,
     key: Arc<PrivateKey>,
 ) -> Result<Connection, SshError> {
+    connect_with(target, pinned, Auth::Key(key)).await
+}
+
+/// [`connect`] with either a key or a one-time password.
+pub async fn connect_with(
+    target: &Target,
+    pinned: &HostKeys,
+    auth: Auth,
+) -> Result<Connection, SshError> {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let handler = Client {
-        pinned: pinned.clone(),
+        pinned: Some(pinned.clone()),
         seen: Arc::clone(&seen),
     };
     let refused = || {
@@ -317,21 +353,39 @@ pub async fn connect(
             }
             Err(_) => return Err(SshError::Unreachable("it didn't answer in time".into())),
         };
-    let hash = if matches!(key.algorithm(), Algorithm::Rsa { .. }) {
-        handle
-            .best_supported_rsa_hash()
+    let auth = match auth {
+        Auth::Key(key) => {
+            let hash = if matches!(key.algorithm(), Algorithm::Rsa { .. }) {
+                handle
+                    .best_supported_rsa_hash()
+                    .await
+                    .map_err(|e| SshError::Unreachable(e.to_string()))?
+                    .flatten()
+                    .or(Some(HashAlg::Sha512))
+            } else {
+                None
+            };
+            tokio::time::timeout(
+                CONNECT_TIMEOUT,
+                handle.authenticate_publickey(
+                    target.user.clone(),
+                    PrivateKeyWithHashAlg::new(key, hash),
+                ),
+            )
             .await
-            .map_err(|e| SshError::Unreachable(e.to_string()))?
-            .flatten()
-            .or(Some(HashAlg::Sha512))
-    } else {
-        None
-    };
-    let auth = tokio::time::timeout(
-        CONNECT_TIMEOUT,
-        handle.authenticate_publickey(target.user.clone(), PrivateKeyWithHashAlg::new(key, hash)),
-    )
-    .await
+        }
+        Auth::Password(password) => {
+            use secrecy::ExposeSecret;
+            tokio::time::timeout(
+                CONNECT_TIMEOUT,
+                handle.authenticate_password(
+                    target.user.clone(),
+                    password.expose_secret().to_owned(),
+                ),
+            )
+            .await
+        }
+    }
     .map_err(|_| SshError::Unreachable("authentication didn't finish in time".into()))?
     .map_err(|e| SshError::Unreachable(e.to_string()))?;
     if !auth.success() {
@@ -349,6 +403,50 @@ pub async fn connect(
         server_key: server_key.ok_or_else(|| SshError::Unreachable("no host key".into()))?,
         negotiated,
     })
+}
+
+/// What [`probe`] learned: the presented key, in OpenSSH's one-line form too, and what was
+/// negotiated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Probe {
+    pub key: ServerKey,
+    pub openssh: String,
+    pub negotiated: Negotiated,
+}
+
+/// Connects to `host:port` far enough to see its host key and the negotiated algorithms (the
+/// key exchange completes, so the server has proved it holds the key), then disconnects. No
+/// credential is sent, so any key is safe to look at (E25-02).
+pub async fn probe(host: &str, port: u16) -> Result<Probe, SshError> {
+    let seen = Arc::new(Mutex::new(Seen::default()));
+    let handler = Client {
+        pinned: None,
+        seen: Arc::clone(&seen),
+    };
+    let handle = match tokio::time::timeout(
+        CONNECT_TIMEOUT,
+        client::connect(config(), (host.to_owned(), port), handler),
+    )
+    .await
+    {
+        Ok(Ok(h)) => h,
+        Ok(Err(e)) => return Err(SshError::Unreachable(e.to_string())),
+        Err(_) => return Err(SshError::Unreachable("it didn't answer in time".into())),
+    };
+    let _ = handle
+        .disconnect(russh::Disconnect::ByApplication, "", "en")
+        .await;
+    let mut s = seen.lock().unwrap_or_else(|e| e.into_inner());
+    match (s.key.take(), s.openssh.take()) {
+        (Some(key), Some(openssh)) => Ok(Probe {
+            key,
+            openssh,
+            negotiated: s.negotiated.take().unwrap_or_default(),
+        }),
+        _ => Err(SshError::Unreachable(
+            "the server presented no host key".into(),
+        )),
+    }
 }
 
 impl Connection {
@@ -584,6 +682,84 @@ impl Pool {
         {
             tracing::warn!(error = %e, "can't audit the SSH connection");
         }
+    }
+}
+
+/// Test SSH servers for other modules' tests.
+#[cfg(test)]
+pub(crate) mod testing {
+    use russh::server;
+
+    struct Any;
+
+    impl server::Handler for Any {
+        type Error = russh::Error;
+    }
+
+    /// Serves `host_key` on a local port until the test ends; it accepts no authentication,
+    /// which probes don't need. Returns the port.
+    pub async fn serve(host_key: russh::keys::PrivateKey) -> u16 {
+        let mut config = server::Config::default();
+        config.inactivity_timeout = None;
+        config.keys.push(host_key);
+        let config = std::sync::Arc::new(config);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let Ok((socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let config = std::sync::Arc::clone(&config);
+                tokio::spawn(async move {
+                    if let Ok(session) = server::run_stream(config, socket, Any).await {
+                        let _ = session.await;
+                    }
+                });
+            }
+        });
+        port
+    }
+
+    /// Runs `docker` with `args`; `None` when it isn't there or fails.
+    pub fn docker(args: &[&str], stdin: Option<&str>) -> Option<String> {
+        use std::io::Write;
+        let mut cmd = std::process::Command::new("docker");
+        cmd.args(args)
+            .stdin(if stdin.is_some() {
+                std::process::Stdio::piped()
+            } else {
+                std::process::Stdio::null()
+            })
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let mut child = cmd.spawn().ok()?;
+        if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
+            pipe.write_all(text.as_bytes()).ok()?;
+        }
+        let out = child.wait_with_output().ok()?;
+        if !out.status.success() {
+            eprintln!("docker {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            return None;
+        }
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    }
+
+    /// Removes the container and image when the test ends, however it ends.
+    pub struct Cleanup {
+        pub container: String,
+        pub image: String,
+    }
+
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = docker(&["rm", "-f", "-v", &self.container], None);
+            let _ = docker(&["rmi", &self.image], None);
+        }
+    }
+
+    pub fn key() -> russh::keys::PrivateKey {
+        russh::keys::PrivateKey::random(&mut rand::rng(), russh::keys::Algorithm::Ed25519).unwrap()
     }
 }
 

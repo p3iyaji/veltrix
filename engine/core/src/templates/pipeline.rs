@@ -5,10 +5,11 @@
 //!
 //! - **Triggers:** manual only. Git hooks and polling are opt-in (PRD FR-23).
 //! - **install** (`dependency_install`, the PHP CLI image): `composer install`, caching `vendor`.
-//! - **assets** (only with a frontend; the Node image): the package manager's frozen install and
-//!   its build script on the same workspace, caching `node_modules`. The PHP image has no Node, so the
-//!   frontend gets its own stage until derived PHP+Node job images exist (owner decision
-//!   2026-12-10). pnpm and Yarn run through `corepack <pm>`, which needs no global install.
+//! - **assets** (only with a frontend): the package manager's frozen install and its build script
+//!   on the same workspace, caching `node_modules`, in the derived PHP + Node.js job image
+//!   `catalogue:php-<v>-node-<major>`, because Vite plugins may run `php artisan` during the
+//!   build (Wayfinder does; owner decision 2026-12-27). pnpm and Yarn run through
+//!   `corepack <pm>`, which needs no global install.
 //! - **static-analysis** (only if a tool is detected): PHPStan (or Larastan), Psalm, `pint --test`.
 //! - **audit** (`composer audit`) and **audit-frontend** (the package manager's production
 //!   audit): each writes its JSON to `reports/audit/` (E18-08), where the engine judges the
@@ -18,8 +19,9 @@
 //!   MySQL, MariaDB or PostgreSQL database runs as a service container, reachable only from the
 //!   stage, with a password the engine generates for the run and gives the stage as
 //!   `DB_PASSWORD` (E18-05); the stage waits for it; SQLite uses an in-memory database.
-//! - **build** (`image_build`), **staging** (on the main branch, when known), **approval**,
-//!   **production**.
+//! - **build** (`image_build`): the last stage. Deployments (staging, approval, production)
+//!   aren't generated: they need environment files, which come with the first server (owner
+//!   decision 2026-12-26), or are added in the pipeline editor.
 
 use serde_json::{Value, json};
 
@@ -63,7 +65,7 @@ pub struct PipelineInputs {
     pub frontend: Option<Frontend>,
     pub tools: Tools,
     pub database: Option<TestDatabase>,
-    /// Staging deploys only from this branch, when known.
+    /// The main branch, when known (checked; used again once deployments are generated).
     pub main_branch: Option<String>,
 }
 
@@ -219,7 +221,7 @@ pub fn laravel_pipeline(i: &PipelineInputs) -> Result<Value, Error> {
             "id": "assets",
             "type": "dependency_install",
             "depends_on": ["install"],
-            "image": format!("catalogue:node-{}", f.node_major),
+            "image": format!("catalogue:php-{}-node-{}", i.php, f.node_major),
             "cache": ["node_modules"],
             "commands": commands,
             "artifacts": {"consumes": ["workspace"], "produces": ["workspace"]},
@@ -299,28 +301,6 @@ pub fn laravel_pipeline(i: &PipelineInputs) -> Result<Value, Error> {
     checks.push("tests");
 
     stages.push(json!({"id": "build", "type": "image_build", "depends_on": checks}));
-    let mut staging = json!({
-        "id": "staging",
-        "type": "deployment",
-        "depends_on": ["build"],
-        "environment": "staging",
-    });
-    if let Some(b) = &i.main_branch {
-        staging["when"] = json!({"branches": [b]});
-    }
-    stages.push(staging);
-    stages.push(json!({
-        "id": "approval",
-        "type": "manual_approval",
-        "depends_on": ["staging"],
-        "approval": {"required": 1, "self_approval": "allowed_when_solo"},
-    }));
-    stages.push(json!({
-        "id": "production",
-        "type": "deployment",
-        "depends_on": ["approval"],
-        "environment": "production",
-    }));
 
     let pipeline = json!({
         "schema_version": 1,
@@ -429,7 +409,8 @@ fn node_database(db: &TestDatabase) -> Result<(Option<Value>, Value, Option<Stri
 /// `install` (the frozen install, caching `node_modules`); `lint` when there's a lint script or
 /// a type check; `audit` (the production audit, allowed to fail); `tests` when §10.7 found any,
 /// with a throwaway database and `DATABASE_URL`; then `build`: `image_build` for servers and SSR
-/// apps, `static_build` with its output for static sites; then staging, approval, production.
+/// apps, `static_build` with its output for static sites. No deployments: they come with the
+/// environment files (owner decision 2026-12-26).
 pub fn node_pipeline(i: &NodePipelineInputs) -> Result<Value, Error> {
     check(
         (1..=999).contains(&i.node_major),
@@ -575,28 +556,6 @@ pub fn node_pipeline(i: &NodePipelineInputs) -> Result<Value, Error> {
         json!({"id": "build", "type": "image_build", "depends_on": checks})
     };
     stages.push(build_stage);
-    let mut staging = json!({
-        "id": "staging",
-        "type": "deployment",
-        "depends_on": ["build"],
-        "environment": "staging",
-    });
-    if let Some(b) = &i.main_branch {
-        staging["when"] = json!({"branches": [b]});
-    }
-    stages.push(staging);
-    stages.push(json!({
-        "id": "approval",
-        "type": "manual_approval",
-        "depends_on": ["staging"],
-        "approval": {"required": 1, "self_approval": "allowed_when_solo"},
-    }));
-    stages.push(json!({
-        "id": "production",
-        "type": "deployment",
-        "depends_on": ["approval"],
-        "environment": "production",
-    }));
 
     let pipeline = json!({
         "schema_version": 1,

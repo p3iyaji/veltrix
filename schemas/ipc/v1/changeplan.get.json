@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/changeplan.get.json",
+  "title": "changeplan.get",
+  "description": "A change plan: its steps with their commands, and each step's last outcome (E26-02). A proposed plan whose approval ran out is shown expired.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "plan_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "based_on_inspection_hash": {
+          "type": "string"
+        },
+        "plan_hash": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "draft",
+            "proposed",
+            "approved",
+            "applying",
+            "applied",
+            "failed",
+            "rejected",
+            "expired",
+            "invalidated"
+          ]
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "approval_id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "expires_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "approval_id",
+                "state",
+                "expires_at"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "step_id": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer"
+              },
+              "key": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "commands_preview": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "privileged": {
+                "type": "boolean"
+              },
+              "risk": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "reverse": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "already_satisfied",
+                      "succeeded",
+                      "failed",
+                      "reversed"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "step_id",
+              "seq",
+              "key",
+              "description",
+              "action",
+              "params",
+              "commands_preview",
+              "privileged",
+              "risk",
+              "reverse",
+              "outcome",
+              "detail"
+            ]
+          }
+        }
+      },
+      "required": [
+        "plan_id",
+        "server_id",
+        "template",
+        "purpose",
+        "based_on_inspection_hash",
+        "plan_hash",
+        "state",
+        "approval",
+        "steps"
+      ]
+    }
+  }
+}

@@ -10,7 +10,11 @@ import { CircleCheck, CircleX, GitBranch, ShieldAlert } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import EnvironmentDetail from "@/components/projects/EnvironmentDetail.vue";
 import ProjectDependencies from "@/components/projects/ProjectDependencies.vue";
+import ProjectEnvironments from "@/components/projects/ProjectEnvironments.vue";
+import ProjectReleases from "@/components/projects/ProjectReleases.vue";
+import ReleaseRecord from "@/components/projects/ReleaseRecord.vue";
 import ProjectPipeline from "@/components/projects/ProjectPipeline.vue";
 import ProjectRun from "@/components/projects/ProjectRun.vue";
 import ProjectRuns from "@/components/projects/ProjectRuns.vue";
@@ -81,6 +85,8 @@ const TABS = [
   { name: "project", get label() { return t("project.tabs.overview"); } },
   { name: "project-pipeline", get label() { return t("project.tabs.pipeline"); } },
   { name: "project-runs", get label() { return t("project.tabs.runs"); } },
+  { name: "project-releases", get label() { return t("project.tabs.releases"); } },
+  { name: "project-environments", get label() { return t("project.tabs.environments"); } },
   { name: "project-dependencies", get label() { return t("project.tabs.dependencies"); } },
   { name: "project-settings", get label() { return t("project.tabs.settings"); } },
 ] as const;
@@ -500,6 +506,28 @@ function trustDone() {
         :key="id"
         :project-id="id"
         :uncommitted="git?.changes"
+      />
+      <ProjectReleases
+        v-else-if="route.name === 'project-releases'"
+        :key="id"
+        :project-id="id"
+      />
+      <ReleaseRecord
+        v-else-if="route.name === 'project-release'"
+        :key="`${id}-${route.params.rid}`"
+        :project-id="id"
+        :rid="String(route.params.rid)"
+      />
+      <ProjectEnvironments
+        v-else-if="route.name === 'project-environments'"
+        :key="id"
+        :project-id="id"
+      />
+      <EnvironmentDetail
+        v-else-if="route.name === 'project-environment'"
+        :key="`${id}-${route.params.name}`"
+        :project-id="id"
+        :name="String(route.params.name)"
       />
       <ProjectDependencies
         v-else-if="route.name === 'project-dependencies'"

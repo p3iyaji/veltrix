@@ -25,6 +25,9 @@ use crate::idempotency::now_millis;
 use crate::instance::rfc3339_utc_millis;
 use crate::ipc::secret::{uuid_string, uuid_v7_bytes};
 
+mod delete;
+pub use delete::{Deleted, delete};
+
 /// Why a project couldn't be added.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Problem {
@@ -43,6 +46,15 @@ pub enum Problem {
     Archived,
     /// Restoring needs the project's workspace to be active (`PROJECT_WORKSPACE_ARCHIVED`).
     WorkspaceArchived,
+    /// Only an archived project can be deleted (`PROJECT_NOT_ARCHIVED`).
+    NotArchived,
+    /// The name typed to confirm a deletion isn't the project's (`PROJECT_NAME_MISMATCH`).
+    NameMismatch,
+    /// The project has jobs still queued or running (`PROJECT_BUSY`).
+    Busy { jobs: i64 },
+    /// The project has history that must stay: releases, deployments, servers assigned to its
+    /// environments (`PROJECT_HAS_HISTORY`); the kinds found.
+    HasHistory(Vec<&'static str>),
 }
 
 impl Problem {
@@ -56,6 +68,10 @@ impl Problem {
             Self::NotFound => "PROJECT_NOT_FOUND",
             Self::Archived => "PROJECT_ARCHIVED",
             Self::WorkspaceArchived => "PROJECT_WORKSPACE_ARCHIVED",
+            Self::NotArchived => "PROJECT_NOT_ARCHIVED",
+            Self::NameMismatch => "PROJECT_NAME_MISMATCH",
+            Self::Busy { .. } => "PROJECT_BUSY",
+            Self::HasHistory(_) => "PROJECT_HAS_HISTORY",
         }
     }
 
@@ -71,6 +87,12 @@ impl Problem {
             Self::NotFound => "no project has that ID".into(),
             Self::Archived => "the project is archived".into(),
             Self::WorkspaceArchived => "the project's workspace is archived".into(),
+            Self::NotArchived => "only an archived project can be deleted".into(),
+            Self::NameMismatch => "the name typed isn't the project's name".into(),
+            Self::Busy { jobs } => format!("the project has {jobs} job(s) still queued or running"),
+            Self::HasHistory(kinds) => {
+                format!("the project has {} that must be kept", kinds.join(", "))
+            }
         }
     }
 
@@ -81,6 +103,8 @@ impl Problem {
                 project_id,
                 archived,
             } => json!({ "project_id": project_id, "archived": archived }),
+            Self::Busy { jobs } => json!({ "jobs": jobs }),
+            Self::HasHistory(kinds) => json!({ "kinds": kinds }),
             _ => json!({}),
         }
     }
@@ -253,11 +277,14 @@ pub async fn get_one(database: &Database, id: [u8; 16]) -> Result<Option<Value>,
 /// `(id, available)`. `available` is false when the story that does it isn't built yet, so
 /// the page says what's next without offering a button. `discovery` is the latest discovery
 /// result's questions left and whether it's confirmed, `None` if discovery has never run
-/// (E17-01, E17-03).
+/// (E17-01, E17-03). `files_missing` is whether `.veltrix/` lacks a file the files step writes
+/// (`dependencies.json`, `pipeline.json`): files written before a catalogue was installed
+/// leave those out, so a confirmed project offers the files step again.
 pub fn next_action(
     undecided_trust: bool,
     project: &Value,
     discovery: Option<(usize, bool)>,
+    files_missing: bool,
 ) -> Option<(&'static str, bool)> {
     // An archived project has nothing to do until it's restored.
     if project["status"] == "archived" {
@@ -272,6 +299,7 @@ pub fn next_action(
         None => Some(("analyse", true)),
         Some((n, _)) if n > 0 => Some(("review_discovery", true)),
         Some((_, false)) => Some(("write_files", true)),
+        Some((_, true)) if files_missing => Some(("write_files", true)),
         Some((_, true)) => None,
     }
 }
@@ -677,15 +705,31 @@ mod tests {
         let bare = json!({ "stack": { "language": null, "framework": null, "app_type": null } });
         let known =
             json!({ "stack": { "language": "php", "framework": "laravel", "app_type": "server" } });
-        assert_eq!(next_action(true, &bare, None), Some(("review_trust", true)));
-        assert_eq!(next_action(false, &bare, None), Some(("analyse", true)));
         assert_eq!(
-            next_action(false, &known, Some((0, false))),
+            next_action(true, &bare, None, false),
+            Some(("review_trust", true))
+        );
+        assert_eq!(
+            next_action(false, &bare, None, false),
+            Some(("analyse", true))
+        );
+        assert_eq!(
+            next_action(false, &known, Some((0, false)), false),
             Some(("write_files", true))
         );
-        assert_eq!(next_action(false, &known, Some((0, true))), None);
+        assert_eq!(next_action(false, &known, Some((0, true)), false), None);
+        // Files written before a catalogue existed: the files step is offered again.
         assert_eq!(
-            next_action(false, &known, Some((3, false))),
+            next_action(false, &known, Some((0, true)), true),
+            Some(("write_files", true))
+        );
+        // Missing files don't skip questions still to answer.
+        assert_eq!(
+            next_action(false, &known, Some((3, true)), true),
+            Some(("review_discovery", true))
+        );
+        assert_eq!(
+            next_action(false, &known, Some((3, false)), false),
             Some(("review_discovery", true))
         );
     }
@@ -950,7 +994,7 @@ mod tests {
         );
         assert!(list(&d, Some(o), false).await.unwrap().is_empty());
         assert_eq!(list(&d, Some(o), true).await.unwrap().len(), 1);
-        assert_eq!(next_action(true, &archived, None), None);
+        assert_eq!(next_action(true, &archived, None, false), None);
         for c in [Change::Rename("X".into()), Change::Move(w)] {
             assert_eq!(
                 change(&d, id, c, None).await.unwrap(),

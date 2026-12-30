@@ -12,7 +12,7 @@ import { Handle, MiniMap, Position, VueFlow, type Connection, type Node, type Vu
 import { computed, ref, shallowRef, unref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { NODE_HEIGHT, NODE_WIDTH } from "./layout";
-import { MINIMAP_FROM, type Message, type PipelineModel } from "./model";
+import { MINIMAP_FROM, mayConnect, type Message, type PipelineModel } from "./model";
 
 /** A stage's state in a run, as the node shows it. */
 type RunState = { label: string; status: string };
@@ -29,7 +29,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ inspect: [id: string]; refused: [why: Message] }>();
 
-const canConnect = (c: { source: string; target: string }) => !props.model.cannotConnect(c.source, c.target);
+const canConnect = (c: { source: string; target: string; id?: string }) => mayConnect(props.model, c);
 function connect(c: Connection) {
   const why = props.model.connect(c.source, c.target);
   if (why) emit("refused", why);

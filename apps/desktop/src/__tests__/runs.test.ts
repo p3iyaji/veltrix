@@ -255,6 +255,7 @@ describe("a run's page", () => {
     expect(text("[data-run-duration]")).toBe("1m05");
     expect(text("[data-run-release]")).toContain("20261219-100105-3f2a91bc");
     expect(text("[data-run-message]")).toBe("The run failed: tests didn't pass.");
+    expect($("[data-running-now]")).toBeNull();
     // The graph, view only, with each stage's state.
     expect($$("[data-node]").map((n) => n.dataset.node)).toEqual(["install", "tests", "approve", "deploy"]);
     expect(text("[data-node=tests] [data-node-state]")).toBe("Failed");
@@ -378,6 +379,23 @@ describe("a run's page", () => {
     expect($("[data-section=stage-log] [data-current=true]")!.textContent).toContain("FAIL orders are paid");
     const r = await axe.run($("main") ?? document.body, { rules: { "color-contrast": { enabled: false } } });
     expect(r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+  });
+
+  it("says which stages are running, and gives the graph a height to fill", async () => {
+    detail.run = { ...detail.run, state: "running", reason: null, finished_at: null, release: null, message: null };
+    detail.stages = [
+      stage("install", "install", "dependency_install", "succeeded", { job_id: "j1", exit_code: 0 }),
+      stage("tests", "Unit tests", "test", "running", { job_id: "j2", started_at: "2026-12-19T10:00:20.000Z" }),
+      stage("approve", "Ship it", "manual_approval", "pending"),
+      stage("deploy", "deploy", "deployment", "pending"),
+    ];
+    const id = project("/work/shop");
+    await open(`/projects/${id}/runs/7`);
+    expect(text("[data-running-now]")).toBe("Running: Unit tests");
+    expect(text("[data-node=tests] [data-node-state]")).toBe("Running");
+    // A box with only a minimum height leaves the graph none to fill, and it shows nothing.
+    const box = $("[data-section=run-graph]")!;
+    expect(box.classList.contains("h-96")).toBe(true);
   });
 
   it("cancels a run that's going, after an inline confirmation", async () => {

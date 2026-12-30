@@ -1,0 +1,21 @@
+{
+  "id": "sqlite",
+  "granularity": "major",
+  "engine_family": "sqlite",
+  "versions": [
+    {
+      "version": "3",
+      "status": "supported",
+      "eol": null,
+      "recommended": true,
+      "backup": {
+        "tool": "sqlite3",
+        "flags": [
+          "-bail"
+        ],
+        "image": "catalogue:sqlite-tools"
+      },
+      "licence_note": null
+    }
+  ]
+}

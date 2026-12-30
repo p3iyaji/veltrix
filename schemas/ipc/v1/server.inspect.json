@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/server.inspect.json",
+  "title": "server.inspect",
+  "description": "Inspects the server (Deployment Spec §4; FR-19 rule 1; E26-01, owner decisions 2026-12-23): a server.inspect job logs in with the server's key and runs the read-only inspect.* actions, using sudo -n only where a fact needs it and it works without a password; facts it couldn't read are Unknown. The report (facts, inspection_hash, verdicts) is stored; the last 10 per server are kept. Audited.",
+  "since": "1.0",
+  "class": "remote-read",
+  "job": true,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The result of an operation that starts a job (Engine Spec §4.5): its ID (the request's operation_id), state, and the event topic to follow.",
+      "properties": {
+        "job_id": {
+          "$ref": "common.json#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "common.json#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "state",
+        "stream"
+      ]
+    }
+  }
+}

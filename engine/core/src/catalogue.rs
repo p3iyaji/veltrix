@@ -8,9 +8,8 @@
 //!   (`schemas/catalogue/v1`, embedded, with the engine's own validator), then the rules across
 //!   files. Any failure rejects the whole bundle. A newer `schema_version` or `min_engine`
 //!   gives `CATALOGUE_TOO_NEW`.
-//! - **Trusted keys** are embedded by `key_id` ([`TRUSTED_KEYS`]). None ship until the real
-//!   catalogue key exists (E12-07), so every bundle is refused until then; tests sign with keys
-//!   they generate.
+//! - **Trusted keys** are embedded by `key_id` ([`TRUSTED_KEYS`]): the primary and recovery
+//!   catalogue keys, made offline (E12-07). Tests sign with keys they generate.
 //! - **The head** ([`install`]) moves only to a higher `sequence` (SR-16): lower or equal gives
 //!   `CATALOGUE_ROLLBACK`. Pinned (older) bundles for old builds are installed without becoming
 //!   the head, and sequence doesn't apply to them (§6.3). Installed bundles live in
@@ -51,9 +50,38 @@ pub const BUNDLE_FILES: &[&str] = &[
 /// The bundle format versions this engine reads.
 pub const SCHEMA_VERSION: u64 = 1;
 
-/// Trusted catalogue public keys (Ed25519, 32 bytes) by `key_id` (§6.1). Empty until the real
-/// key is made offline (E12-07; owner decision 2026-12-09).
-pub const TRUSTED_KEYS: &[(&str, [u8; 32])] = &[];
+/// Trusted catalogue public keys (Ed25519, 32 bytes) by `key_id` (§6.1), made offline on
+/// 2026-12-25 (`catalogue/SIGNING.md`). `2026a` is the primary signing key; `2026b` is the
+/// recovery key, kept apart, used only if the primary is lost or leaked (a release then drops
+/// the old key). Fingerprints (SHA-256 of the raw key, base64):
+/// - `veltrix-catalogue-2026a`: `SHA256:ivIfkCgYvF86zu5ffHgkQw9Ktxmz+UZtW52/NLsOm8s`
+/// - `veltrix-catalogue-2026b`: `SHA256:iGU1qqKTuAHQ8C+4paJfNps0qWi6BvIOzNYTnuvC2dU`
+pub const TRUSTED_KEYS: &[(&str, [u8; 32])] = &[
+    (
+        "veltrix-catalogue-2026a",
+        [
+            0x1d, 0xa2, 0x25, 0x69, 0x13, 0x31, 0x8d, 0xd3, 0xf8, 0xdd, 0xf9, 0xf7, 0x59, 0x9b,
+            0xd1, 0xb1, 0xa7, 0xd3, 0xb0, 0xcb, 0x42, 0x42, 0x52, 0x3c, 0x37, 0xc1, 0x6b, 0xcd,
+            0xaf, 0xd7, 0x6c, 0x76,
+        ],
+    ),
+    (
+        "veltrix-catalogue-2026b",
+        [
+            0x56, 0x1c, 0xf1, 0x0c, 0x9d, 0x1a, 0xfb, 0xaa, 0x23, 0x25, 0x4b, 0x0a, 0xa6, 0x03,
+            0x1b, 0x68, 0x8d, 0x24, 0x42, 0xb4, 0x6f, 0x90, 0xf2, 0x81, 0x61, 0x59, 0x2f, 0x3c,
+            0xfe, 0xa2, 0x6e, 0x89,
+        ],
+    ),
+];
+
+/// The catalogue bundle built into this engine (§8: the bundle current at build time ships in
+/// every installer), if `catalogue/bundles/BASELINE` named a signed bundle at build time
+/// (`build.rs`). Installed on start by [`install_baseline`].
+#[cfg(veltrix_baseline)]
+pub const BASELINE: Option<&[u8]> = Some(include_bytes!(env!("VELTRIX_CATALOGUE_BASELINE")));
+#[cfg(not(veltrix_baseline))]
+pub const BASELINE: Option<&[u8]> = None;
 
 /// Largest file in a bundle, and the whole unpacked bundle. Bundles are about 100–300 KB (§8).
 const MAX_FILE: u64 = 4 << 20;
@@ -578,6 +606,35 @@ impl Source {
             Self::Download => "download",
             Self::Archive => "archive",
         }
+    }
+}
+
+/// Installs the built-in baseline `bundle` (a `tar.zst`) as the head, if it's newer than the
+/// head (§8). `None` when a newer head is already installed (a downloaded catalogue), which
+/// isn't an error; installing the same baseline again changes nothing. Verified like any
+/// bundle, against `keys`.
+pub async fn install_baseline(
+    database: &Database,
+    catalogue_dir: &Path,
+    bundle: &[u8],
+    keys: &[(&str, [u8; 32])],
+) -> Result<Option<Verified>, Error> {
+    std::fs::create_dir_all(catalogue_dir).map_err(io)?;
+    let archive = catalogue_dir.join(format!(
+        ".baseline-{}.tar.zst",
+        sha256_hex(&now_millis().to_be_bytes())
+    ));
+    std::fs::write(&archive, bundle).map_err(io)?;
+    let result = install(database, catalogue_dir, &archive, Source::Baseline, keys).await;
+    let _ = std::fs::remove_file(&archive);
+    match result {
+        // Installed before, beside a newer head: that head stays in use.
+        Ok(v) => match head(database).await {
+            Ok(Some(h)) if h.version != v.version => Ok(None),
+            _ => Ok(Some(v)),
+        },
+        Err(Error::Rollback { .. }) => Ok(None),
+        Err(e) => Err(e),
     }
 }
 

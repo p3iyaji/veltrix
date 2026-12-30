@@ -48,7 +48,9 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
               ? () => import("./views/ProjectsView.vue")
               : d.name === "approvals"
                 ? () => import("./views/ApprovalsView.vue")
-                : PlaceholderView,
+                : d.name === "servers"
+                  ? () => import("./views/ServersView.vue")
+                  : PlaceholderView,
       meta: {
         get title() {
           return d.title;
@@ -71,6 +73,26 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       name: "onboarding",
       component: () => import("./views/OnboardingView.vue"),
       meta: { get title() { return t("nav.welcome"); }, bare: true },
+    },
+    // Add a server, and finish one (UX S-19; E25-06).
+    {
+      path: "/servers/new",
+      name: "server-new",
+      component: () => import("./views/ServerView.vue"),
+      meta: { get title() { return t("nav.serverNew"); } },
+    },
+    // A change plan: review and apply (UX S-21; E26-06).
+    {
+      path: "/servers/:serverId/plans/:planId",
+      name: "change-plan",
+      component: () => import("./views/ChangePlanView.vue"),
+      meta: { get title() { return t("nav.changePlan"); } },
+    },
+    {
+      path: "/servers/:serverId",
+      name: "server",
+      component: () => import("./views/ServerView.vue"),
+      meta: { get title() { return t("nav.server"); } },
     },
     // Project overview (UX S-06; E11-03). `projectId` is what useMode reads.
     {
@@ -102,6 +124,32 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
       name: "project-run",
       component: () => import("./views/ProjectView.vue"),
       meta: { get title() { return t("nav.projectRun"); } },
+    },
+    // Releases (UX S-15; E28-01).
+    {
+      path: "/projects/:projectId/releases",
+      name: "project-releases",
+      component: () => import("./views/ProjectView.vue"),
+      meta: { get title() { return t("nav.projectReleases"); } },
+    },
+    {
+      path: "/projects/:projectId/releases/:rid",
+      name: "project-release",
+      component: () => import("./views/ProjectView.vue"),
+      meta: { get title() { return t("nav.projectRelease"); } },
+    },
+    // Environments (UX S-11, S-12; E27-01).
+    {
+      path: "/projects/:projectId/environments",
+      name: "project-environments",
+      component: () => import("./views/ProjectView.vue"),
+      meta: { get title() { return t("nav.projectEnvironments"); } },
+    },
+    {
+      path: "/projects/:projectId/environments/:name",
+      name: "project-environment",
+      component: () => import("./views/ProjectView.vue"),
+      meta: { get title() { return t("nav.projectEnvironment"); } },
     },
     {
       path: "/projects/:projectId/dependencies",

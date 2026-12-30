@@ -1,0 +1,55 @@
+[
+  {
+    "id": "composer",
+    "provision": "image",
+    "image": "catalogue:composer-2",
+    "versions": [
+      {
+        "version": "2.11.4",
+        "recommended": true
+      }
+    ]
+  },
+  {
+    "id": "npm",
+    "provision": "bundled_with_node"
+  },
+  {
+    "id": "pnpm",
+    "provision": "corepack_or_global",
+    "versions": [
+      {
+        "version": "9.15.9",
+        "integrity": "sha512-aARhQYk8ZvrQHAeSMRKOmvuJ74fiaR1p5NQO7iKJiClf1GghgbrlW1hBjDolO95lpQXsfF+UA+zlzDzTfc8lMQ=="
+      },
+      {
+        "version": "10.34.10",
+        "integrity": "sha512-0/VP2B0ZRYbSINWus5ieYnqjzQrYomFiuuKkpuCkF41emQVtjTP2MDSwYz2pQsf1n4Q7q6Nxapg3qCbJqqAeSg=="
+      },
+      {
+        "version": "11.29.1",
+        "integrity": "sha512-wTrf2/a6mt25cUyk3JU4gZ1JwW7T8UL/HVCcJZ34JTePaISqbGc7DGfe1dCOfKXgUjk6TWOPcu85gUcpiYNscw=="
+      },
+      {
+        "version": "12.30.1",
+        "recommended": true,
+        "integrity": "sha512-0JdxXTt7A5M0KP4GdNvOvY/rpz0IoF2eAoATiEa0rv7PVti/gJ/KDNfnNi8o4Wy1/dX82e/9W0QmnamJXUrHqQ=="
+      }
+    ]
+  },
+  {
+    "id": "yarn",
+    "provision": "corepack_or_global",
+    "versions": [
+      {
+        "version": "3.8.7",
+        "integrity": "sha512-YMoAlLR9f+kxXjK72ggBIidi3ulQQrQpMSxzrLUt0OUk9Xdst2v26LBSYFlzOm+7KRNWgYIJpFjA8uRnCgB5xQ=="
+      },
+      {
+        "version": "4.19.0",
+        "recommended": true,
+        "integrity": "sha512-jjv4NIPlz974CUxGIdQDuK7mRb1f26BFIdkCkuFcM/64LT9tTRVj7/UqEv9bcB8DKFvtUw680CVo71bEBsHjuA=="
+      }
+    ]
+  }
+]

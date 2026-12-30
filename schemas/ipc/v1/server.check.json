@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/server.check.json",
+  "title": "server.check",
+  "description": "Checks the connection (E25-06): logs in with the server's key over its trusted host key and runs inspect.os_release and inspect.arch; the OS, version and architecture are recorded on the server. Audited.",
+  "since": "1.0",
+  "class": "remote-read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "os_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "os_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "os_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "arch": {
+          "anyOf": [
+            {
+              "enum": [
+                "x86_64",
+                "arm64"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machine": {
+          "type": "string"
+        },
+        "kex": {
+          "type": "string"
+        },
+        "server": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "server_id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "host": {
+              "type": "string"
+            },
+            "port": {
+              "type": "integer"
+            },
+            "login_user": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "expected_fingerprint": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "os_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "os_version": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "arch": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "x86_64",
+                    "arm64"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "created_at": {
+              "type": "string"
+            },
+            "host_key": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "fingerprint": {
+                      "type": "string"
+                    },
+                    "key_type": {
+                      "type": "string"
+                    },
+                    "trusted_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "fingerprint",
+                    "key_type",
+                    "trusted_at"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "key": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "fingerprint": {
+                      "type": "string"
+                    },
+                    "key_type": {
+                      "type": "string"
+                    },
+                    "public_key": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "fingerprint",
+                    "key_type",
+                    "public_key"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "server_id",
+            "label",
+            "host",
+            "port",
+            "login_user",
+            "expected_fingerprint",
+            "os_id",
+            "os_version",
+            "arch",
+            "created_at",
+            "host_key",
+            "key"
+          ]
+        }
+      },
+      "required": [
+        "os_id",
+        "os_version",
+        "os_name",
+        "arch",
+        "machine",
+        "kex",
+        "server"
+      ]
+    }
+  }
+}

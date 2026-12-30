@@ -275,7 +275,8 @@ pub struct Inputs<'a> {
 const MAX_FILE: u64 = 64 * 1024 * 1024;
 
 /// PHP extensions compiled into every official PHP image (and FrankenPHP's, built on them),
-/// whatever the catalogue lists as bundled.
+/// whatever the catalogue lists as bundled. Not `mbstring`: PHP 8.6's image leaves it out, so
+/// it counts only where the catalogue lists it as bundled, else as installable.
 const BUILT_IN: &[&str] = &[
     "core",
     "ctype",
@@ -288,7 +289,6 @@ const BUILT_IN: &[&str] = &[
     "iconv",
     "json",
     "libxml",
-    "mbstring",
     "mysqlnd",
     "openssl",
     "pcre",

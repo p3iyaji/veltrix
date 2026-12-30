@@ -112,8 +112,11 @@ fn the_example_bundle_verifies_once_signed() {
     assert_eq!(v.published_at, "2026-12-09T10:00:00.000Z");
     assert_eq!(v.expires_at, "2027-03-09T10:00:00.000Z");
     assert_eq!(v.manifest_sha256.len(), 64);
-    // Release builds trust no key yet (E12-07).
-    assert!(TRUSTED_KEYS.is_empty());
+    // A key this test made isn't one the engine trusts.
+    assert_eq!(
+        TRUSTED_KEYS.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        ["veltrix-catalogue-2026a", "veltrix-catalogue-2026b"]
+    );
     assert!(matches!(
         verify(&dir, TRUSTED_KEYS),
         Err(Error::Untrusted(_))
@@ -429,4 +432,141 @@ fn a_head_past_its_expiry_is_out_of_date() {
     assert!(!h.expired("2027-03-09T09:59:59.999Z"));
     assert!(h.expired("2027-03-09T10:00:00.000Z"));
     assert_eq!(h.json("2027-04-01T00:00:00.000Z")["expired"], true);
+}
+
+#[tokio::test]
+async fn the_baseline_installs_once_and_never_replaces_a_newer_head() {
+    let t = crate::test_support::TempDir::new("cat-baseline");
+    let db = Database::open(t.path()).unwrap();
+    let dir = t.path().join("catalogue");
+    let key = Key::new("veltrix-catalogue-test");
+    let keys = [key.trusted()];
+    let archive = |name: &str, version: &str, sequence: u64| {
+        let b = bundle_dir(&t, name);
+        seal(&b, &key, version, sequence, |_| {});
+        let out = t.path().join(format!("{name}.tar.zst"));
+        pack(&b, &out);
+        std::fs::read(out).unwrap()
+    };
+    let baseline = archive("baseline", "2026.12.1", 1);
+
+    let v = install_baseline(&db, &dir, &baseline, &keys)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((v.version.as_str(), v.sequence), ("2026.12.1", 1));
+    let h = head(&db).await.unwrap().unwrap();
+    assert_eq!(
+        (h.version.as_str(), h.source.as_str()),
+        ("2026.12.1", "baseline")
+    );
+    // Again (every start): nothing changes, and no temporary file is left.
+    assert!(
+        install_baseline(&db, &dir, &baseline, &keys)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let left: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(left, vec![std::ffi::OsString::from("2026.12.1")]);
+
+    // A newer, downloaded head stays the head.
+    let newer = t.path().join("newer.tar.zst");
+    std::fs::write(&newer, archive("newer", "2027.1.1", 2)).unwrap();
+    install(&db, &dir, &newer, Source::Download, &keys)
+        .await
+        .unwrap();
+    assert!(
+        install_baseline(&db, &dir, &baseline, &keys)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(head(&db).await.unwrap().unwrap().version, "2027.1.1");
+
+    // A baseline signed by an untrusted key is refused.
+    let stranger = Key::new("veltrix-catalogue-test");
+    std::fs::create_dir_all(t.path().join("other")).unwrap();
+    let other = Database::open(&t.path().join("other")).unwrap();
+    assert_eq!(
+        install_baseline(
+            &other,
+            &t.path().join("c2"),
+            &baseline,
+            &[stranger.trusted()]
+        )
+        .await
+        .unwrap_err()
+        .code(),
+        "CATALOGUE_UNTRUSTED"
+    );
+}
+
+/// The baseline built into this engine verifies against the engine's own trusted keys.
+#[cfg(veltrix_baseline)]
+#[test]
+fn the_built_in_baseline_verifies_with_the_trusted_keys() {
+    let t = crate::test_support::TempDir::new("cat-built-in");
+    let archive = t.path().join("baseline.tar.zst");
+    std::fs::write(&archive, BASELINE.unwrap()).unwrap();
+    let dir = t.path().join("unpacked");
+    unpack(&archive, &dir).unwrap();
+    let v = verify(&dir, TRUSTED_KEYS).unwrap();
+    assert!(TRUSTED_KEYS.iter().any(|(id, _)| *id == v.key_id));
+}
+
+/// A bundle signed and packed by `catalogue/tools` (keys.mjs, sign, pack.mjs) with a throwaway
+/// key whose private half was discarded: the offline tools and the engine agree on the
+/// signature, the manifest bytes and the archive format.
+#[test]
+fn a_bundle_from_the_offline_tools_verifies() {
+    const PUBLIC: &str = "c7b2f7f34762e76ba345364b903255ecca78e0b2afde0af2a9b67ecf7cda9725";
+    let mut key = [0u8; 32];
+    for (i, b) in key.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&PUBLIC[i * 2..i * 2 + 2], 16).unwrap();
+    }
+    let t = crate::test_support::TempDir::new("cat-interop");
+    let archive =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/catalogue/testdata/interop.tar.zst");
+    let dir = t.path().join("unpacked");
+    unpack(&archive, &dir).unwrap();
+    let v = verify(&dir, &[("veltrix-catalogue-interop", key)]).unwrap();
+    assert_eq!(
+        (v.version.as_str(), v.key_id.as_str()),
+        ("2026.12.1", "veltrix-catalogue-interop")
+    );
+    let mut other = key;
+    other[0] ^= 1;
+    assert!(matches!(
+        verify(&dir, &[("veltrix-catalogue-interop", other)]),
+        Err(Error::Untrusted(_))
+    ));
+}
+
+#[test]
+fn the_trusted_keys_match_their_published_fingerprints() {
+    // The fingerprints `catalogue/tools/keygen.mjs` printed when each key was made offline
+    // (`catalogue/SIGNING.md`; recorded on TRUSTED_KEYS), as hex: SHA-256 of the raw key.
+    // 2026a: SHA256:ivIfkCgYvF86zu5ffHgkQw9Ktxmz+UZtW52/NLsOm8s
+    // 2026b: SHA256:iGU1qqKTuAHQ8C+4paJfNps0qWi6BvIOzNYTnuvC2dU
+    let expected = [
+        (
+            "veltrix-catalogue-2026a",
+            "8af21f902818bc5f3aceee5f7c7824430f4ab719b3f9466d5b9dbf34bb0e9bcb",
+        ),
+        (
+            "veltrix-catalogue-2026b",
+            "886535aaa293b801d0f02fb8a5a25f369b34a968ba06f20eccd6139eebc2d9d5",
+        ),
+    ];
+    assert_eq!(TRUSTED_KEYS.len(), expected.len());
+    for ((id, key), (want_id, want)) in TRUSTED_KEYS.iter().zip(expected) {
+        assert_eq!(*id, want_id);
+        let digest = ring::digest::digest(&ring::digest::SHA256, key);
+        let got: String = digest.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(got, want, "{id}");
+    }
 }

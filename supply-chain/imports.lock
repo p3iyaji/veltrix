@@ -407,8 +407,8 @@ when = "2026-11-15"
 trusted-publisher = "github:BurntSushi/jiff"
 
 [[publisher.jiff]]
-version = "1.0.3"
-when = "2026-11-24"
+version = "1.1.1"
+when = "2026-12-09"
 trusted-publisher = "github:BurntSushi/jiff"
 
 [[publisher.jiff-core]]
@@ -417,8 +417,8 @@ when = "2026-11-15"
 trusted-publisher = "github:BurntSushi/jiff"
 
 [[publisher.jiff-core]]
-version = "1.0.2"
-when = "2026-11-24"
+version = "1.1.1"
+when = "2026-12-09"
 trusted-publisher = "github:BurntSushi/jiff"
 
 [[publisher.jiff-static]]
@@ -427,8 +427,8 @@ when = "2026-11-15"
 trusted-publisher = "github:BurntSushi/jiff"
 
 [[publisher.jiff-static]]
-version = "1.0.3"
-when = "2026-11-24"
+version = "1.1.1"
+when = "2026-12-09"
 trusted-publisher = "github:BurntSushi/jiff"
 
 [[publisher.jiff-tzdb]]
@@ -470,8 +470,8 @@ when = "2026-04-03"
 trusted-publisher = "github:RustCrypto/traits"
 
 [[publisher.keyring-core]]
-version = "1.1.0"
-when = "2026-11-20"
+version = "1.1.1"
+when = "2026-12-25"
 trusted-publisher = "github:open-source-cooperative/keyring-core"
 
 [[publisher.lazy_static]]
@@ -495,8 +495,8 @@ user-login = "tauri-bot"
 user-name = "tauri"
 
 [[publisher.libc]]
-version = "0.2.191"
-when = "2026-10-16"
+version = "0.2.192"
+when = "2026-12-20"
 trusted-publisher = "github:rust-lang/libc"
 
 [[publisher.libdbus-sys]]
@@ -970,6 +970,11 @@ user-id = 1
 user-login = "alexcrichton"
 user-name = "Alex Crichton"
 
+[[publisher.tar]]
+version = "0.4.46"
+when = "2026-05-18"
+trusted-publisher = "github:composefs/tar-rs"
+
 [[publisher.tauri]]
 version = "2.12.7"
 when = "2026-11-18"
@@ -1062,8 +1067,8 @@ user-login = "Amanieu"
 user-name = "Amanieu d'Antras"
 
 [[publisher.tokio]]
-version = "1.54.2"
-when = "2026-12-11"
+version = "1.55.0"
+when = "2026-12-20"
 user-id = 6741
 user-login = "Darksonn"
 user-name = "Alice Ryhl"
@@ -1083,15 +1088,15 @@ user-login = "djc"
 user-name = "Dirkjan Ochtman"
 
 [[publisher.tracing]]
-version = "0.1.44"
-when = "2025-12-18"
+version = "0.1.45"
+when = "2026-12-14"
 user-id = 172786
 user-login = "hds"
 user-name = "Hayden Stainsby"
 
 [[publisher.tracing-attributes]]
-version = "0.1.31"
-when = "2025-11-26"
+version = "0.1.32"
+when = "2026-12-11"
 user-id = 172786
 user-login = "hds"
 user-name = "Hayden Stainsby"
@@ -1104,8 +1109,8 @@ user-login = "hds"
 user-name = "Hayden Stainsby"
 
 [[publisher.tracing-subscriber]]
-version = "0.3.23"
-when = "2026-03-13"
+version = "0.3.24"
+when = "2026-12-14"
 user-id = 172786
 user-login = "hds"
 user-name = "Hayden Stainsby"
@@ -1470,22 +1475,22 @@ user-login = "dtolnay"
 user-name = "David Tolnay"
 
 [[publisher.zstd]]
-version = "0.14.5"
-when = "2026-11-24"
+version = "0.14.6"
+when = "2026-12-22"
 user-id = 3203
 user-login = "gyscos"
 user-name = "Alexandre Bury"
 
 [[publisher.zstd-safe]]
-version = "8.4.0"
-when = "2026-11-24"
+version = "8.5.0"
+when = "2026-12-22"
 user-id = 3203
 user-login = "gyscos"
 user-name = "Alexandre Bury"
 
 [[publisher.zstd-sys]]
-version = "2.2.0+zstd.1.6.0"
-when = "2026-11-24"
+version = "2.2.1+zstd.1.6.0"
+when = "2026-12-22"
 user-id = 3203
 user-login = "gyscos"
 user-name = "Alexandre Bury"

@@ -4,7 +4,9 @@
 //! - **Stages:** `base` (FrankenPHP, the app's extensions through the pinned
 //!   `install-php-extensions`, `php.ini-production` plus the upload limits); `vendor`
 //!   (`composer install` from the lock on `base`, so platform checks are real, never `update`);
-//!   `assets` when there's a frontend build; then the runtime image.
+//!   `assets` when there's a frontend build (on `base` with Node.js copied in from the catalogue's
+//!   Node.js image, since Vite plugins may run `php artisan`; owner decision 2026-12-27); then
+//!   the runtime image.
 //! - **Runtime:** a non-root user (UID 10001); only `storage/`, `bootstrap/cache/`, FrankenPHP's
 //!   `/data` and `/config` and, for SQLite, [`SQLITE_DIR`] are writable; `SERVER_NAME=:8080`;
 //!   `EXPOSE 8080`; a health check on the web health path; OCI labels.
@@ -21,7 +23,7 @@ use serde::Serialize;
 use super::{Error, File, Generated, Image, Var, Vars, render};
 
 pub const TEMPLATE: &str = "laravel/dockerfile";
-pub const VERSION: &str = "1.0.2";
+pub const VERSION: &str = "1.1.0";
 const DOCKERFILE: &str = include_str!("../../../../packs/laravel/templates/dockerfile.tmpl");
 const DOCKERIGNORE: &str = include_str!("../../../../packs/laravel/templates/dockerignore.tmpl");
 

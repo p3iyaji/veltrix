@@ -147,6 +147,10 @@ export function createFakeEngine() {
   /** project.caches.clear calls by project, and the error code a project's clear fails with (E18-03). */
   const cachesCleared: Record<string, number> = {};
   const cacheClearFails: Record<string, string> = {};
+  /** Findings generate.preview reports per project (what must be fixed first). */
+  const previewFindings: Record<string, string[]> = {};
+  /** Projects discovery.run was called for, in order. */
+  const analysed: string[] = [];
   const answers: Record<string, (input: never, meta?: { project_id?: string }) => unknown> = {
     "logs.read": () => ({ lines: [], next_seq: null, truncated: false }),
     "approval.list": () => ({ count: 0, items: [] }),
@@ -284,6 +288,7 @@ export function createFakeEngine() {
     "discovery.run": (_input: never, meta?: { project_id?: string }) => {
       const p = projectList.find((x) => x.project_id === meta?.project_id) ?? fail("PROJECT_NOT_FOUND");
       profiles[p.project_id] = sampleProfile();
+      analysed.push(p.project_id);
       return { job_id: "0190f6a0-0000-7000-8000-0000000disc1", state: "queued", stream: "job/0190f6a0-0000-7000-8000-0000000disc1" };
     },
     "discovery.profile.get": (_input: never, meta?: { project_id?: string }) =>
@@ -306,7 +311,13 @@ export function createFakeEngine() {
     "generate.preview": (_input: never, meta?: { project_id?: string }) => {
       const profile = profiles[meta?.project_id ?? ""] ?? fail("DISCOVERY_NOT_RUN");
       if (profile.requires_confirmation.length) fail("DISCOVERY_ANSWERS_INCOMPLETE");
-      return samplePreview(profile.run_id);
+      const preview = samplePreview(profile.run_id);
+      const findings = previewFindings[meta?.project_id ?? ""];
+      if (findings) {
+        preview.findings = findings;
+        preview.ready = false;
+      }
+      return preview;
     },
     "generate.apply": (input: { run_id: string; skip_changes?: string[] }, meta?: { project_id?: string; idempotency_key?: string }) => {
       const id = meta?.project_id ?? "";
@@ -370,6 +381,14 @@ export function createFakeEngine() {
         ws.active_projects += 1;
       }
       return { project: { ...p } };
+    },
+    "project.delete": (input: { confirm_name: string }, meta?: { project_id?: string }) => {
+      const i = projectList.findIndex((x) => x.project_id === meta?.project_id);
+      const p = projectList[i] ?? fail("PROJECT_NOT_FOUND");
+      if (p.status !== "archived") fail("PROJECT_NOT_ARCHIVED");
+      if (input.confirm_name !== p.name) fail("PROJECT_NAME_MISMATCH");
+      projectList.splice(i, 1);
+      return { project_id: p.project_id, name: p.name, repository_forgotten: true, removed: { jobs: 2 }, caches_cleared: false };
     },
     "repository.inspect": (input: { path: string }) => inspection(input.path),
     "repository.trust": (input: { path: string; decision: "trust" | "decline" }) => {
@@ -451,7 +470,21 @@ export function createFakeEngine() {
       if (exportTo === undefined) return { exported: false as const };
       return { exported: true as const, path: exportTo, records: 3, last_hash: null };
     },
+    /** The core's Open dialog and server.key.import (E25-03): answered by `answers["server.key.import"]`. */
+    importServerKey: async (serverId: string, passphrase?: string, replace?: boolean) => {
+      const input = { server_id: serverId, passphrase, replace: replace ?? false };
+      calls.push({ method: "import_server_key", input });
+      const answer = answers["server.key.import"];
+      if (!answer) return { imported: false as const };
+      return { imported: true as const, ...(answer(input as never) as object) } as never;
+    },
     /** The core's Save dialog and logs.export: `exportTo` is what the user picks. */
+    /** The core's Save dialog and release.sbom.export: `exportTo` is what the user picks. */
+    exportSbom: async (projectId: string, rid: string) => {
+      calls.push({ method: "export_sbom", input: { projectId, rid } });
+      if (exportTo === undefined) return { exported: false as const };
+      return { exported: true as const, path: exportTo, bytes: 1234 };
+    },
     exportLog: async (jobId: string, fileName: string) => {
       calls.push({ method: "export_log", input: { jobId, fileName } });
       if (exportTo === undefined) return { exported: false as const };
@@ -475,6 +508,8 @@ export function createFakeEngine() {
     /** project.caches.clear calls and failures by project (E18-03). */
     cachesCleared,
     cacheClearFails,
+    previewFindings,
+    analysed,
     /** What settings.get answers (changed by settings.set). */
     settings,
     projects,

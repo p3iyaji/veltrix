@@ -1,3 +1,4 @@
+use super::testing::{Cleanup, docker};
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -416,43 +417,6 @@ async fn the_pool_limits_reuses_closes_idle_and_audits() {
     assert!(rows[0].2.contains("\"purpose\":\"inspect\""));
 }
 
-/// Runs `docker` with `args`; `None` when it isn't there or fails.
-fn docker(args: &[&str], stdin: Option<&str>) -> Option<String> {
-    use std::io::Write;
-    let mut cmd = std::process::Command::new("docker");
-    cmd.args(args)
-        .stdin(if stdin.is_some() {
-            std::process::Stdio::piped()
-        } else {
-            std::process::Stdio::null()
-        })
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-    let mut child = cmd.spawn().ok()?;
-    if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
-        pipe.write_all(text.as_bytes()).ok()?;
-    }
-    let out = child.wait_with_output().ok()?;
-    if !out.status.success() {
-        eprintln!("docker {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-        return None;
-    }
-    Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
-}
-
-/// Removes the container and image when the test ends, however it ends.
-struct Cleanup {
-    container: String,
-    image: String,
-}
-
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        let _ = docker(&["rm", "-f", &self.container], None);
-        let _ = docker(&["rmi", &self.image], None);
-    }
-}
-
 /// The distribution's own OpenSSH (Debian 13, OpenSSH 10.0) in a container, on Docker Desktop
 /// and Linux CI; skipped where Docker isn't available (§10.3, spike S3).
 #[tokio::test(flavor = "multi_thread")]
@@ -544,6 +508,13 @@ async fn a_real_openssh_server() {
         }
         other => panic!("{other:?}"),
     }
+    // A probe sees the same key and the algorithm, with no credential (E25-02).
+    let p = probe("127.0.0.1", main).await.unwrap();
+    assert_eq!(
+        (p.key.fingerprint.as_str(), p.negotiated.host_key.as_str()),
+        (fingerprint.as_str(), "ssh-ed25519")
+    );
+    assert!(p.openssh.starts_with("ssh-ed25519 "));
     // Pinned: hybrid post-quantum key exchange with OpenSSH 10, then exact commands.
     let c = connect(
         &target,

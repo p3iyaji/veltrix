@@ -1,0 +1,264 @@
+{
+  "$comment": "Hand-maintained catalogue choices (Catalogue Spec \u00a77.1). catalogue/tools/refresh.mjs adds the volatile data (latest patches, dates, statuses, image digests) from upstream and writes a bundle. Statuses are computed for the date given to refresh.mjs --as-of.",
+  "php": {
+    "lines": [
+      "8.1",
+      "8.2",
+      "8.3",
+      "8.4",
+      "8.5",
+      "8.6"
+    ],
+    "recommended": "8.5",
+    "variants": [
+      "cli",
+      "fpm",
+      "apache"
+    ],
+    "debian": "bookworm",
+    "frankenphp": [
+      "8.2",
+      "8.3",
+      "8.4",
+      "8.5",
+      "8.6"
+    ],
+    "notes": {
+      "8.1": [
+        "End of life since 31 December 2025: no security fixes. Upgrade to PHP 8.4 or later."
+      ],
+      "8.2": [
+        "End of life on 31 December 2026: no security fixes after that. Upgrade to PHP 8.4 or later."
+      ],
+      "8.3": [
+        "Security fixes only, until 31 December 2027."
+      ],
+      "8.4": [
+        "Security fixes only from 1 January 2027, until 31 December 2028."
+      ],
+      "8.6": [
+        "Preview: released in November 2026, and PECL extensions (redis, imagick, apcu, igbinary, mongodb) can't be installed on its image yet. PHP 8.5 is recommended."
+      ]
+    },
+    "status": {
+      "8.6": "preview"
+    }
+  },
+  "node": {
+    "lines": [
+      "20",
+      "22",
+      "24",
+      "26"
+    ],
+    "recommended": "26",
+    "debian": "bookworm",
+    "notes": {
+      "20": [
+        "End of life since 30 April 2026: no security fixes. Upgrade to Node.js 24 or 26."
+      ],
+      "22": [
+        "Maintenance LTS: security fixes only, until 30 April 2027."
+      ],
+      "24": [
+        "Maintenance LTS: security fixes only, until 30 April 2028."
+      ]
+    }
+  },
+  "services": {
+    "mysql": {
+      "lines": {
+        "8.0": [],
+        "8.4": [
+          "8.0"
+        ],
+        "9.7": [
+          "8.4"
+        ]
+      },
+      "recommended": "8.4",
+      "tag": "{latest}",
+      "client_in_image": true,
+      "backup": {
+        "tool": "mysqldump",
+        "flags": [
+          "--single-transaction",
+          "--routines",
+          "--triggers",
+          "--events"
+        ]
+      },
+      "health": {
+        "command": [
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1"
+        ]
+      },
+      "env": {
+        "database": "MYSQL_DATABASE",
+        "user": "MYSQL_USER",
+        "password": "MYSQL_PASSWORD",
+        "root_password": "MYSQL_ROOT_PASSWORD"
+      },
+      "licence_note": null
+    },
+    "mariadb": {
+      "lines": {
+        "10.6": [],
+        "10.11": [
+          "10.6"
+        ],
+        "11.4": [
+          "10.6",
+          "10.11"
+        ],
+        "11.8": [
+          "10.6",
+          "10.11",
+          "11.4"
+        ],
+        "12.3": [
+          "10.11",
+          "11.4",
+          "11.8"
+        ]
+      },
+      "recommended": "11.8",
+      "tag": "{latest}",
+      "client_in_image": true,
+      "backup": {
+        "tool": "mariadb-dump",
+        "flags": [
+          "--single-transaction",
+          "--routines",
+          "--triggers",
+          "--events"
+        ]
+      },
+      "health": {
+        "command": [
+          "healthcheck.sh",
+          "--connect",
+          "--innodb_initialized"
+        ]
+      },
+      "env": {
+        "database": "MARIADB_DATABASE",
+        "user": "MARIADB_USER",
+        "password": "MARIADB_PASSWORD",
+        "root_password": "MARIADB_ROOT_PASSWORD"
+      },
+      "licence_note": null
+    },
+    "postgresql": {
+      "endoflife": "postgresql",
+      "image": "postgres",
+      "lines": {
+        "14": [],
+        "15": [],
+        "16": [],
+        "17": [],
+        "18": [],
+        "19": []
+      },
+      "recommended": "18",
+      "tag": "{latest}",
+      "client_in_image": true,
+      "backup": {
+        "tool": "pg_dump",
+        "flags": [
+          "--format=custom"
+        ]
+      },
+      "health": {
+        "command": [
+          "pg_isready",
+          "-h",
+          "127.0.0.1"
+        ]
+      },
+      "env": {
+        "database": "POSTGRES_DB",
+        "user": "POSTGRES_USER",
+        "password": "POSTGRES_PASSWORD"
+      },
+      "licence_note": null
+    },
+    "redis": {
+      "lines": {
+        "7.4": [],
+        "8.2": [
+          "7.4"
+        ],
+        "8.12": [
+          "7.4",
+          "8.2"
+        ]
+      },
+      "recommended": "8.2",
+      "tag": "{latest}",
+      "client_in_image": true,
+      "health": {
+        "command": [
+          "redis-cli",
+          "ping"
+        ]
+      },
+      "licence_notes": {
+        "7.4": "Redis 7.4 is licensed under RSALv2 or SSPLv1, not an open-source licence. Valkey (BSD) is a compatible alternative.",
+        "8.2": "Redis 8 is available under AGPLv3, RSALv2 or SSPLv1. AGPLv3 is open source but has network-use obligations; Valkey (BSD) is a compatible alternative.",
+        "8.12": "Redis 8 is available under AGPLv3, RSALv2 or SSPLv1. AGPLv3 is open source but has network-use obligations; Valkey (BSD) is a compatible alternative."
+      }
+    }
+  },
+  "tools": {
+    "catalogue:composer-2": {
+      "repo": "library/composer",
+      "tags": "^2\\.\\d+\\.\\d+$"
+    },
+    "catalogue:caddy-2": {
+      "repo": "library/caddy",
+      "tags": "^2\\.\\d+\\.\\d+$"
+    },
+    "catalogue:rclone-1": {
+      "repo": "rclone/rclone",
+      "tags": "^1\\.\\d+\\.\\d+$",
+      "source": "upstream:rclone"
+    },
+    "catalogue:php-extension-installer-2": {
+      "repo": "mlocati/php-extension-installer",
+      "tags": "^2\\.\\d+\\.\\d+$",
+      "source": "upstream:mlocati/docker-php-extension-installer"
+    },
+    "catalogue:busybox": {
+      "repo": "library/busybox",
+      "tags": "^1\\.\\d+\\.\\d+$"
+    },
+    "catalogue:sqlite-tools": {
+      "repo": "library/alpine",
+      "tags": "^3\\.\\d+$"
+    }
+  },
+  "package_managers": {
+    "pnpm": {
+      "npm": "pnpm",
+      "majors": [
+        "9",
+        "10",
+        "11",
+        "12"
+      ],
+      "recommended": "12"
+    },
+    "yarn": {
+      "npm": "@yarnpkg/cli-dist",
+      "majors": [
+        "3",
+        "4"
+      ],
+      "recommended": "4"
+    }
+  }
+}

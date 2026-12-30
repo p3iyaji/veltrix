@@ -18,11 +18,14 @@ pub mod config;
 pub mod confirm;
 pub mod db;
 pub mod discovery;
+pub mod environments;
 pub mod events;
 pub mod generate;
 pub mod git;
 pub mod hardening;
+pub mod hostkeys;
 pub mod idempotency;
+pub mod inspect;
 pub mod instance;
 pub mod ipc;
 pub mod joblogs;
@@ -35,9 +38,12 @@ pub mod ops;
 pub mod os_signals;
 pub mod paths;
 pub mod pipeline;
+pub mod plans;
 pub mod projects;
 pub mod reconcile;
 pub mod registry;
+pub mod releases;
+pub mod remote;
 pub mod runtime;
 pub mod sbom;
 pub mod secrets;
@@ -45,6 +51,8 @@ pub mod secretscan;
 pub mod secure_fs;
 pub mod selection;
 pub mod serve;
+pub mod serverkeys;
+pub mod servers;
 pub mod settings;
 pub mod ssh;
 pub mod state;
@@ -69,7 +77,7 @@ pub const IPC_PROTOCOL_MIN: &str = "1.0";
 pub const IPC_PROTOCOL_MAX: &str = "1.0";
 
 /// Engine database schema version (`schemas/sqlite/engine/V1__initial.sql`).
-pub const DB_SCHEMA_VERSION: u32 = 4;
+pub const DB_SCHEMA_VERSION: u32 = 5;
 
 /// Process exit codes shared by all subcommands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

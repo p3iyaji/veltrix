@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/server.hostkey.trust.json",
+  "title": "server.hostkey.trust",
+  "description": "Trusts the host key the server presents now (Engine Spec §10.3 step 2; E25-02). High-risk: the core shows the engine's native dialog with the key type, SHA-256 fingerprint and negotiated signature algorithm, what it replaces, and a warning when other servers share the key. The key must still be the one with fingerprint, else SSH_HOSTKEY_CHANGED. A key whose expected fingerprint doesn't match can't be trusted (SSH_HOSTKEY_MISMATCH). Trusting supersedes the current key, which stays in the history. Audited.",
+  "since": "1.0",
+  "class": "high-risk",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The fingerprint the user is trusting (from server.hostkey.probe); refused if the server now presents another."
+        }
+      },
+      "required": [
+        "server_id",
+        "fingerprint"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fingerprint": {
+              "type": "string"
+            },
+            "key_type": {
+              "type": "string"
+            },
+            "trusted_at": {
+              "type": "string"
+            },
+            "superseded_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "current": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "fingerprint",
+            "key_type",
+            "trusted_at",
+            "superseded_at",
+            "current"
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ]
+    }
+  }
+}

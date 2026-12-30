@@ -169,6 +169,43 @@ export async function exportLog(transport: Transport, jobId: string, fileName: s
   }
 }
 
+export type SbomExport = { exported: false } | { exported: true; path: string; bytes: number };
+
+/**
+ * Exports release `rid`'s SBOM (E28-01): the core shows the system Save dialog, then runs
+ * `release.sbom.export` there for project `projectId`. The page never names the path.
+ */
+export async function exportSbom(transport: Transport, projectId: string, rid: string): Promise<SbomExport> {
+  try {
+    return await transport.invoke<SbomExport>(COMMANDS.exportSbom, { projectId, rid });
+  } catch (e) {
+    throw engineError(e);
+  }
+}
+
+/** What importing a server key did: nothing if the user cancelled the Open dialog. */
+export type ServerKeyImport =
+  | { imported: false }
+  | { imported: true; key: { credential_id: string; public_key: string; fingerprint: string; key_type: string } };
+
+/**
+ * Imports a private key for server `serverId` (E25-03): the core shows the system Open dialog,
+ * reads the file and passes it to `server.key.import`, so the page never holds the key.
+ * `passphrase` (for an encrypted key) is used once and never kept.
+ */
+export async function importServerKey(
+  transport: Transport,
+  serverId: string,
+  passphrase?: string,
+  replace = false,
+): Promise<ServerKeyImport> {
+  try {
+    return await transport.invoke<ServerKeyImport>(COMMANDS.importServerKey, { serverId, passphrase, replace });
+  } catch (e) {
+    throw engineError(e);
+  }
+}
+
 /**
  * Shows the system folder picker (E11-02): the folder the user chose, or `null` if they
  * cancelled. The core shows it, so the page needs no dialog or file-system permission. Rejects

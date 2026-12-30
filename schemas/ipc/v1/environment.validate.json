@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/environment.validate.json",
+  "title": "environment.validate",
+  "description": "The findings a draft would have as .veltrix/environments/<name>.json, checked with the folder's other files exactly as environment.save checks it (E27-01). Nothing is written.",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "environment"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "valid": {
+          "type": "boolean"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/ConfigFinding"
+          }
+        }
+      },
+      "required": [
+        "valid",
+        "findings"
+      ]
+    }
+  }
+}

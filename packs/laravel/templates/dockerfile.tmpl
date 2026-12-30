@@ -21,8 +21,16 @@ COPY . .
 RUN composer dump-autoload --no-dev --optimize --no-interaction
 {{#if frontend}}
 
-# 3. Frontend assets.
-FROM {{node_image}} AS assets
+# 3. Frontend assets, on the PHP base with Node.js copied in: Vite plugins may run `php artisan`
+#    during the build (Wayfinder does), so the app's PHP, its extensions and vendor/ are here.
+FROM base AS assets
+COPY --from={{node_image}} /usr/local/bin/node /usr/local/bin/node
+COPY --from={{node_image}} /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN cd /usr/local/bin \
+ && ln -s ../lib/node_modules/npm/bin/npm-cli.js npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js npx \
+ && if [ -e ../lib/node_modules/corepack/dist/corepack.js ]; then ln -s ../lib/node_modules/corepack/dist/corepack.js corepack; fi \
+ && node --version && npm --version
 WORKDIR /app
 {{#if corepack}}
 RUN corepack enable

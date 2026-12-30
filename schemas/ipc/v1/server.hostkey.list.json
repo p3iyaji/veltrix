@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.veltrix.dev/ipc/v1/server.hostkey.list.json",
+  "title": "server.hostkey.list",
+  "description": "The server's host keys, newest first: the trusted one (current), then the ones it replaced (Engine Spec §10.3; E25-02).",
+  "since": "1.0",
+  "class": "read",
+  "job": false,
+  "idempotent": false,
+  "clients": [
+    "desktop"
+  ],
+  "envelope": true,
+  "$defs": {
+    "Input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "server_id"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "fingerprint": {
+                "type": "string"
+              },
+              "key_type": {
+                "type": "string"
+              },
+              "trusted_at": {
+                "type": "string"
+              },
+              "superseded_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "current": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "fingerprint",
+              "key_type",
+              "trusted_at",
+              "superseded_at",
+              "current"
+            ]
+          }
+        }
+      },
+      "required": [
+        "keys"
+      ]
+    }
+  }
+}

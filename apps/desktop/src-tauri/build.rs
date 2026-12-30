@@ -13,6 +13,8 @@ fn main() {
             "open_external",
             "export_audit",
             "export_log",
+            "export_sbom",
+            "import_server_key",
             "pick_folder",
             "update_check",
             "update_install",

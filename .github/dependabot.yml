@@ -29,6 +29,10 @@ updates:
         versions: [">=0.4.22"]
       - dependency-name: dbus-secret-service
         versions: [">=4.2.1"]
+      # Moved to composefs/tar-rs with trusted publishing; 0.4.46 is covered by Bytecode
+      # Alliance's delta audit from Alex Crichton's 0.4.45 (2026-12-30).
+      - dependency-name: tar
+        versions: [">=0.4.47"]
     groups:
       rust-minor-and-patch:
         update-types: [minor, patch]
@@ -53,6 +57,13 @@ updates:
   # The repository has no PHP dependencies of its own; this entry only keeps Dependabot's
   # security updates out of the golden fixtures' composer.lock files (owner decision 2026-12-10).
   - package-ecosystem: composer
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 0
+    exclude-paths: ["fixtures/**"]
+  # Same for Python: only the python-django fixture has a requirements.txt (owner decision
+  # 2026-12-30).
+  - package-ecosystem: pip
     directory: /
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 0

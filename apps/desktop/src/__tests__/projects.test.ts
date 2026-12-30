@@ -184,6 +184,67 @@ describe("trust on add", () => {
   });
 });
 
+describe("deleting a project", () => {
+  async function archived(path: string) {
+    await addFolder(path);
+    const list = (await fake.engine.call("project.list", { workspace_id: MINE })) as { projects: { project_id: string }[] };
+    const p = list.projects.at(-1)!;
+    await fake.engine.call("project.archive", {}, { project_id: p.project_id });
+    ($("#show-archived") as HTMLElement).click();
+    await flushPromises();
+    return p;
+  }
+
+  it("is offered only for archived projects, asks for the name, and frees the folder", async () => {
+    await open();
+    await addFolder("/work/mono/apps/web");
+    expect($("[data-action=delete]")).toBeNull();
+    const p = await archived("/work/shop");
+    $("[data-action=delete]")!.click();
+    await flushPromises();
+    const dialog = $("[data-delete-project]")!;
+    expect(dialog.textContent).toContain('Delete "shop" permanently?');
+    expect(dialog.textContent).toContain("Your folder isn't changed");
+    expect(dialog.textContent).toContain("/work/shop");
+    const confirm = $<HTMLButtonElement>("[data-action=confirm-delete]")!;
+    const input = $<HTMLInputElement>("[data-delete-name]")!;
+    expect(confirm.disabled).toBe(true);
+    input.value = "Shop";
+    input.dispatchEvent(new Event("input"));
+    await flushPromises();
+    expect(confirm.disabled).toBe(true);
+    input.value = "shop";
+    input.dispatchEvent(new Event("input"));
+    await flushPromises();
+    expect(confirm.disabled).toBe(false);
+    expect((await axe.run(dialog)).violations.map((v) => v.id)).toEqual([]);
+    confirm.click();
+    await flushPromises();
+    expect(calls("project.delete")).toEqual([{ confirm_name: "shop" }]);
+    expect(fake.calls.filter((c) => c.method === "project.delete")[0]!.meta).toMatchObject({ project_id: p.project_id });
+    expect(toasts.success).toHaveBeenCalledWith('Project "shop" deleted');
+    expect($("[data-delete-project]")).toBeNull();
+    expect(names()).toEqual(["web"]);
+    // The same folder can be added again.
+    await addFolder("/work/shop");
+    expect(names()).toContain("shop");
+  });
+
+  it("closes without deleting when cancelled", async () => {
+    await open();
+    await archived("/work/shop");
+    $("[data-action=delete]")!.click();
+    await flushPromises();
+    [...document.querySelectorAll<HTMLButtonElement>("[data-delete-project] button")]
+      .find((b) => b.textContent?.trim() === "Cancel")!
+      .click();
+    await flushPromises();
+    expect($("[data-delete-project]")).toBeNull();
+    expect(calls("project.delete")).toEqual([]);
+    expect(names()).toEqual(["shop"]);
+  });
+});
+
 it("the list has no axe violations", async () => {
   await open();
   await addFolder("/work/shop");

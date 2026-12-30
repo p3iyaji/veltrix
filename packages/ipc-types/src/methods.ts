@@ -14,6 +14,20 @@ import type {
   AuditVerifyResult,
   CatalogueGetInput,
   CatalogueGetResult,
+  ChangeplanApplyInput,
+  ChangeplanApplyResult,
+  ChangeplanApproveInput,
+  ChangeplanApproveResult,
+  ChangeplanCreateInput,
+  ChangeplanCreateResult,
+  ChangeplanGetInput,
+  ChangeplanGetResult,
+  ChangeplanListInput,
+  ChangeplanListResult,
+  ChangeplanRejectInput,
+  ChangeplanRejectResult,
+  ChangeplanTemplatesInput,
+  ChangeplanTemplatesResult,
   CompatCheckInput,
   CompatCheckResult,
   CompatReportGetInput,
@@ -42,6 +56,18 @@ import type {
   EngineShutdownResult,
   EngineStatusInput,
   EngineStatusResult,
+  EnvironmentCompareInput,
+  EnvironmentCompareResult,
+  EnvironmentGetInput,
+  EnvironmentGetResult,
+  EnvironmentListInput,
+  EnvironmentListResult,
+  EnvironmentSaveInput,
+  EnvironmentSaveResult,
+  EnvironmentTargetBindInput,
+  EnvironmentTargetBindResult,
+  EnvironmentValidateInput,
+  EnvironmentValidateResult,
   EventsSubscribeInput,
   EventsSubscribeResult,
   EventsUnsubscribeInput,
@@ -102,6 +128,8 @@ import type {
   ProjectConfigApproveResult,
   ProjectConfigReviewInput,
   ProjectConfigReviewResult,
+  ProjectDeleteInput,
+  ProjectDeleteResult,
   ProjectGetInput,
   ProjectGetResult,
   ProjectListInput,
@@ -114,6 +142,12 @@ import type {
   ProjectRestoreResult,
   ProjectRootSetInput,
   ProjectRootSetResult,
+  ReleaseGetInput,
+  ReleaseGetResult,
+  ReleaseListInput,
+  ReleaseListResult,
+  ReleaseSbomExportInput,
+  ReleaseSbomExportResult,
   RepositoryInspectInput,
   RepositoryInspectResult,
   RepositoryTrustInput,
@@ -126,8 +160,38 @@ import type {
   RuntimeGuideResult,
   RuntimeSelectInput,
   RuntimeSelectResult,
+  SecretDeleteInput,
+  SecretDeleteResult,
   SecretListInput,
   SecretListResult,
+  SecretSetInput,
+  SecretSetResult,
+  ServerAddInput,
+  ServerAddResult,
+  ServerCheckInput,
+  ServerCheckResult,
+  ServerHostkeyListInput,
+  ServerHostkeyListResult,
+  ServerHostkeyProbeInput,
+  ServerHostkeyProbeResult,
+  ServerHostkeyTrustInput,
+  ServerHostkeyTrustResult,
+  ServerInspectInput,
+  ServerInspectResult,
+  ServerInspectionGetInput,
+  ServerInspectionGetResult,
+  ServerKeyGenerateInput,
+  ServerKeyGenerateResult,
+  ServerKeyGetInput,
+  ServerKeyGetResult,
+  ServerKeyImportInput,
+  ServerKeyImportResult,
+  ServerKeyInstallInput,
+  ServerKeyInstallResult,
+  ServerListInput,
+  ServerListResult,
+  ServerRemoveInput,
+  ServerRemoveResult,
   SettingsGetInput,
   SettingsGetResult,
   SettingsProjectSetInput,
@@ -167,6 +231,13 @@ export const METHODS = {
   "audit.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "audit.verify": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "catalogue.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.apply": {"since":"1.0","class":"remote-change","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.approve": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.create": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.reject": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "changeplan.templates": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "compat.check": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "compat.report.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "compat.report.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -181,6 +252,12 @@ export const METHODS = {
   "engine.hello": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop","git-credential","trigger"],"envelope":false},
   "engine.shutdown": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "engine.status": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.compare": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.save": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.target.bind": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "environment.validate": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "events.subscribe": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "events.unsubscribe": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "generate.apply": {"since":"1.0","class":"repo-write","job":false,"idempotent":true,"clients":["desktop"],"envelope":true},
@@ -211,19 +288,38 @@ export const METHODS = {
   "project.caches.clear": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.config.approve": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.config.review": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "project.delete": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.move": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.rename": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.restore": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "project.root.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "release.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "release.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "release.sbom.export": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.inspect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.check": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.detect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.guide": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.select": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "secret.delete": {"since":"1.0","class":"secret-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "secret.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "secret.set": {"since":"1.0","class":"secret-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.add": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.check": {"since":"1.0","class":"remote-read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.hostkey.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.hostkey.probe": {"since":"1.0","class":"local-exec","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.hostkey.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.inspect": {"since":"1.0","class":"remote-read","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.inspection.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.key.generate": {"since":"1.0","class":"secret-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.key.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.key.import": {"since":"1.0","class":"secret-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.key.install": {"since":"1.0","class":"remote-change","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "server.remove": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.project.set": {"since":"1.0","class":"repo-write","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "settings.security.set": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -249,6 +345,13 @@ export interface MethodTypes {
   "audit.list": { input: AuditListInput; result: AuditListResult };
   "audit.verify": { input: AuditVerifyInput; result: AuditVerifyResult };
   "catalogue.get": { input: CatalogueGetInput; result: CatalogueGetResult };
+  "changeplan.apply": { input: ChangeplanApplyInput; result: ChangeplanApplyResult };
+  "changeplan.approve": { input: ChangeplanApproveInput; result: ChangeplanApproveResult };
+  "changeplan.create": { input: ChangeplanCreateInput; result: ChangeplanCreateResult };
+  "changeplan.get": { input: ChangeplanGetInput; result: ChangeplanGetResult };
+  "changeplan.list": { input: ChangeplanListInput; result: ChangeplanListResult };
+  "changeplan.reject": { input: ChangeplanRejectInput; result: ChangeplanRejectResult };
+  "changeplan.templates": { input: ChangeplanTemplatesInput; result: ChangeplanTemplatesResult };
   "compat.check": { input: CompatCheckInput; result: CompatCheckResult };
   "compat.report.get": { input: CompatReportGetInput; result: CompatReportGetResult };
   "compat.report.list": { input: CompatReportListInput; result: CompatReportListResult };
@@ -263,6 +366,12 @@ export interface MethodTypes {
   "engine.hello": { input: EngineHelloInput; result: EngineHelloResult };
   "engine.shutdown": { input: EngineShutdownInput; result: EngineShutdownResult };
   "engine.status": { input: EngineStatusInput; result: EngineStatusResult };
+  "environment.compare": { input: EnvironmentCompareInput; result: EnvironmentCompareResult };
+  "environment.get": { input: EnvironmentGetInput; result: EnvironmentGetResult };
+  "environment.list": { input: EnvironmentListInput; result: EnvironmentListResult };
+  "environment.save": { input: EnvironmentSaveInput; result: EnvironmentSaveResult };
+  "environment.target.bind": { input: EnvironmentTargetBindInput; result: EnvironmentTargetBindResult };
+  "environment.validate": { input: EnvironmentValidateInput; result: EnvironmentValidateResult };
   "events.subscribe": { input: EventsSubscribeInput; result: EventsSubscribeResult };
   "events.unsubscribe": { input: EventsUnsubscribeInput; result: EventsUnsubscribeResult };
   "generate.apply": { input: GenerateApplyInput; result: GenerateApplyResult };
@@ -293,19 +402,38 @@ export interface MethodTypes {
   "project.caches.clear": { input: ProjectCachesClearInput; result: ProjectCachesClearResult };
   "project.config.approve": { input: ProjectConfigApproveInput; result: ProjectConfigApproveResult };
   "project.config.review": { input: ProjectConfigReviewInput; result: ProjectConfigReviewResult };
+  "project.delete": { input: ProjectDeleteInput; result: ProjectDeleteResult };
   "project.get": { input: ProjectGetInput; result: ProjectGetResult };
   "project.list": { input: ProjectListInput; result: ProjectListResult };
   "project.move": { input: ProjectMoveInput; result: ProjectMoveResult };
   "project.rename": { input: ProjectRenameInput; result: ProjectRenameResult };
   "project.restore": { input: ProjectRestoreInput; result: ProjectRestoreResult };
   "project.root.set": { input: ProjectRootSetInput; result: ProjectRootSetResult };
+  "release.get": { input: ReleaseGetInput; result: ReleaseGetResult };
+  "release.list": { input: ReleaseListInput; result: ReleaseListResult };
+  "release.sbom.export": { input: ReleaseSbomExportInput; result: ReleaseSbomExportResult };
   "repository.inspect": { input: RepositoryInspectInput; result: RepositoryInspectResult };
   "repository.trust": { input: RepositoryTrustInput; result: RepositoryTrustResult };
   "runtime.check": { input: RuntimeCheckInput; result: RuntimeCheckResult };
   "runtime.detect": { input: RuntimeDetectInput; result: RuntimeDetectResult };
   "runtime.guide": { input: RuntimeGuideInput; result: RuntimeGuideResult };
   "runtime.select": { input: RuntimeSelectInput; result: RuntimeSelectResult };
+  "secret.delete": { input: SecretDeleteInput; result: SecretDeleteResult };
   "secret.list": { input: SecretListInput; result: SecretListResult };
+  "secret.set": { input: SecretSetInput; result: SecretSetResult };
+  "server.add": { input: ServerAddInput; result: ServerAddResult };
+  "server.check": { input: ServerCheckInput; result: ServerCheckResult };
+  "server.hostkey.list": { input: ServerHostkeyListInput; result: ServerHostkeyListResult };
+  "server.hostkey.probe": { input: ServerHostkeyProbeInput; result: ServerHostkeyProbeResult };
+  "server.hostkey.trust": { input: ServerHostkeyTrustInput; result: ServerHostkeyTrustResult };
+  "server.inspect": { input: ServerInspectInput; result: ServerInspectResult };
+  "server.inspection.get": { input: ServerInspectionGetInput; result: ServerInspectionGetResult };
+  "server.key.generate": { input: ServerKeyGenerateInput; result: ServerKeyGenerateResult };
+  "server.key.get": { input: ServerKeyGetInput; result: ServerKeyGetResult };
+  "server.key.import": { input: ServerKeyImportInput; result: ServerKeyImportResult };
+  "server.key.install": { input: ServerKeyInstallInput; result: ServerKeyInstallResult };
+  "server.list": { input: ServerListInput; result: ServerListResult };
+  "server.remove": { input: ServerRemoveInput; result: ServerRemoveResult };
   "settings.get": { input: SettingsGetInput; result: SettingsGetResult };
   "settings.project.set": { input: SettingsProjectSetInput; result: SettingsProjectSetResult };
   "settings.security.set": { input: SettingsSecuritySetInput; result: SettingsSecuritySetResult };

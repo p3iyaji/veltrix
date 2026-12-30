@@ -271,6 +271,8 @@ async fn serve(
         install.clone(),
         Some(Arc::clone(&bus)),
     );
+    // Change plans' sudo passwords: in memory, shared by changeplan.apply and its runner.
+    let plan_passwords: Arc<crate::plans::Passwords> = Arc::default();
     // Jobs (§6, E06-01). Job kinds register their runners in their own stories.
     let runners: Vec<Arc<dyn crate::jobs::JobRunner>> = vec![
         Arc::new(crate::runtime::check::CheckRunner {
@@ -278,6 +280,18 @@ async fn serve(
             database: Arc::clone(&database),
             data: started.paths.data.clone(),
             install: install.clone(),
+        }),
+        // Change plans (E26-02).
+        Arc::new(crate::plans::ApplyRunner {
+            database: Arc::clone(&database),
+            vault: Arc::clone(&vault),
+            machines: pipelines.machines().clone(),
+            passwords: Arc::clone(&plan_passwords),
+        }),
+        // Server inspection (E26-01).
+        Arc::new(crate::inspect::InspectRunner {
+            database: Arc::clone(&database),
+            vault: Arc::clone(&vault),
         }),
         // Discovery (E14-05).
         Arc::new(crate::discovery::run::DiscoveryRunner {
@@ -388,6 +402,25 @@ async fn serve(
     // A runtime (or version) without a cached capability report is checked (E08-02). Then
     // this install's orphaned containers, networks and volumes are swept now and every hour
     // (§8.4, E06-05); the task lives until shutdown.
+    // The built-in catalogue (Catalogue Spec §8), installed as the head unless a newer one is.
+    if let Some(bundle) = crate::catalogue::BASELINE {
+        let db = Arc::clone(&database);
+        let dir = started.paths.data.join("catalogue");
+        tokio::spawn(async move {
+            match crate::catalogue::install_baseline(
+                &db,
+                &dir,
+                bundle,
+                crate::catalogue::TRUSTED_KEYS,
+            )
+            .await
+            {
+                Ok(Some(v)) => tracing::info!(version = %v.version, "built-in catalogue in use"),
+                Ok(None) => tracing::info!("a newer catalogue than the built-in one is installed"),
+                Err(e) => tracing::warn!(code = e.code(), error = %e, "built-in catalogue refused"),
+            }
+        });
+    }
     let runtime_detection = {
         let (runtime, bus, db) = (
             Arc::clone(&runtime),
@@ -440,6 +473,7 @@ async fn serve(
         .with_jobs(jobs)
         .with_pipelines(Arc::clone(&pipelines))
         .with_poller(poller)
+        .with_plan_passwords(plan_passwords)
         .with_vault(vault)
         .with_git(git)
         .with_runtime(runtime)

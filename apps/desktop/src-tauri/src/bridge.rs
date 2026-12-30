@@ -85,6 +85,29 @@ pub trait Confirmer: Send + Sync {
     /// Shows the system folder picker; the chosen folder, or `None` if the user cancelled
     /// (E11-02).
     fn choose_folder(&self) -> impl Future<Output = Option<std::path::PathBuf>> + Send;
+
+    /// Shows the system Open dialog for a private key file; the chosen file, or `None` if the
+    /// user cancelled (E25-03).
+    fn choose_key_file(&self) -> impl Future<Output = Option<std::path::PathBuf>> + Send;
+}
+
+/// The longest key file read (`serverkeys::MAX_KEY_FILE` in the engine).
+pub const MAX_KEY_FILE: u64 = 64 * 1024;
+
+/// Reads a private key file the user chose: at most [`MAX_KEY_FILE`] bytes of text.
+fn read_key_file(path: &std::path::Path) -> Result<zeroize::Zeroizing<String>, RpcError> {
+    let refuse = |why: String| RpcError::veltrix("SSH_KEY_REFUSED", why, json!({}));
+    let meta =
+        std::fs::metadata(path).map_err(|e| refuse(format!("the file can't be read: {e}")))?;
+    if !meta.is_file() || meta.len() > MAX_KEY_FILE {
+        return Err(refuse("that file is too large to be a private key".into()));
+    }
+    let bytes = zeroize::Zeroizing::new(
+        std::fs::read(path).map_err(|e| refuse(format!("the file can't be read: {e}")))?,
+    );
+    let text = std::str::from_utf8(&bytes)
+        .map_err(|_| refuse("that file isn't a private key VELTRIX can read".into()))?;
+    Ok(zeroize::Zeroizing::new(text.to_owned()))
 }
 
 /// The file name the page may suggest for an export: letters, digits, `.`, `-` and `_`, ending
@@ -106,6 +129,19 @@ pub fn export_file_name(suggested: &str) -> String {
 
 /// The file name the Save dialog suggests for a job's log: the page's suggestion if it's a
 /// plain name ending in `.log` (letters, digits, `.`, `-`, `_`), else `veltrix-job.log`.
+/// A release's SBOM file name: `veltrix-sbom-<rid>.cdx.json` when `rid` is a release ID (digits,
+/// hex and `-`), else a plain default.
+pub fn sbom_file_name(rid: &str) -> String {
+    let ok = !rid.is_empty()
+        && rid.len() <= 80
+        && rid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+    if ok {
+        format!("veltrix-sbom-{rid}.cdx.json")
+    } else {
+        "veltrix-sbom.cdx.json".to_owned()
+    }
+}
+
 pub fn log_file_name(suggested: &str) -> String {
     let ok = !suggested.is_empty()
         && suggested.len() <= 100
@@ -208,8 +244,9 @@ pub struct Bridge<E, C> {
 }
 
 /// Methods the page may never call: confirmations belong to the core, and the core does the
-/// handshake. `audit.export` and `logs.export` write where the system Save dialog says, so only
-/// the core's `export_audit` and `export_log` call them: the page never names a path (E22-03).
+/// handshake. `audit.export`, `logs.export` and `release.sbom.export` write where the system
+/// Save dialog says, so only the core's `export_audit`, `export_log` and `export_sbom` call them:
+/// the page never names a path (E22-03, E28-01).
 fn reserved(method: &str) -> bool {
     // `events.*` would subscribe the call connection, which doesn't read events: the page
     // subscribes through `events_subscribe` ([`crate::events`]).
@@ -220,6 +257,9 @@ fn reserved(method: &str) -> bool {
         || method == veltrix_core::ipc::handshake::HELLO
         || method == "audit.export"
         || method == "logs.export"
+        || method == "release.sbom.export"
+        // The core reads the key file the user picked, so the page never holds the key.
+        || method == "server.key.import"
 }
 
 /// Device authentication is asked for `high-risk` operations only (SR-07).
@@ -427,6 +467,61 @@ impl<E: Engine, C: Confirmer> Bridge<E, C> {
         Ok(result)
     }
 
+    /// Exports release `rid`'s SBOM of project `project_id` to a file the user picks in the
+    /// system Save dialog (E28-01, owner decision 2026-12-29), like the log export.
+    /// `{"exported": false}` when they cancel; otherwise `release.sbom.export`'s result with
+    /// `"exported": true`.
+    pub async fn export_sbom(&self, project_id: &str, rid: &str) -> Result<Value, RpcError> {
+        let pending = self.gate.begin()?;
+        let path = self.confirmer.choose_save_path(&sbom_file_name(rid)).await;
+        drop(pending);
+        let Some(path) = path else {
+            return Ok(json!({ "exported": false }));
+        };
+        let mut meta = Map::new();
+        meta.insert("project_id".into(), Value::String(project_id.to_owned()));
+        let mut result = self
+            .forward(
+                "release.sbom.export",
+                Some(meta),
+                json!({ "rid": rid, "path": path.to_string_lossy() }),
+            )
+            .await?;
+        if let Some(o) = result.as_object_mut() {
+            o.insert("exported".into(), Value::Bool(true));
+        }
+        Ok(result)
+    }
+
+    /// Imports a private key for `server_id` from a file the user picks in the system Open
+    /// dialog (E25-03): the core reads it and passes it to `server.key.import`, so the page never
+    /// holds the key. `passphrase` (for an encrypted key) comes from the page's masked field.
+    /// `{"imported": false}` when they cancel.
+    pub async fn import_server_key(
+        &self,
+        server_id: &str,
+        passphrase: Option<&str>,
+        replace: bool,
+    ) -> Result<Value, RpcError> {
+        let pending = self.gate.begin()?;
+        let path = self.confirmer.choose_key_file().await;
+        drop(pending);
+        let Some(path) = path else {
+            return Ok(json!({ "imported": false }));
+        };
+        let text = read_key_file(&path)?;
+        let mut input =
+            json!({ "server_id": server_id, "private_key": text.as_str(), "replace": replace });
+        if let Some(p) = passphrase.filter(|p| !p.is_empty()) {
+            input["passphrase"] = json!(p);
+        }
+        let mut result = self.forward("server.key.import", None, input).await?;
+        if let Some(o) = result.as_object_mut() {
+            o.insert("imported".into(), Value::Bool(true));
+        }
+        Ok(result)
+    }
+
     /// Lets the user choose a folder in the system folder picker (E11-02; owner decision
     /// 2026-12-09), so the page needs no file-system or dialog permission: `{"path": null}` when
     /// they cancel. The picker takes its turn at the gate like a confirmation.
@@ -569,6 +664,10 @@ mod tests {
         }
 
         async fn choose_folder(&self) -> Option<std::path::PathBuf> {
+            self.save_to.clone()
+        }
+
+        async fn choose_key_file(&self) -> Option<std::path::PathBuf> {
             self.save_to.clone()
         }
     }
@@ -835,6 +934,65 @@ mod tests {
         assert!(engine.methods().is_empty() && engine2.methods().is_empty());
     }
 
+    /// E25-03: the core reads the key file the user picked; the page never holds the key.
+    #[tokio::test]
+    async fn a_server_key_is_imported_from_the_file_the_user_picks() {
+        let dir = std::env::temp_dir().join(format!("veltrix-key-import-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("id_test");
+        // Not a real key: the engine checks the content; the core only reads and passes it.
+        std::fs::write(&file, "key file contents\n").unwrap();
+        let engine = Arc::new(FakeEngine::default());
+        let responder = Arc::new(Responder {
+            save_to: Some(file.clone()),
+            ..Responder::new(Decision::Approved)
+        });
+        let b = Bridge::new(Arc::clone(&engine), Arc::clone(&responder));
+        let r = b
+            .import_server_key(
+                "0190f6a0-0000-7000-8000-000000000001",
+                Some("pass phrase"),
+                false,
+            )
+            .await
+            .unwrap();
+        assert_eq!(r["imported"], true);
+        {
+            let log = engine.log.lock().unwrap();
+            let (method, _, input) = log.last().unwrap();
+            assert_eq!(method, "server.key.import");
+            assert_eq!(input["private_key"], "key file contents\n");
+            assert_eq!(input["passphrase"], "pass phrase");
+            assert_eq!(input["replace"], false);
+        }
+        // Too large to be a key: refused before anything reaches the engine.
+        std::fs::write(&file, vec![b'a'; (MAX_KEY_FILE + 1) as usize]).unwrap();
+        let engine = Arc::new(FakeEngine::default());
+        let b = Bridge::new(Arc::clone(&engine), Arc::clone(&responder));
+        let e = b.import_server_key("x", None, false).await.unwrap_err();
+        assert_eq!(error_code(&e), "SSH_KEY_REFUSED");
+        assert!(engine.methods().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+        // Cancelled: nothing happens.
+        let (b, engine, _) = bridge(Decision::Approved);
+        assert_eq!(
+            b.import_server_key("x", None, false).await.unwrap(),
+            json!({ "imported": false })
+        );
+        assert!(engine.methods().is_empty());
+        // The page can't send a key itself.
+        let e = b
+            .call(
+                "server.key.import",
+                None,
+                json!({ "server_id": "x", "private_key": "k" }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error_code(&e), "PROTOCOL_UNKNOWN_METHOD");
+        assert!(engine.methods().is_empty());
+    }
+
     #[tokio::test]
     async fn a_job_log_is_exported_where_the_user_chooses() {
         let engine = Arc::new(FakeEngine::default());
@@ -870,6 +1028,57 @@ mod tests {
                 "logs.export",
                 None,
                 json!({ "job_id": "x", "path": "/etc/x" }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, -32601);
+    }
+
+    #[tokio::test]
+    async fn a_release_sbom_is_exported_where_the_user_chooses() {
+        let engine = Arc::new(FakeEngine::default());
+        let responder = Arc::new(Responder {
+            save_to: Some(std::path::PathBuf::from("/chosen/sbom.cdx.json")),
+            ..Responder::new(Decision::Approved)
+        });
+        let b = Bridge::new(Arc::clone(&engine), Arc::clone(&responder));
+        let r = b
+            .export_sbom(
+                "0190f6a0-0000-7000-8000-000000000009",
+                "20261229-101500-3f2a91c0",
+            )
+            .await
+            .unwrap();
+        assert_eq!(r["exported"], true);
+        assert_eq!(
+            *responder.saves.lock().unwrap(),
+            ["veltrix-sbom-20261229-101500-3f2a91c0.cdx.json"]
+        );
+        {
+            let log = engine.log.lock().unwrap();
+            let (method, meta, input) = log.last().unwrap();
+            assert_eq!(method, "release.sbom.export");
+            assert_eq!(input["path"], "/chosen/sbom.cdx.json");
+            assert_eq!(input["rid"], "20261229-101500-3f2a91c0");
+            assert_eq!(
+                meta.get("project_id"),
+                Some(&json!("0190f6a0-0000-7000-8000-000000000009"))
+            );
+        }
+        // Cancelled: nothing written; an odd ID only gets the plain name.
+        let (b, engine, responder) = bridge(Decision::Approved);
+        assert_eq!(
+            b.export_sbom("p", "../../x").await.unwrap(),
+            json!({ "exported": false })
+        );
+        assert_eq!(*responder.saves.lock().unwrap(), ["veltrix-sbom.cdx.json"]);
+        assert!(!engine.methods().contains(&"release.sbom.export".to_owned()));
+        // The page can't call it itself, naming a path.
+        let e = b
+            .call(
+                "release.sbom.export",
+                None,
+                json!({ "rid": "x", "path": "/etc/x" }),
             )
             .await
             .unwrap_err();
