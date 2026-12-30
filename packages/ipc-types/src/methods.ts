@@ -148,6 +148,8 @@ import type {
   ReleaseListResult,
   ReleaseSbomExportInput,
   ReleaseSbomExportResult,
+  ReleaseTransferInput,
+  ReleaseTransferResult,
   RepositoryInspectInput,
   RepositoryInspectResult,
   RepositoryTrustInput,
@@ -298,6 +300,7 @@ export const METHODS = {
   "release.get": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "release.list": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "release.sbom.export": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
+  "release.transfer": {"since":"1.0","class":"remote-change","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.inspect": {"since":"1.0","class":"read","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "repository.trust": {"since":"1.0","class":"high-risk","job":false,"idempotent":false,"clients":["desktop"],"envelope":true},
   "runtime.check": {"since":"1.0","class":"local-exec","job":true,"idempotent":false,"clients":["desktop"],"envelope":true},
@@ -412,6 +415,7 @@ export interface MethodTypes {
   "release.get": { input: ReleaseGetInput; result: ReleaseGetResult };
   "release.list": { input: ReleaseListInput; result: ReleaseListResult };
   "release.sbom.export": { input: ReleaseSbomExportInput; result: ReleaseSbomExportResult };
+  "release.transfer": { input: ReleaseTransferInput; result: ReleaseTransferResult };
   "repository.inspect": { input: RepositoryInspectInput; result: RepositoryInspectResult };
   "repository.trust": { input: RepositoryTrustInput; result: RepositoryTrustResult };
   "runtime.check": { input: RuntimeCheckInput; result: RuntimeCheckResult };

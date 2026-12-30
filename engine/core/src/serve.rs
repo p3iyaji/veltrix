@@ -288,6 +288,13 @@ async fn serve(
             machines: pipelines.machines().clone(),
             passwords: Arc::clone(&plan_passwords),
         }),
+        // Release transfers (E28-02).
+        Arc::new(crate::transfer::TransferRunner {
+            database: Arc::clone(&database),
+            vault: Arc::clone(&vault),
+            runtime: Arc::clone(&runtime),
+            data: started.paths.data.clone(),
+        }),
         // Server inspection (E26-01).
         Arc::new(crate::inspect::InspectRunner {
             database: Arc::clone(&database),

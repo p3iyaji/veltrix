@@ -5059,6 +5059,7 @@
         "ENGINE_STARTING",
         "ENGINE_STOPPING",
         "ENGINE_UNAVAILABLE",
+        "ENVIRONMENT_TARGET_UNBOUND",
         "GIT_AUTH_FAILED",
         "GIT_CONFIG_CHANGED",
         "GIT_CONFLICT",
@@ -5141,6 +5142,12 @@
         "SSH_UNREACHABLE",
         "STATE_INTERRUPTED",
         "STATE_INVALID_TRANSITION",
+        "TRANSFER_CHECKSUM_MISMATCH",
+        "TRANSFER_DISK_SPACE",
+        "TRANSFER_IMAGE_MISMATCH",
+        "TRANSFER_PLATFORM_MISMATCH",
+        "TRANSFER_STALLED",
+        "TRANSFER_UNSUPPORTED",
         "UPDATE_FAILED",
         "UPDATE_NONE",
         "UPDATE_NOT_CONFIGURED",
@@ -8144,6 +8151,52 @@
         "bytes"
       ],
       "description": "release.sbom.export: result."
+    },
+    "ReleaseTransferInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rid": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rid",
+        "environment"
+      ],
+      "description": "release.transfer: input."
+    },
+    "ReleaseTransferResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "release.transfer: result.",
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "stream": {
+          "type": "string"
+        },
+        "server": {
+          "$ref": "#/$defs/EnvironmentServer"
+        },
+        "app_root": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "state",
+        "stream",
+        "server",
+        "app_root"
+      ]
     },
     "RepositoryInspectInput": {
       "type": "object",

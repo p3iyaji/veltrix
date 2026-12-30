@@ -334,6 +334,13 @@
         "fix": "Wait for the engine status to show it is running, then try again. If it doesn't recover, open the diagnostics."
       }
     },
+    "environment": {
+      "target_unbound": {
+        "title": "The environment's target isn't a server here",
+        "why": "No server on this computer has the target's label, and the target isn't bound to one.",
+        "fix": "Add a server with that label, or choose one in the environment's Server tab."
+      }
+    },
     "git": {
       "auth_failed": {
         "title": "Git couldn't sign in to the remote",
@@ -768,6 +775,38 @@
         "title": "That can't happen in the current state",
         "why": "For example, a finished run can't be cancelled.",
         "fix": "Refresh the screen to see the current state."
+      }
+    },
+    "transfer": {
+      "checksum_mismatch": {
+        "title": "The file on the server was damaged",
+        "why": "Its SHA-256 differed from the release's tarball, so it was removed rather than loaded.",
+        "fix": "Send it again."
+      },
+      "disk_space": {
+        "title": "Not enough disk space on the server",
+        "why": "Loading an image needs 2.5 times its size plus 1 GB free in Docker's data folder, and the transfer folder needs room for the file.",
+        "fix": "Remove unused images or old releases on the server, or add disk, then send it again."
+      },
+      "image_mismatch": {
+        "title": "The loaded image isn't the release",
+        "why": "After docker load, the server has no image with the release's ID, so it wasn't tagged or used.",
+        "fix": "Check the server's Docker, then send the release again."
+      },
+      "platform_mismatch": {
+        "title": "Built for a different processor",
+        "why": "The release was built for one architecture (such as linux/arm64) and the server has another.",
+        "fix": "Build the release again after the server is inspected, so the build targets its architecture."
+      },
+      "stalled": {
+        "title": "The transfer stopped making progress",
+        "why": "The connection kept dropping, or reconnecting failed, and nothing more could be sent.",
+        "fix": "Check the network and the server, then send it again: it resumes where it stopped."
+      },
+      "unsupported": {
+        "title": "This release can't be sent yet",
+        "why": "Only image releases for Compose environments can be sent to a server so far; static and release-directory archives come later.",
+        "fix": "Deploy it locally, or wait for archive transfers."
       }
     },
     "update": {

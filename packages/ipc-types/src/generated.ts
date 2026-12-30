@@ -143,6 +143,7 @@ export type KnownErrorCode =
   | "ENGINE_STARTING"
   | "ENGINE_STOPPING"
   | "ENGINE_UNAVAILABLE"
+  | "ENVIRONMENT_TARGET_UNBOUND"
   | "GIT_AUTH_FAILED"
   | "GIT_CONFIG_CHANGED"
   | "GIT_CONFLICT"
@@ -225,6 +226,12 @@ export type KnownErrorCode =
   | "SSH_UNREACHABLE"
   | "STATE_INTERRUPTED"
   | "STATE_INVALID_TRANSITION"
+  | "TRANSFER_CHECKSUM_MISMATCH"
+  | "TRANSFER_DISK_SPACE"
+  | "TRANSFER_IMAGE_MISMATCH"
+  | "TRANSFER_PLATFORM_MISMATCH"
+  | "TRANSFER_STALLED"
+  | "TRANSFER_UNSUPPORTED"
   | "UPDATE_FAILED"
   | "UPDATE_NONE"
   | "UPDATE_NOT_CONFIGURED"
@@ -3915,6 +3922,29 @@ export interface ReleaseSbomExportInput {
 export interface ReleaseSbomExportResult {
   path: string;
   bytes: number;
+}
+/**
+ * release.transfer: input.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseTransferInput".
+ */
+export interface ReleaseTransferInput {
+  rid: string;
+  environment: string;
+}
+/**
+ * release.transfer: result.
+ *
+ * This interface was referenced by `IpcV1`'s JSON-Schema
+ * via the `definition` "ReleaseTransferResult".
+ */
+export interface ReleaseTransferResult {
+  job_id: Uuid;
+  state: JobState;
+  stream: string;
+  server: EnvironmentServer;
+  app_root: string;
 }
 /**
  * repository.inspect: input.

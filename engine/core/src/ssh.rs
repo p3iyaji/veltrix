@@ -478,6 +478,67 @@ impl Connection {
         Ok(out)
     }
 
+    /// Runs `argv` with stdin streamed from `source` in 256 KiB chunks, from its current
+    /// position; `on_sent` gets the bytes sent so far. A cancel stops between chunks. The SSH
+    /// channel's window paces the sending (E28-02).
+    pub async fn exec_stream(
+        &self,
+        argv: &[&str],
+        source: &mut (dyn tokio::io::AsyncRead + Unpin + Send),
+        on_sent: &mut (dyn FnMut(u64) + Send),
+        token: &crate::cancel::CancelToken,
+    ) -> Result<ExecOutput, crate::ipc::jsonrpc::RpcError> {
+        use tokio::io::AsyncReadExt;
+        let lost = |e: russh::Error| SshError::Unreachable(e.to_string());
+        let mut channel = self.handle.channel_open_session().await.map_err(lost)?;
+        channel.exec(true, command_line(argv)).await.map_err(lost)?;
+        let mut buf = vec![0u8; 256 * 1024];
+        let mut sent = 0u64;
+        loop {
+            token.checkpoint()?;
+            let n = source.read(&mut buf).await.map_err(|e| {
+                crate::ipc::jsonrpc::RpcError::veltrix(
+                    "ENGINE_INTERNAL",
+                    format!("the file being sent can't be read: {e}"),
+                    serde_json::json!({}),
+                )
+            })?;
+            if n == 0 {
+                break;
+            }
+            channel.data(&buf[..n]).await.map_err(lost)?;
+            sent += n as u64;
+            on_sent(sent);
+        }
+        channel.eof().await.map_err(lost)?;
+        let mut out = ExecOutput::default();
+        let mut closed = false;
+        while let Some(msg) = channel.wait().await {
+            match msg {
+                ChannelMsg::Data { data } => out.stdout.extend_from_slice(&data),
+                ChannelMsg::ExtendedData { data, ext: 1 } => out.stderr.extend_from_slice(&data),
+                ChannelMsg::ExitStatus { exit_status } => out.status = Some(exit_status),
+                ChannelMsg::Close => {
+                    closed = true;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        if out.status.is_none() && !closed && self.is_closed() {
+            return Err(SshError::Unreachable("the connection closed".into()).into());
+        }
+        Ok(out)
+    }
+
+    /// Drops the connection without closing it politely: tests use it to cut a transfer.
+    pub async fn cut(&self) {
+        let _ = self
+            .handle
+            .disconnect(russh::Disconnect::ByApplication, "", "en")
+            .await;
+    }
+
     /// Closes the connection.
     pub async fn close(self) {
         let _ = self

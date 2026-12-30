@@ -4,8 +4,10 @@
 // smoke test, author, time), the run that built it with its test results, and the previous
 // build from the same branch with the commits since. The deployment parts of FR-10
 // (environment, readiness, diff, migrations, backup, logs) are listed as coming with
-// deployments. Download SBOM goes through the core's system Save dialog.
-import type { ReleaseGetResult } from "@veltrix/ipc-types";
+// deployments. Download SBOM goes through the core's system Save dialog. "Send to a server"
+// (E28-02) starts a release.transfer job for an environment whose target is a server here;
+// its progress and log are on the job's page.
+import type { EnvironmentListResult, ReleaseGetResult, ReleaseTransferResult } from "@veltrix/ipc-types";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
@@ -62,6 +64,36 @@ async function downloadSbom() {
     toastError(e, t("release.sbom.failed"));
   } finally {
     exporting.value = false;
+  }
+}
+
+type Env = EnvironmentListResult["environments"][number];
+const targets = ref<Env[]>([]);
+const chosen = ref("");
+const sending = ref(false);
+const sent = ref<ReleaseTransferResult>();
+const sendError = ref<unknown>();
+async function loadTargets() {
+  try {
+    const r = await engine.call("environment.list", {}, meta.value);
+    targets.value = r.environments.filter((e) => e.server && !e.local);
+    if (!targets.value.some((e) => e.name === chosen.value)) chosen.value = targets.value[0]?.name ?? "";
+  } catch {
+    targets.value = [];
+  }
+}
+watch(() => props.projectId, () => void loadTargets(), { immediate: true });
+async function send() {
+  if (!chosen.value) return;
+  sending.value = true;
+  sendError.value = undefined;
+  sent.value = undefined;
+  try {
+    sent.value = await engine.call("release.transfer", { rid: props.rid, environment: chosen.value }, meta.value);
+  } catch (e) {
+    sendError.value = e;
+  } finally {
+    sending.value = false;
   }
 }
 
@@ -291,6 +323,78 @@ function coverage(s: Record<string, number | null> | null): string {
         >
           {{ t("release.sbom.none") }}
         </p>
+      </section>
+
+      <section
+        v-if="release.digest_kind === 'image_id'"
+        class="flex flex-col gap-2"
+        aria-labelledby="release-transfer"
+        data-section="transfer"
+      >
+        <h3
+          id="release-transfer"
+          class="font-semibold"
+        >
+          {{ t("release.transfer.title") }}
+        </h3>
+        <p class="text-muted-foreground">
+          {{ t("release.transfer.explain") }}
+        </p>
+        <div
+          v-if="targets.length"
+          class="flex flex-wrap items-center gap-2"
+        >
+          <label
+            for="release-transfer-env"
+            class="text-muted-foreground"
+          >{{ t("release.transfer.environment") }}</label>
+          <select
+            id="release-transfer-env"
+            v-model="chosen"
+            class="rounded-md border bg-background px-2 py-1"
+            data-field="transfer-environment"
+          >
+            <option
+              v-for="e in targets"
+              :key="e.name"
+              :value="e.name"
+            >
+              {{ t("release.transfer.option", { name: e.name, server: e.server?.label ?? "" }) }}
+            </option>
+          </select>
+          <Button
+            size="sm"
+            :disabled="sending || !chosen"
+            data-action="send-release"
+            @click="send"
+          >
+            {{ t("release.transfer.send") }}
+          </Button>
+        </div>
+        <p
+          v-else
+          class="text-muted-foreground"
+          data-transfer-none
+        >
+          {{ t("release.transfer.none") }}
+        </p>
+        <p
+          v-if="sent"
+          role="status"
+          data-transfer-started
+        >
+          {{ t("release.transfer.started", { server: sent.server.label, folder: sent.app_root }) }}
+          <RouterLink
+            :to="{ name: 'job', params: { id: sent.job_id } }"
+            class="underline-offset-2 hover:underline"
+          >
+            {{ t("release.transfer.follow") }}
+          </RouterLink>
+        </p>
+        <ErrorExplanation
+          v-if="sendError"
+          :error="sendError"
+        />
       </section>
 
       <section

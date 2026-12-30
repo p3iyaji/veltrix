@@ -747,6 +747,16 @@ pub const OPERATIONS: &[Operation] = &[
         input: "ReleaseSbomExportInput",
     },
     Operation {
+        method: "release.transfer",
+        since: "1.0",
+        class: OperationClass::RemoteChange,
+        job: true,
+        idempotent: false,
+        clients: &[ClientKind::Desktop],
+        envelope: true,
+        input: "ReleaseTransferInput",
+    },
+    Operation {
         method: "repository.inspect",
         since: "1.0",
         class: OperationClass::Read,
