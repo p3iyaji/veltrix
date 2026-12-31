@@ -278,6 +278,8 @@ async fn serve(
         Arc::clone(&database),
         pipelines.machines().clone(),
         Arc::clone(&vault),
+        Arc::clone(&runtime),
+        started.paths.data.clone(),
     ));
     let runners: Vec<Arc<dyn crate::jobs::JobRunner>> = vec![
         Arc::new(crate::runtime::check::CheckRunner {

@@ -58,6 +58,10 @@ pub struct ServiceDef {
     pub engine: String,
     pub port: u16,
     pub data_path: String,
+    /// Where the data is from a major version on, when an image moved it (PostgreSQL 18:
+    /// its image refuses to start with a volume at the old path).
+    #[serde(default)]
+    pub data_path_from: BTreeMap<u32, String>,
     #[serde(default)]
     pub command: Option<Vec<String>>,
     pub healthcheck: Vec<String>,
@@ -74,6 +78,22 @@ pub struct ServiceDef {
     /// The URL scheme, for [`AppValue::Url`].
     #[serde(default)]
     pub scheme: Option<String>,
+}
+
+impl ServiceDef {
+    /// Where `image` (`<name>:<major>…@sha256:…`) keeps its data.
+    fn data_path(&self, image: &Image) -> &str {
+        let reference = image.reference.split('@').next().unwrap_or_default();
+        let tag = reference.rsplit('/').next().and_then(|n| n.split_once(':'));
+        let major: u32 = tag
+            .and_then(|(_, t)| t.split(['.', '-']).next())
+            .and_then(|m| m.parse().ok())
+            .unwrap_or(0);
+        self.data_path_from
+            .range(..=major)
+            .next_back()
+            .map_or(&self.data_path, |(_, p)| p)
+    }
 }
 
 /// The description of `engine`, if a pack has one (SQLite has none: it isn't a container).
@@ -195,7 +215,10 @@ pub fn services(i: &ServicesInputs) -> Result<Generated, Error> {
         if !def.credentials.is_empty() {
             m.push("env_file", strs(&["../env/services.env"]));
         }
-        m.push("volumes", strs(&[format!("{volume}:{}", def.data_path)]));
+        m.push(
+            "volumes",
+            strs(&[format!("{volume}:{}", def.data_path(&s.image))]),
+        );
         m.push("networks", Map::new().with("app", Map::new()));
         m.push(
             "healthcheck",

@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use super::*;
+use crate::remote;
 use crate::ssh::testing::{Cleanup, docker};
 
 pub(crate) const ROOT: &str = "/srv/veltrix/shop/staging";

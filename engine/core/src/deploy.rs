@@ -97,9 +97,23 @@ pub struct Deployment {
 pub struct StepCtx {
     pub deployment: Arc<Deployment>,
     pub database: Arc<Database>,
+    /// The environment file the deployment was verified (and approved) with.
+    pub env_file: Arc<Vec<u8>>,
+    pub vault: Option<Arc<crate::vault::VaultState>>,
+    pub runtime: Arc<crate::runtime::RuntimeState>,
+    /// The engine's data folder (the artefact store).
+    pub data: std::path::PathBuf,
+    /// How long managed services get to become healthy.
+    pub health_wait: Duration,
     pub log: Arc<dyn Fn(&str) + Send + Sync>,
+    pub progress: Arc<dyn Fn(Value) + Send + Sync>,
+    /// Registers a secret for masking, before it's used.
+    pub protect: Protect,
     pub token: CancelToken,
 }
+
+/// Registers secret `name` for masking; whether it will be masked.
+pub type Protect = Arc<dyn Fn(&str, &secrecy::SecretString) -> bool + Send + Sync>;
 
 impl std::fmt::Debug for StepCtx {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -124,6 +138,8 @@ pub struct Step {
     pub verify: Action,
     /// How to reverse it before activation.
     pub undo: Option<Action>,
+    /// Whether `undo` also cleans up a `run` that stopped half-way, or whose `verify` failed.
+    pub undo_partial: bool,
     pub idempotent: bool,
     /// Whether the deployment may stop here.
     pub safe_point: bool,
@@ -139,7 +155,7 @@ impl std::fmt::Debug for Step {
 }
 
 /// The steps of `method`; `None` when VELTRIX can't deploy that way yet. Compose arrives with
-/// E29-03, archives with E29/E28-04.
+/// E29-03 part 4 ([`prepare::steps`] are its first ones), archives with E29/E28-04.
 pub fn steps_for(method: &str) -> Option<Vec<Step>> {
     let _ = method;
     None
@@ -524,7 +540,11 @@ pub struct DeployRunner {
     pub steps: fn(&Deployment) -> Option<Vec<Step>>,
     /// Where the deploy key is, for the server lock (and E29-03's steps).
     pub vault: Option<Arc<crate::vault::VaultState>>,
+    pub runtime: Arc<crate::runtime::RuntimeState>,
+    /// The engine's data folder.
+    pub data: std::path::PathBuf,
     pub lock_timing: serverlock::Timing,
+    pub health_wait: Duration,
 }
 
 impl std::fmt::Debug for DeployRunner {
@@ -538,6 +558,8 @@ impl DeployRunner {
         database: Arc<Database>,
         machines: StateMachines,
         vault: Arc<crate::vault::VaultState>,
+        runtime: Arc<crate::runtime::RuntimeState>,
+        data: std::path::PathBuf,
     ) -> Self {
         Self {
             database,
@@ -545,7 +567,10 @@ impl DeployRunner {
             scheduler: OnceLock::new(),
             steps,
             vault: Some(vault),
+            runtime,
+            data,
             lock_timing: serverlock::Timing::default(),
+            health_wait: prepare::health_wait(),
         }
     }
 
@@ -619,13 +644,18 @@ impl JobRunner for DeployRunner {
     }
 
     fn run(&self, ctx: JobContext) -> JobFuture {
-        let (db, machines, steps, vault, timing) = (
+        let (db, machines, steps) = (
             Arc::clone(&self.database),
             self.machines.clone(),
             self.steps,
-            self.vault.clone(),
-            self.lock_timing,
         );
+        let kit = Kit {
+            vault: self.vault.clone(),
+            runtime: Arc::clone(&self.runtime),
+            data: self.data.clone(),
+            timing: self.lock_timing,
+            health_wait: self.health_wait,
+        };
         let scheduler = self.scheduler.get().and_then(Weak::upgrade);
         Box::pin(async move {
             let (d, env_file) = from_input(ctx.id, &ctx.input).ok_or_else(|| {
@@ -633,12 +663,8 @@ impl JobRunner for DeployRunner {
             })?;
             let scheduler = scheduler.ok_or_else(|| internal("the job scheduler isn't running"))?;
             let log = |line: &str| ctx.log(Stream::System, None, line);
-            let locking = Locking {
-                vault: vault.as_deref(),
-                timing,
-            };
             run(
-                &db, &machines, &scheduler, &d, &env_file, steps, locking, &ctx, &log,
+                &db, &machines, &scheduler, &d, &env_file, steps, &kit, &ctx, &log,
             )
             .await
         })
@@ -1037,11 +1063,41 @@ async fn record_step(
     .map_err(db_error)
 }
 
-/// What the server lock needs.
-#[derive(Clone, Copy)]
-struct Locking<'a> {
-    vault: Option<&'a crate::vault::VaultState>,
+/// What the server lock and the steps need besides the deployment.
+struct Kit {
+    vault: Option<Arc<crate::vault::VaultState>>,
+    runtime: Arc<crate::runtime::RuntimeState>,
+    data: std::path::PathBuf,
     timing: serverlock::Timing,
+    health_wait: Duration,
+}
+
+impl Kit {
+    fn step_ctx(
+        &self,
+        db: &Arc<Database>,
+        d: &Deployment,
+        env_file: &[u8],
+        ctx: &JobContext,
+        token: CancelToken,
+    ) -> StepCtx {
+        let (log, progress, protect) = (ctx.clone(), ctx.clone(), ctx.clone());
+        StepCtx {
+            deployment: Arc::new(d.clone()),
+            database: Arc::clone(db),
+            env_file: Arc::new(env_file.to_vec()),
+            vault: self.vault.clone(),
+            runtime: Arc::clone(&self.runtime),
+            data: self.data.clone(),
+            health_wait: self.health_wait,
+            log: Arc::new(move |line: &str| log.log(Stream::System, None, line)),
+            progress: Arc::new(move |v: Value| progress.progress(v)),
+            protect: Arc::new(move |name: &str, value: &secrecy::SecretString| {
+                protect.protect(name, value)
+            }),
+            token,
+        }
+    }
 }
 
 /// The whole deployment (the job's work; see the module docs).
@@ -1053,7 +1109,7 @@ async fn run(
     d: &Deployment,
     env_file: &str,
     steps_of: fn(&Deployment) -> Option<Vec<Step>>,
-    locking: Locking<'_>,
+    kit: &Kit,
     ctx: &JobContext,
     log: &(dyn Fn(&str) + Sync),
 ) -> Result<Value, RpcError> {
@@ -1080,7 +1136,7 @@ async fn run(
     let env_bytes = env_file.as_bytes().to_vec();
     let mut held = None;
     let outcome = lifecycle(
-        db, machines, scheduler, d, &env_bytes, &steps, locking, &mut held, ctx, log,
+        db, machines, scheduler, d, &env_bytes, &steps, kit, &mut held, ctx, log,
     )
     .await;
     match outcome {
@@ -1104,7 +1160,8 @@ async fn run(
             if lost && before_activation(&phase) {
                 log("Nothing was undone: another deployment holds the server lock now");
             } else if before_activation(&phase) {
-                undo(db, d, &steps, &done, ctx, log).await;
+                let sctx = kit.step_ctx(db, d, &env_bytes, ctx, CancelToken::new());
+                undo(db, d, &steps, &done, sctx, log).await;
             }
             if let Some(h) = held.take() {
                 h.release(log).await;
@@ -1144,7 +1201,7 @@ async fn lifecycle(
     d: &Deployment,
     env_file: &[u8],
     steps: &[Step],
-    locking: Locking<'_>,
+    kit: &Kit,
     held: &mut Option<serverlock::Held>,
     ctx: &JobContext,
     log: &(dyn Fn(&str) + Sync),
@@ -1175,12 +1232,12 @@ async fn lifecycle(
             };
             match serverlock::take(
                 db,
-                locking.vault,
+                kit.vault.as_deref(),
                 scheduler,
                 d,
                 ctx.id,
                 &ctx.token,
-                locking.timing,
+                kit.timing,
                 job_log,
             )
             .await
@@ -1235,15 +1292,7 @@ async fn lifecycle(
     let recorded = done_steps(db, d.id)
         .await
         .map_err(|e| fail(e, "verifying".into()))?;
-    let sctx = StepCtx {
-        deployment: Arc::new(d.clone()),
-        database: Arc::clone(db),
-        log: {
-            let c = ctx.clone();
-            Arc::new(move |line: &str| c.log(Stream::System, None, line))
-        },
-        token: ctx.token.clone(),
-    };
+    let sctx = kit.step_ctx(db, d, &file, ctx, ctx.token.clone());
     let mut done = Vec::new();
     for (i, step) in steps.iter().enumerate() {
         if let Err(e) = ctx.token.checkpoint() {
@@ -1274,6 +1323,9 @@ async fn lifecycle(
                     started,
                 )
                 .await;
+                if step.undo_partial {
+                    done.push(i);
+                }
                 return Err((e, step.phase.to_owned(), done));
             }
         }
@@ -1301,6 +1353,9 @@ async fn lifecycle(
                     started,
                 )
                 .await;
+                if step.undo_partial {
+                    done.push(i);
+                }
                 return Err((e, step.phase.to_owned(), done));
             }
         }
@@ -1308,25 +1363,17 @@ async fn lifecycle(
     Ok(json!({ "deployment_id": uuid_string(&d.id), "steps": steps.len() }))
 }
 
-/// Undoes completed steps newest first (before activation).
+/// Undoes completed steps newest first (before activation), and one that stopped half-way when
+/// its undo can ([`Step::undo_partial`]).
 async fn undo(
     db: &Arc<Database>,
     d: &Deployment,
     steps: &[Step],
     done: &[usize],
-    ctx: &JobContext,
+    // Its token is new: undoing goes on after a cancel.
+    sctx: StepCtx,
     log: &(dyn Fn(&str) + Sync),
 ) {
-    let sctx = StepCtx {
-        deployment: Arc::new(d.clone()),
-        database: Arc::clone(db),
-        log: {
-            let c = ctx.clone();
-            Arc::new(move |line: &str| c.log(Stream::System, None, line))
-        },
-        // Undoing goes on after a cancel.
-        token: CancelToken::new(),
-    };
     for &i in done.iter().rev() {
         let step = &steps[i];
         let Some(u) = &step.undo else {
@@ -1593,7 +1640,9 @@ pub async fn decide(
 
 pub mod envfile;
 pub mod files;
+pub mod prepare;
 pub mod serverlock;
+pub mod session;
 
 #[cfg(test)]
 mod tests;

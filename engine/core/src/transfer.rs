@@ -926,6 +926,35 @@ pub async fn tarball_ids(path: &std::path::Path) -> Result<Vec<String>, RpcError
     .map_err(internal)
 }
 
+/// The IDs release `id`'s image may have on a server: its `digest`, and those its stored
+/// tarball names.
+pub async fn image_ids(
+    db: &Database,
+    data: &std::path::Path,
+    id: [u8; 16],
+    digest: &str,
+) -> Result<Vec<String>, RpcError> {
+    let mut ids = vec![digest.to_owned()];
+    let stored: Option<String> = db
+        .read(move |c| {
+            use rusqlite::OptionalExtension;
+            c.query_row(
+                "SELECT a.digest FROM release_artifacts ra JOIN artifacts a ON a.id = ra.artifact_id
+                 WHERE ra.release_id = ?1 AND ra.role = 'image' AND a.kind = 'image_tarball'",
+                [id.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+        .await
+        .map_err(internal)?;
+    let store = crate::artefacts::Store::open(data).map_err(internal)?;
+    if let Some(path) = stored.and_then(|d| store.path(&d)).filter(|p| p.is_file()) {
+        ids.extend(tarball_ids(&path).await?);
+    }
+    Ok(ids)
+}
+
 fn stalled(attempts: usize, at: u64, of: u64) -> RpcError {
     RpcError::veltrix(
         "TRANSFER_STALLED",

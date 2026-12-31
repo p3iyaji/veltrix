@@ -169,11 +169,23 @@ struct Credentials {
     names: Vec<(String, String)>,
 }
 
+/// A managed service, as S7 runs it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Managed {
+    pub name: String,
+    /// Its version line in `dependencies.json` (`8.4`, `17`).
+    pub version: String,
+    /// The catalogue image, pinned by digest.
+    pub image: String,
+    pub volume: String,
+}
+
 /// Everything about a deployment's files but the secret values.
 #[derive(Debug, Clone)]
 pub struct Plan {
     /// `services/compose.yaml`, when there are managed services.
     pub services: Option<Generated>,
+    pub managed: Vec<Managed>,
     /// `releases/<rid>/compose.yaml`.
     pub release: Generated,
     /// What the site file is made from; `None` without domains.
@@ -309,6 +321,7 @@ pub fn plan(d: &Deployment, s: &Settings) -> Result<Plan, RpcError> {
 
     // Services.
     let mut managed = Vec::new();
+    let mut run = Vec::new();
     let mut app_services = Vec::new();
     let mut credentials = Vec::new();
     let mut sqlite = false;
@@ -350,6 +363,12 @@ pub fn plan(d: &Deployment, s: &Settings) -> Result<Plan, RpcError> {
                     names,
                 });
             }
+            run.push(Managed {
+                name: name.clone(),
+                version: text(&service["version"], ""),
+                image: image.reference.clone(),
+                volume: format!("{network}-{name}-data"),
+            });
             managed.push(Service {
                 name: name.clone(),
                 engine: engine.clone(),
@@ -505,10 +524,7 @@ pub fn plan(d: &Deployment, s: &Settings) -> Result<Plan, RpcError> {
     }
     .map_err(template)?;
 
-    let mut volumes: Vec<String> = managed
-        .iter()
-        .map(|s| format!("{network}-{}-data", s.name))
-        .collect();
+    let mut volumes: Vec<String> = run.iter().map(|m| m.volume.clone()).collect();
     if laravel {
         volumes.push(format!("{network}-storage"));
     }
@@ -570,6 +586,7 @@ pub fn plan(d: &Deployment, s: &Settings) -> Result<Plan, RpcError> {
 
     Ok(Plan {
         services,
+        managed: run,
         release,
         site,
         metadata,
