@@ -36,14 +36,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
 
+use super::session::Session;
 use super::{Deployment, db_error, internal};
 use crate::audit::{self, AuditEvent};
 use crate::cancel::{CancelToken, Cancelled};
 use crate::db::Database;
 use crate::ipc::jsonrpc::RpcError;
 use crate::ipc::secret::uuid_string;
-use crate::remote::{self, Authority, Context};
-use crate::ssh::{Connection, HostKeys, Target};
+use crate::ssh::{HostKeys, Target};
 
 /// The lock file, relative to the app root.
 pub const FILE: &str = ".veltrix/deploy.lock";
@@ -187,23 +187,11 @@ fn result_of(out: &str) -> Result<(String, i64), RpcError> {
     }
 }
 
-/// The lock actions on one server, reconnecting once when the connection was lost.
+/// The lock actions on one server.
+#[derive(Debug)]
 pub struct Remote {
-    target: Target,
-    pinned: HostKeys,
-    key: Arc<russh::keys::PrivateKey>,
-    conn: Option<Connection>,
-    ctx: Context,
+    session: Session,
     root: String,
-}
-
-impl std::fmt::Debug for Remote {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Remote")
-            .field("target", &self.target)
-            .field("root", &self.root)
-            .finish_non_exhaustive()
-    }
 }
 
 fn param(pairs: &[(&str, Value)]) -> Map<String, Value> {
@@ -222,14 +210,8 @@ impl Remote {
         root: String,
         job: [u8; 16],
     ) -> Self {
-        let mut ctx = Context::new(vec![root.clone()]);
-        ctx.authority = Some(Authority::Deployment(job));
         Self {
-            target,
-            pinned,
-            key,
-            conn: None,
-            ctx,
+            session: Session::new(target, pinned, key, vec![root.clone()], job),
             root,
         }
     }
@@ -240,33 +222,17 @@ impl Remote {
         vault: Option<&crate::vault::VaultState>,
         d: &Deployment,
     ) -> Result<Self, RpcError> {
-        let server_id = d
-            .server
-            .ok_or_else(|| internal("this deployment has no server"))?;
-        let Some(crate::vault::VaultState::Ready(v)) = vault else {
-            return Err(RpcError::veltrix(
-                "VAULT_NOT_OPENED",
-                "the vault isn't available, and the deploy key lives there",
-                json!({}),
-            ));
-        };
-        let server = crate::hostkeys::server(db, server_id).await?;
-        let key = crate::serverkeys::load_for(
-            db,
-            v,
-            server_id,
-            "lock the server for a deployment",
-            crate::serverkeys::Role::Deploy,
-        )
-        .await?;
-        let pinned = crate::hostkeys::pinned(db, server_id).await?;
-        Ok(Self::new(
-            server.target(),
-            pinned,
-            key,
-            d.app_root.clone(),
-            d.id,
-        ))
+        Ok(Self {
+            session: Session::open(
+                db,
+                vault,
+                d,
+                vec![d.app_root.clone()],
+                "lock the server for a deployment",
+            )
+            .await?,
+            root: d.app_root.clone(),
+        })
     }
 
     async fn run(
@@ -275,27 +241,7 @@ impl Remote {
         params: &Map<String, Value>,
         stdin: Option<&[u8]>,
     ) -> Result<String, RpcError> {
-        let mut tried = false;
-        loop {
-            let conn = match self.conn.take() {
-                Some(c) => c,
-                None => {
-                    crate::ssh::connect(&self.target, &self.pinned, Arc::clone(&self.key)).await?
-                }
-            };
-            match remote::run(&conn, &mut self.ctx, action, params, false, stdin).await {
-                Ok(o) => {
-                    self.conn = Some(conn);
-                    return Ok(String::from_utf8_lossy(&o.stdout).trim().to_owned());
-                }
-                // A lost connection is opened again, once.
-                Err(e) if !tried && e.data["code"] == "SSH_UNREACHABLE" => tried = true,
-                Err(e) => {
-                    self.conn = Some(conn);
-                    return Err(e);
-                }
-            }
-        }
+        self.session.run(action, params, stdin).await
     }
 
     /// The server time and the lock's content.

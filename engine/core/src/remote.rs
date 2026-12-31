@@ -51,6 +51,9 @@ pub enum ParamKind {
     Path,
     /// `^[a-z0-9][a-z0-9._-]{0,62}$`: service, network, volume and user names.
     Ident,
+    /// As [`ParamKind::Ident`], up to 200 characters: Docker names made of several identifiers,
+    /// such as `<slug>-<env>-<service>-data`.
+    Name,
     /// An integer in `min..=max`.
     Int { min: i64, max: i64 },
     /// File permissions in octal: `644`, `0750`.
@@ -334,6 +337,67 @@ const AUTHORIZE_KEY: &str = "set -e; h=$(getent passwd \"$1\" | cut -d: -f6); [ 
     f=\"$h/.ssh/authorized_keys\"; [ ! -L \"$f\" ]; touch -- \"$f\"; \
     grep -qxF -- \"$2\" \"$f\" || printf '%s\\n' \"$2\" >> \"$f\"; \
     chown -- \"$1:$g\" \"$f\"; chmod 600 -- \"$f\"";
+
+const RID: Param = Param {
+    name: "rid",
+    kind: ParamKind::Ident,
+};
+const SLUG: Param = Param {
+    name: "slug",
+    kind: ParamKind::Ident,
+};
+const ENVIRONMENT: Param = Param {
+    name: "environment",
+    kind: ParamKind::Ident,
+};
+const SERVICE: Param = Param {
+    name: "service",
+    kind: ParamKind::Ident,
+};
+const NAME: Param = Param {
+    name: "name",
+    kind: ParamKind::Name,
+};
+/// A Compose project.
+const PROJECT: Param = Param {
+    name: "project",
+    kind: ParamKind::Name,
+};
+
+/// What a deployment needs from its server, as `key=value` lines; empty when it isn't there.
+const DEPLOY_CHECK: &str = r#"v=$(docker version --format '{{.Server.Version}}' 2>/dev/null) || v=; echo "docker=$v"
+c=$(docker compose version --short 2>/dev/null) || c=; echo "compose=$c"
+e=$(docker inspect --format '{{.State.Running}}' veltrix-edge 2>/dev/null) || e=; echo "edge=$e"
+n=; docker network inspect veltrix-edge >/dev/null 2>&1 && n=yes; echo "edge_network=$n"
+s=; [ -w /srv/veltrix/_edge/sites ] && s=yes; echo "sites=$s""#;
+
+/// Compose project `$1`'s containers, one per line: service, state, health, restarts, image.
+const PROJECT_CONTAINERS: &str = r#"ids=$(docker ps --all --quiet --filter "label=com.docker.compose.project=$1") || exit 1
+[ -z "$ids" ] || docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.RestartCount}} {{.Config.Image}}' $ids"#;
+
+/// The last lines service `$2` of Compose project `$1` printed.
+const SERVICE_LOGS: &str = r#"id=$(docker ps --all --quiet --filter "label=com.docker.compose.project=$1" --filter "label=com.docker.compose.service=$2" | head -n 1)
+[ -z "$id" ] || docker logs --tail 20 "$id" 2>&1"#;
+
+/// `<mode> <sha256>` of file `$1`, or `missing` (also for a link or a folder).
+const CHECK_FILE: &str = r#"set -e; if [ -f "$1" ] && [ ! -L "$1" ]; then m=$(stat -c %a -- "$1"); h=$(sha256sum < "$1"); echo "$m ${h%% *}"; else echo missing; fi"#;
+
+/// Makes `releases/<rid>/` (`$1` the app root, `$2` the rid) for deployment `$3`. A folder this
+/// deployment made carries its ID in `.deployment`, so only its own is ever removed. Prints
+/// `new`, `ours` (made by an earlier try), `existing` (another deployment's) or `active`.
+const RELEASE_BEGIN: &str = r#"set -e; umask 027; d="$1/releases"; r="$d/$2"
+mkdir -p -- "$d"; chmod 750 "$d"
+if [ "$(readlink -- "$1/current" 2>/dev/null)" = "releases/$2" ]; then echo active
+elif mkdir -- "$r" 2>/dev/null; then chmod 750 "$r"; printf '%s\n' "$3" > "$r/.deployment"; echo new
+elif [ -L "$r" ] || [ ! -d "$r" ]; then echo "$r isn't a folder" >&2; exit 1
+elif [ "$(cat -- "$r/.deployment" 2>/dev/null)" = "$3" ]; then echo ours
+else echo existing; fi"#;
+
+/// Removes what deployment `$3` wrote for release `$2`, only when it made the release's folder.
+/// The folder, with the mark that says whose it is, goes last.
+const RELEASE_REMOVE: &str = r#"set -e; r="$1/releases/$2"
+if [ ! -L "$r" ] && [ "$(cat -- "$r/.deployment" 2>/dev/null)" = "$3" ] && [ "$(readlink -- "$1/current" 2>/dev/null)" != "releases/$2" ]; then
+rm -rf -- "$1/secrets/$2"; rm -f -- "$1/env/$2.env"; rm -rf -- "$r"; echo removed; else echo kept; fi"#;
 
 /// The actions (Deployment Spec §24). This story's proving set; packs add the rest.
 pub const ACTIONS: &[Action] = &[
@@ -1315,6 +1379,164 @@ pub const ACTIONS: &[Action] = &[
         idempotent: false,
         verify: Some("lock.read"),
     },
+    // ---- Preparing a Compose deployment (E29-03 part 2, Deployment Spec §12.2 S4-S7) ----
+    Action {
+        name: "deploy.check",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[],
+        command: Command::Script(DEPLOY_CHECK),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "docker.project_containers",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[PROJECT],
+        command: Command::Script(PROJECT_CONTAINERS),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "docker.service_logs",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[PROJECT, SERVICE],
+        command: Command::Script(SERVICE_LOGS),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "fs.check_file",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[PATH],
+        command: Command::Script(CHECK_FILE),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "release.begin",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[ROOT, RID, LOCK_ID],
+        command: Command::Script(RELEASE_BEGIN),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: Some("fs.exists"),
+    },
+    Action {
+        name: "release.remove",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[ROOT, RID, LOCK_ID],
+        command: Command::Script(RELEASE_REMOVE),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: Some("fs.exists"),
+    },
+    Action {
+        name: "docker.release_image",
+        class: Class::Read,
+        sudo: Sudo::Never,
+        params: &[SLUG, RID],
+        command: Command::Script(
+            // Prints the ID of `veltrix.local/<slug>:<rid>`, or nothing.
+            "docker image inspect --format '{{.Id}}' -- \"veltrix.local/$1:$2\" 2>/dev/null || true",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "docker.untag_release",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[SLUG, RID],
+        command: Command::Script(
+            // Without `--force`: an image a container uses stays.
+            "docker image inspect -- \"veltrix.local/$1:$2\" >/dev/null 2>&1 || exit 0; docker image rm -- \"veltrix.local/$1:$2\" >/dev/null",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: Some("docker.release_image"),
+    },
+    Action {
+        name: "docker.network_ensure",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[NAME, SLUG, ENVIRONMENT],
+        command: Command::Script(
+            "if docker network inspect -- \"$1\" >/dev/null 2>&1; then echo exists; else \
+             docker network create --label \"dev.veltrix.project=$2\" --label \"dev.veltrix.environment=$3\" -- \"$1\" >/dev/null && echo created; fi",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "docker.volume_ensure",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[NAME, SLUG, ENVIRONMENT],
+        command: Command::Script(
+            "if docker volume inspect -- \"$1\" >/dev/null 2>&1; then echo exists; else \
+             docker volume create --label \"dev.veltrix.project=$2\" --label \"dev.veltrix.environment=$3\" -- \"$1\" >/dev/null && echo created; fi",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "docker.pull_missing",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[IMAGE],
+        command: Command::Script(
+            "if docker image inspect -- \"$1\" >/dev/null 2>&1; then echo exists; else docker pull --quiet -- \"$1\" >/dev/null && echo pulled; fi",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: None,
+    },
+    Action {
+        name: "services.up",
+        class: Class::Change,
+        sudo: Sudo::Never,
+        params: &[
+            PATH,
+            Param {
+                name: "definition",
+                kind: ParamKind::Choice(&["changed", "unchanged"]),
+            },
+        ],
+        command: Command::Script(
+            // An unchanged definition never recreates a container, whatever Compose thinks of it.
+            "export COMPOSE_ANSI=never COMPOSE_PROGRESS=plain COMPOSE_IGNORE_ORPHANS=1; \
+             if [ \"$2\" = changed ]; then docker compose --file \"$1\" up --detach; \
+             else docker compose --file \"$1\" up --detach --no-recreate; fi",
+        ),
+        stdin: false,
+        input: None,
+        idempotent: true,
+        verify: Some("docker.project_containers"),
+    },
 ];
 
 /// The action called `name`.
@@ -1437,10 +1659,10 @@ pub fn ssh_public_key_ok(s: &str) -> bool {
         && russh::keys::PublicKey::from_openssh(s).is_ok()
 }
 
-fn ident_ok(s: &str) -> bool {
+fn ident_ok(s: &str, max: usize) -> bool {
     let b = s.as_bytes();
     !b.is_empty()
-        && b.len() <= 63
+        && b.len() <= max
         && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
         && b.iter()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"._-".contains(c))
@@ -1473,8 +1695,9 @@ pub fn argv(
                 path_allowed(s, roots).map_err(|why| invalid(name, why))?;
                 s.to_owned()
             }
-            ParamKind::Ident => {
-                let s = v.as_str().filter(|s| ident_ok(s)).ok_or_else(|| {
+            ParamKind::Ident | ParamKind::Name => {
+                let max = if p.kind == ParamKind::Name { 200 } else { 63 };
+                let s = v.as_str().filter(|s| ident_ok(s, max)).ok_or_else(|| {
                     invalid(
                         name,
                         format!(

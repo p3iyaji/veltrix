@@ -6783,6 +6783,12 @@ pub enum KnownErrorCode {
     DeployRecoveryFailed,
     #[serde(rename = "DEPLOY_REJECTED")]
     DeployRejected,
+    #[serde(rename = "DEPLOY_RELEASE_RUNNING")]
+    DeployReleaseRunning,
+    #[serde(rename = "DEPLOY_SERVER_NOT_READY")]
+    DeployServerNotReady,
+    #[serde(rename = "DEPLOY_SERVICE_UNHEALTHY")]
+    DeployServiceUnhealthy,
     #[serde(rename = "DISCOVERY_ANSWERS_INCOMPLETE")]
     DiscoveryAnswersIncomplete,
     #[serde(rename = "DISCOVERY_BUN_UNSUPPORTED")]
@@ -7088,6 +7094,9 @@ impl ::std::fmt::Display for KnownErrorCode {
             Self::DeployPolicyBlocked => f.write_str("DEPLOY_POLICY_BLOCKED"),
             Self::DeployRecoveryFailed => f.write_str("DEPLOY_RECOVERY_FAILED"),
             Self::DeployRejected => f.write_str("DEPLOY_REJECTED"),
+            Self::DeployReleaseRunning => f.write_str("DEPLOY_RELEASE_RUNNING"),
+            Self::DeployServerNotReady => f.write_str("DEPLOY_SERVER_NOT_READY"),
+            Self::DeployServiceUnhealthy => f.write_str("DEPLOY_SERVICE_UNHEALTHY"),
             Self::DiscoveryAnswersIncomplete => f.write_str("DISCOVERY_ANSWERS_INCOMPLETE"),
             Self::DiscoveryBunUnsupported => f.write_str("DISCOVERY_BUN_UNSUPPORTED"),
             Self::DiscoveryCsrfRenamed => f.write_str("DISCOVERY_CSRF_RENAMED"),
@@ -7273,6 +7282,9 @@ impl ::std::str::FromStr for KnownErrorCode {
             "DEPLOY_POLICY_BLOCKED" => Ok(Self::DeployPolicyBlocked),
             "DEPLOY_RECOVERY_FAILED" => Ok(Self::DeployRecoveryFailed),
             "DEPLOY_REJECTED" => Ok(Self::DeployRejected),
+            "DEPLOY_RELEASE_RUNNING" => Ok(Self::DeployReleaseRunning),
+            "DEPLOY_SERVER_NOT_READY" => Ok(Self::DeployServerNotReady),
+            "DEPLOY_SERVICE_UNHEALTHY" => Ok(Self::DeployServiceUnhealthy),
             "DISCOVERY_ANSWERS_INCOMPLETE" => Ok(Self::DiscoveryAnswersIncomplete),
             "DISCOVERY_BUN_UNSUPPORTED" => Ok(Self::DiscoveryBunUnsupported),
             "DISCOVERY_CSRF_RENAMED" => Ok(Self::DiscoveryCsrfRenamed),

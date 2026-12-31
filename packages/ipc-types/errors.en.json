@@ -273,6 +273,21 @@
         "title": "The deployment was rejected",
         "why": "Someone rejected it while it waited for approval.",
         "fix": "Deploy again when it should go ahead."
+      },
+      "release_running": {
+        "title": "This release is already running there",
+        "why": "Deploying the same image again would replace the running version in place, so your app would be down while it restarts.",
+        "fix": "Build a new release, then deploy that one."
+      },
+      "server_not_ready": {
+        "title": "The server isn't ready for this deployment",
+        "why": "Something the deployment needs is missing on the server, such as Docker, the edge proxy or disk space. The message says what. Your running version wasn't touched.",
+        "fix": "Fix what the message names, then deploy again."
+      },
+      "service_unhealthy": {
+        "title": "A database or other service didn't start",
+        "why": "It didn't pass its health check in time. Your running version wasn't touched, but it may use the same service.",
+        "fix": "Open the deployment's log for the service's last lines, fix the cause, then deploy again."
       }
     },
     "discovery": {

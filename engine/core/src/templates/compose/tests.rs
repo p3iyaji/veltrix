@@ -449,3 +449,38 @@ fn values_with_dollars_and_quotes_stay_literal() {
     assert_eq!(c[4], "a\"b: c\n- d");
     assert_eq!(v["services"].as_object().unwrap().len(), 2);
 }
+
+/// PostgreSQL 18's image keeps its data one folder up, and won't start with a volume at the old
+/// path.
+#[test]
+fn postgresql_data_is_where_its_version_keeps_it() {
+    for (tag, path) in [
+        ("14.25", "/var/lib/postgresql/data"),
+        ("17.12", "/var/lib/postgresql/data"),
+        ("18.7", "/var/lib/postgresql"),
+        ("19.0-trixie", "/var/lib/postgresql"),
+    ] {
+        let g = services(&ServicesInputs {
+            project: "shop".into(),
+            environment: "staging".into(),
+            services: vec![Service {
+                name: "db".into(),
+                engine: "postgresql".into(),
+                image: Image {
+                    id: "catalogue:postgresql".into(),
+                    reference: format!(
+                        "docker.io/library/postgres:{tag}@sha256:{}",
+                        "a".repeat(64)
+                    ),
+                },
+            }],
+        })
+        .unwrap();
+        let line = format!("shop-staging-db-data:{path}\"");
+        assert!(
+            g.files[0].contents.contains(&line),
+            "{tag}: {}",
+            g.files[0].contents
+        );
+    }
+}

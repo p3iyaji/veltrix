@@ -612,8 +612,11 @@ fn built_in_content_is_never_given_by_the_caller() {
             "{name}"
         );
     }
-    // Every change action's verify is a read action that a privileged step can run.
-    for a in ACTIONS.iter().filter(|a| a.name.starts_with("docker.")) {
+    // A privileged change action's verify is a read action that a privileged step can run.
+    for a in ACTIONS
+        .iter()
+        .filter(|a| a.name.starts_with("docker.") && a.sudo != Sudo::Never)
+    {
         if let Some(v) = a.verify {
             let v = find(v).unwrap();
             assert_eq!(v.class, Class::Read, "{}", a.name);

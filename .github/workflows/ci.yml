@@ -65,6 +65,11 @@ jobs:
         env:
           VELTRIX_TEST_DOCKER_HOST: ubuntu
         run: cargo test -p veltrix-core --lib --locked transfer::tests::a_real_transfer -- --nocapture
+      - name: A real server is prepared for a Compose deployment and put back after a failure (E29-03)
+        if: runner.os == 'Linux'
+        env:
+          VELTRIX_TEST_DOCKER_HOST: ubuntu
+        run: cargo test -p veltrix-core --lib --locked deploy::prepare::tests::a_real -- --nocapture
       - name: Podman 4.9 leaks internal-network DNS and VELTRIX contains it (E08-09)
         if: runner.os == 'Linux'
         run: |

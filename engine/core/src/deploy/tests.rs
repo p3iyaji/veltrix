@@ -40,6 +40,7 @@ fn step(key: &'static str, phase: &'static str, fails: bool) -> Step {
         run: act("do", fails),
         verify: act("verify", false),
         undo: Some(act("undo", false)),
+        undo_partial: false,
         idempotent: true,
         safe_point: true,
     }
@@ -82,6 +83,7 @@ fn slow_step(key: &'static str, phase: &'static str) -> Step {
         run: act,
         verify: Arc::new(|_| Box::pin(async { Ok(json!({})) })),
         undo: Some(undo),
+        undo_partial: false,
         idempotent: true,
         safe_point: true,
     }
@@ -120,7 +122,8 @@ fn stolen_step(key: &'static str, phase: &'static str) -> Step {
     s
 }
 
-/// The list is chosen by the app folder's last part: `ok`, `fail`, `slow` or `stolen`.
+/// The list is chosen by the app folder's last part: `ok`, `fail`, `partial`, `slow` or
+/// `stolen`.
 fn test_steps(d: &Deployment) -> Option<Vec<Step>> {
     match d.app_root.rsplit('/').next().unwrap_or_default() {
         "slow" => Some(vec![
@@ -144,19 +147,25 @@ fn test_steps(d: &Deployment) -> Option<Vec<Step>> {
             step("transfer.image", "transferring", false),
             step("migrate.run", "migrating", true),
         ]),
+        "partial" => {
+            let mut half = step("config.write", "transferring", true);
+            half.undo_partial = true;
+            Some(vec![step("prepare.dirs", "preparing", false), half])
+        }
         _ => None,
     }
 }
 
-struct Setup {
-    t: TempDir,
-    db: Arc<Database>,
+pub(super) struct Setup {
+    pub t: TempDir,
+    pub db: Arc<Database>,
     machines: StateMachines,
-    scheduler: Arc<Scheduler>,
+    pub scheduler: Arc<Scheduler>,
+    pub runtime: Arc<crate::runtime::RuntimeState>,
     _lifecycle: Arc<Lifecycle>,
 }
 
-const PROJECT: [u8; 16] = [9; 16];
+pub(super) const PROJECT: [u8; 16] = [9; 16];
 const RELEASE: [u8; 16] = [30; 16];
 const UNSMOKED: [u8; 16] = [31; 16];
 
@@ -174,6 +183,16 @@ async fn setup_with(
     name: &str,
     vault: Option<Arc<crate::vault::VaultState>>,
     lock_timing: serverlock::Timing,
+) -> Setup {
+    setup_steps(name, vault, lock_timing, test_steps).await
+}
+
+/// A project with two releases, and the job runner with `steps`.
+pub(super) async fn setup_steps(
+    name: &str,
+    vault: Option<Arc<crate::vault::VaultState>>,
+    lock_timing: serverlock::Timing,
+    steps: fn(&Deployment) -> Option<Vec<Step>>,
 ) -> Setup {
     let t = TempDir::new(name);
     let db = Arc::new(Database::open(t.path()).unwrap());
@@ -218,13 +237,17 @@ async fn setup_with(
     let lifecycle = Lifecycle::new();
     lifecycle.mark_ready();
     let machines = StateMachines::new(Arc::clone(&db), None);
+    let runtime = Arc::new(crate::runtime::RuntimeState::new());
     let runner = Arc::new(DeployRunner {
         database: Arc::clone(&db),
         machines: machines.clone(),
         scheduler: OnceLock::new(),
-        steps: test_steps,
+        steps,
         vault,
+        runtime: Arc::clone(&runtime),
+        data: t.path().to_path_buf(),
         lock_timing,
+        health_wait: prepare::health_wait(),
     });
     let scheduler = Scheduler::new(
         Arc::clone(&db),
@@ -239,12 +262,13 @@ async fn setup_with(
         db,
         machines,
         scheduler,
+        runtime,
         _lifecycle: lifecycle,
     }
 }
 
 impl Setup {
-    fn file(&self, kind: &str) -> std::path::PathBuf {
+    pub fn file(&self, kind: &str) -> std::path::PathBuf {
         self.t
             .path()
             .join(format!("repo/.veltrix/environments/{kind}.json"))
@@ -297,7 +321,7 @@ impl Setup {
             .unwrap_or(Value::Null)
     }
 
-    async fn wait(&self, id: [u8; 16], want: &[&str]) -> Value {
+    pub async fn wait(&self, id: [u8; 16], want: &[&str]) -> Value {
         for _ in 0..1000 {
             if let Ok(v) = get(&self.db, PROJECT, id).await {
                 let d = v["deployment"].clone();
@@ -337,7 +361,7 @@ impl Setup {
     }
 }
 
-fn keys(d: &Value) -> Vec<String> {
+pub(super) fn keys(d: &Value) -> Vec<String> {
     d["steps"]
         .as_array()
         .unwrap()
@@ -444,6 +468,23 @@ async fn a_failure_before_activation_undoes_what_was_done() {
             "transfer.image undone",
             "prepare.dirs undone"
         ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_step_that_stopped_half_way_is_undone_when_it_can_be() {
+    let s = setup("deploy-partial").await;
+    let id = s.start("staging", "partial", RELEASE).await;
+    let d = s.wait(id, &["failed", "succeeded"]).await;
+    assert_eq!(
+        keys(&d),
+        [
+            "prepare.dirs succeeded",
+            "config.write failed",
+            "config.write undone",
+            "prepare.dirs undone"
+        ],
+        "{d}"
     );
 }
 
